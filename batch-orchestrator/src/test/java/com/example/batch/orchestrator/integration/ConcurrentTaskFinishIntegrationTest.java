@@ -43,8 +43,8 @@ class ConcurrentTaskFinishIntegrationTest extends AbstractIntegrationTest {
         Long taskId = jdbcTemplate.queryForObject(
                 """
                 INSERT INTO batch.job_task (
-                    tenant_id, job_instance_id, task_type, task_seq, task_status
-                ) VALUES ('t1', -1, 'EXECUTION', 1, 'RUNNING')
+                    tenant_id, job_instance_id, task_type, task_seq, task_status, version
+                ) VALUES ('t1', -1, 'EXECUTION', 1, 'RUNNING', 0)
                 RETURNING id
                 """,
                 Long.class);
@@ -62,7 +62,8 @@ class ConcurrentTaskFinishIntegrationTest extends AbstractIntegrationTest {
                                 "t1", taskId,
                                 TaskStatus.SUCCESS.code(),
                                 TaskStatus.RUNNING.code(),
-                                null, null, null));
+                                null, null, null,
+                                0L));
             }));
         }
 
