@@ -22,6 +22,9 @@ COMPOSE_ENV_FILE="${COMPOSE_ENV_FILE:-.env.local}"
 COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-batch-local}"
 APP_NETWORK_NAME="${COMPOSE_PROJECT_NAME}_batch-network"
 
+export DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-1}"
+export COMPOSE_DOCKER_CLI_BUILD="${COMPOSE_DOCKER_CLI_BUILD:-1}"
+
 if ! docker network inspect "$APP_NETWORK_NAME" >/dev/null 2>&1; then
   docker network create "$APP_NETWORK_NAME" >/dev/null
 fi
@@ -33,4 +36,4 @@ docker compose \
   -f docker-compose.yml \
   -f docker-compose.app.yml \
   --profile apps \
-  up -d "$@"
+  up -d --force-recreate --remove-orphans "$@"
