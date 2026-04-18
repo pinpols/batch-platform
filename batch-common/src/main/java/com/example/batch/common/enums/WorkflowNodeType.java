@@ -1,10 +1,13 @@
 package com.example.batch.common.enums;
 
-import java.util.Arrays;
-import java.util.Set;
-import java.util.stream.Collectors;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.Accessors;
 
-public enum WorkflowNodeType {
+@RequiredArgsConstructor
+@Accessors(fluent = true)
+@Getter
+public enum WorkflowNodeType implements DictEnum {
   TASK("TASK", "任务节点"),
   GATEWAY("GATEWAY", "网关节点"),
   FILE_STEP("FILE_STEP", "文件步骤"),
@@ -14,23 +17,4 @@ public enum WorkflowNodeType {
 
   private final String code;
   private final String label;
-
-  WorkflowNodeType(String code, String label) {
-    this.code = code;
-    this.label = label;
-  }
-
-  public String code() {
-    return code;
-  }
-
-  public String label() {
-    return label;
-  }
-
-  public static Set<String> codes() {
-    return Arrays.stream(values())
-        .map(WorkflowNodeType::code)
-        .collect(Collectors.toUnmodifiableSet());
-  }
 }
