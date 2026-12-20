@@ -500,7 +500,7 @@ public class ConsoleOpsQueryService implements ConsoleOpsQueryPort {
         Instant startDate = parseFlexibleInstant(startDateText, "startDate", startDateZone);
         String endDateText = request.getEndDate();
         ZoneId endDateZone = timezoneProvider.defaultZone();
-        Instant endDate = parseFlexibleInstant(endDateText, "endDate", endDateZone);
+        Instant endDate = parseFlexibleInstantEndOfDay(endDateText, "endDate", endDateZone);
         String cursor = request.getCursor();
         Long cursorId = decodeCursorId(cursor);
         return new AlertEventQuery(
