@@ -148,3 +148,5 @@ Prometheus / Alertmanager 模板已同步:
 - 2026-11-28：空值工具机械收敛——`EmptyChecks` 更名 `EmptyValues`、`Texts.hasText` 合并、`Guard` 更名 `Preconditions`；readiness 调度、状态与对外契约未变。
 
 - 2026-11-28：全仓 import 分组格式化（Spotless `importOrder`）仅调整 import 顺序，readiness 调度、状态与对外契约未变。
+
+- 2026-12-20：补充真实 PostgreSQL 集成测试 `ConsoleOpsSummaryOperabilityIntegrationTest` 验证 O4 `result_version`（`EFFECTIVE` / `PENDING` / `SUPERSEDED` / 无版本行）日结就绪度聚合口径（证据见 [operability-and-ai-fault-isolation-local-acceptance-2026-12-19.md](../verifications/operability-and-ai-fault-isolation-local-acceptance-2026-12-19.md)）；readiness 调度、状态与对外契约未变。
