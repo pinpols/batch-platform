@@ -3,6 +3,7 @@ package io.github.pinpols.batch.console.domain.observability.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,15 +63,47 @@ public class ConsoleDashboardQueryService {
     private final ConsoleDashboardQueryMapper repository;
     private final TenantIdResolver tenantGuard;
     private final ConsoleQueryCacheService cacheService;
+    private final BatchDateTimeSupport dateTimeSupport;
 
     public ConsoleDashboardQueryService(
             ConsoleDashboardQueryMapper repository,
             TenantIdResolver tenantGuard,
-            ConsoleQueryCacheService cacheService) {
+            ConsoleQueryCacheService cacheService,
+            BatchDateTimeSupport dateTimeSupport) {
         this.repository = repository;
         this.tenantGuard = tenantGuard;
         this.cacheService = cacheService;
+        this.dateTimeSupport = dateTimeSupport;
     }
+
+    /**
+     * 统一按平台业务时区计算「最近 N 个业务日（含今天）」窗口。
+     *
+     * <p>rolling 用于状态聚合/SLA 等沿用历史 {@code today - days} 语义的查询；trend 用于日趋势，精确覆盖 days 个自然日；period
+     * 用于当前周期与上一周期同比。
+     */
+    private DayWindow rollingWindow(int days) {
+        LocalDate today = dateTimeSupport.currentBusinessDate();
+        return new DayWindow(today.minusDays(days), today.plusDays(1));
+    }
+
+    private DayWindow trendWindow(int days) {
+        LocalDate today = dateTimeSupport.currentBusinessDate();
+        return new DayWindow(today.minusDays(Math.max(days - 1, 0)), today.plusDays(1));
+    }
+
+    private PeriodWindow periodWindow(int days) {
+        LocalDate today = dateTimeSupport.currentBusinessDate();
+        return new PeriodWindow(today.minusDays(days - 1L), today.minusDays(days * 2L - 1L), today.plusDays(1));
+    }
+
+    private String businessZone() {
+        return dateTimeSupport.defaultBusinessZone().getId();
+    }
+
+    private record DayWindow(LocalDate startDay, LocalDate endDay) {}
+
+    private record PeriodWindow(LocalDate currentStartDay, LocalDate previousStartDay, LocalDate endDay) {}
 
     public JobStatsView jobStats(String tenantId, int days) {
         String resolved = tenantGuard.resolveTenant(tenantId);
@@ -82,14 +115,18 @@ public class ConsoleDashboardQueryService {
     }
 
     private JobStatsView loadJobStats(String resolved, int days) {
+        DayWindow rolling = rollingWindow(days);
+        DayWindow trend = trendWindow(days);
+        String zone = businessZone();
         Map<String, Long> byStatus = new LinkedHashMap<>();
         long total = 0L;
-        for (StatusCountView row : repository.jobStatusCounts(resolved, days)) {
+        for (StatusCountView row : repository.jobStatusCounts(resolved, rolling.startDay(), rolling.endDay(), zone)) {
             long count = row.count() == null ? 0L : row.count();
             byStatus.put(row.status() == null ? UNKNOWN : row.status(), count);
             total += count;
         }
-        List<DayStatusCountView> dailyTrend = repository.jobDailyTrend(resolved, days);
+        List<DayStatusCountView> dailyTrend =
+                repository.jobDailyTrend(resolved, trend.startDay(), trend.endDay(), zone);
         return new JobStatsView(byStatus, total, dailyTrend);
     }
 
@@ -103,8 +140,12 @@ public class ConsoleDashboardQueryService {
     }
 
     private TriggerStatsView loadTriggerStats(String resolved, int days) {
-        List<TypeCountView> typeCounts = repository.triggerTypeCounts(resolved, days);
-        List<DayCountView> dailyTrend = repository.triggerDailyTrend(resolved, days);
+        DayWindow rolling = rollingWindow(days);
+        DayWindow trend = trendWindow(days);
+        String zone = businessZone();
+        List<TypeCountView> typeCounts =
+                repository.triggerTypeCounts(resolved, rolling.startDay(), rolling.endDay(), zone);
+        List<DayCountView> dailyTrend = repository.triggerDailyTrend(resolved, trend.startDay(), trend.endDay(), zone);
         return new TriggerStatsView(typeCounts, dailyTrend);
     }
 
@@ -135,8 +176,13 @@ public class ConsoleDashboardQueryService {
     }
 
     private AlertTrendView loadAlertTrend(String resolved, int days) {
-        List<SeverityCountView> severityCounts = repository.alertSeverityCounts(resolved, days);
-        List<DaySeverityCountView> dailyTrend = repository.alertDailyTrend(resolved, days);
+        DayWindow rolling = rollingWindow(days);
+        DayWindow trend = trendWindow(days);
+        String zone = businessZone();
+        List<SeverityCountView> severityCounts =
+                repository.alertSeverityCounts(resolved, rolling.startDay(), rolling.endDay(), zone);
+        List<DaySeverityCountView> dailyTrend =
+                repository.alertDailyTrend(resolved, trend.startDay(), trend.endDay(), zone);
         return new AlertTrendView(severityCounts, dailyTrend);
     }
 
@@ -162,8 +208,12 @@ public class ConsoleDashboardQueryService {
         long workflowDefinitionCount = nullToZero(repository.countWorkflowDefinitions(resolved));
         long fileChannelCount = nullToZero(repository.countFileChannels(resolved));
         long fileTemplateCount = nullToZero(repository.countFileTemplates(resolved));
-        long recentJobInstanceCount = nullToZero(repository.countRecentJobInstances(resolved, days));
-        long recentFileCount = nullToZero(repository.countRecentFiles(resolved, days));
+        DayWindow rolling = rollingWindow(days);
+        String zone = businessZone();
+        long recentJobInstanceCount =
+                nullToZero(repository.countRecentJobInstances(resolved, rolling.startDay(), rolling.endDay(), zone));
+        long recentFileCount =
+                nullToZero(repository.countRecentFiles(resolved, rolling.startDay(), rolling.endDay(), zone));
         return new TenantUsageView(
                 resolved,
                 jobDefinitionCount,
@@ -189,7 +239,9 @@ public class ConsoleDashboardQueryService {
     }
 
     private SlaReportView loadSlaReport(String resolved, int days) {
-        List<SlaJobReportView> jobs = repository.slaJobReport(resolved, days);
+        DayWindow rolling = rollingWindow(days);
+        String zone = businessZone();
+        List<SlaJobReportView> jobs = repository.slaJobReport(resolved, rolling.startDay(), rolling.endDay(), zone);
         return new SlaReportView(resolved, days, jobs);
     }
 
@@ -203,7 +255,10 @@ public class ConsoleDashboardQueryService {
     }
 
     private SlaComplianceView loadSlaCompliance(String resolved, int days) {
-        SlaStatsView stats = repository.slaStats(resolved, days);
+        DayWindow rolling = rollingWindow(days);
+        DayWindow trend = trendWindow(days);
+        String zone = businessZone();
+        SlaStatsView stats = repository.slaStats(resolved, rolling.startDay(), rolling.endDay(), zone);
         Long breachedCount = stats == null ? null : stats.breached();
         Long breached = breachedCount == null ? 0L : breachedCount;
         Long onTimeCount = stats == null ? null : stats.onTime();
@@ -211,7 +266,7 @@ public class ConsoleDashboardQueryService {
         Long totalWithSlaCount = stats == null ? null : stats.totalWithSla();
         Long totalWithSla = totalWithSlaCount == null ? 0L : totalWithSlaCount;
         BigDecimal avgDurationSeconds = stats == null ? null : stats.avgDurationSeconds();
-        List<SlaDayView> dailyTrend = repository.slaDailyTrend(resolved, days);
+        List<SlaDayView> dailyTrend = repository.slaDailyTrend(resolved, trend.startDay(), trend.endDay(), zone);
         return new SlaComplianceView(breached, onTime, totalWithSla, avgDurationSeconds, dailyTrend);
     }
 
@@ -369,8 +424,12 @@ public class ConsoleDashboardQueryService {
     }
 
     private PeriodComparisonView loadPeriodComparison(String resolved, int days) {
-        JobPeriodComparisonRowView jobRow = repository.jobPeriodComparison(resolved, days);
-        AlertPeriodComparisonRowView alertRow = repository.alertPeriodComparison(resolved, days);
+        PeriodWindow window = periodWindow(days);
+        String zone = businessZone();
+        JobPeriodComparisonRowView jobRow = repository.jobPeriodComparison(
+                resolved, window.currentStartDay(), window.previousStartDay(), window.endDay(), zone);
+        AlertPeriodComparisonRowView alertRow = repository.alertPeriodComparison(
+                resolved, window.currentStartDay(), window.previousStartDay(), window.endDay(), zone);
 
         long curTotal = jobRow == null ? 0L : nullToZero(jobRow.currentTotal());
         long prevTotal = jobRow == null ? 0L : nullToZero(jobRow.previousTotal());

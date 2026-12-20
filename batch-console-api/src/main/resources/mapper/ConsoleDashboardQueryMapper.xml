@@ -187,7 +187,8 @@
                count(1)        as count
           from batch.job_instance
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
          group by instance_status
     </select>
 
@@ -197,7 +198,8 @@
                count(1)     as count
           from batch.trigger_request
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
          group by trigger_type
     </select>
 
@@ -247,13 +249,14 @@
                   worker_code asc
     </select>
 
-    <!-- 2026-07-09: 与同卡片 alertDailyTrend 一致加时间下界。 -->
+    <!-- 2026-12-21: 与日趋势一致使用平台业务时区窗口，避免数据库会话时区与业务时区跨日偏移。 -->
     <select id="alertSeverityCounts" resultMap="SeverityCountResultMap">
         select severity,
                count(1) as count
           from batch.alert_event
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
          group by severity
     </select>
 
@@ -275,38 +278,41 @@
     </select>
 
     <!-- ============================================================
-         日趋势:current_date - greatest(#{days}::int - 1, 0) 确保 days=7
-         精确包含最近 7 个自然日（含今天），避免多取 1 天。
+         日趋势:窗口由服务层按平台业务时区计算，首日/末日边界统一为业务自然日；
+         分组日期使用 created_at at time zone #{zone}，不受数据库会话时区影响。
          ============================================================ -->
 
     <select id="jobDailyTrend" resultMap="DayStatusCountResultMap">
-        select cast(created_at as date) as day,
-               instance_status          as status,
-               count(1)                 as count
+        select (created_at at time zone #{zone})::date as day,
+               instance_status                         as status,
+               count(1)                                as count
           from batch.job_instance
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - greatest(#{days}::int - 1, 0)
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
          group by day, instance_status
          order by day
     </select>
 
     <select id="triggerDailyTrend" resultMap="DayCountResultMap">
-        select cast(created_at as date) as day,
-               count(1)                 as count
+        select (created_at at time zone #{zone})::date as day,
+               count(1)                               as count
           from batch.trigger_request
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - greatest(#{days}::int - 1, 0)
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
          group by day
          order by day
     </select>
 
     <select id="alertDailyTrend" resultMap="DaySeverityCountResultMap">
-        select cast(created_at as date) as day,
+        select (created_at at time zone #{zone})::date as day,
                severity,
-               count(1)                 as count
+               count(1)                                 as count
           from batch.alert_event
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - greatest(#{days}::int - 1, 0)
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
          group by day, severity
          order by day
     </select>
@@ -314,12 +320,13 @@
     <!-- SLA 日趋势:FILTER (WHERE ...) 是 PG 9.4+ 聚合过滤语法,等价 count CASE WHEN。
          不写 CASE WHEN 是因为 FILTER 更清晰且 PG 优化器走相同路径。 -->
     <select id="slaDailyTrend" resultMap="SlaDayResultMap">
-        select cast(created_at as date) as day,
+        select (created_at at time zone #{zone})::date as day,
                count(1) filter (where deadline_at is not null and finished_at &gt; deadline_at)  as breached,
                count(1) filter (where deadline_at is not null and finished_at &lt;= deadline_at) as on_time
           from batch.job_instance
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - greatest(#{days}::int - 1, 0)
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
            and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED')
          group by day
          order by day
@@ -378,7 +385,8 @@
         select count(1)
           from batch.job_instance
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
     </select>
 
     <select id="countWorkflowDefinitions" resultType="java.lang.Long">
@@ -389,7 +397,8 @@
         select count(1)
           from batch.file_record
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
     </select>
 
     <select id="countFileChannels" resultType="java.lang.Long">
@@ -413,7 +422,8 @@
                round(avg(extract(epoch from (finished_at - started_at)))::numeric, 2) as avg_duration_seconds
           from batch.job_instance
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
            and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED')
     </select>
 
@@ -434,7 +444,8 @@
                  on d.tenant_id = i.tenant_id
                 and d.job_code = i.job_code
          where i.tenant_id = #{tenantId}
-           and i.created_at &gt;= current_date - #{days}::int
+           and i.created_at &gt;= ((#{startDay}::date)::timestamp at time zone #{zone})
+           and i.created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
            and i.instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED')
          group by i.job_code, d.job_name
          order by sla_breached desc, total_instances desc
@@ -479,26 +490,28 @@
     </select>
 
     <select id="jobPeriodComparison" resultMap="JobPeriodComparisonResultMap">
-        select count(1) filter (where created_at &gt;= current_date - (#{days}::int - 1)) as current_total,
-               count(1) filter (where created_at &lt; current_date - (#{days}::int - 1)) as previous_total,
-               count(1) filter (where created_at &gt;= current_date - (#{days}::int - 1) and instance_status in ('FAILED', 'PARTIAL_FAILED')) as current_failed,
-               count(1) filter (where created_at &lt; current_date - (#{days}::int - 1) and instance_status in ('FAILED', 'PARTIAL_FAILED')) as previous_failed,
-               count(1) filter (where created_at &gt;= current_date - (#{days}::int - 1) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null and finished_at &gt; deadline_at) as current_sla_breached,
-               count(1) filter (where created_at &lt; current_date - (#{days}::int - 1) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null and finished_at &gt; deadline_at) as previous_sla_breached,
-               count(1) filter (where created_at &gt;= current_date - (#{days}::int - 1) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null and finished_at is not null and finished_at &lt;= deadline_at) as current_sla_on_time,
-               count(1) filter (where created_at &lt; current_date - (#{days}::int - 1) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null and finished_at is not null and finished_at &lt;= deadline_at) as previous_sla_on_time,
-               count(1) filter (where created_at &gt;= current_date - (#{days}::int - 1) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null) as current_sla_total,
-               count(1) filter (where created_at &lt; current_date - (#{days}::int - 1) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null) as previous_sla_total
+        select count(1) filter (where created_at &gt;= ((#{currentStartDay}::date)::timestamp at time zone #{zone})) as current_total,
+               count(1) filter (where created_at &gt;= ((#{previousStartDay}::date)::timestamp at time zone #{zone}) and created_at &lt; ((#{currentStartDay}::date)::timestamp at time zone #{zone})) as previous_total,
+               count(1) filter (where created_at &gt;= ((#{currentStartDay}::date)::timestamp at time zone #{zone}) and instance_status in ('FAILED', 'PARTIAL_FAILED')) as current_failed,
+               count(1) filter (where created_at &gt;= ((#{previousStartDay}::date)::timestamp at time zone #{zone}) and created_at &lt; ((#{currentStartDay}::date)::timestamp at time zone #{zone}) and instance_status in ('FAILED', 'PARTIAL_FAILED')) as previous_failed,
+               count(1) filter (where created_at &gt;= ((#{currentStartDay}::date)::timestamp at time zone #{zone}) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null and finished_at &gt; deadline_at) as current_sla_breached,
+               count(1) filter (where created_at &gt;= ((#{previousStartDay}::date)::timestamp at time zone #{zone}) and created_at &lt; ((#{currentStartDay}::date)::timestamp at time zone #{zone}) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null and finished_at &gt; deadline_at) as previous_sla_breached,
+               count(1) filter (where created_at &gt;= ((#{currentStartDay}::date)::timestamp at time zone #{zone}) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null and finished_at is not null and finished_at &lt;= deadline_at) as current_sla_on_time,
+               count(1) filter (where created_at &gt;= ((#{previousStartDay}::date)::timestamp at time zone #{zone}) and created_at &lt; ((#{currentStartDay}::date)::timestamp at time zone #{zone}) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null and finished_at is not null and finished_at &lt;= deadline_at) as previous_sla_on_time,
+               count(1) filter (where created_at &gt;= ((#{currentStartDay}::date)::timestamp at time zone #{zone}) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null) as current_sla_total,
+               count(1) filter (where created_at &gt;= ((#{previousStartDay}::date)::timestamp at time zone #{zone}) and created_at &lt; ((#{currentStartDay}::date)::timestamp at time zone #{zone}) and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED') and deadline_at is not null) as previous_sla_total
           from batch.job_instance
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - (#{days}::int * 2 - 1)
+           and created_at &gt;= ((#{previousStartDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
     </select>
 
     <select id="alertPeriodComparison" resultMap="AlertPeriodComparisonResultMap">
-        select count(1) filter (where created_at &gt;= current_date - (#{days}::int - 1)) as current_total,
-               count(1) filter (where created_at &lt; current_date - (#{days}::int - 1)) as previous_total
+        select count(1) filter (where created_at &gt;= ((#{currentStartDay}::date)::timestamp at time zone #{zone})) as current_total,
+               count(1) filter (where created_at &gt;= ((#{previousStartDay}::date)::timestamp at time zone #{zone}) and created_at &lt; ((#{currentStartDay}::date)::timestamp at time zone #{zone})) as previous_total
           from batch.alert_event
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - (#{days}::int * 2 - 1)
+           and created_at &gt;= ((#{previousStartDay}::date)::timestamp at time zone #{zone})
+           and created_at &lt; ((#{endDay}::date)::timestamp at time zone #{zone})
     </select>
 </mapper>

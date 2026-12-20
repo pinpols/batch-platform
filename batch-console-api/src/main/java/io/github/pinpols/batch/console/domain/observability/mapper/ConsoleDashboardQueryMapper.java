@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.console.domain.observability.mapper;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -47,9 +48,17 @@ public interface ConsoleDashboardQueryMapper {
 
     // ── 简单聚合 ────────────────────────────────────────────────────────────────
 
-    List<StatusCountView> jobStatusCounts(@Param("tenantId") String tenantId, @Param("days") int days);
+    List<StatusCountView> jobStatusCounts(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
-    List<TypeCountView> triggerTypeCounts(@Param("tenantId") String tenantId, @Param("days") int days);
+    List<TypeCountView> triggerTypeCounts(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
     List<StatusCountView> workerStatusCounts(@Param("tenantId") String tenantId);
 
@@ -59,20 +68,40 @@ public interface ConsoleDashboardQueryMapper {
 
     List<WorkerCapacityView> workerCapacities(@Param("tenantId") String tenantId);
 
-    List<SeverityCountView> alertSeverityCounts(@Param("tenantId") String tenantId, @Param("days") int days);
+    List<SeverityCountView> alertSeverityCounts(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
     List<ExecutionProgressView> executionProgress(
             @Param("tenantId") String tenantId, @Param("jobCode") String jobCode, @Param("bizDate") String bizDate);
 
     // ── 日趋势 ──────────────────────────────────────────────────────────────────
 
-    List<DayStatusCountView> jobDailyTrend(@Param("tenantId") String tenantId, @Param("days") int days);
+    List<DayStatusCountView> jobDailyTrend(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
-    List<DayCountView> triggerDailyTrend(@Param("tenantId") String tenantId, @Param("days") int days);
+    List<DayCountView> triggerDailyTrend(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
-    List<DaySeverityCountView> alertDailyTrend(@Param("tenantId") String tenantId, @Param("days") int days);
+    List<DaySeverityCountView> alertDailyTrend(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
-    List<SlaDayView> slaDailyTrend(@Param("tenantId") String tenantId, @Param("days") int days);
+    List<SlaDayView> slaDailyTrend(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
     // ── 配置依赖反查 ────────────────────────────────────────────────────────────
 
@@ -92,11 +121,19 @@ public interface ConsoleDashboardQueryMapper {
 
     Long countJobDefinitions(@Param("tenantId") String tenantId);
 
-    Long countRecentJobInstances(@Param("tenantId") String tenantId, @Param("days") int days);
+    Long countRecentJobInstances(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
     Long countWorkflowDefinitions(@Param("tenantId") String tenantId);
 
-    Long countRecentFiles(@Param("tenantId") String tenantId, @Param("days") int days);
+    Long countRecentFiles(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
     Long countFileChannels(@Param("tenantId") String tenantId);
 
@@ -104,9 +141,17 @@ public interface ConsoleDashboardQueryMapper {
 
     // ── SLA ────────────────────────────────────────────────────────────────────
 
-    SlaStatsView slaStats(@Param("tenantId") String tenantId, @Param("days") int days);
+    SlaStatsView slaStats(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
-    List<SlaJobReportView> slaJobReport(@Param("tenantId") String tenantId, @Param("days") int days);
+    List<SlaJobReportView> slaJobReport(
+            @Param("tenantId") String tenantId,
+            @Param("startDay") LocalDate startDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
     // ── 亚日级分桶趋势 & 周期对比 ───────────────────────────────────────────────
 
@@ -125,7 +170,17 @@ public interface ConsoleDashboardQueryMapper {
             @Param("windowHours") int windowHours,
             @Param("bucketMinutes") int bucketMinutes);
 
-    JobPeriodComparisonRowView jobPeriodComparison(@Param("tenantId") String tenantId, @Param("days") int days);
+    JobPeriodComparisonRowView jobPeriodComparison(
+            @Param("tenantId") String tenantId,
+            @Param("currentStartDay") LocalDate currentStartDay,
+            @Param("previousStartDay") LocalDate previousStartDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 
-    AlertPeriodComparisonRowView alertPeriodComparison(@Param("tenantId") String tenantId, @Param("days") int days);
+    AlertPeriodComparisonRowView alertPeriodComparison(
+            @Param("tenantId") String tenantId,
+            @Param("currentStartDay") LocalDate currentStartDay,
+            @Param("previousStartDay") LocalDate previousStartDay,
+            @Param("endDay") LocalDate endDay,
+            @Param("zone") String zone);
 }

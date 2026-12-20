@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -25,6 +29,7 @@ import io.github.pinpols.batch.console.domain.observability.view.dashboard.Alert
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketSeverityCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketStatusCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.JobPeriodComparisonRowView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.JobStatsView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.PeriodComparisonView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.RealtimeTrendView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.SlaBucketView;
@@ -46,12 +51,17 @@ class ConsoleDashboardQueryServiceTest {
     @Mock
     private ConsoleQueryCacheService cacheService;
 
+    @Mock
+    private BatchDateTimeSupport dateTimeSupport;
+
     private ConsoleDashboardQueryService service;
 
     @BeforeEach
     void setUp() {
-        service = new ConsoleDashboardQueryService(repository, tenantGuard, cacheService);
+        service = new ConsoleDashboardQueryService(repository, tenantGuard, cacheService, dateTimeSupport);
         when(tenantGuard.resolveTenant("ta")).thenReturn("ta");
+        lenient().when(dateTimeSupport.currentBusinessDate()).thenReturn(LocalDate.of(2026, 12, 21));
+        lenient().when(dateTimeSupport.defaultBusinessZone()).thenReturn(ZoneId.of("Asia/Shanghai"));
         when(cacheService.getOrLoad(
                         anyString(),
                         any(),
@@ -100,11 +110,36 @@ class ConsoleDashboardQueryServiceTest {
     }
 
     @Test
+    @DisplayName("D08 日趋势:按业务时区传递明确起止业务日,避免数据库会话时区造成错日")
+    void shouldPassBusinessDateWindowToTrendQueries() {
+        when(repository.jobStatusCounts("ta", LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 22), "Asia/Shanghai"))
+                .thenReturn(List.of());
+        when(repository.jobDailyTrend("ta", LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 22), "Asia/Shanghai"))
+                .thenReturn(List.of());
+
+        JobStatsView result = service.jobStats("ta", 7);
+
+        assertThat(result.dailyTrend()).isEmpty();
+        verify(repository).jobDailyTrend("ta", LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 22), "Asia/Shanghai");
+    }
+
+    @Test
     @DisplayName("周期对比:计算增减百分比与 SLA 达标率百分点变化,上周期为 0 时百分比为空")
     void shouldComputeDeltasAndNullSafePercent_whenPeriodComparisonLoaded() {
-        when(repository.jobPeriodComparison("ta", 7))
+        when(repository.jobPeriodComparison(
+                        "ta",
+                        LocalDate.of(2026, 12, 15),
+                        LocalDate.of(2026, 12, 8),
+                        LocalDate.of(2026, 12, 22),
+                        "Asia/Shanghai"))
                 .thenReturn(new JobPeriodComparisonRowView(120L, 100L, 3L, 0L, 1L, 2L, 99L, 95L, 100L, 100L));
-        when(repository.alertPeriodComparison("ta", 7)).thenReturn(new AlertPeriodComparisonRowView(8L, 10L));
+        when(repository.alertPeriodComparison(
+                        "ta",
+                        LocalDate.of(2026, 12, 15),
+                        LocalDate.of(2026, 12, 8),
+                        LocalDate.of(2026, 12, 22),
+                        "Asia/Shanghai"))
+                .thenReturn(new AlertPeriodComparisonRowView(8L, 10L));
 
         PeriodComparisonView result = service.periodComparison("ta", 7);
 
