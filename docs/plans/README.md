@@ -8,6 +8,7 @@
 
 | 文档 | 用途 |
 |---|---|
+| [文档站角色导航分组与 AI 文档拆分方案](docs-role-nav-grouping-plan-2026-12-21.md) | 双产物文档站按角色分组导航、AI 文档三分与 AI 知识库分类权限；本地实现完成，生产四角色联验待执行 |
 | [Console AI 诊断 Harness 与模块边界](console-ai-diagnostic-harness-2026-12-12.md) | 租户与字段授权、故障隔离和独立出数、只读诊断、模块选型与试点退出条件（未实施） |
 | [基础设施客户端端口收敛评估](infra-client-port-consolidation-2026-12-12.md) | S3 / Kafka / Redis / PostgreSQL 四类客户端直连盘点与端口化守卫；换同协议产品的风险台账、整改批次与切换前检查清单 |
 | [本地钩子与 CI 门禁按需触发方案](ci-on-demand-gates-plan-2026-12-09.md) | 暂存和推送快照、门禁去重、跨入口路由与全量验收 |

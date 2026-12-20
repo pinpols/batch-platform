@@ -1,3 +1,7 @@
+---
+category: usage-guide
+---
+
 # 状态机与关键枚举
 
 ## job_instance 生命周期

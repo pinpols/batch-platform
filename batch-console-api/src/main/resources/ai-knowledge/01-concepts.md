@@ -1,3 +1,7 @@
+---
+category: usage-guide
+---
+
 # file-batch-system 核心概念与主链路
 
 ## 系统定位

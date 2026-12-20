@@ -7,7 +7,7 @@
 
 | 指标 | 数量 |
 |---|---:|
-| 生产 Java 源文件 | 3282 |
+| 生产 Java 源文件 | 3283 |
 | CGLIB 自注入类 | 0 |
 | `Map<String, Object>` 出现次数 | 2266 |
 | 含 Map 的源文件 | 427 |
@@ -34,7 +34,7 @@
 | 模块 | 生产 Java 文件 |
 |---|---:|
 | `batch-common` | 372 |
-| `batch-console-api` | 1397 |
+| `batch-console-api` | 1398 |
 | `batch-orchestrator` | 804 |
 | `batch-trigger` | 135 |
 | `batch-worker` | 469 |
@@ -56,7 +56,7 @@
 | `batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/config/TenantConfigPackageExcelApplyService.java` | 1302 |
 | `batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/excel/ConfigPackageExcelValidator.java` | 1254 |
 | `batch-console-api/src/main/java/io/github/pinpols/batch/console/application/audit/diagnosis/DefaultDiagnosisFactCollector.java` | 1201 |
-| `batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/audit/infrastructure/ai/DefaultConsoleAiApplicationService.java` | 1171 |
+| `batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/audit/infrastructure/ai/DefaultConsoleAiApplicationService.java` | 1172 |
 | `batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/replay/BatchDayReplayService.java` | 1153 |
 | `batch-console-api/src/main/java/io/github/pinpols/batch/console/application/ops/infrastructure/DefaultConsoleOrchestratorProxyService.java` | 1112 |
 | `batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/config/DefaultConsoleTenantConfigCopyService.java` | 1049 |

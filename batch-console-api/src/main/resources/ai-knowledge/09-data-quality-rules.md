@@ -1,3 +1,7 @@
+---
+category: usage-guide
+---
+
 # 数据质量(对账)规则草稿:字段规范 → ruleType → expression/threshold 写法 → 示例
 
 当用户要为某张表 / 某业务生成数据质量(对账)规则时,依据本规范输出**规则草稿建议**(JSON 或文本)。

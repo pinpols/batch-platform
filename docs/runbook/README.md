@@ -80,6 +80,7 @@
 | 28 | [gitlab-self-managed-migration.md](./gitlab-self-managed-migration.md) | GitLab Self-Managed Free + 自建 Docker Runner 迁移、隔离、验收和回滚方案 |
 | 29 | [quarterly-dependency-governance.md](./quarterly-dependency-governance.md) | 依赖持续告警、季度集中盘点、单 PR 实施与紧急漏洞例外流程 |
 | 30 | [console-ai-diagnosis-harness.md](./console-ai-diagnosis-harness.md) | Console AI 诊断 Harness 开关治理、紧急回退、可观测指标与值班排障 SOP |
+| 30a | [ai-ops-governance.md](./ai-ops-governance.md) | Console AI 模型配置、费用与限流、熔断、脱敏、知识分类权限与紧急关闭入口 |
 
 ## 专题入口
 
