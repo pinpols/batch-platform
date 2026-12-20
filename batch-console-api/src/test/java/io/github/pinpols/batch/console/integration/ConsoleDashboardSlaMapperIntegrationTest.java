@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,12 +16,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.BatchConsoleApiApplication;
 import io.github.pinpols.batch.console.domain.observability.application.contract.response.ConsoleSlaReportResponse;
 import io.github.pinpols.batch.console.domain.observability.mapper.ConsoleDashboardQueryMapper;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.AlertPeriodComparisonRowView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketSeverityCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketStatusCountView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.DayStatusCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.JobPeriodComparisonRowView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.SlaBucketView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.SlaDayView;
@@ -37,10 +41,22 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
 
     private final ConsoleDashboardQueryMapper mapper;
 
+    private final BatchDateTimeSupport dateTimeSupport;
+
     @Autowired
-    ConsoleDashboardSlaMapperIntegrationTest(JdbcTemplate jdbcTemplate, ConsoleDashboardQueryMapper mapper) {
+    ConsoleDashboardSlaMapperIntegrationTest(
+            JdbcTemplate jdbcTemplate, ConsoleDashboardQueryMapper mapper, BatchDateTimeSupport dateTimeSupport) {
         this.jdbcTemplate = jdbcTemplate;
         this.mapper = mapper;
+        this.dateTimeSupport = dateTimeSupport;
+    }
+
+    private LocalDate businessToday() {
+        return dateTimeSupport.currentBusinessDate();
+    }
+
+    private String businessZone() {
+        return dateTimeSupport.defaultBusinessZone().getId();
     }
 
     @Test
@@ -64,9 +80,11 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
         insertInstance(tenantId, definitionId, jobCode, "CANCELLED", startedAt, deadline, now.minusSeconds(120));
         insertInstance(tenantId, definitionId, jobCode, "SUCCESS_DRY_RUN", startedAt, deadline, now.minusSeconds(120));
 
-        SlaStatsView stats = mapper.slaStats(tenantId, 30);
-        List<SlaDayView> trend = mapper.slaDailyTrend(tenantId, 30);
-        List<SlaJobReportView> reports = mapper.slaJobReport(tenantId, 30);
+        LocalDate today = businessToday();
+        String zone = businessZone();
+        SlaStatsView stats = mapper.slaStats(tenantId, today.minusDays(30), today.plusDays(1), zone);
+        List<SlaDayView> trend = mapper.slaDailyTrend(tenantId, today.minusDays(29), today.plusDays(1), zone);
+        List<SlaJobReportView> reports = mapper.slaJobReport(tenantId, today.minusDays(30), today.plusDays(1), zone);
 
         assertThat(stats.totalWithSla()).isEqualTo(3L);
         assertThat(stats.breached()).isEqualTo(1L);
@@ -151,8 +169,12 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
         List<BucketStatusCountView> jobBuckets = mapper.jobBucketTrend(tenantId, 6, 15);
         List<BucketSeverityCountView> alertBuckets = mapper.alertBucketTrend(tenantId, 6, 15);
         List<SlaBucketView> slaBuckets = mapper.slaBucketTrend(tenantId, 6, 15);
-        JobPeriodComparisonRowView jobCmp = mapper.jobPeriodComparison(tenantId, 1);
-        AlertPeriodComparisonRowView alertCmp = mapper.alertPeriodComparison(tenantId, 1);
+        LocalDate today = businessToday();
+        String zone = businessZone();
+        JobPeriodComparisonRowView jobCmp =
+                mapper.jobPeriodComparison(tenantId, today, today.minusDays(1), today.plusDays(1), zone);
+        AlertPeriodComparisonRowView alertCmp =
+                mapper.alertPeriodComparison(tenantId, today, today.minusDays(1), today.plusDays(1), zone);
         List<WorkerCapacityView> capacities = mapper.workerCapacities(tenantId);
 
         assertThat(jobBuckets).isNotEmpty();
@@ -171,6 +193,68 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
         assertThat(capacities.getFirst().workerCode()).isEqualTo("w-hot");
         assertThat(capacities.getFirst().currentLoad()).isEqualTo(6);
         assertThat(capacities.getFirst().maxConcurrent()).isEqualTo(8);
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("D08 日趋势:数据库会话切到 UTC 时仍按业务时区分组日期与首尾日边界")
+    void shouldGroupDailyTrendByBusinessZoneWhenDatabaseSessionTimezoneDiffers() {
+        String tenantId = "d08-" + UUID.randomUUID();
+        String jobCode = "job-" + UUID.randomUUID();
+        LocalDate today = businessToday();
+        ZoneId zone = dateTimeSupport.defaultBusinessZone();
+        String insertDefinitionSql = """
+        insert into batch.job_definition(
+          tenant_id, job_code, job_name, job_type, schedule_type, timezone
+        ) values (?, ?, 'D08 business timezone mapper test', 'GENERAL', 'MANUAL', ?) returning id
+        """;
+        Long definitionId =
+                jdbcTemplate.queryForObject(insertDefinitionSql, Long.class, tenantId, jobCode, zone.getId());
+
+        // 模拟数据库会话时区与平台业务时区不一致（如 UTC 会话，业务时区 Asia/Shanghai）
+        jdbcTemplate.execute("set local time zone 'UTC'");
+        Instant todayStart = today.atStartOfDay(zone).toInstant();
+        insertInstanceAt(
+                tenantId,
+                definitionId,
+                jobCode,
+                "SUCCESS",
+                todayStart.minusSeconds(60),
+                todayStart.plusSeconds(3600),
+                todayStart.minusSeconds(30),
+                todayStart.minusSeconds(1));
+        insertInstanceAt(
+                tenantId,
+                definitionId,
+                jobCode,
+                "SUCCESS",
+                todayStart.plusSeconds(1800),
+                todayStart.plusSeconds(3600),
+                todayStart.plusSeconds(1830),
+                todayStart.plusSeconds(1800));
+        insertInstanceAt(
+                tenantId,
+                definitionId,
+                jobCode,
+                "SUCCESS",
+                todayStart.plusSeconds(86400),
+                todayStart.plusSeconds(90000),
+                todayStart.plusSeconds(86500),
+                todayStart.plusSeconds(86400));
+
+        List<DayStatusCountView> todayOnly = mapper.jobDailyTrend(tenantId, today, today.plusDays(1), zone.getId());
+        assertThat(todayOnly).hasSize(1);
+        assertThat(todayOnly.getFirst().day()).isEqualTo(today);
+        assertThat(todayOnly.getFirst().count()).isEqualTo(1L);
+
+        List<DayStatusCountView> twoDays =
+                mapper.jobDailyTrend(tenantId, today.minusDays(1), today.plusDays(1), zone.getId());
+        assertThat(twoDays).hasSize(2);
+        assertThat(twoDays)
+                .extracting(DayStatusCountView::day, DayStatusCountView::count)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(today.minusDays(1), 1L),
+                        org.assertj.core.groups.Tuple.tuple(today, 1L));
     }
 
     private void insertInstance(

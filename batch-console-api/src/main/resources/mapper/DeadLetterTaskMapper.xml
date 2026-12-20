@@ -28,6 +28,16 @@
         <if test="sourceType != null and sourceType != ''">
             and source_type = #{sourceType}
         </if>
+        <if test="sourceId != null">
+            and source_id = #{sourceId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and (
+                strpos(lower(coalesce(dead_letter_reason, '')), lower(#{keyword})) &gt; 0
+                or strpos(lower(coalesce(replay_status, '')), lower(#{keyword})) &gt; 0
+                or strpos(lower(coalesce(trace_id, '')), lower(#{keyword})) &gt; 0
+            )
+        </if>
         <if test="replayStatus != null and replayStatus != ''">
             and replay_status = #{replayStatus}
         </if>
@@ -51,6 +61,16 @@
         where tenant_id = #{tenantId}
         <if test="sourceType != null and sourceType != ''">
             and source_type = #{sourceType}
+        </if>
+        <if test="sourceId != null">
+            and source_id = #{sourceId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and (
+                strpos(lower(coalesce(dead_letter_reason, '')), lower(#{keyword})) &gt; 0
+                or strpos(lower(coalesce(replay_status, '')), lower(#{keyword})) &gt; 0
+                or strpos(lower(coalesce(trace_id, '')), lower(#{keyword})) &gt; 0
+            )
         </if>
         <if test="replayStatus != null and replayStatus != ''">
             and replay_status = #{replayStatus}
