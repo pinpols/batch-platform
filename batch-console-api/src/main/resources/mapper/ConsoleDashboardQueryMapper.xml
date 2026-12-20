@@ -275,8 +275,8 @@
     </select>
 
     <!-- ============================================================
-         日趋势:current_date - #{days} 在 PG 是 date - integer 操作,
-         参数显式 ::int 避免类型推断歧义。
+         日趋势:current_date - greatest(#{days}::int - 1, 0) 确保 days=7
+         精确包含最近 7 个自然日（含今天），避免多取 1 天。
          ============================================================ -->
 
     <select id="jobDailyTrend" resultMap="DayStatusCountResultMap">
@@ -285,7 +285,7 @@
                count(1)                 as count
           from batch.job_instance
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= current_date - greatest(#{days}::int - 1, 0)
          group by day, instance_status
          order by day
     </select>
@@ -295,7 +295,7 @@
                count(1)                 as count
           from batch.trigger_request
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= current_date - greatest(#{days}::int - 1, 0)
          group by day
          order by day
     </select>
@@ -306,7 +306,7 @@
                count(1)                 as count
           from batch.alert_event
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= current_date - greatest(#{days}::int - 1, 0)
          group by day, severity
          order by day
     </select>
@@ -319,7 +319,7 @@
                count(1) filter (where deadline_at is not null and finished_at &lt;= deadline_at) as on_time
           from batch.job_instance
          where tenant_id = #{tenantId}
-           and created_at &gt;= current_date - #{days}::int
+           and created_at &gt;= current_date - greatest(#{days}::int - 1, 0)
            and instance_status in ('SUCCESS', 'FAILED', 'PARTIAL_FAILED')
          group by day
          order by day
