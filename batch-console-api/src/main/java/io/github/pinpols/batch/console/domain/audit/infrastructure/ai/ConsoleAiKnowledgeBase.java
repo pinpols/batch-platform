@@ -30,6 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.console.config.ConsoleAiProperties;
+import io.github.pinpols.batch.console.domain.audit.service.ConsoleAiKnowledgeCategory;
 import io.github.pinpols.batch.console.domain.audit.service.ConsoleAiRetrievalPolicy;
 
 /**
@@ -59,10 +60,10 @@ public class ConsoleAiKnowledgeBase {
     private static final Pattern CJK_RUN_PATTERN = Pattern.compile("[\\u4e00-\\u9fff]{2,}");
     private static final Pattern H2_SPLIT_PATTERN = Pattern.compile("(?m)(?=^##\\s+)");
     private static final Pattern SAFE_SOURCE_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\.md$");
-
-    /** 仅对平台级角色（ROLE_ADMIN / ROLE_AUDITOR）开放检索的平台运维与工程治理语料。 */
-    private static final Set<String> PLATFORM_ONLY_SOURCES =
-            Set.of("07-cluster-stuck.md", "10-engineering-governance.md");
+    private static final Pattern FRONTMATTER_PATTERN =
+            Pattern.compile("\\A---\\r?\\n(.*?)\\r?\\n---\\r?\\n?", Pattern.DOTALL);
+    private static final Pattern FRONTMATTER_CATEGORY_PATTERN =
+            Pattern.compile("(?m)^category\\s*:\\s*([A-Za-z0-9_-]+)\\s*$");
 
     private final ObjectProvider<EmbeddingModel> embeddingModelProvider;
     private final ConsoleAiProperties properties;
@@ -128,8 +129,25 @@ public class ConsoleAiKnowledgeBase {
         return lexicalHits.size() <= limit ? lexicalHits : lexicalHits.subList(0, limit);
     }
 
-    static boolean isSourceAllowed(String source, boolean allowPlatformKnowledge) {
-        return allowPlatformKnowledge || !PLATFORM_ONLY_SOURCES.contains(source);
+    static boolean isSourceAllowed(ConsoleAiKnowledgeCategory category, boolean allowPlatformKnowledge) {
+        return allowPlatformKnowledge || !category.platformOnly();
+    }
+
+    /** 解析内置知识文档的 YAML front matter 分类并剥离 front matter，正文才进入索引与提示词。 */
+    static ParsedKnowledge parseKnowledge(String raw) {
+        if (raw == null) {
+            return new ParsedKnowledge("", ConsoleAiKnowledgeCategory.UNCLASSIFIED);
+        }
+        String normalized = raw.replace("\r\n", "\n");
+        Matcher matcher = FRONTMATTER_PATTERN.matcher(normalized);
+        if (!matcher.find()) {
+            return new ParsedKnowledge(normalized, ConsoleAiKnowledgeCategory.UNCLASSIFIED);
+        }
+        String frontmatter = matcher.group(1);
+        String body = normalized.substring(matcher.end());
+        Matcher categoryMatcher = FRONTMATTER_CATEGORY_PATTERN.matcher(frontmatter);
+        String categoryKey = categoryMatcher.find() ? categoryMatcher.group(1) : null;
+        return new ParsedKnowledge(body, ConsoleAiKnowledgeCategory.fromKey(categoryKey));
     }
 
     private List<Snippet> fuseHybrid(List<Snippet> vectorHits, List<Snippet> lexicalHits, int limit) {
@@ -182,7 +200,7 @@ public class ConsoleAiKnowledgeBase {
             return null;
         }
         return chunks.stream()
-                .filter(chunk -> isSourceAllowed(chunk.source(), allowPlatformKnowledge))
+                .filter(chunk -> isSourceAllowed(chunk.category(), allowPlatformKnowledge))
                 .map(chunk -> {
                     String source = chunk.source();
                     String text = chunk.text();
@@ -218,7 +236,7 @@ public class ConsoleAiKnowledgeBase {
         Map<String, Double> hintTerms = EmptyValues.hasText(contextHint) ? extractWeightedTerms(contextHint) : Map.of();
         int limit = Math.max(candidateLimit, 1);
         return sections.stream()
-                .filter(section -> isSourceAllowed(section.source(), allowPlatformKnowledge))
+                .filter(section -> isSourceAllowed(section.category(), allowPlatformKnowledge))
                 .map(section -> {
                     double baseScore = scoreLexical(section, queryTerms, totalQueryWeight);
                     double boostedScore = baseScore >= LEXICAL_MIN_SCORE && EmptyValues.isNotEmpty(hintTerms)
@@ -281,8 +299,11 @@ public class ConsoleAiKnowledgeBase {
         List<Chunk> chunks = new ArrayList<>(documents.size());
         for (int i = 0; i < documents.size() && i < vectors.size(); i++) {
             Object source = documents.get(i).getMetadata().get("source");
+            Object category = documents.get(i).getMetadata().get("category");
             String chunkSource = source == null ? "knowledge" : source.toString();
-            chunks.add(new Chunk(chunkSource, texts.get(i), vectors.get(i)));
+            ConsoleAiKnowledgeCategory chunkCategory =
+                    ConsoleAiKnowledgeCategory.fromKey(category == null ? null : category.toString());
+            chunks.add(new Chunk(chunkSource, texts.get(i), vectors.get(i), chunkCategory));
         }
         log.info(
                 "console AI RAG: vector knowledge base built, {} chunk(s) from {} location(s)",
@@ -315,7 +336,11 @@ public class ConsoleAiKnowledgeBase {
                     continue;
                 }
                 String source = resource.getFilename() == null ? location : resource.getFilename();
-                sections.addAll(splitMarkdownSections(source, text));
+                ParsedKnowledge parsed = parseKnowledge(text);
+                if (EmptyValues.isBlank(parsed.body())) {
+                    continue;
+                }
+                sections.addAll(splitMarkdownSections(source, parsed.body(), parsed.category()));
             }
         }
         log.info(
@@ -325,7 +350,8 @@ public class ConsoleAiKnowledgeBase {
         return List.copyOf(sections);
     }
 
-    private static List<LexicalSection> splitMarkdownSections(String source, String raw) {
+    private static List<LexicalSection> splitMarkdownSections(
+            String source, String raw, ConsoleAiKnowledgeCategory category) {
         String normalized = raw.replace("\r\n", "\n").trim();
         if (EmptyValues.isEmpty(normalized)) {
             return List.of();
@@ -341,10 +367,10 @@ public class ConsoleAiKnowledgeBase {
             String enriched =
                     (!trimmed.startsWith("# ") && !EmptyValues.isEmpty(docTitle)) ? docTitle + "\n" + trimmed : trimmed;
             if (enriched.length() <= MAX_SECTION_CHARS) {
-                results.add(buildLexicalSection(source, docTitle, enriched));
+                results.add(buildLexicalSection(source, docTitle, enriched, category));
             } else {
                 for (String sub : splitOversizedSection(enriched)) {
-                    results.add(buildLexicalSection(source, docTitle, sub));
+                    results.add(buildLexicalSection(source, docTitle, sub, category));
                 }
             }
         }
@@ -381,12 +407,13 @@ public class ConsoleAiKnowledgeBase {
         return firstLine.startsWith("#") ? firstLine : "";
     }
 
-    private static LexicalSection buildLexicalSection(String source, String docTitle, String text) {
+    private static LexicalSection buildLexicalSection(
+            String source, String docTitle, String text, ConsoleAiKnowledgeCategory category) {
         String headingLine = extractSectionHeading(text);
         Set<String> headingTerms = extractWeightedTerms(docTitle + " " + headingLine + " " + source)
                 .keySet();
         Map<String, Integer> bodyFreq = countTerms(text);
-        return new LexicalSection(source, text, headingTerms, bodyFreq);
+        return new LexicalSection(source, text, headingTerms, bodyFreq, category);
     }
 
     private static String extractSectionHeading(String sectionText) {
@@ -483,8 +510,13 @@ public class ConsoleAiKnowledgeBase {
                     continue;
                 }
                 String source = resource.getFilename() == null ? location : resource.getFilename();
-                Map<String, Object> metadata = Map.of("source", source);
-                Document sourceDocument = new Document(text, metadata);
+                ParsedKnowledge parsed = parseKnowledge(text);
+                if (EmptyValues.isBlank(parsed.body())) {
+                    continue;
+                }
+                Map<String, Object> metadata =
+                        Map.of("source", source, "category", parsed.category().key());
+                Document sourceDocument = new Document(parsed.body(), metadata);
                 List<Document> sourceDocuments = List.of(sourceDocument);
                 List<Document> splitDocuments = splitter.apply(sourceDocuments);
                 documents.addAll(splitDocuments);
@@ -517,7 +549,8 @@ public class ConsoleAiKnowledgeBase {
      * 只读读取单篇内置知识库 Markdown 原文，供前端点击「参考来源」胶囊时安全渲染查阅。
      * 仅允许命中 {@code properties.getRag().getLocations()} 实际解析出的白名单文件名，杜绝路径穿越。
      */
-    public static Optional<KnowledgeDocument> loadDocument(ConsoleAiProperties properties, String sourceName) {
+    public static Optional<KnowledgeDocument> loadDocument(
+            ConsoleAiProperties properties, String sourceName, boolean allowPlatformKnowledge) {
         if (properties == null || EmptyValues.isBlank(sourceName)) {
             return Optional.empty();
         }
@@ -540,7 +573,12 @@ public class ConsoleAiKnowledgeBase {
                     continue;
                 }
                 try (InputStream input = resource.getInputStream()) {
-                    String content = new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
+                    String raw = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                    ParsedKnowledge parsed = parseKnowledge(raw);
+                    if (!isSourceAllowed(parsed.category(), allowPlatformKnowledge)) {
+                        return Optional.empty();
+                    }
+                    String content = parsed.body().trim();
                     if (EmptyValues.isBlank(content)) {
                         return Optional.empty();
                     }
@@ -564,9 +602,15 @@ public class ConsoleAiKnowledgeBase {
     /** 单篇知识库文档只读视图（用于前端安全渲染查阅）。 */
     public record KnowledgeDocument(String source, String title, String content) {}
 
+    record ParsedKnowledge(String body, ConsoleAiKnowledgeCategory category) {}
+
     @SuppressWarnings("java:S6218")
-    private record Chunk(String source, String text, float[] vector) {}
+    private record Chunk(String source, String text, float[] vector, ConsoleAiKnowledgeCategory category) {}
 
     private record LexicalSection(
-            String source, String text, Set<String> headingTerms, Map<String, Integer> bodyTermFrequency) {}
+            String source,
+            String text,
+            Set<String> headingTerms,
+            Map<String, Integer> bodyTermFrequency,
+            ConsoleAiKnowledgeCategory category) {}
 }

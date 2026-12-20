@@ -17,12 +17,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import io.github.pinpols.batch.common.enums.JobInstanceStatus;
 import io.github.pinpols.batch.common.enums.PartitionStatus;
 import io.github.pinpols.batch.common.enums.TaskStatus;
 import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
 import io.github.pinpols.batch.console.config.ConsoleAiProperties;
+import io.github.pinpols.batch.console.domain.audit.service.ConsoleAiKnowledgeCategory;
 import io.github.pinpols.batch.console.domain.audit.service.ConsoleAiRetrievalPolicy;
 
 @DisplayName("AI 知识库检索:排序结果、降级开关与语料一致性")
@@ -72,32 +75,77 @@ class ConsoleAiKnowledgeBaseTest {
     @DisplayName("知识文档源名:合法 Markdown 可读取,路径穿越与非白名单字符返回空")
     void shouldLoadKnowledgeDocumentSafely() {
         ConsoleAiProperties properties = new ConsoleAiProperties();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "../secret.md"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "../secret.md", true))
                 .isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "..secret.md"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "..secret.md", true))
                 .isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "/etc/passwd"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "/etc/passwd", true))
                 .isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "/abs/06-failure-root-causes.md"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "/abs/06-failure-root-causes.md", true))
                 .isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "subdir/06-failure-root-causes.md"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "subdir/06-failure-root-causes.md", true))
                 .isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "06-failure-root-causes.txt"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "06-failure-root-causes.txt", true))
                 .isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "application.yml"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "application.yml", true))
                 .isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "   ")).isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, null)).isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(null, "06-failure-root-causes.md"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "   ", true)).isEmpty();
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, null, true)).isEmpty();
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(null, "06-failure-root-causes.md", true))
                 .isEmpty();
-        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "06-failure-root-causes.md"))
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "06-failure-root-causes.md", false))
                 .isPresent()
                 .get()
                 .satisfies(document -> {
                     assertThat(document.source()).isEqualTo("06-failure-root-causes.md");
                     assertThat(document.title()).isNotBlank();
-                    assertThat(document.content()).isNotBlank();
+                    assertThat(document.content()).isNotBlank().doesNotStartWith("---");
                 });
+    }
+
+    @Test
+    @DisplayName("知识文档读取遵循分类权限：平台运维/治理文档仅平台角色可读，使用指南所有获授权角色可读")
+    void shouldEnforceKnowledgeCategoryVisibility_whenLoadingDocument() {
+        ConsoleAiProperties properties = new ConsoleAiProperties();
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "05-operations.md", false))
+                .isEmpty();
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "07-cluster-stuck.md", false))
+                .isEmpty();
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "10-engineering-governance.md", false))
+                .isEmpty();
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "07-cluster-stuck.md", true))
+                .isPresent();
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "10-engineering-governance.md", true))
+                .isPresent();
+        assertThat(ConsoleAiKnowledgeBase.loadDocument(properties, "01-concepts.md", false))
+                .isPresent();
+    }
+
+    @Test
+    @DisplayName("知识分类缺失或未知时 fail-closed 为平台级分类，所有内置语料均声明合法分类")
+    void shouldFailClosedUnknownCategory_andDeclareCategoryForEveryKnowledgeDocument() throws IOException {
+        assertThat(ConsoleAiKnowledgeCategory.fromKey(null)).isEqualTo(ConsoleAiKnowledgeCategory.UNCLASSIFIED);
+        assertThat(ConsoleAiKnowledgeCategory.fromKey(" ")).isEqualTo(ConsoleAiKnowledgeCategory.UNCLASSIFIED);
+        assertThat(ConsoleAiKnowledgeCategory.fromKey("unknown")).isEqualTo(ConsoleAiKnowledgeCategory.UNCLASSIFIED);
+        assertThat(ConsoleAiKnowledgeCategory.UNCLASSIFIED.platformOnly()).isTrue();
+        assertThat(ConsoleAiKnowledgeCategory.USAGE_GUIDE.platformOnly()).isFalse();
+        assertThat(ConsoleAiKnowledgeCategory.OPS_GOVERNANCE.platformOnly()).isTrue();
+        assertThat(ConsoleAiKnowledgeCategory.TECHNICAL_ARCHITECTURE.platformOnly())
+                .isTrue();
+
+        Resource[] resources = new PathMatchingResourcePatternResolver().getResources("classpath:ai-knowledge/*.md");
+        assertThat(resources).isNotEmpty();
+        for (Resource resource : resources) {
+            String raw;
+            try (var input = resource.getInputStream()) {
+                raw = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            ConsoleAiKnowledgeBase.ParsedKnowledge parsed = ConsoleAiKnowledgeBase.parseKnowledge(raw);
+            assertThat(parsed.category())
+                    .as("knowledge document %s category", resource.getFilename())
+                    .isNotEqualTo(ConsoleAiKnowledgeCategory.UNCLASSIFIED);
+            assertThat(parsed.body()).doesNotStartWith("---").contains("# ");
+        }
     }
 
     @Test
@@ -246,7 +294,7 @@ class ConsoleAiKnowledgeBaseTest {
     }
 
     @Test
-    @DisplayName("租户角色禁止检索平台运维与工程治理语料(07-cluster-stuck / 10-engineering-governance)，平台角色正常命中")
+    @DisplayName("租户角色禁止检索平台运维与工程治理语料(05-operations / 07-cluster-stuck / 10-engineering-governance)，平台角色正常命中")
     void shouldFilterPlatformOnlyKnowledgeSourcesForTenantRoles() {
         ConsoleAiKnowledgeBase lexicalOnly = new ConsoleAiKnowledgeBase(providerOf(null), propertiesWithRag(true));
         ConsoleAiKnowledgeBase hybrid =
@@ -255,10 +303,10 @@ class ConsoleAiKnowledgeBaseTest {
 
         for (ConsoleAiKnowledgeBase kb : List.of(lexicalOnly, hybrid)) {
             List<ConsoleAiKnowledgeBase.Snippet> tenantHits =
-                    kb.retrieve("EmptyValues ai-knowledge 工程护栏 集群卡住", null, retrieve, false);
+                    kb.retrieve("EmptyValues ai-knowledge 工程护栏 集群卡住 运维脚本 openai-compatible", null, retrieve, false);
             assertThat(tenantHits)
                     .extracting(ConsoleAiKnowledgeBase.Snippet::source)
-                    .doesNotContain("07-cluster-stuck.md", "10-engineering-governance.md");
+                    .doesNotContain("05-operations.md", "07-cluster-stuck.md", "10-engineering-governance.md");
 
             List<ConsoleAiKnowledgeBase.Snippet> platformHits =
                     kb.retrieve("EmptyValues ai-knowledge 工程护栏", null, retrieve, true);

@@ -1,3 +1,7 @@
+---
+category: usage-guide
+---
+
 # 常见故障:症状 → 原因 → 处理
 
 ## job_instance 卡在 CREATED、不前进、Kafka lag 为零
