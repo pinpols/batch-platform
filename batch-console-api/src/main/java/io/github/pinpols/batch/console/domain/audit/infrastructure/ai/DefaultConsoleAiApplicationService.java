@@ -710,7 +710,8 @@ public class DefaultConsoleAiApplicationService implements ConsoleAiApplicationS
 
     @Override
     public ConsoleAiApplicationService.KnowledgeDocument knowledgeDocument(String source) {
-        return ConsoleAiKnowledgeBase.loadDocument(aiProperties, source)
+        boolean platformKnowledgeAllowed = authorizationService.isCurrentUserPlatformRole();
+        return ConsoleAiKnowledgeBase.loadDocument(aiProperties, source, platformKnowledgeAllowed)
                 .map(document -> new ConsoleAiApplicationService.KnowledgeDocument(
                         document.source(), document.title(), document.content()))
                 .orElseThrow(() -> BizException.of(ResultCode.NOT_FOUND, "error.common.not_found"));
