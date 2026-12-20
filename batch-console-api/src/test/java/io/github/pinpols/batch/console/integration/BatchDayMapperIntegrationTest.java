@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -514,6 +515,125 @@ class BatchDayMapperIntegrationTest extends AbstractIntegrationTest {
         assertThat(fires.getLast().fireKind()).isEqualTo("READINESS_RETRY");
         assertThat(mapper.selectScheduledOccurrenceFires(otherTenantId, calendarCode, bizDate))
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("未实例化应办按 occurrence × JOB 节点判重，已实例化与演练运行不计入")
+    void shouldCountUninstantiatedJobObligationsOnlyForRequestedTenantAndDate() {
+        String tenantId = unique("tenant");
+        String otherTenantId = unique("tenant");
+        String calendarCode = unique("calendar");
+        LocalDate bizDate = LocalDate.of(2026, 9, 9);
+
+        Long twoNodeWorkflow = insertWorkflowWithJobNodes(tenantId, calendarCode, "wf-two", "JOB_A", "JOB_B");
+        insertScheduledOccurrenceRow(tenantId, twoNodeWorkflow, calendarCode, bizDate, null);
+
+        Long instantiatedWorkflow = insertWorkflowWithJobNodes(tenantId, calendarCode, "wf-done", "JOB_C");
+        Long doneDefinition = insertJobDefinition(tenantId, calendarCode, "JOB_C");
+        insertJobInstance(tenantId, doneDefinition, "JOB_C", bizDate, "SUCCESS", false);
+        Long doneInstanceId = jdbcTemplate.queryForObject(
+                "select id from batch.job_instance where tenant_id = ? and job_code = 'JOB_C'", Long.class, tenantId);
+        Long doneRequestId = insertTriggerRequest(tenantId, instantiatedWorkflow, bizDate, false);
+        insertScheduledOccurrenceRow(tenantId, instantiatedWorkflow, calendarCode, bizDate, doneRequestId);
+        Long doneRunId = insertWorkflowRun(tenantId, instantiatedWorkflow, bizDate, doneRequestId, false);
+        final String insertNodeRunSql = """
+                insert into batch.workflow_node_run (workflow_run_id, node_code, node_type, node_status, job_instance_id)
+                values (?, 'JOB_C', 'JOB', 'SUCCESS', ?)
+                """;
+        jdbcTemplate.update(insertNodeRunSql, doneRunId, doneInstanceId);
+
+        Long dryRunWorkflow = insertWorkflowWithJobNodes(tenantId, calendarCode, "wf-dry", "JOB_D");
+        Long dryRequestId = insertTriggerRequest(tenantId, dryRunWorkflow, bizDate, true);
+        insertScheduledOccurrenceRow(tenantId, dryRunWorkflow, calendarCode, bizDate, dryRequestId);
+        insertWorkflowRun(tenantId, dryRunWorkflow, bizDate, dryRequestId, true);
+
+        Long otherTenantWorkflow = insertWorkflowWithJobNodes(otherTenantId, calendarCode, "wf-other", "JOB_E");
+        insertScheduledOccurrenceRow(otherTenantId, otherTenantWorkflow, calendarCode, bizDate, null);
+        Long otherDateWorkflow = insertWorkflowWithJobNodes(tenantId, calendarCode, "wf-other-date", "JOB_F");
+        insertScheduledOccurrenceRow(tenantId, otherDateWorkflow, calendarCode, bizDate.plusDays(1), null);
+
+        assertThat(mapper.countUninstantiatedScheduledOccurrences(tenantId, bizDate))
+                .isEqualTo(3L);
+    }
+
+    private Long insertWorkflowWithJobNodes(
+            String tenantId, String calendarCode, String workflowCode, String... jobNodeCodes) {
+        final String insertWorkflowSql = """
+                insert into batch.workflow_definition
+                (tenant_id, workflow_code, workflow_name, workflow_type, version, enabled, calendar_code)
+                values (?, ?, ?, 'DAG', 1, true, ?) returning id
+                """;
+        Long workflowId = jdbcTemplate.queryForObject(
+                insertWorkflowSql, Long.class, tenantId, workflowCode, workflowCode, calendarCode);
+        final String insertWorkflowNodeSql = """
+                insert into batch.workflow_node
+                (workflow_definition_id, tenant_id, node_code, node_name, node_type)
+                values (?, ?, ?, ?, 'JOB')
+                """;
+        for (String nodeCode : jobNodeCodes) {
+            jdbcTemplate.update(insertWorkflowNodeSql, workflowId, tenantId, nodeCode, nodeCode);
+        }
+        return workflowId;
+    }
+
+    private void insertScheduledOccurrenceRow(
+            String tenantId, Long workflowId, String calendarCode, LocalDate bizDate, Long requestRowId) {
+        String requestId = requestRowId == null
+                ? null
+                : jdbcTemplate.queryForObject(
+                        "select request_id from batch.trigger_request where tenant_id = ? and id = ?",
+                        String.class,
+                        tenantId,
+                        requestRowId);
+        final String insertOccurrenceSql = """
+                insert into batch.scheduled_occurrence
+                (tenant_id, workflow_definition_id, workflow_code, schedule_version, calendar_code,
+                 scheduled_fire_time, biz_date, occurrence_status, request_id)
+                values (?, ?,
+                        (select workflow_code from batch.workflow_definition where tenant_id = ? and id = ?),
+                        1, ?, ?, ?, 'REQUESTED', ?)
+                """;
+        Timestamp scheduledFireTime =
+                Timestamp.from(bizDate.atStartOfDay(ZoneOffset.UTC).toInstant());
+        jdbcTemplate.update(
+                insertOccurrenceSql,
+                tenantId,
+                workflowId,
+                tenantId,
+                workflowId,
+                calendarCode,
+                scheduledFireTime,
+                bizDate,
+                requestId);
+    }
+
+    private Long insertTriggerRequest(String tenantId, Long workflowId, LocalDate bizDate, boolean dryRun) {
+        final String insertTriggerRequestSql = """
+                insert into batch.trigger_request
+                (tenant_id, request_id, trigger_type, workflow_definition_id, biz_date,
+                 dedup_key, request_status, dry_run, launch_payload)
+                values (?, ?, 'SCHEDULED', ?, ?, ?, 'LAUNCHED', ?, '{}'::jsonb) returning id
+                """;
+        return jdbcTemplate.queryForObject(
+                insertTriggerRequestSql,
+                Long.class,
+                tenantId,
+                unique("request"),
+                workflowId,
+                bizDate,
+                unique("dedup"),
+                dryRun);
+    }
+
+    private Long insertWorkflowRun(
+            String tenantId, Long workflowId, LocalDate bizDate, Long requestRowId, boolean dryRun) {
+        final String insertWorkflowRunSql = """
+                insert into batch.workflow_run
+                (tenant_id, workflow_definition_id, biz_date, run_status, trigger_request_id, dry_run)
+                values (?, ?, ?, 'RUNNING', ?, ?) returning id
+                """;
+        return jdbcTemplate.queryForObject(
+                insertWorkflowRunSql, Long.class, tenantId, workflowId, bizDate, requestRowId, dryRun);
     }
 
     private void insertScheduledOccurrence(
