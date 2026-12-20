@@ -4,7 +4,7 @@
 
 高可靠、多租户的分布式批处理调度与编排平台。将控制面与执行面彻底解耦：平台专注状态机、DAG 编排、可靠派发与全链路观测，业务执行由租户自托管 Worker（多语言 SDK）水平承载，同时提供开箱即用的标准文件流水线 Worker。
 
-[![PR Gate](https://github.com/pinpols/file-batch-system/actions/workflows/pr-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/file-batch-system/actions/workflows/pr-gate.yml?query=branch%3Amain)
+[![PR Gate](https://github.com/pinpols/file-batch-system/actions/workflows/pr-gate.yml/badge.svg?event=pull_request)](https://github.com/pinpols/file-batch-system/actions/workflows/pr-gate.yml?query=event%3Apull_request)
 [![Full CI](https://github.com/pinpols/file-batch-system/actions/workflows/full-ci-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/file-batch-system/actions/workflows/full-ci-gate.yml?query=branch%3Amain)
 [![Daily Strict](https://github.com/pinpols/file-batch-system/actions/workflows/daily-sim-strict-validation.yml/badge.svg?branch=main)](https://github.com/pinpols/file-batch-system/actions/workflows/daily-sim-strict-validation.yml?query=branch%3Amain)
 
