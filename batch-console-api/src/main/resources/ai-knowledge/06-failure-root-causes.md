@@ -1,3 +1,7 @@
+---
+category: usage-guide
+---
+
 # 失败分类(failureClass)→ 常见根因与排查
 
 实例/任务失败会被 orchestrator 侧 `FailureClassifier` 归一到一个 `failureClass`(枚举 `FailureClass`),

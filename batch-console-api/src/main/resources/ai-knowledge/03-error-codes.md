@@ -1,3 +1,7 @@
+---
+category: usage-guide
+---
+
 # 错误码约定与常见错误码
 
 ## 约定

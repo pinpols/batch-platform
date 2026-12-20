@@ -1,3 +1,7 @@
+---
+category: ops-governance
+---
+
 # 工程治理与发布门禁
 
 Console AI 可以回答本仓库工程治理、发布门禁和本地排障入口相关问题，但边界仍是**只读说明与建议**。AI 不代执行脚本、不创建发布 tag、不修改配置、不合并 PR。
@@ -9,6 +13,7 @@ Console AI 可以回答本仓库工程治理、发布门禁和本地排障入口
 - 历史审计、一次性报告和过期快照进入 `docs/archive/`，不作为当前状态引用。
 - 文档结构和链接由 `scripts/ci/check-docs-structure.py` 检查；仓库卫生由 `scripts/ci/check-repository-hygiene.py` 检查。
 - Console AI 默认知识库是 `batch-console-api/src/main/resources/ai-knowledge/*.md`。这些文件是稳定事实摘要,不是完整文档镜像;变更主链、状态枚举、插件边界、运维入口、发布门禁时要同步更新对应语料。
+- 每篇知识文档首部 YAML front matter 的 `category` 声明知识分类:`usage-guide` 面向所有获授权 AI 用户,`ops-governance` 与 `technical-architecture` 仅平台角色可检索与读取;缺失或未知分类按平台级 fail-closed。
 
 ## 变更记录与版本
 - 有发布影响的功能、外部契约、配置默认值、部署、迁移、安全修复、重要缺陷或可验证性能变化，必须更新 `CHANGELOG.md` 的 `[Unreleased]`。
