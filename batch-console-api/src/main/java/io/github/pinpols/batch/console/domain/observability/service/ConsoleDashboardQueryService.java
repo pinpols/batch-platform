@@ -84,17 +84,25 @@ public class ConsoleDashboardQueryService {
      */
     private DayWindow rollingWindow(int days) {
         LocalDate today = dateTimeSupport.currentBusinessDate();
-        return new DayWindow(today.minusDays(days), today.plusDays(1));
+        LocalDate startDay = today.minusDays(days);
+        LocalDate endDay = today.plusDays(1);
+        return new DayWindow(startDay, endDay);
     }
 
     private DayWindow trendWindow(int days) {
         LocalDate today = dateTimeSupport.currentBusinessDate();
-        return new DayWindow(today.minusDays(Math.max(days - 1, 0)), today.plusDays(1));
+        int offsetDays = Math.max(days - 1, 0);
+        LocalDate startDay = today.minusDays(offsetDays);
+        LocalDate endDay = today.plusDays(1);
+        return new DayWindow(startDay, endDay);
     }
 
     private PeriodWindow periodWindow(int days) {
         LocalDate today = dateTimeSupport.currentBusinessDate();
-        return new PeriodWindow(today.minusDays(days - 1L), today.minusDays(days * 2L - 1L), today.plusDays(1));
+        LocalDate currentStartDay = today.minusDays(days - 1L);
+        LocalDate previousStartDay = today.minusDays(days * 2L - 1L);
+        LocalDate endDay = today.plusDays(1);
+        return new PeriodWindow(currentStartDay, previousStartDay, endDay);
     }
 
     private String businessZone() {
