@@ -7092,9 +7092,11 @@ class WorkflowOccurrenceCatchUpApprovalE2eIT extends AbstractIntegrationTest {
             await().atMost(Duration.ofSeconds(30))
                     .pollInterval(Duration.ofMillis(100))
                     .untilAsserted(() -> {
-                        String selectedNodeStatus =
-                                jdbcTemplate.queryForObject(selectNodeStatusSql, String.class, workflowRunId);
-                        assertThat(selectedNodeStatus).isEqualTo("WAITING_DEPENDENCY");
+                        // workflow_run 与其 JOB 节点行不在同一时刻可见，queryForObject 对 0 行抛
+                        // EmptyResultDataAccessException 会绕过 Awaitility 重试，按列表断言等待节点落库。
+                        List<String> selectedNodeStatuses =
+                                jdbcTemplate.queryForList(selectNodeStatusSql, String.class, workflowRunId);
+                        assertThat(selectedNodeStatuses).containsExactly("WAITING_DEPENDENCY");
                     });
 
             String sourceBusinessKey = "job:" + source.jobCode() + ":" + crossDayBizDate.minusDays(1);
