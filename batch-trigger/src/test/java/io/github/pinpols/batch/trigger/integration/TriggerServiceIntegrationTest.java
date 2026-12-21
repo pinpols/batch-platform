@@ -2220,6 +2220,60 @@ class TriggerServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("暂停日程后遗留的 MISFIRE_PENDING 在恢复 fire 被拒时终结为 MISFIRE_SKIPPED,不再重建恢复任务")
+    void shouldTerminateMisfireThatCannotBeRecoveredAfterSchedulePaused() {
+        final String updateWorkflowDefinitionSql = """
+      update batch.workflow_definition\s\
+      set schedule_type='CRON', schedule_expr='0 0 4 * * ?', timezone='UTC', trigger_mode='SCHEDULED',\s\
+      schedule_enabled=false, calendar_code='test_cal' where tenant_id='t1' and id=?\
+      """;
+        final String selectWorkflowCodeSql = """
+      select workflow_code from batch.workflow_definition where tenant_id='t1' and id=?
+      """;
+        final String insertOccurrenceSql = """
+      insert into batch.scheduled_occurrence (tenant_id, workflow_definition_id, workflow_code,\s\
+      schedule_version, calendar_code, scheduled_fire_time, biz_date, occurrence_status)\s\
+      values ('t1', ?, ?, 1, 'test_cal', ?, ?, 'MISFIRE_PENDING')\
+      """;
+        final String selectOccurrenceStatusSql = """
+      select occurrence_status from batch.scheduled_occurrence where tenant_id='t1'\s\
+      and workflow_definition_id=? and scheduled_fire_time=?\
+      """;
+        final String selectRequestCountSql = """
+      select count(*) from batch.trigger_request where tenant_id='t1' and workflow_definition_id=?
+      """;
+        final String selectOutboxCountSql = """
+      select count(*) from batch.trigger_outbox_event where tenant_id='t1' and request_id=?
+      """;
+
+        String code = "paused-misfire-skip-" + UUID.randomUUID();
+        Long workflowId = insertWorkflowDefinition(code);
+        jdbcTemplate.update(updateWorkflowDefinitionSql, workflowId);
+        TriggerDescriptor descriptor = triggerDefinitionLoader.loadByWorkflowDefinitionId("t1", workflowId);
+        Instant fire = Instant.parse("2036-03-27T04:00:00Z");
+        String workflowCode = jdbcTemplate.queryForObject(selectWorkflowCodeSql, String.class, workflowId);
+        jdbcTemplate.update(
+                insertOccurrenceSql,
+                workflowId,
+                workflowCode,
+                Timestamp.from(fire),
+                Date.valueOf(LocalDate.of(2036, 3, 27)));
+
+        LaunchResponse response = triggerService.launchScheduled(new ScheduledTriggerCommand(
+                descriptor, fire, TriggerType.SCHEDULED, "paused-misfire-skip", "paused-misfire-skip-trace"));
+
+        assertThat(response.instanceNo()).isNull();
+        assertThat(jdbcTemplate.queryForObject(
+                        selectOccurrenceStatusSql, String.class, workflowId, Timestamp.from(fire)))
+                .isEqualTo(ScheduledOccurrenceStatus.MISFIRE_SKIPPED.code());
+        assertThat(occurrenceRecorder.pendingMisfires("t1", workflowId, 100)).doesNotContain(fire);
+        assertThat(jdbcTemplate.queryForObject(selectRequestCountSql, Integer.class, workflowId))
+                .isZero();
+        assertThat(jdbcTemplate.queryForObject(selectOutboxCountSql, Integer.class, "paused-misfire-skip"))
+                .isZero();
+    }
+
+    @Test
     @DisplayName("Workflow 版本更新后旧 Quartz fire 不得接纳或改写新版本 occurrence")
     void shouldRejectStaleWorkflowScheduleVersionWithoutSupersedingCurrentPlan() throws Exception {
         final String updateWorkflowDefinitionSql = """

@@ -83,6 +83,37 @@ class DeadLetterQueryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("按来源 ID 与总数计数过滤: 仅命中指定来源对象")
+    void shouldQueryDeadLettersBySourceIdWithCount() {
+        String tenantId = "t-dlq-source-" + BatchDateTimeSupport.utcEpochMillis();
+        insertDeadLetter(tenantId, "JOB_PARTITION", 500L, DeadLetter.NEW, "trace-source-1");
+        insertDeadLetter(tenantId, "JOB_PARTITION", 501L, DeadLetter.NEW, "trace-source-2");
+
+        DeadLetterTaskQuery query = DeadLetterTaskQuery.ofSourceId(tenantId, 501L, new PageRequest(1, 10));
+
+        assertThat(deadLetterTaskMapper.selectByQuery(query))
+                .singleElement()
+                .satisfies(row -> assertThat(row.getSourceId()).isEqualTo(501L));
+        assertThat(deadLetterTaskMapper.countByQuery(query)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("按关键词过滤: 大小写不敏感匹配原因、状态或链路标识并返回真实总数")
+    void shouldQueryDeadLettersByKeywordWithCount() {
+        String tenantId = "t-dlq-keyword-" + BatchDateTimeSupport.utcEpochMillis();
+        insertDeadLetter(tenantId, "JOB_PARTITION", 600L, DeadLetter.NEW, "trace-key-1");
+        insertDeadLetter(tenantId, "JOB_PARTITION", 601L, DeadLetter.FAILED, "TRACE-Unique-ABC");
+        insertDeadLetter(tenantId, "JOB_PARTITION", 602L, DeadLetter.SUCCESS, "trace-key-3");
+
+        DeadLetterTaskQuery query = DeadLetterTaskQuery.ofKeyword(tenantId, "unique-abc", new PageRequest(1, 10));
+
+        assertThat(deadLetterTaskMapper.selectByQuery(query))
+                .singleElement()
+                .satisfies(row -> assertThat(row.getSourceId()).isEqualTo(601L));
+        assertThat(deadLetterTaskMapper.countByQuery(query)).isEqualTo(1L);
+    }
+
+    @Test
     @DisplayName("不带过滤条件: 返回该租户的全部三条死信")
     void shouldReturnAllDeadLettersForTenantWithNoFilter() {
         String tenantId = "t-dlq-all-" + BatchDateTimeSupport.utcEpochMillis();

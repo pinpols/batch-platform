@@ -320,11 +320,13 @@ public class ConsoleOpsQueryService implements ConsoleOpsQueryPort {
         String requestedTenantId = request.getTenantId();
         String tenantId = resolveTenant(tenantGuard, requestedTenantId);
         String sourceType = request.getSourceType();
+        Long sourceId = parseLong(request.getSourceId(), "sourceId");
+        String keyword = request.getKeyword();
         String replayStatus = request.getReplayStatus();
         String traceId = request.getTraceId();
         Long cursorId = decodeCursorId(request.getCursor());
-        DeadLetterTaskQuery query =
-                new DeadLetterTaskQuery(tenantId, sourceType, replayStatus, traceId, pageRequest, cursorId);
+        DeadLetterTaskQuery query = new DeadLetterTaskQuery(
+                tenantId, sourceType, sourceId, keyword, replayStatus, traceId, pageRequest, cursorId);
         List<DeadLetterTaskEntity> rows = opsMappers.deadLetterTaskMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toDeadLetterTaskResponse, DeadLetterTaskEntity::getId);
@@ -350,11 +352,12 @@ public class ConsoleOpsQueryService implements ConsoleOpsQueryPort {
         String requestedTenantId = request.getTenantId();
         String tenantId = resolveTenant(tenantGuard, requestedTenantId);
         String relatedType = request.getRelatedType();
+        Long relatedId = parseLong(request.getRelatedId(), "relatedId");
         String retryPolicy = request.getRetryPolicy();
         String retryStatus = request.getRetryStatus();
         Long cursorId = decodeCursorId(request.getCursor());
         RetryScheduleQuery query = new RetryScheduleQuery(
-                tenantId, relatedType, retryPolicy, retryStatus, pageRequest, cursorId, cursorMode);
+                tenantId, relatedType, relatedId, retryPolicy, retryStatus, pageRequest, cursorId, cursorMode);
         List<RetryScheduleEntity> rows = opsMappers.retryScheduleMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toRetryScheduleResponse, RetryScheduleEntity::getId);

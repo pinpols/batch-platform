@@ -30,6 +30,9 @@
         <if test="relatedType != null and relatedType != ''">
             and related_type = #{relatedType}
         </if>
+        <if test="relatedId != null">
+            and related_id = #{relatedId}
+        </if>
         <if test="retryPolicy != null and retryPolicy != ''">
             and retry_policy = #{retryPolicy}
         </if>
@@ -54,6 +57,9 @@
         where tenant_id = #{tenantId}
         <if test="relatedType != null and relatedType != ''">
             and related_type = #{relatedType}
+        </if>
+        <if test="relatedId != null">
+            and related_id = #{relatedId}
         </if>
         <if test="retryPolicy != null and retryPolicy != ''">
             and retry_policy = #{retryPolicy}

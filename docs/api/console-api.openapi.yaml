@@ -5602,6 +5602,13 @@ paths:
           schema:
             type: string
           description: Filter by exact job code; takes precedence over the partial jobCode filter.
+        - name: instanceNo
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+          description: Exact match on the job instance number (e.g. `inst-20261203T140009Z-4800de13be2c4b90`); partial input is not matched.
         - $ref: '#/components/parameters/InstanceStatusFilter'
         - $ref: '#/components/parameters/StartDateFilter'
         - $ref: '#/components/parameters/EndDateFilter'
@@ -6029,8 +6036,46 @@ paths:
         - $ref: '#/components/parameters/TenantIdQuery'
         - $ref: '#/components/parameters/PageNoQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
-        - $ref: '#/components/parameters/PageNoQuery'
-        - $ref: '#/components/parameters/PageSizeQuery'
+        - name: sourceType
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+          description: Exact match on the dead-letter source type.
+        - name: sourceId
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 32
+          description: Exact match on the numeric source object ID.
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+          description: Case-insensitive substring match across deadLetterReason / replayStatus / traceId.
+        - name: replayStatus
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 32
+          description: Exact match on the replay status.
+        - name: traceId
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+          description: Exact match on the source trace ID.
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string }
+          description: 不透明分页游标；省略时使用普通分页及 total。
       responses:
         '200':
           description: Dead letter list
@@ -6047,6 +6092,34 @@ paths:
         - $ref: '#/components/parameters/TenantIdQuery'
         - $ref: '#/components/parameters/PageNoQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
+        - name: relatedType
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 32
+          description: Exact match on the related object type.
+        - name: relatedId
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 32
+          description: Exact match on the numeric related object ID.
+        - name: retryPolicy
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 32
+          description: Exact match on the retry policy.
+        - name: retryStatus
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 32
+          description: Exact match on the retry schedule status.
         - name: cursor
           in: query
           required: false

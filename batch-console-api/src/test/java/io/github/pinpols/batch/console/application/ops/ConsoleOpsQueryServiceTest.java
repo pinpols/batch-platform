@@ -22,9 +22,13 @@ import io.github.pinpols.batch.common.i18n.LocalizedErrorRenderer;
 import io.github.pinpols.batch.common.persistence.entity.AlertEventEntity;
 import io.github.pinpols.batch.console.application.contract.query.ApprovalCommandQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.AuditLogQueryRequest;
+import io.github.pinpols.batch.console.application.contract.query.RetryScheduleQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.WorkerRegistryQueryRequest;
 import io.github.pinpols.batch.console.domain.audit.mapper.AuditLogMapper;
 import io.github.pinpols.batch.console.domain.audit.view.FileAuditLogRow;
+import io.github.pinpols.batch.console.domain.governance.application.contract.query.DeadLetterQueryRequest;
+import io.github.pinpols.batch.console.domain.governance.mapper.DeadLetterTaskMapper;
+import io.github.pinpols.batch.console.domain.governance.query.DeadLetterTaskQuery;
 import io.github.pinpols.batch.console.domain.job.application.contract.query.BatchDayWindowQueryRequest;
 import io.github.pinpols.batch.console.domain.job.mapper.BatchDayMapper;
 import io.github.pinpols.batch.console.domain.job.view.BatchDayScheduledOccurrenceView;
@@ -34,7 +38,9 @@ import io.github.pinpols.batch.console.domain.notification.mapper.AlertEventMapp
 import io.github.pinpols.batch.console.domain.notification.query.AlertEventQuery;
 import io.github.pinpols.batch.console.domain.ops.entity.ApprovalCommandEntity;
 import io.github.pinpols.batch.console.domain.ops.mapper.ApprovalCommandMapper;
+import io.github.pinpols.batch.console.domain.ops.mapper.RetryScheduleMapper;
 import io.github.pinpols.batch.console.domain.ops.mapper.WorkerRegistryMapper;
+import io.github.pinpols.batch.console.domain.ops.query.RetryScheduleQuery;
 import io.github.pinpols.batch.console.domain.ops.view.WorkerRegistryView;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
 
@@ -56,6 +62,12 @@ class ConsoleOpsQueryServiceTest {
 
     @Mock
     private ApprovalCommandMapper approvalCommandMapper;
+
+    @Mock
+    private DeadLetterTaskMapper deadLetterTaskMapper;
+
+    @Mock
+    private RetryScheduleMapper retryScheduleMapper;
 
     @Mock
     private LocalizedErrorRenderer localizedErrorRenderer;
@@ -219,6 +231,62 @@ class ConsoleOpsQueryServiceTest {
         assertThat(occurrence.occurrenceStatus()).isEqualTo("CLOSED_DAY_REJECTED");
         assertThat(occurrence.requestId()).isNull();
         assertThat(occurrence.lastRejectionReason()).isEqualTo("explicit CATCH_UP or RERUN request required");
+    }
+
+    @Test
+    @DisplayName("死信查询将来源 ID、关键词与状态等过滤条件原样下推 Mapper")
+    void shouldPushDeadLetterFiltersToMapper() {
+        when(deadLetterTaskMapper.selectByQuery(any())).thenReturn(List.of());
+        when(deadLetterTaskMapper.countByQuery(any())).thenReturn(0L);
+        ConsoleOpsQueryMappers mappers = new ConsoleOpsQueryMappers(
+                null, null, null, deadLetterTaskMapper, null, null, null, null, null, null, null, null);
+        ConsoleOpsQueryService service = new ConsoleOpsQueryService(
+                requestTenantId -> requestTenantId, mappers, localizedErrorRenderer, timezoneProvider);
+
+        DeadLetterQueryRequest request = new DeadLetterQueryRequest();
+        request.setTenantId("tenant-a");
+        request.setSourceType("JOB_PARTITION");
+        request.setSourceId("501");
+        request.setKeyword("Unique-ABC");
+        request.setReplayStatus("NEW");
+        request.setTraceId("trace-1");
+        service.deadLetters(request);
+
+        ArgumentCaptor<DeadLetterTaskQuery> captor = ArgumentCaptor.forClass(DeadLetterTaskQuery.class);
+        verify(deadLetterTaskMapper).selectByQuery(captor.capture());
+        DeadLetterTaskQuery query = captor.getValue();
+        assertThat(query.sourceId()).isEqualTo(501L);
+        assertThat(query.keyword()).isEqualTo("Unique-ABC");
+        assertThat(query.sourceType()).isEqualTo("JOB_PARTITION");
+        assertThat(query.replayStatus()).isEqualTo("NEW");
+        assertThat(query.traceId()).isEqualTo("trace-1");
+    }
+
+    @Test
+    @DisplayName("重试查询将关联 ID 与类型、状态过滤条件下推 Mapper")
+    void shouldPushRetryFiltersToMapper() {
+        when(retryScheduleMapper.selectByQuery(any())).thenReturn(List.of());
+        when(retryScheduleMapper.countByQuery(any())).thenReturn(0L);
+        ConsoleOpsQueryMappers mappers = new ConsoleOpsQueryMappers(
+                null, null, null, null, retryScheduleMapper, null, null, null, null, null, null, null);
+        ConsoleOpsQueryService service = new ConsoleOpsQueryService(
+                requestTenantId -> requestTenantId, mappers, localizedErrorRenderer, timezoneProvider);
+
+        RetryScheduleQueryRequest request = new RetryScheduleQueryRequest();
+        request.setTenantId("tenant-a");
+        request.setRelatedType("JOB_PARTITION");
+        request.setRelatedId("701");
+        request.setRetryPolicy("FIXED");
+        request.setRetryStatus("WAITING");
+        service.retries(request);
+
+        ArgumentCaptor<RetryScheduleQuery> captor = ArgumentCaptor.forClass(RetryScheduleQuery.class);
+        verify(retryScheduleMapper).selectByQuery(captor.capture());
+        RetryScheduleQuery query = captor.getValue();
+        assertThat(query.relatedId()).isEqualTo(701L);
+        assertThat(query.relatedType()).isEqualTo("JOB_PARTITION");
+        assertThat(query.retryPolicy()).isEqualTo("FIXED");
+        assertThat(query.retryStatus()).isEqualTo("WAITING");
     }
 
     @Test
