@@ -146,6 +146,29 @@ class JobInstanceQueryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @Transactional
+    @DisplayName("按实例号精确过滤: 仅命中完整实例号，部分前缀不匹配")
+    void shouldQueryJobInstancesByExactInstanceNo() {
+        String tenantId = "job-instance-no-" + UUID.randomUUID();
+        String fullNo = "inst-20261203T140009Z-4800de13be2c4b90";
+        insertJobInstance(tenantId, "JOB_A", "SUCCESS", fullNo, "trace-inst-no-1");
+        insertJobInstance(tenantId, "JOB_A", "SUCCESS", "inst-20261203T140009Z-ffffffffffffffff", "trace-inst-no-2");
+
+        JobInstanceQuery exact =
+                JobInstanceQuery.builder().tenantId(tenantId).instanceNo(fullNo).build();
+        List<JobInstanceEntity> exactRows = jobInstanceMapper.selectByQuery(exact);
+        assertThat(exactRows).extracting(JobInstanceEntity::getInstanceNo).containsExactly(fullNo);
+        assertThat(jobInstanceMapper.countByQuery(exact)).isEqualTo(1L);
+
+        JobInstanceQuery partial = JobInstanceQuery.builder()
+                .tenantId(tenantId)
+                .instanceNo("inst-20261203")
+                .build();
+        assertThat(jobInstanceMapper.selectByQuery(partial)).isEmpty();
+        assertThat(jobInstanceMapper.countByQuery(partial)).isZero();
+    }
+
+    @Test
     @DisplayName("按链路标识过滤: 只命中唯一标识对应的一条实例")
     void shouldQueryJobInstancesByTraceId() {
         String tenantId = "t-trace-" + BatchDateTimeSupport.utcEpochMillis();
