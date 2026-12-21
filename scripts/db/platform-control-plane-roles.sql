@@ -1070,7 +1070,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
     SELECT format('GRANT SELECT ON batch.import_ingress_ownership TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.import_ingress_ownership_binding TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT DELETE, SELECT ON batch.job_definition TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT SELECT ON batch.job_dependency TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT DELETE, SELECT ON batch.job_dependency TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.job_dependency_waiting_launch TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.job_dependency_waiting_launch', attname) AS sequence_name

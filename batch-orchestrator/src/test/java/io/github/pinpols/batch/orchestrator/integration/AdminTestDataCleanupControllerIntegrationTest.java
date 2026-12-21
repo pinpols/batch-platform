@@ -86,6 +86,11 @@ class AdminTestDataCleanupControllerIntegrationTest extends AbstractIntegrationT
         OR single_job_definition_id IN (SELECT id FROM batch.job_definition WHERE job_code LIKE 'itadmin%%'\s\
         OR job_code LIKE 'it_admin%%')\
         """;
+        final String deleteJobDependencySql = """
+        DELETE FROM batch.job_dependency WHERE downstream_job_code LIKE 'itadmin%%'\s\
+        OR downstream_job_code LIKE 'it_admin%%' OR upstream_job_code LIKE 'itadmin%%'\s\
+        OR upstream_job_code LIKE 'it_admin%%'\
+        """;
         final String deleteJobDefinitionSql = """
         DELETE FROM batch.job_definition WHERE job_code LIKE 'itadmin%%' OR job_code LIKE 'it_admin%%'\
         """;
@@ -94,6 +99,7 @@ class AdminTestDataCleanupControllerIntegrationTest extends AbstractIntegrationT
         """;
 
         jdbcTemplate.update(deleteWorkflowDefinitionSql);
+        jdbcTemplate.update(deleteJobDependencySql);
         jdbcTemplate.update(deleteJobDefinitionSql);
         jdbcTemplate.update(deleteConsoleUserAccountSql);
     }
@@ -123,9 +129,15 @@ class AdminTestDataCleanupControllerIntegrationTest extends AbstractIntegrationT
       single_job_definition_id, version, enabled, created_at, updated_at)\s\
       VALUES ('t1','managed-itadmin-job1','受管单作业 WF','DAG',?,1,true,now(),now())\
       """;
+        final String insertJobDependencySql = """
+      INSERT INTO batch.job_dependency (
+          tenant_id, downstream_job_code, upstream_job_code, dependency_order, readiness_mode
+      ) VALUES ('t1', 'itadmin-job1', 'itadmin2-job', 0, 'EFFECTIVE_RESULT')\
+      """;
 
         jdbcTemplate.update(insertJobDefinitionSql);
         jdbcTemplate.update(insertJobDefinitionSql2);
+        jdbcTemplate.update(insertJobDependencySql);
         jdbcTemplate.update(insertWorkflowDefinitionSql);
         Long managedJobId = jdbcTemplate.queryForObject(selectIdSql, Long.class);
         jdbcTemplate.update(insertWorkflowDefinitionSql2, managedJobId);
@@ -157,7 +169,10 @@ class AdminTestDataCleanupControllerIntegrationTest extends AbstractIntegrationT
                 .uri("/internal/admin/test-data?prefix=" + PREFIX)
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        assertThat(response).containsEntry("job_definition", 1).containsEntry("workflow_definition", 2);
+        assertThat(response)
+                .containsEntry("job_dependency", 1)
+                .containsEntry("job_definition", 1)
+                .containsEntry("workflow_definition", 2);
 
         Integer selectedCountRead3 = jdbcTemplate.queryForObject(selectCountSql, Integer.class);
         assertThat(selectedCountRead3).isZero();

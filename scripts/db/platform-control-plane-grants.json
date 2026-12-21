@@ -2324,9 +2324,11 @@
         },
         "batch.job_dependency": {
           "privileges": [
+            "DELETE",
             "SELECT"
           ],
           "sources": [
+            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobDependencyMapper.xml"
           ]
         },
