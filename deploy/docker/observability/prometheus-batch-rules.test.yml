@@ -335,7 +335,41 @@ tests:
               alert_group: http
             exp_annotations:
               summary: HTTP 5xx ratio on batch-console-api is 20%
-              description: 服务 batch-console-api 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。
+              description: 服务 batch-console-api 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限（不含 /internal/am-notify 告警回调）。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。
+
+  - name: internal alert callback 5xx does not mark the service unavailable
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="batch-console-api", uri="/internal/am-notify/{receiver}", status="503"}'
+        values: '0 20 40 60 80 100 120 140 160 180 200'
+      - series: 'http_server_requests_seconds_count{job="batch-console-api", uri="/api/jobs", status="200"}'
+        values: '0 8 16 24 32 40 48 56 64 72 80'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HttpServerErrorRateHigh
+        exp_alerts: []
+
+  - name: real 5xx still alerts when internal alert callback traffic is excluded
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="batch-console-api", uri="/internal/am-notify/{receiver}", status="503"}'
+        values: '0 100 200 300 400 500 600 700 800 900 1000'
+      - series: 'http_server_requests_seconds_count{job="batch-console-api", uri="/api/export", status="500"}'
+        values: '0 2 4 6 8 10 12 14 16 18 20'
+      - series: 'http_server_requests_seconds_count{job="batch-console-api", uri="/api/export", status="200"}'
+        values: '0 8 16 24 32 40 48 56 64 72 80'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HttpServerErrorRateHigh
+        exp_alerts:
+          - exp_labels:
+              job: batch-console-api
+              severity: warning
+              team: batch-platform
+              alert_group: http
+            exp_annotations:
+              summary: HTTP 5xx ratio on batch-console-api is 20%
+              description: 服务 batch-console-api 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限（不含 /internal/am-notify 告警回调）。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。
 
   - name: dependency exporter outage and skipped alert delivery fire
     interval: 1m
@@ -725,7 +759,7 @@ tests:
               alert_group: http
             exp_annotations:
               summary: HTTP 5xx ratio on batch-console-api is 20%
-              description: 服务 batch-console-api 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。
+              description: 服务 batch-console-api 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限（不含 /internal/am-notify 告警回调）。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。
           - exp_labels:
               job: batch-trigger
               severity: warning
@@ -733,7 +767,7 @@ tests:
               alert_group: http
             exp_annotations:
               summary: HTTP 5xx ratio on batch-trigger is 20%
-              description: 服务 batch-trigger 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。
+              description: 服务 batch-trigger 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限（不含 /internal/am-notify 告警回调）。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。
 
   - name: 维护同步失败与窗口超时仍需告警
     interval: 1m
