@@ -44,6 +44,7 @@ public interface AdminTestDataCleanupMapper {
         WORKFLOW_NODE,
         WORKFLOW_EDGE,
         WORKFLOW_DEFINITION,
+        JOB_DEPENDENCY,
         JOB_DEFINITION,
         FILE_CHANNEL_CONFIG,
         FILE_TEMPLATE_CONFIG,

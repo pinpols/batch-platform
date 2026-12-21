@@ -291,6 +291,12 @@
                 delete from batch.workflow_definition
                  where id in (<include refid="WorkflowDefinitionsByPrefix"/>)
             </when>
+            <when test="target == 'JOB_DEPENDENCY'">
+                delete from batch.job_dependency dependency
+                 where dependency.downstream_job_code like #{scope.prefixLike} escape '\'
+                    or dependency.upstream_job_code like #{scope.prefixLike} escape '\'
+                    or dependency.tenant_id like #{scope.prefixLike} escape '\'
+            </when>
             <when test="target == 'JOB_DEFINITION'">
                 delete from batch.job_definition
                  where job_code like #{scope.prefixLike} escape '\'
@@ -502,6 +508,10 @@
             </when>
             <when test="target == 'WORKFLOW_DEFINITION'">
                 delete from batch.workflow_definition where tenant_id in
+                <foreach collection="tenantIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </when>
+            <when test="target == 'JOB_DEPENDENCY'">
+                delete from batch.job_dependency where tenant_id in
                 <foreach collection="tenantIds" item="id" open="(" separator="," close=")">#{id}</foreach>
             </when>
             <when test="target == 'JOB_DEFINITION'">
