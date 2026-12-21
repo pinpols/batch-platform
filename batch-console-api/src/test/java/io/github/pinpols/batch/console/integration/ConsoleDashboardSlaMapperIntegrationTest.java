@@ -20,6 +20,7 @@ import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.BatchConsoleApiApplication;
 import io.github.pinpols.batch.console.domain.observability.application.contract.response.ConsoleSlaReportResponse;
 import io.github.pinpols.batch.console.domain.observability.mapper.ConsoleDashboardQueryMapper;
+import io.github.pinpols.batch.console.domain.observability.query.ConsoleDashboardPeriodQuery;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.AlertPeriodComparisonRowView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketSeverityCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketStatusCountView;
@@ -171,10 +172,15 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
         List<SlaBucketView> slaBuckets = mapper.slaBucketTrend(tenantId, 6, 15);
         LocalDate today = businessToday();
         String zone = businessZone();
-        JobPeriodComparisonRowView jobCmp =
-                mapper.jobPeriodComparison(tenantId, today, today.minusDays(1), today.plusDays(1), zone);
-        AlertPeriodComparisonRowView alertCmp =
-                mapper.alertPeriodComparison(tenantId, today, today.minusDays(1), today.plusDays(1), zone);
+        ConsoleDashboardPeriodQuery periodQuery = ConsoleDashboardPeriodQuery.builder()
+                .tenantId(tenantId)
+                .currentStartDay(today)
+                .previousStartDay(today.minusDays(1))
+                .endDay(today.plusDays(1))
+                .zone(zone)
+                .build();
+        JobPeriodComparisonRowView jobCmp = mapper.jobPeriodComparison(periodQuery);
+        AlertPeriodComparisonRowView alertCmp = mapper.alertPeriodComparison(periodQuery);
         List<WorkerCapacityView> capacities = mapper.workerCapacities(tenantId);
 
         assertThat(jobBuckets).isNotEmpty();

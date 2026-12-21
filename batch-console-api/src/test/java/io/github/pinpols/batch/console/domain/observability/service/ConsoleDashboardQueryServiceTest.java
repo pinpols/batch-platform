@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.domain.observability.mapper.ConsoleDashboardQueryMapper;
+import io.github.pinpols.batch.console.domain.observability.query.ConsoleDashboardPeriodQuery;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.AlertPeriodComparisonRowView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketSeverityCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketStatusCountView;
@@ -126,20 +127,16 @@ class ConsoleDashboardQueryServiceTest {
     @Test
     @DisplayName("周期对比:计算增减百分比与 SLA 达标率百分点变化,上周期为 0 时百分比为空")
     void shouldComputeDeltasAndNullSafePercent_whenPeriodComparisonLoaded() {
-        when(repository.jobPeriodComparison(
-                        "ta",
-                        LocalDate.of(2026, 12, 15),
-                        LocalDate.of(2026, 12, 8),
-                        LocalDate.of(2026, 12, 22),
-                        "Asia/Shanghai"))
+        ConsoleDashboardPeriodQuery query = ConsoleDashboardPeriodQuery.builder()
+                .tenantId("ta")
+                .currentStartDay(LocalDate.of(2026, 12, 15))
+                .previousStartDay(LocalDate.of(2026, 12, 8))
+                .endDay(LocalDate.of(2026, 12, 22))
+                .zone("Asia/Shanghai")
+                .build();
+        when(repository.jobPeriodComparison(query))
                 .thenReturn(new JobPeriodComparisonRowView(120L, 100L, 3L, 0L, 1L, 2L, 99L, 95L, 100L, 100L));
-        when(repository.alertPeriodComparison(
-                        "ta",
-                        LocalDate.of(2026, 12, 15),
-                        LocalDate.of(2026, 12, 8),
-                        LocalDate.of(2026, 12, 22),
-                        "Asia/Shanghai"))
-                .thenReturn(new AlertPeriodComparisonRowView(8L, 10L));
+        when(repository.alertPeriodComparison(query)).thenReturn(new AlertPeriodComparisonRowView(8L, 10L));
 
         PeriodComparisonView result = service.periodComparison("ta", 7);
 

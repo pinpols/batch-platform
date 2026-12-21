@@ -17,6 +17,7 @@ import io.github.pinpols.batch.common.enums.BatchLifecycleStatus;
 import io.github.pinpols.batch.common.enums.JobInstanceStatus;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.domain.observability.mapper.ConsoleDashboardQueryMapper;
+import io.github.pinpols.batch.console.domain.observability.query.ConsoleDashboardPeriodQuery;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.ActivePartitionView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.AlertPeriodComparisonRowView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.AlertTrendView;
@@ -434,10 +435,15 @@ public class ConsoleDashboardQueryService {
     private PeriodComparisonView loadPeriodComparison(String resolved, int days) {
         PeriodWindow window = periodWindow(days);
         String zone = businessZone();
-        JobPeriodComparisonRowView jobRow = repository.jobPeriodComparison(
-                resolved, window.currentStartDay(), window.previousStartDay(), window.endDay(), zone);
-        AlertPeriodComparisonRowView alertRow = repository.alertPeriodComparison(
-                resolved, window.currentStartDay(), window.previousStartDay(), window.endDay(), zone);
+        ConsoleDashboardPeriodQuery query = ConsoleDashboardPeriodQuery.builder()
+                .tenantId(resolved)
+                .currentStartDay(window.currentStartDay())
+                .previousStartDay(window.previousStartDay())
+                .endDay(window.endDay())
+                .zone(zone)
+                .build();
+        JobPeriodComparisonRowView jobRow = repository.jobPeriodComparison(query);
+        AlertPeriodComparisonRowView alertRow = repository.alertPeriodComparison(query);
 
         long curTotal = jobRow == null ? 0L : nullToZero(jobRow.currentTotal());
         long prevTotal = jobRow == null ? 0L : nullToZero(jobRow.previousTotal());

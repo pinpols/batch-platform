@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
 
+import io.github.pinpols.batch.console.domain.observability.query.ConsoleDashboardPeriodQuery;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.ActivePartitionView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.AlertPeriodComparisonRowView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketSeverityCountView;
@@ -170,17 +171,7 @@ public interface ConsoleDashboardQueryMapper {
             @Param("windowHours") int windowHours,
             @Param("bucketMinutes") int bucketMinutes);
 
-    JobPeriodComparisonRowView jobPeriodComparison(
-            @Param("tenantId") String tenantId,
-            @Param("currentStartDay") LocalDate currentStartDay,
-            @Param("previousStartDay") LocalDate previousStartDay,
-            @Param("endDay") LocalDate endDay,
-            @Param("zone") String zone);
+    JobPeriodComparisonRowView jobPeriodComparison(ConsoleDashboardPeriodQuery query);
 
-    AlertPeriodComparisonRowView alertPeriodComparison(
-            @Param("tenantId") String tenantId,
-            @Param("currentStartDay") LocalDate currentStartDay,
-            @Param("previousStartDay") LocalDate previousStartDay,
-            @Param("endDay") LocalDate endDay,
-            @Param("zone") String zone);
+    AlertPeriodComparisonRowView alertPeriodComparison(ConsoleDashboardPeriodQuery query);
 }
