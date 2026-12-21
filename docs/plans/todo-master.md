@@ -36,7 +36,7 @@
 
 **目标环境另行排期。** 可同步预约 OPS-20261219-01 集群复核和 AI-REL-03 至少 15 分钟故障对照，保留拓扑、SLO、告警与回退证据。首页图表范围另由产品决定。Staging、Workflow 剩余 12 项、Worker 恢复、数据库割接与灾备见第二节，容量 A/B、OIDC、托管云与发布证明见第三节。
 
-2026-12-21 本地自动化验收证据：前端 `npm run test:unit` 510 文件 / 2862 项通过，`typecheck`、`lint:check`、`check:i18n`、`gen:api:check` 通过；后端 `QuotaResetPolicyTest`、`ConsoleDashboardQueryServiceTest`、`ConsoleOpsQueryServiceTest`、`DocsAccessPolicyTest`、`ConsoleAiKnowledgeBaseTest` 定向通过。以上属组件/单测与静态门禁证据，不替代真实浏览器、真实数据、移动设备或目标环境逐项签收。
+2026-12-21 本地自动化验收证据：前端 `npm run test:unit` 510 文件 / 2862 项通过，`typecheck`、`lint:check`、`check:i18n`、`gen:api:check`、`verify:governance`、`build`、`size` 通过；E2E smoke/导航 74/74 与 keyboard-flow/console-navigation 8/8 通过（测试漂移由前端 #531 修复）；文档站死链 1722→0、本地 Nginx 四角色/未登录矩阵通过（前端 #530）；后端 `QuotaResetPolicyTest`、`ConsoleDashboardQueryServiceTest`、`ConsoleOpsQueryServiceTest`、`DocsAccessPolicyTest`、`ConsoleAiKnowledgeBaseTest` 定向通过。详见 [本地自动化与文档站验收记录](../verifications/local-frontend-docs-and-e2e-acceptance-2026-12-21.md)。以上属组件/单测、静态门禁与本地浏览器证据，不替代真实设备、真实数据、移动设备或目标环境逐项签收；E2E cleanup HTTP 500 仍待单独排查。
 
 <a id="业务可运营性专项"></a>
 
