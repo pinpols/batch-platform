@@ -202,6 +202,18 @@ Collector 配置应使用对应版本官方镜像执行 `validate`；Prometheus 
 {service_name="batch-console-api"} | frontendEventType="error"
 ```
 
+### 5.3 告警链路演练（本地）
+
+本地演练只验证规则触发、Alertmanager 路由和投递尝试，不替代目标环境的真实收件端验收。按三层分别留证，不能把 Prometheus UI 可访问或 Alertmanager 收到 webhook 当作最终送达：
+
+1. **规则触发**：`GET /api/v1/alerts` 中目标告警从 `pending` 变 `firing`，恢复后消失；触发时间应晚于注入时间约 `for` 时长加一个抓取/评估周期。
+2. **Alertmanager 路由**：`GET /api/v2/alerts` 确认告警带预期 `receiver`、`severity`；检查 `batch-alertmanager` 日志中的 `Notify attempt`/`resolved`。
+3. **最终送达**：`batch.alert_notification_receipt` 与 `batch.notification_delivery_log` 中同一 `dedup_fingerprint`、`receiver_code` 的发生/恢复回执。Alertmanager 模板的 receiver 指向 `http://batch-console-api:18080/internal/am-notify/{receiver}`；裸 JVM 本机演练需临时给 Alertmanager 增加 `extra_hosts: batch-console-api=host-gateway`，否则只能看到连接失败。
+
+**无渠道时的预期行为**：Console 按契约返回 HTTP 503（`error.alert.notification_delivery_pending`），Alertmanager 重试同一聚合组直到 `attempts=10`，并触发 `BatchAlertmanagerNotifySkipped`、`BatchAlertmanagerNotificationFailures`。这属于“已触发、未送达”，是本地缺少通知渠道的结果，不是链路通过。要验证最终送达，必须先在 Console 配置并启用对应 receiver 的通知渠道，再核对回执；可复用的本机 Webhook 渠道创建方式见 `scripts/local/console-demo.py` 的 `notification_receiver` 流程。`/internal/am-notify/**` 的 5xx 不计入 `HttpServerErrorRateHigh`（由投递告警覆盖），避免“告警送不出去 → 回调 503 → 判定服务不可用 → 再产生告警”的回环。
+
+**2026-12-21 本机演练记录**（裸 JVM 8 服务 + Prometheus/Alertmanager/3 个 exporter，抓取与评估间隔 15s）：停 `worker-export` JVM → `BatchServiceDown{job="batch-worker-export"}` 在 2m26s 后 firing，恢复后解除；`docker stop batch-valkey` → `BatchRedisUnavailable` 在 2m20s 后 firing，恢复后 11s 解除，应用侧同时出现 `RedisCommandTimeoutException`；`docker stop batch-redis-exporter` → `BatchDependencyExporterDown{job="redis-exporter"}` 在 2m19s 后 firing，恢复后 20s 解除。投递层因本地无渠道，回执与投递日志均为 0 条，Alertmanager 记录同一聚合组重试失败；该轮同时暴露了上述 5xx 回环，规则修复及 `promtool test rules` fixture 覆盖见 `deploy/docker/observability/prometheus-batch-rules.yml`。
+
 ## 6. 故障处理
 
 ### 应用有 stdout、Loki 无日志
