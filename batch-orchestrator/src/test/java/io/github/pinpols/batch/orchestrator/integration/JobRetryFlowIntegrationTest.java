@@ -25,10 +25,9 @@ import io.github.pinpols.batch.common.constants.WorkerCapabilities;
 import io.github.pinpols.batch.common.dto.EffectiveTaskConfig;
 import io.github.pinpols.batch.common.dto.LaunchRequest;
 import io.github.pinpols.batch.common.dto.LaunchResponse;
-import io.github.pinpols.batch.common.enums.RetryScheduleStatus;
 import io.github.pinpols.batch.common.enums.SystemPipelineTaskKeys;
+import io.github.pinpols.batch.common.enums.TaskStatus;
 import io.github.pinpols.batch.common.enums.TriggerType;
-import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.orchestrator.BatchOrchestratorApplication;
 import io.github.pinpols.batch.orchestrator.application.service.governance.RetryGovernanceService;
@@ -41,10 +40,8 @@ import io.github.pinpols.batch.orchestrator.domain.command.TaskOutcomeCommand;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobPartitionEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobTaskEntity;
-import io.github.pinpols.batch.orchestrator.domain.entity.RetryScheduleEntity;
 import io.github.pinpols.batch.orchestrator.domain.query.JobPartitionQuery;
 import io.github.pinpols.batch.orchestrator.domain.query.JobTaskQuery;
-import io.github.pinpols.batch.orchestrator.domain.query.RetryScheduleQuery;
 import io.github.pinpols.batch.orchestrator.infrastructure.scheduler.BatchDaySettleScheduler;
 import io.github.pinpols.batch.orchestrator.integration.support.LaunchIntegrationFixture;
 import io.github.pinpols.batch.orchestrator.integration.support.LaunchIntegrationFixture.WorkflowLaunchSeed;
@@ -52,7 +49,6 @@ import io.github.pinpols.batch.orchestrator.mapper.BatchDayInstanceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.JobInstanceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.JobPartitionMapper;
 import io.github.pinpols.batch.orchestrator.mapper.JobTaskMapper;
-import io.github.pinpols.batch.orchestrator.mapper.RetryScheduleMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 
@@ -76,6 +72,10 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
 
     private static final String TENANT = "t1";
     private static final LocalDate BIZ_DATE = LocalDate.of(2026, 12, 25);
+    /** CLAIM 收敛次数与间隔：partition lease CAS 被同 JVM 调度线程抢占时认领按设计回滚，需要重新认领。 */
+    private static final int CLAIM_MAX_ATTEMPTS = 20;
+
+    private static final long CLAIM_RETRY_INTERVAL_MILLIS = 50L;
 
     private final WorkflowRunLaunchService workflowRunLaunchService;
 
@@ -92,8 +92,6 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
     private final JobPartitionMapper jobPartitionMapper;
 
     private final JobTaskMapper jobTaskMapper;
-
-    private final RetryScheduleMapper retryScheduleMapper;
 
     private final WorkflowRunMapper workflowRunMapper;
 
@@ -113,7 +111,6 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
             JobInstanceMapper jobInstanceMapper,
             JobPartitionMapper jobPartitionMapper,
             JobTaskMapper jobTaskMapper,
-            RetryScheduleMapper retryScheduleMapper,
             WorkflowRunMapper workflowRunMapper,
             BatchDaySettleScheduler batchDaySettleScheduler,
             BatchDayInstanceMapper batchDayInstanceMapper,
@@ -126,7 +123,6 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
         this.jobInstanceMapper = jobInstanceMapper;
         this.jobPartitionMapper = jobPartitionMapper;
         this.jobTaskMapper = jobTaskMapper;
-        this.retryScheduleMapper = retryScheduleMapper;
         this.workflowRunMapper = workflowRunMapper;
         this.batchDaySettleScheduler = batchDaySettleScheduler;
         this.batchDayInstanceMapper = batchDayInstanceMapper;
@@ -189,7 +185,7 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
         List<JobPartitionEntity> partitions = jobPartitionMapper.selectByQuery(partitionQuery);
         JobPartitionEntity partition = partitions.getFirst();
 
-        taskAssignmentService.assignWorker(TENANT, task.getId(), seed.workerCode());
+        claimUntilRunning(task, seed.workerCode());
         String invocationId =
                 jobPartitionMapper.selectById(TENANT, partition.getId()).getCurrentInvocationId();
         TaskOutcomeCommand unknownOutcomeCommand = TaskOutcomeCommand.builder()
@@ -288,7 +284,7 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
         JobTaskEntity task = tasks.get(0);
         JobPartitionEntity partition = partitions.get(0);
 
-        taskAssignmentService.assignWorker(TENANT, task.getId(), seed.workerCode());
+        claimUntilRunning(task, seed.workerCode());
         JobPartitionEntity firstAttempt = jobPartitionMapper.selectById(TENANT, partition.getId());
         TaskOutcomeCommand firstAttemptOutcome = TaskOutcomeCommand.builder()
                 .tenantId(TENANT)
@@ -371,6 +367,10 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
         update batch.retry_schedule set next_retry_at = now() - interval '1 second' where related_id = ?\s\
         and related_type = 'JOB_PARTITION' and retry_status = 'WAITING'\
         """;
+        final String countWaitingRetryForPartitionSql = """
+        select count(*) from batch.retry_schedule
+        where tenant_id = ? and related_type = 'JOB_PARTITION' and related_id = ? and retry_status = 'WAITING'\
+        """;
 
         WorkflowLaunchSeed seed = LaunchIntegrationFixture.prepareWorkflowLaunchWithWorker(
                 jdbcTemplate, TENANT, "IMPORT", "DEFAULT", TriggerType.API, BIZ_DATE);
@@ -424,7 +424,10 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
         JobPartitionEntity partition = partitions.get(0);
 
         // 2) Claim
-        taskAssignmentService.assignWorker(TENANT, task.getId(), seed.workerCode());
+        // partition lease 的 CAS 可能被同 JVM 内的调度/对账线程抢占:认领按设计回滚并保持 READY
+        // (见 DefaultTaskAssignmentService#assignWorkerInternal)。生产由 worker 重新 CLAIM 收敛,
+        // 这里同样有界重试并断言 RUNNING,避免把"认领没成功"误报成"重试计划没落库"。
+        claimUntilRunning(task, seed.workerCode());
 
         // 3) 回报失败后应安排重试
         // 镜像生产:CLAIM 确立的 invocationId 随 report 回填(见 R3-P1-10 report invocation fence)。
@@ -439,18 +442,14 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
                 .build();
         taskOutcomeService.applyTaskOutcome(failureOutcome);
 
-        // 验证已为该分区创建了 WAITING 状态的 retry_schedule 行
-        List<RetryScheduleEntity> retries = retryScheduleMapper.selectByQuery(new RetryScheduleQuery(
-                TENANT,
-                RetryScheduleStatus.WAITING.code(),
-                BatchDateTimeSupport.utcNow().plusSeconds(3600),
-                100));
-        boolean retryFound = retries.stream()
-                .anyMatch(
-                        r -> partition.getId().equals(r.getRelatedId()) && "JOB_PARTITION".equals(r.getRelatedType()));
-        assertThat(retryFound)
+        // 验证已为该分区创建了 WAITING 状态的 retry_schedule 行。
+        // 按 related_id 精确计数:全量串行单测里多个 IT 类共用租户 t1,带 limit 的全局查询
+        // 会把本次新建的行挤出结果窗口,从而误报。
+        Long waitingRetries =
+                jdbcTemplate.queryForObject(countWaitingRetryForPartitionSql, Long.class, TENANT, partition.getId());
+        assertThat(waitingRetries)
                 .as("a WAITING retry_schedule row should exist for the failed partition")
-                .isTrue();
+                .isPositive();
 
         // 4) Make retry due immediately, then dispatch
         jdbcTemplate.update(updateRetryScheduleSql, partition.getId());
@@ -500,6 +499,38 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
 
         Long n = jdbcTemplate.queryForObject(selectCountSql, Long.class, tenantId);
         return n == null ? 0L : n;
+    }
+
+    /**
+     * 断言式 CLAIM：有界重试直到任务进入 RUNNING。
+     *
+     * <p>partition lease 的 CAS 与同 JVM 内的调度线程共享 lease 行，冲突时
+     * DefaultTaskAssignmentService#assignWorkerInternal 按设计回滚整个认领事务并保持任务 READY。生产链路由
+     * worker 重新 CLAIM 收敛；测试若不确认认领结果，后续失败回报会被 applyTaskOutcome 当作“非 RUNNING
+     * 幂等忽略”，把认领未成功误报成“重试计划没落库”。
+     */
+    private JobTaskEntity claimUntilRunning(JobTaskEntity task, String workerCode) {
+        JobTaskEntity claimed = null;
+        for (int attempt = 1; attempt <= CLAIM_MAX_ATTEMPTS; attempt++) {
+            claimed = taskAssignmentService.assignWorker(TENANT, task.getId(), workerCode);
+            if (claimed != null && TaskStatus.RUNNING.code().equals(claimed.getTaskStatus())) {
+                return claimed;
+            }
+            if (attempt < CLAIM_MAX_ATTEMPTS) {
+                try {
+                    Thread.sleep(CLAIM_RETRY_INTERVAL_MILLIS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        assertThat(claimed)
+                .as("claim must leave the task RUNNING before an outcome report is applied")
+                .isNotNull()
+                .extracting(JobTaskEntity::getTaskStatus)
+                .isEqualTo(TaskStatus.RUNNING.code());
+        return claimed;
     }
 
     private void acquireSettlementFence(Connection connection, String tenantId, String calendarCode, LocalDate bizDate)
