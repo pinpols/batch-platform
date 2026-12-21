@@ -1120,7 +1120,11 @@ groups:
 
       - alert: HttpServerErrorRateHigh
         # 按服务隔离错误率；仅排除过滤器确认的计划维护请求，真实 500 和状态失联 503 继续计算。
-        expr: (sum by (job) (rate(http_server_requests_seconds_count{status=~"5..", maintenance!="planned"}[5m])) / sum by (job) (rate(http_server_requests_seconds_count{maintenance!="planned"}[5m])) > 0.05) and on (job) (sum by (job) (increase(http_server_requests_seconds_count{maintenance!="planned"}[5m])) >= 20)
+        # /internal/am-notify/** 是 Alertmanager 回调入口：无渠道或发送失败时按契约返回 503
+        # 触发 Alertmanager 重试，属于告警投递自身信号（由 BatchAlertmanagerNotifySkipped /
+        # BatchAlertmanagerDeliveryFailed 覆盖），计入用户请求 5xx 比率会形成
+        # “告警送不出去 → 回调 503 → 判定服务不可用 → 再产生告警”的回环。
+        expr: (sum by (job) (rate(http_server_requests_seconds_count{status=~"5..", maintenance!="planned", uri!~"/internal/am-notify/.+"}[5m])) / sum by (job) (rate(http_server_requests_seconds_count{maintenance!="planned", uri!~"/internal/am-notify/.+"}[5m])) > 0.05) and on (job) (sum by (job) (increase(http_server_requests_seconds_count{maintenance!="planned", uri!~"/internal/am-notify/.+"}[5m])) >= 20)
         for: 5m
         labels:
           severity: warning
@@ -1128,7 +1132,7 @@ groups:
           alert_group: http
         annotations:
           summary: "HTTP 5xx ratio on {{ $labels.job }} is {{ $value | humanizePercentage }}"
-          description: "服务 {{ $labels.job }} 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。"
+          description: "服务 {{ $labels.job }} 近 5min HTTP 5xx 占比超过 5%，且请求数达到告警下限（不含 /internal/am-notify 告警回调）。结合 Grafana 的 URI 维度面板定位异常端点；不要将高基数 URI 加入告警标签。"
 
   - name: batch.mainline
     rules:
