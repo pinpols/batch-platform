@@ -71,8 +71,8 @@ Prometheus 规则入口：
 | Worker 在线状态、drain 和 lease | `BatchWorkerStaleOnlinePresent`、`BatchWorkerDrainOverduePresent`、`BatchDecommissionedWorkerActiveClaims`、`WorkerLeaseCircuitOpen`、`WorkerLeaseCircuitCurrentlyOpen` | 已覆盖心跳陈旧、drain 超期、下线仍持有任务和租约熔断 | 查 worker registry、心跳/续租、任务回收和滚动发布 |
 | PostgreSQL / 连接池 | `PostgresReplicationStopped`、`PostgresReplicationLagHigh/Critical`、`HikariCpConnectionExhausted`、`HikariCpAcquireTimeout`、锁等待/长事务规则 | 覆盖主从保护、连接池耗尽和关键锁等待；需区分单库部署与启用副本的环境 | 查主库、复制状态、慢 SQL、连接池和长事务 |
 | Kafka、Valkey/Redis、对象存储 | `BatchKafkaConsumerLagHigh`、Redis 容量/连接数规则、`BatchDependencyExporterDown`、Dispatch channel probe | Docker 已配置的 Kafka/Redis/PG/MinIO scrape target 不可达会告警；Kubernetes 仅对实际发现的 target 生效，缺失 target 由部署监控核验 | 联查依赖探针、Exporter `up`、客户端错误率和队列积压 |
-| 告警和遥测基础设施 | Collector、Loki、Tempo 存活/丢弃/拒收规则；Prometheus/Alertmanager 自身状态、通知失败/配置重载；`BatchAlertmanagerNotifySkipped`、`BatchAlertmanagerDeliveryFailed` | 无渠道、Console 发送器失败及 Prometheus/Alertmanager 可观测到的失效均有规则；两者整体停止仍须栈外独立监控发现。目标环境 token、路由、真实接收渠道及最终送达仍需实测 | 按 `observability-stack.md` 做 firing 到最终通知的端到端演练，并用独立通道监控 Prometheus/Alertmanager |
-| 用户访问路径/API 可用性 | `HttpServerErrorRateHigh`、HTTP 请求指标 | 仅覆盖服务级 5xx 比率（5 分钟至少 20 个请求，持续 5 分钟）；未发现黑盒探测、端到端 API 合成事务、通用 HTTP 延迟告警或已批准的可用性 SLO/error-budget burn 规则 | 需由平台明确目标路径、探测身份、采样频率、可用性/延迟目标和告警阈值；验证 DNS/Ingress/TLS 到 API 的真实路径，并与应用内 5xx 信号互补 |
+| 告警和遥测基础设施 | Collector、Loki、Tempo 存活/丢弃/拒收规则；Prometheus/Alertmanager 自身状态、通知失败/配置重载；`BatchAlertmanagerNotifySkipped`、`BatchAlertmanagerDeliveryFailed` | 无渠道、Console 发送器失败及 Prometheus/Alertmanager 可观测到的失效均有规则；两者整体停止仍须栈外独立监控发现。本地已完成规则 firing/resolved 和 Alertmanager 路由演练（2026-12-21，见 `observability-stack.md` §5.3），目标环境 token、路由、真实接收渠道及最终送达仍需实测 | 按 `observability-stack.md` 做 firing 到最终通知的端到端演练，并用独立通道监控 Prometheus/Alertmanager |
+| 用户访问路径/API 可用性 | `HttpServerErrorRateHigh`、HTTP 请求指标 | 仅覆盖服务级 5xx 比率（5 分钟至少 20 个请求，持续 5 分钟），并排除 `/internal/am-notify/**` 告警回调；未发现黑盒探测、端到端 API 合成事务、通用 HTTP 延迟告警或已批准的可用性 SLO/error-budget burn 规则 | 需由平台明确目标路径、探测身份、采样频率、可用性/延迟目标和告警阈值；验证 DNS/Ingress/TLS 到 API 的真实路径，并与应用内 5xx 信号互补 |
 
 ### 2. 事件监控
 
@@ -80,7 +80,7 @@ Prometheus 规则入口：
 
 | 事件 | 当前规则 / 指标 | 覆盖结论 | 说明 |
 |---|---|---|---|
-| HTTP Controller/API 异常 | `HttpServerErrorRateHigh` / `http_server_requests_seconds_count` | 已覆盖：按稳定 target `job` 分服务计算 5xx 比率，并设请求数下限；避免服务间流量稀释 | 低于请求数下限的单次错误由日志/追踪定位，不按 URI 等高基数标签分组告警 |
+| HTTP Controller/API 异常 | `HttpServerErrorRateHigh` / `http_server_requests_seconds_count` | 已覆盖：按稳定 target `job` 分服务计算 5xx 比率，并设请求数下限；排除 `/internal/am-notify/**` 告警回调，避免投递失败被算成服务不可用；避免服务间流量稀释 | 低于请求数下限的单次错误由日志/追踪定位，不按 URI 等高基数标签分组告警；告警回调 5xx 由 `BatchAlertmanagerNotifySkipped`、`BatchAlertmanagerDeliveryFailed` 覆盖 |
 | Import 对象到达事件 | `batch.import.event_arrival.notifications`、`batch.import.event_arrival.scans` | 部分覆盖：只有通知数和即时扫描调用数，没有扫描成功/失败、最后成功时间、对象登记结果或到达至 `file_record` 的时延指标；当前没有对应 Prometheus 告警。扫描总开关关闭时返回 `scanner-disabled` 且不计扫描；在途扫描会合并通知，对象若在该轮列表快照之后落地需要依靠后续扫描发现，且未度量合并数和事件到登记时延 | 补低基数扫描结果、新鲜度、合并数量和事件到登记延迟信号及告警。轮询不证明事件加速生效；扫描范围及分页饥饿待验证前，也不能保证漏发现时间有界 |
 | Trigger launch 技术失败 | `TriggerLaunchFailureDetected`、`TriggerLaunchFailureSpike` / `batch_trigger_launch_failed_total` | 已覆盖：低频技术失败告警 + 持续高频严重告警；排除预期限流和业务拒绝 | 消息解析、HTTP 和 runtime 失败触发；业务拒绝保留为业务结果，不升级成平台故障告警 |
 | ACCEPTED 请求未创建实例 | `TriggerStaleAcceptedWithoutInstance` / `batch_trigger_launch_stale_accepted_count`、`batch_trigger_launch_stale_accepted_oldest_age_seconds` | 已覆盖：超过配置阈值仍没有非 CREATED 实例即告警；待人工审批的 misfire/catch-up 不计入，避免把审批等待误报为投递故障 | 排查 outbox 发布、Kafka consumer、Orchestrator launch 错误和陈旧 CREATED 恢复；审批等待由独立待审批/过期链路处理；指标为全局聚合，不暴露租户标签 |
