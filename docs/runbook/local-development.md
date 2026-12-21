@@ -60,6 +60,8 @@ bash scripts/local/start-all.sh
 在 **IDE 中直接 Run**（不经过上述脚本）时，请在 Run Configuration 里至少设置 **`BATCH_TIMEZONE_DEFAULT_ZONE`** 与 **`BATCH_LOCALE`**（与同仓库 `.env.local` 一致）；若需 JVM 默认区与之一致，请再设 **`TZ`** 为同一 IANA 值（例如与 `BATCH_TIMEZONE_DEFAULT_ZONE` 均填 `Asia/Shanghai`），或使用 VM options `-Duser.timezone=Asia/Shanghai`。
 如果某些 Java 模块已经在运行，脚本会跳过它们，只补启动未运行或已退出的模块。
 
+`restart.sh` 在停止模块前一次性判定部署形态：容器正在运行则按 Compose 重建；容器只是残留、而模块仍由本工作树的裸 JVM 运行（PID 文件或端口监听者持有 `build/runtime-jars/<module>.jar`），则按裸 JVM 重启。判定结果在本次停止/启动中复用，避免停止后端口和 PID 消失而被误判成容器。显式设置 `BATCH_SCRIPT_RUNTIME=host|docker` 可覆盖自动判断。容器与裸 JVM 的对象存储地址不同（`minio:9000` 与 `localhost:19000`），混用会让 stateful backend guard 拒绝启动。
+
 端口已占用时，脚本只会处理命令行明确包含本仓 `build/runtime-jars/<module>.jar` 的进程，并先发送 `TERM` 等待退出。未知进程会直接阻断启动，不会误杀；仅在确认本仓进程无法优雅退出时才可显式设置 `FORCE_KILL=1`。全部模块通过健康检查后，脚本会执行 `scripts/local/audit-runtime-warnings.sh`：未登记 WARN 失败，策略过期失败，`ACTION_REQUIRED` 返回独立状态。本地默认保留服务供排查；CI/验收设置 `RUNTIME_WARNING_STRICT=1` 时，审计异常会让启动命令以原始状态码失败。
 
 可单独审计当前日志：

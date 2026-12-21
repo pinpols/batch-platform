@@ -219,18 +219,66 @@ compose_app_file() {
   printf '%s\n' "$compose_app"
 }
 
+is_host_runtime_module() {
+  local name="$1" pid expected_jar pids
+  expected_jar="$RUNTIME_JAR_DIR/$name.jar"
+
+  # PID 文件只登记当前工作树启动的裸 JVM；进程已退出或 PID 被复用时继续看端口。
+  if [[ -f "$PID_FILE" ]]; then
+    pid="$(awk -v module="$name" '$1 == module { print $2; exit }' "$PID_FILE" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null \
+      && process_pid_uses_jar "$pid" "$expected_jar"; then
+      return 0
+    fi
+  fi
+
+  pids="$(process_listen_pids "$(port_for "$name")" 2>/dev/null || true)"
+  [[ -n "$pids" ]] || return 1
+  while IFS= read -r pid; do
+    [[ -n "$pid" ]] || continue
+    process_pid_uses_jar "$pid" "$expected_jar" || return 1
+  done <<<"$pids"
+  return 0
+}
+
 is_containerized_module() {
   local name="$1" container
   [[ "$BATCH_SCRIPT_RUNTIME" == "host" ]] && return 1
   [[ "$BATCH_SCRIPT_RUNTIME" == "docker" ]] && return 0
   container="$(container_name_for "$name")" || return 1
   docker info >/dev/null 2>&1 || return 1
+  # 运行中的容器代表当前部署形态，优先按容器重建。
+  local running
+  running="$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || true)"
+  [[ "$running" == "true" ]] && return 0
+  # 容器已停止但模块仍以本工作树裸 JVM 运行：残留容器不能覆盖真实运行态。
+  # 容器网络内的 minio:9000 与裸 JVM 登记的 localhost:19000 不同，切过去会被
+  # stateful backend guard 拒绝，模块反复重启。
+  is_host_runtime_module "$name" && return 1
   # 故障注入会先 kill Compose 容器再调用本脚本恢复；此时容器是 stopped，
   # 但 compose.service 标签仍是可靠的托管来源。仅检查 Running 会误走裸 JVM 路径，
   # 导致 worker 永远不会被重新拉起。
   local compose_service
   compose_service="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.service" }}' "$container" 2>/dev/null || true)"
   [[ "$compose_service" == "$(compose_service_for "$name")" ]]
+}
+
+# 部署形态必须在停止模块前一次性判定：停止后端口与 PID 都不再能证明模块原先
+# 由裸 JVM 托管，重新判定会把刚停下的模块误判成容器。
+MODULE_DECIDED=""
+MODULE_CONTAINER=""
+
+module_is_containerized() {
+  local name="$1"
+  case " $MODULE_DECIDED " in
+    *" $name "*)
+      case " $MODULE_CONTAINER " in
+        *" $name "*) return 0 ;;
+      esac
+      return 1
+      ;;
+  esac
+  is_containerized_module "$name"
 }
 
 compose_restart_module() {
@@ -290,7 +338,7 @@ maven_dir_for() {
 # ── 停止：kill 端口上的进程 ───────────────────────────────────
 stop_module() {
   local name="$1"
-  if is_containerized_module "$name"; then
+  if module_is_containerized "$name"; then
     echo "  ${name} 由 Compose 管理，跳过宿主端口 kill"
     return 0
   fi
@@ -341,7 +389,7 @@ build_module() {
 # ── 启动模块 ──────────────────────────────────────────────────
 start_module() {
   local name="$1"
-  if is_containerized_module "$name"; then
+  if module_is_containerized "$name"; then
     echo "  重建容器 ${name}"
     compose_restart_module "$name"
     local container
@@ -413,10 +461,13 @@ fi
 
 TARGETS=("$@")
 
-# 校验所有模块名合法
+# 校验所有模块名合法，并在停止前固定每个模块的部署形态
 for name in "${TARGETS[@]}"; do
   port_for "$name" >/dev/null
-  if ! is_containerized_module "$name"; then
+  MODULE_DECIDED+=" $name"
+  if is_containerized_module "$name"; then
+    MODULE_CONTAINER+=" $name"
+  else
     batch_configure_local_jvm_port_env true
   fi
 done
