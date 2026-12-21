@@ -22,6 +22,7 @@ import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.logging.LogSanitizer;
 import io.github.pinpols.batch.common.persistence.entity.TriggerRequestEntity;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
+import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.common.utils.Preconditions;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledTriggerCommand;
@@ -130,13 +131,7 @@ final class TriggerRequestPersistence {
             int currentWorkflowVersion = admissionRules.workflowVersion(scheduledCommand.descriptor());
             if (triggerRequestMapper.isWorkflowVersionCurrent(
                     launchRequest.tenantId(), launchRequest.workflowDefinitionId(), currentWorkflowVersion)) {
-                occurrenceRecorder.transition(
-                        launchRequest.tenantId(),
-                        launchRequest.workflowDefinitionId(),
-                        scheduledCommand.fireTime(),
-                        ScheduledOccurrenceStatus.PLANNED,
-                        ScheduledOccurrenceStatus.SUPERSEDED,
-                        null);
+                supersedeStaleScheduledFire(launchRequest, scheduledCommand);
             }
             log.info(
                     "scheduled fire skipped by current Workflow schedule: tenantId={}, workflowId={}, fireTime={}",
@@ -146,6 +141,37 @@ final class TriggerRequestPersistence {
             return false;
         }
         return true;
+    }
+
+    /**
+     * 当前 Workflow 已不再接纳该 fire 时终结旧义务：PLANNED 作废，遗留的 MISFIRE_PENDING 记为 misfire 跳过。
+     *
+     * <p>只作废 PLANNED 会让 misfire 台账永久停留在 MISFIRE_PENDING：TriggerReconciler 每轮都据此重建 one-shot
+     * 恢复任务，恢复 fire 又因同一准入被拒，形成持续空转。已挂人工补跑审批的 misfire 由审批台账收口，这里不覆盖。
+     */
+    private void supersedeStaleScheduledFire(LaunchRequest launchRequest, ScheduledTriggerCommand scheduledCommand) {
+        String tenantId = launchRequest.tenantId();
+        Long workflowDefinitionId = launchRequest.workflowDefinitionId();
+        Instant fireTime = scheduledCommand.fireTime();
+        occurrenceRecorder.transition(
+                tenantId,
+                workflowDefinitionId,
+                fireTime,
+                ScheduledOccurrenceStatus.PLANNED,
+                ScheduledOccurrenceStatus.SUPERSEDED,
+                null);
+        boolean misfireHasPendingCatchUpRequest =
+                !EmptyValues.isBlank(occurrenceRecorder.catchUpRequestId(tenantId, workflowDefinitionId, fireTime));
+        if (misfireHasPendingCatchUpRequest) {
+            return;
+        }
+        occurrenceRecorder.transition(
+                tenantId,
+                workflowDefinitionId,
+                fireTime,
+                ScheduledOccurrenceStatus.MISFIRE_PENDING,
+                ScheduledOccurrenceStatus.MISFIRE_SKIPPED,
+                null);
     }
 
     private LaunchResponse persistNewRequest(

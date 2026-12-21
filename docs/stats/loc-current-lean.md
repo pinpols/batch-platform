@@ -1,19 +1,19 @@
 # 精简代码量统计 — 当前快照
 
-> 口径：git 跟踪文件；排除 `docs/`、构建产物、生成物、依赖目录和 Flyway migration；主指标为 **Lean logical LOC**，用语句/块/配置项计数削弱格式化换行带来的膨胀。生成来源：HEAD `247ba7749`。
+> 口径：git 跟踪文件；排除 `docs/`、构建产物、生成物、依赖目录和 Flyway migration；主指标为 **Lean logical LOC**，用语句/块/配置项计数削弱格式化换行带来的膨胀。生成来源：HEAD `67a0cc472`。
 
 ## 总览
 
 | Files | Physical LOC | Lean logical LOC | Lean/Physical |
 |---:|---:|---:|---:|
-| 6,698 | 888,662 | 470,679 | 53.0% |
+| 6,698 | 888,839 | 470,752 | 53.0% |
 
 ## 按用途
 
 | Group | Files | Physical LOC | Lean logical LOC | Lean/Physical |
 |---|---:|---:|---:|---:|
-| test | 2,065 | 440,571 | 241,855 | 54.9% |
-| prod | 3,691 | 352,694 | 169,409 | 48.0% |
+| test | 2,065 | 440,714 | 241,914 | 54.9% |
+| prod | 3,691 | 352,728 | 169,423 | 48.0% |
 | script | 762 | 75,872 | 46,692 | 61.5% |
 | config | 68 | 10,569 | 7,909 | 74.8% |
 | infra-config | 35 | 6,292 | 4,575 | 72.7% |
@@ -23,7 +23,7 @@
 
 | Language | Files | Physical LOC | Lean logical LOC | Lean/Physical |
 |---|---:|---:|---:|---:|
-| Java | 5,083 | 688,891 | 369,134 | 53.6% |
+| Java | 5,083 | 689,068 | 369,207 | 53.6% |
 | Python | 385 | 61,229 | 33,842 | 55.3% |
 | Shell | 222 | 37,928 | 30,193 | 79.6% |
 | YAML | 111 | 15,963 | 12,457 | 78.0% |
@@ -43,7 +43,7 @@
 | `batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/integration/JobNodeDispatchIntegrationTest.java` | test | Java | 6,259 | 2,816 |
 | `batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkerReportLostAfterBusinessCommitE2eIT.java` | test | Java | 4,851 | 2,614 |
 | `batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/integration/BatchDayMetricsMapperIntegrationTest.java` | test | Java | 3,611 | 1,790 |
-| `batch-trigger/src/test/java/io/github/pinpols/batch/trigger/integration/TriggerServiceIntegrationTest.java` | test | Java | 2,638 | 1,458 |
+| `batch-trigger/src/test/java/io/github/pinpols/batch/trigger/integration/TriggerServiceIntegrationTest.java` | test | Java | 2,692 | 1,480 |
 | `load-tests/scripts/run-p2-capacity-profile.sh` | script | Shell | 1,551 | 1,423 |
 | `deploy/docker/observability/prometheus-batch-rules.yml` | config | YAML | 1,685 | 1,415 |
 | `helm/batch-platform/files/prometheus-batch-rules.yml` | infra-config | YAML | 1,685 | 1,415 |
