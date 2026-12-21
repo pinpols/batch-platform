@@ -29,11 +29,18 @@ import io.github.pinpols.batch.console.domain.observability.query.ConsoleDashboa
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.AlertPeriodComparisonRowView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketSeverityCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.BucketStatusCountView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.DayCountView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.DaySeverityCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.JobPeriodComparisonRowView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.JobStatsView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.PeriodComparisonView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.RealtimeTrendView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.SeverityCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.SlaBucketView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.SlaComplianceView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.SlaStatsView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.TenantUsageView;
+import io.github.pinpols.batch.console.domain.observability.view.dashboard.TypeCountView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.WorkerCapacityView;
 import io.github.pinpols.batch.console.domain.observability.view.dashboard.WorkerLoadView;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
@@ -149,6 +156,50 @@ class ConsoleDashboardQueryServiceTest {
         assertThat(result.slaAttainmentRate().currentRate()).isEqualByComparingTo(BigDecimal.valueOf(99.0));
         assertThat(result.slaAttainmentRate().previousRate()).isEqualByComparingTo(BigDecimal.valueOf(95.0));
         assertThat(result.slaAttainmentRate().deltaPoints()).isEqualByComparingTo(BigDecimal.valueOf(4.0));
+    }
+
+    @Test
+    @DisplayName("D08 其余看板聚合:触发器/告警/租户用量/SLA 均按业务时区传递明确起止业务日")
+    void shouldPassBusinessDateWindowToRemainingDashboardAggregations() {
+        LocalDate rollingStartDay = LocalDate.of(2026, 12, 14);
+        LocalDate trendStartDay = LocalDate.of(2026, 12, 15);
+        LocalDate endDay = LocalDate.of(2026, 12, 22);
+        String zone = "Asia/Shanghai";
+
+        when(repository.triggerTypeCounts("ta", rollingStartDay, endDay, zone))
+                .thenReturn(List.of(new TypeCountView("CRON", 3L)));
+        when(repository.triggerDailyTrend("ta", trendStartDay, endDay, zone))
+                .thenReturn(List.of(new DayCountView(trendStartDay, 3L)));
+        when(repository.alertSeverityCounts("ta", rollingStartDay, endDay, zone))
+                .thenReturn(List.of(new SeverityCountView("CRITICAL", 1L)));
+        when(repository.alertDailyTrend("ta", trendStartDay, endDay, zone))
+                .thenReturn(List.of(new DaySeverityCountView(trendStartDay, "CRITICAL", 1L)));
+        when(repository.countJobDefinitions("ta")).thenReturn(4L);
+        when(repository.countWorkflowDefinitions("ta")).thenReturn(2L);
+        when(repository.countFileChannels("ta")).thenReturn(5L);
+        when(repository.countFileTemplates("ta")).thenReturn(6L);
+        when(repository.countRecentJobInstances("ta", rollingStartDay, endDay, zone))
+                .thenReturn(7L);
+        when(repository.countRecentFiles("ta", rollingStartDay, endDay, zone)).thenReturn(8L);
+        when(repository.slaJobReport("ta", rollingStartDay, endDay, zone)).thenReturn(List.of());
+        when(repository.slaStats("ta", rollingStartDay, endDay, zone))
+                .thenReturn(new SlaStatsView(1L, 9L, 10L, BigDecimal.TEN));
+        when(repository.slaDailyTrend("ta", trendStartDay, endDay, zone)).thenReturn(List.of());
+
+        assertThat(service.triggerStats("ta", 7).byTriggerType())
+                .extracting(TypeCountView::type)
+                .containsExactly("CRON");
+        assertThat(service.alertTrend("ta", 7).bySeverity())
+                .extracting(SeverityCountView::severity)
+                .containsExactly("CRITICAL");
+        TenantUsageView usage = service.tenantUsage("ta", 7);
+        assertThat(usage.recentJobInstances()).isEqualTo(7L);
+        assertThat(usage.recentFiles()).isEqualTo(8L);
+        assertThat(service.slaReport("ta", 7).jobs()).isEmpty();
+        SlaComplianceView compliance = service.slaCompliance("ta", 7);
+        assertThat(compliance.breached()).isEqualTo(1L);
+        assertThat(compliance.totalWithSla()).isEqualTo(10L);
+        assertThat(compliance.dailyTrend()).isEmpty();
     }
 
     @Test
