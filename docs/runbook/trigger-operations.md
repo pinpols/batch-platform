@@ -30,7 +30,7 @@ Trigger 管理 API 完成，禁止直接改 Quartz 表或 `batch.job_definition`
 通过 JOB 节点编排执行。Trigger 根请求和管理 API 都只接受 Workflow 身份；管理操作位于
 `/api/triggers/management/workflow/{register|unregister|pause|resume}`，使用 `tenantId` 与 `workflowCode` 定位。
 Quartz identity 为 `tenantId:WF:workflowCode`。暂停/恢复只更新 `workflow_definition.schedule_enabled`，不会改写
-`job_definition.enabled`；Job 停用仍独立阻止新的执行准入。已有 `MISFIRE_PENDING` 在调度暂停或 Workflow 完整停用后继续按原 fire 恢复（人工审批策略仍需审批），恢复任务不会重新启用常规日程。完整停用的例外必须由持久来源 `misfire_detected_at` 与 tenant/Workflow/fire/bizDate/request/version 关联证明，普通新请求及自报 `CATCH_UP` 不放行；租户暂停仍阻止恢复。
+`job_definition.enabled`；Job 停用仍独立阻止新的执行准入。已有 `MISFIRE_PENDING` 在调度暂停或 Workflow 完整停用后继续按原 fire 恢复（人工审批策略仍需审批，且仅限补跑策略允许以 `CATCH_UP` 恢复的 fire）；`NONE` 策略的恢复 fire 仍是普通 `SCHEDULED`，准入被拒后 occurrence 终结为 `MISFIRE_SKIPPED`，不会永久停留在待恢复台账。恢复任务不会重新启用常规日程。完整停用的例外必须由持久来源 `misfire_detected_at` 与 tenant/Workflow/fire/bizDate/request/version 关联证明，普通新请求及自报 `CATCH_UP` 不放行；租户暂停仍阻止恢复。
 普通 Quartz 请求和首次 readiness 观察在事务内检查并共享锁定 Workflow 行；暂停更新须等已获准的请求/Outbox 事务提交。暂停确认后，不接纳新的普通 fire，也不新建其 readiness 等待；此前已观察的等待按原 fire 继续。该边界针对新接纳，已持久的队列消息和实例可以继续推进，不能用实例数不变代替暂停验证。
 待审批请求使用首次保存的 `trigger_request.launch_payload`。审批不重算日期、区间及版本；快照缺失或不匹配时返回冲突，需排查原请求，禁止按当前日程补造旧载荷。全新数据库不创建或回填旧 `WORKFLOW` 包装 Job，也不提供
 JobCode 管理别名。

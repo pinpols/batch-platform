@@ -1,9 +1,11 @@
 package io.github.pinpols.batch.console.domain.observability.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,7 +32,10 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import io.github.pinpols.batch.common.dto.ResponseMeta;
 import io.github.pinpols.batch.common.model.PageResponse;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
+import io.github.pinpols.batch.console.application.contract.query.RetryScheduleQueryRequest;
 import io.github.pinpols.batch.console.application.observability.ConsoleQueryApplicationService;
+import io.github.pinpols.batch.console.domain.governance.application.contract.query.DeadLetterQueryRequest;
+import io.github.pinpols.batch.console.domain.job.application.contract.query.JobInstanceQueryRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.ConsoleJobInstanceResponse;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.ConsoleJobStepInstanceResponse;
 import io.github.pinpols.batch.console.domain.notification.application.contract.response.ConsoleAlertEventResponse;
@@ -565,6 +571,48 @@ class ConsoleQueryControllerTest {
                 .andExpect(jsonPath("$.code").value("SUCCESS"))
                 .andExpect(jsonPath("$.data[0].instanceNo").value("INS-001"))
                 .andExpect(jsonPath("$.data[0].instanceStatus").value("RUNNING"));
+    }
+
+    @Test
+    @DisplayName("查询接口:实例号与死信/重试过滤参数绑定并透传服务层")
+    void shouldBindQueryFiltersForInstancesDeadLettersAndRetries() throws Exception {
+        when(queryApplicationService.jobInstances(any())).thenReturn(emptyPage());
+        mockMvc.perform(get("/api/console/queries/instances")
+                        .param("tenantId", "t1")
+                        .param("instanceNo", "inst-20261203T140009Z-4800de13be2c4b90"))
+                .andExpect(status().isOk());
+        ArgumentCaptor<JobInstanceQueryRequest> jobCaptor = ArgumentCaptor.forClass(JobInstanceQueryRequest.class);
+        verify(queryApplicationService).jobInstances(jobCaptor.capture());
+        assertThat(jobCaptor.getValue().getInstanceNo()).isEqualTo("inst-20261203T140009Z-4800de13be2c4b90");
+
+        when(queryApplicationService.deadLetters(any())).thenReturn(emptyPage());
+        mockMvc.perform(get("/api/console/queries/dead-letters")
+                        .param("tenantId", "t1")
+                        .param("sourceType", "JOB_PARTITION")
+                        .param("sourceId", "501")
+                        .param("keyword", "unique")
+                        .param("replayStatus", "NEW")
+                        .param("traceId", "trace-1"))
+                .andExpect(status().isOk());
+        ArgumentCaptor<DeadLetterQueryRequest> deadLetterCaptor = ArgumentCaptor.forClass(DeadLetterQueryRequest.class);
+        verify(queryApplicationService).deadLetters(deadLetterCaptor.capture());
+        DeadLetterQueryRequest deadLetterRequest = deadLetterCaptor.getValue();
+        assertThat(deadLetterRequest.getSourceId()).isEqualTo("501");
+        assertThat(deadLetterRequest.getKeyword()).isEqualTo("unique");
+
+        when(queryApplicationService.retries(any())).thenReturn(emptyPage());
+        mockMvc.perform(get("/api/console/queries/retries")
+                        .param("tenantId", "t1")
+                        .param("relatedType", "JOB_PARTITION")
+                        .param("relatedId", "701")
+                        .param("retryStatus", "WAITING"))
+                .andExpect(status().isOk());
+        ArgumentCaptor<RetryScheduleQueryRequest> retryCaptor =
+                ArgumentCaptor.forClass(RetryScheduleQueryRequest.class);
+        verify(queryApplicationService).retries(retryCaptor.capture());
+        RetryScheduleQueryRequest retryRequest = retryCaptor.getValue();
+        assertThat(retryRequest.getRelatedId()).isEqualTo("701");
+        assertThat(retryRequest.getRelatedType()).isEqualTo("JOB_PARTITION");
     }
 
     private <T> PageResponse<T> emptyPage() {

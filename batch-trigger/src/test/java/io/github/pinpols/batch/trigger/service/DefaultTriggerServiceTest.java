@@ -624,6 +624,87 @@ class DefaultTriggerServiceTest {
     }
 
     @Test
+    @DisplayName("调度关闭后遗留的 misfire 跳过 fire 时终结为 MISFIRE_SKIPPED,避免恢复任务每轮空转")
+    void shouldMarkStaleMisfireSkippedWhenScheduledAdmissionIsRejected() {
+        TriggerDescriptor descriptor = scheduledDescriptor();
+        descriptor.setWorkflowVersion(1);
+        Instant fireTime = Instant.parse("2026-12-15T23:00:00Z");
+        ScheduledTriggerCommand command = new ScheduledTriggerCommand(
+                descriptor, fireTime, TriggerType.SCHEDULED, "req-misfire", "trace-misfire");
+        LaunchRequest launchRequest = new LaunchRequest(
+                "t1",
+                71L,
+                LocalDate.of(2026, Month.DECEMBER, 16),
+                TriggerType.SCHEDULED,
+                "req-misfire",
+                "trace-misfire",
+                Map.of("calendarCode", "BIZ_CAL"));
+
+        when(launchAdapterService.fromScheduledTrigger(eq(command), any())).thenReturn(launchRequest);
+        when(triggerRequestMapper.lockScheduledWorkflowAdmission("t1", 71L, fireTime, 1))
+                .thenReturn(false);
+        when(triggerRequestMapper.isWorkflowVersionCurrent("t1", 71L, 1)).thenReturn(true);
+
+        LaunchResponse response = service.launchScheduled(command);
+
+        assertThat(response.instanceNo()).isNull();
+        verify(occurrenceRecorder)
+                .transition(
+                        "t1",
+                        71L,
+                        fireTime,
+                        ScheduledOccurrenceStatus.PLANNED,
+                        ScheduledOccurrenceStatus.SUPERSEDED,
+                        null);
+        verify(occurrenceRecorder)
+                .transition(
+                        "t1",
+                        71L,
+                        fireTime,
+                        ScheduledOccurrenceStatus.MISFIRE_PENDING,
+                        ScheduledOccurrenceStatus.MISFIRE_SKIPPED,
+                        null);
+        verify(triggerRequestMapper, never()).insert(any());
+        verify(triggerOutboxPublisher, never())
+                .publishLaunch(anyString(), anyString(), anyString(), any(LaunchEnvelope.class));
+    }
+
+    @Test
+    @DisplayName("已挂人工补跑审批的遗留 misfire 不被跳过分支覆盖,交由审批台账收口")
+    void shouldKeepPendingCatchUpMisfireWhenScheduledAdmissionIsRejected() {
+        TriggerDescriptor descriptor = scheduledDescriptor();
+        descriptor.setWorkflowVersion(1);
+        Instant fireTime = Instant.parse("2026-12-15T23:00:00Z");
+        ScheduledTriggerCommand command = new ScheduledTriggerCommand(
+                descriptor, fireTime, TriggerType.SCHEDULED, "req-misfire-approval", "trace-misfire-approval");
+        LaunchRequest launchRequest = new LaunchRequest(
+                "t1",
+                71L,
+                LocalDate.of(2026, Month.DECEMBER, 16),
+                TriggerType.SCHEDULED,
+                "req-misfire-approval",
+                "trace-misfire-approval",
+                Map.of("calendarCode", "BIZ_CAL"));
+
+        when(launchAdapterService.fromScheduledTrigger(eq(command), any())).thenReturn(launchRequest);
+        when(triggerRequestMapper.lockScheduledWorkflowAdmission("t1", 71L, fireTime, 1))
+                .thenReturn(false);
+        when(triggerRequestMapper.isWorkflowVersionCurrent("t1", 71L, 1)).thenReturn(true);
+        when(occurrenceRecorder.catchUpRequestId("t1", 71L, fireTime)).thenReturn("req-pending-approval");
+
+        service.launchScheduled(command);
+
+        verify(occurrenceRecorder, never())
+                .transition(
+                        "t1",
+                        71L,
+                        fireTime,
+                        ScheduledOccurrenceStatus.MISFIRE_PENDING,
+                        ScheduledOccurrenceStatus.MISFIRE_SKIPPED,
+                        null);
+    }
+
+    @Test
     @DisplayName("声明了依赖且上游未就绪时抛 UpstreamNotReadyException,交由 Quartz 延迟重检而不丢批")
     void launchScheduled_upstreamNotReady_throwsUpstreamNotReadyException() {
         // ADR-043:声明了 dependsOn 且上游未就绪 → 不再返回 skipped 丢批,改抛 UpstreamNotReadyException,

@@ -34,6 +34,14 @@ class QuotaResetPolicyTest {
     }
 
     @Test
+    @DisplayName("历史取值 DAILY 按自然日重置解释,不再静默降级为不重置")
+    void shouldTreatLegacyDailyAsCalendarDay() {
+        assertThat(QuotaResetPolicy.from("DAILY")).isEqualTo(QuotaResetPolicy.CALENDAR_DAY);
+        assertThat(QuotaResetPolicy.from("daily")).isEqualTo(QuotaResetPolicy.CALENDAR_DAY);
+        assertThat(QuotaResetPolicy.from(" Daily ")).isEqualTo(QuotaResetPolicy.CALENDAR_DAY);
+    }
+
+    @Test
     @DisplayName("日历日重置策略取值忽略大小写差异均可解析")
     void shouldParseCasedCalendarDay() {
         assertThat(QuotaResetPolicy.from("calendar_day")).isEqualTo(QuotaResetPolicy.CALENDAR_DAY);

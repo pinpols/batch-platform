@@ -17,6 +17,10 @@ public class RetryScheduleQueryRequest extends PageQueryRequest {
     @Size(max = 32, message = "relatedType too long (max 32)")
     private String relatedType;
 
+    /** 精确关联对象 ID（数字字符串，解析失败返回 400）。 */
+    @Size(max = 32, message = "relatedId too long (max 32)")
+    private String relatedId;
+
     @Size(max = 32, message = "retryPolicy too long (max 32)")
     private String retryPolicy;
 

@@ -81,6 +81,21 @@ class ConsoleRetryScheduleQueryIntegrationTest extends AbstractIntegrationTest {
         assertThat(partitionRetries).hasSize(2).allMatch(r -> "JOB_PARTITION".equals(r.getRelatedType()));
     }
 
+    @Test
+    @DisplayName("按关联 ID 过滤: 仅命中指定关联对象并返回真实总数")
+    void shouldQueryRetrySchedulesByRelatedIdWithCount() {
+        String tenantId = "t-retry-id-" + BatchDateTimeSupport.utcEpochMillis();
+        insertRetrySchedule(tenantId, "JOB_PARTITION", 700L, "FIXED", "WAITING", 1);
+        insertRetrySchedule(tenantId, "JOB_PARTITION", 701L, "FIXED", "WAITING", 1);
+
+        RetryScheduleQuery query = RetryScheduleQuery.ofRelatedId(tenantId, 701L, new PageRequest(1, 10));
+
+        assertThat(retryScheduleMapper.selectByQuery(query))
+                .singleElement()
+                .satisfies(row -> assertThat(row.getRelatedId()).isEqualTo(701L));
+        assertThat(retryScheduleMapper.countByQuery(query)).isEqualTo(1L);
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private void insertRetrySchedule(
