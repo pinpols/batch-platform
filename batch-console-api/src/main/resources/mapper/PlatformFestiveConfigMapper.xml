@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.pinpols.batch.console.domain.ops.mapper.PlatformFestiveConfigMapper">
+    <resultMap id="platformFestiveConfigMap"
+               type="io.github.pinpols.batch.console.domain.ops.entity.PlatformFestiveConfigEntity">
+        <id column="id" property="id"/>
+        <result column="enabled" property="enabled"/>
+        <result column="updated_by" property="updatedBy"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="selectSingleton" resultMap="platformFestiveConfigMap">
+        select id, enabled, updated_by, updated_at
+          from batch.console_festive_config
+         where id = 1
+    </select>
+
+    <insert id="upsertSingleton">
+        insert into batch.console_festive_config (id, enabled, updated_by, updated_at)
+        values (1, #{enabled}, #{updatedBy}, current_timestamp)
+        on conflict (id) do update
+           set enabled = excluded.enabled,
+               updated_by = excluded.updated_by,
+               updated_at = current_timestamp
+    </insert>
+</mapper>
