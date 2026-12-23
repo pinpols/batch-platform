@@ -87,6 +87,14 @@ class MaintenanceModeFilterTest {
         write.setAttribute(ServerHttpObservationFilter.CURRENT_OBSERVATION_CONTEXT_ATTRIBUTE, unavailable);
         filter.doFilterInternal(write, unavailableResponse, chain);
         assertThat(unavailableResponse.getStatus()).isEqualTo(503);
+        // 共享状态失联属于被动基础设施降级：必须拦截写请求，但不得发送 X-Maintenance 或 maintenance=true
+        assertThat(unavailableResponse.getHeader("X-Maintenance")).isNull();
+        assertThat(unavailableResponse.getHeader("X-Degraded-Source")).isEqualTo("database");
+        assertThat(unavailableResponse.getContentAsString())
+                .contains(
+                        "\"maintenance\":false",
+                        "\"degraded\":true",
+                        "\"degradedReason\":\"maintenance_state_unavailable\"");
         KeyValues failedTags = convention.getLowCardinalityKeyValues(unavailable);
         assertThat(failedTags).contains(KeyValue.of("maintenance", "none"));
     }

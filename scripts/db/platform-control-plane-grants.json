@@ -398,6 +398,16 @@
             "batch-console-api/src/main/resources/mapper/ConsoleOidcIdentityMapper.xml"
           ]
         },
+        "batch.console_festive_config": {
+          "privileges": [
+            "INSERT",
+            "SELECT",
+            "UPDATE"
+          ],
+          "sources": [
+            "batch-console-api/src/main/resources/mapper/PlatformFestiveConfigMapper.xml"
+          ]
+        },
         "batch.console_maintenance_state": {
           "privileges": [
             "SELECT",

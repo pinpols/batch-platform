@@ -215,6 +215,7 @@ Workflow 关系和 DAG 配置示例见 [Workflow 依赖指南](../architecture/w
 | `console_ai_diagnosis_feedback` | [V401](../../db/migration/V401__console_ai_diagnosis_feedback.sql) AI 诊断 Harness 有效性反馈表（H10/H11）；仅记录受控场景/对象枚举、脱敏 `snapshot_ref` 与有限原因码，不存业务原文，按 `(tenant_id, operator_id, snapshot_ref)` 幂等覆盖并强制 RLS |
 | `alert_escalation_notification_outbox` | 告警升级通知的事务 Outbox，避免通知发布与升级状态写入脱节；生命周期见[告警升级运行手册](../runbook/alert-escalation.md) |
 | `console_maintenance_state` | Console 维护模式共享单例（`id=1`）；跨副本事实源，以 `version` 做 CAS |
+| `console_festive_config` | [V402](../../db/migration/V402__console_platform_festive_config.sql) 平台全站节日氛围总开关单例表（`id=1`）；跨所有租户与登录页生效，仅平台管理员可更新，读路径走 Redis 缓存 |
 | `console_usage_daily` | Console 操作使用率派生日聚合；按月分区并强制 RLS，不作为审计、计费或业务结果事实源 |
 | `console_usage_daily_default` | `console_usage_daily` 的默认分区；承接未命中已建月份分区的数据，由分区维护流程治理 |
 | `console_ai_attachment`、`console_ai_object_cleanup` | AI 对话附件元数据与对象清理队列；文件内容留在对象存储，清理任务记录异步删除状态 |
@@ -321,7 +322,7 @@ ORDER BY conrelid::regclass::text, conname;
 
 - [完整迁移目录](../../db/migration)
 - 日切 catch-up 游标与运维控制：[V239](../../db/migration/V254__batch_day_open_cursor.sql)、[V244](../../db/migration/V259__batch_day_catchup_control.sql)
-- Console AI / 维护 / 使用率结构：[V214](../../db/migration/V214__alert_escalation_notification_outbox.sql)、[V215](../../db/migration/V215__create_console_maintenance_state.sql)、[V216](../../db/migration/V216__create_console_usage_daily.sql)、[V218](../../db/migration/V218__console_ai_conversations_and_cost_usage.sql)、[V219](../../db/migration/V219__console_ai_image_attachments.sql)、[V220](../../db/migration/V220__console_user_batch_provisioning.sql)、[V222](../../db/migration/V222__console_oidc_external_identity.sql)、[V224](../../db/migration/V224__job_monitoring_policy_and_alert_claim.sql)、[V230](../../db/migration/V230__batch_day_replay_preview_token.sql)、[V232](../../db/migration/V232__tenant_configuration_revision_fence.sql)、[V399](../../db/migration/V399__console_ai_conversation_share.sql)、[V401](../../db/migration/V401__console_ai_diagnosis_feedback.sql)
+- Console AI / 维护 / 使用率结构：[V214](../../db/migration/V214__alert_escalation_notification_outbox.sql)、[V215](../../db/migration/V215__create_console_maintenance_state.sql)、[V216](../../db/migration/V216__create_console_usage_daily.sql)、[V218](../../db/migration/V218__console_ai_conversations_and_cost_usage.sql)、[V219](../../db/migration/V219__console_ai_image_attachments.sql)、[V220](../../db/migration/V220__console_user_batch_provisioning.sql)、[V222](../../db/migration/V222__console_oidc_external_identity.sql)、[V224](../../db/migration/V224__job_monitoring_policy_and_alert_claim.sql)、[V230](../../db/migration/V230__batch_day_replay_preview_token.sql)、[V232](../../db/migration/V232__tenant_configuration_revision_fence.sql)、[V399](../../db/migration/V399__console_ai_conversation_share.sql)、[V401](../../db/migration/V401__console_ai_diagnosis_feedback.sql)、[V402](../../db/migration/V402__console_platform_festive_config.sql)
 - [数据模型 DDL 与演进背景](./data-model-ddl.md)
 - [Outbox 表关系与生命周期](../architecture/outbox-architecture.md)
 - [Workflow DAG 关系](../architecture/workflow-dependency-guide.md)

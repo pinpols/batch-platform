@@ -263,6 +263,12 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.console_external_identity'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.console_festive_config TO %I', :'console_role') \gexec
+    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')
+      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.console_festive_config', attname) AS sequence_name
+              FROM pg_attribute
+             WHERE attrelid = 'batch.console_festive_config'::regclass AND attnum > 0 AND NOT attisdropped) sequences
+     WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT SELECT, UPDATE ON batch.console_maintenance_state TO %I', :'console_role') \gexec
     SELECT format('GRANT DELETE, INSERT, SELECT ON batch.console_operation_audit TO %I', :'console_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')

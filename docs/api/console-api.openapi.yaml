@@ -434,6 +434,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommonResponseMaintenanceStatus'
+  /api/console/system/festive-config:
+    get:
+      tags: [System]
+      summary: Platform-wide festive atmosphere switch (always 200, no auth)
+      operationId: getFestiveConfig
+      security: []
+      responses:
+        '200':
+          description: Festive config payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseFestiveConfig'
+  /api/console/admin/system/festive-config:
+    put:
+      tags: [System]
+      summary: Update platform-wide festive atmosphere switch (ROLE_ADMIN only)
+      operationId: updateFestiveConfig
+      security:
+        - consoleCookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFestiveConfigRequest'
+      responses:
+        '200':
+          description: Updated festive config payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseFestiveConfig'
   /api/console/system/status:
     get:
       tags: [System]
@@ -13601,6 +13634,36 @@ components:
           items:
             type: string
             maxLength: 64
+    FestiveConfigResponse:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+        updatedBy:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    UpdateFestiveConfigRequest:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+    CommonResponseFestiveConfig:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FestiveConfigResponse'
     CommonResponseMaintenanceStatus:
       allOf:
         - $ref: '#/components/schemas/CommonResponseBase'
