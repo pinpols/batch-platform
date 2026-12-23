@@ -16,6 +16,7 @@ import io.github.pinpols.batch.console.application.observability.ConsoleFestiveC
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSecurityExpressions;
 import io.github.pinpols.batch.console.shared.audit.AuditAction;
 import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
+import io.github.pinpols.batch.console.support.web.Idempotent;
 
 import jakarta.validation.Valid;
 
@@ -40,6 +41,7 @@ public class ConsoleFestiveConfigController {
 
     @PutMapping("/admin/system/festive-config")
     @PreAuthorize(ConsoleSecurityExpressions.ADMIN_ONLY)
+    @Idempotent
     @AuditAction(action = "system.festive.update", aggregateType = "system", aggregateId = "'festive-config'")
     public CommonResponse<FestiveConfigResponse> update(@Valid @RequestBody UpdateFestiveConfigRequest request) {
         return responseFactory.success(festiveConfigService.update(request));
