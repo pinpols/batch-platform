@@ -19,7 +19,7 @@
 
 ### 前端体验对标复核（2026-12-22，2026-12-23 决策与本地整改收口）
 
-见前端 `docs/reports/2026-12-22-frontend-experience-benchmark.md` 与 `docs/reports/2026-12-23-pending-verification-decisions-backend.md`。2026-12-23 更新：1–10 工作树已由 `#535`–`#540` 合入 `main`；`EX01` 双端审批枚举统一已落地（`#536`）；`EX02` 侧栏状态脉冲在 `prefers-reduced-motion: reduce` 下已关闭且 6 项断言转正式回归 21/21 通过（`#544`）；`D08` 保留 7 日趋势 + 8 日滚动 SLA 口径并在导出中心补充周期说明（`#544`）；`FE-UX09` 第二阶段已完成本地基线、点击链、P-01–P-07 改前改后对照（`#545`/`#546`）及首批获授权 UI/交互修复（文件 KPI 深链 `?fileStatus`/`?arrivalToday` 自动筛选、文件详情抽屉关联链路/作业入口、`AttentionQueue` 1280×720 零溢出、P-06 骨架行高对齐）。剩余仅真实后端、真机与目标环境验收。
+见前端 `docs/reports/2026-12-22-frontend-experience-benchmark.md`、`docs/reports/2026-12-23-pending-verification-decisions-backend.md` 与 `docs/reports/2026-12-23-real-backend-governance-verification.md`。2026-12-23 更新：1–10 工作树已由 `#535`–`#540` 合入 `main`；`EX01` 双端审批枚举统一已落地（`#536`）；`EX02` 侧栏状态脉冲在 `prefers-reduced-motion: reduce` 下已关闭且 6 项断言转正式回归 21/21 通过（`#544`）；`D08` 保留 7 日趋势 + 8 日滚动 SLA 口径并在导出中心补充周期说明（`#544`）；`FE-UX09` 第二阶段已完成本地基线、点击链、P-01–P-07 改前改后对照（`#545`/`#546`）及首批获授权 UI/交互修复（`#547`）；**本机真实后端（18080+PG）完整复核已通过**（R5 119/119 入口 0 溢出/0 5xx、同日时间线 7 节点 0 遮挡、A4/A5 78/78+3/3、桌面 6 页+移动 5 页双租户 `ta`↔`tb`、EX01 80 组/379 项全集枚举、四角色隔离、P-02 窄屏英文 hover 0 溢出、P-06 慢网骨架量测）。剩余仅真机与目标环境验收。
 
 对标报告后续专项由前端牵头，以下均为待评审事项，复用 EX01–EX04 的证据，不重复立项。**不修改 UI 和交互**，涉及可见变化须单独评审。
 
