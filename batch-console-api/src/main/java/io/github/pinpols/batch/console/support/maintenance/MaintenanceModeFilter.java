@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import io.github.pinpols.batch.common.utils.EncodingUtils;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 import io.github.pinpols.batch.console.support.maintenance.MaintenanceStateHolder.MaintenanceState;
+import io.github.pinpols.batch.console.support.resilience.DegradedResponseHeaders;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -61,6 +62,7 @@ public class MaintenanceModeFilter extends OncePerRequestFilter {
             "/api/console/auth/check",
             "/api/console/auth/logout",
             "/api/console/system/maintenance",
+            "/api/console/system/festive-config",
             "/api/console/system/status",
             "/api/console/admin/system/maintenance");
 
@@ -78,14 +80,16 @@ public class MaintenanceModeFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         MaintenanceState state = stateHolder.current();
         String path = request.getRequestURI();
-        boolean writeBlockedByUnavailableState =
-                !state.sharedStateAvailable() && WRITE_METHODS.contains(request.getMethod()) && !isAllowedPath(path);
-        if (writeBlockedByUnavailableState) {
-            metrics.recordRequest("shared_state_unavailable");
-            writeMaintenanceResponse(response, state, "maintenance state unavailable; writes blocked");
-            return;
-        }
         if (!state.active(Instant.now())) {
+            boolean writeBlockedByUnavailableState = !state.sharedStateAvailable()
+                    && WRITE_METHODS.contains(request.getMethod())
+                    && !isAllowedPath(path);
+            if (writeBlockedByUnavailableState) {
+                metrics.recordRequest("shared_state_unavailable");
+                // 共享状态失联属于被动基础设施降级，仅做 fail-closed 写保护，不得伪装成主动维护窗口
+                writeSharedStateUnavailableResponse(response, state);
+                return;
+            }
             chain.doFilter(request, response);
             return;
         }
@@ -169,6 +173,36 @@ public class MaintenanceModeFilter extends OncePerRequestFilter {
         body.put("message", fallbackMessage == null ? state.message() : fallbackMessage);
         body.put("etaAt", state.etaAt() != null ? state.etaAt().toString() : null);
         body.put("affectedServices", state.affectedServices());
+        body.put("version", state.version());
+        body.put(
+                "updatedAt",
+                state.updatedAt() == null ? null : state.updatedAt().toString());
+        objectMapper.writeValue(response.getWriter(), body);
+    }
+
+    /**
+     * 共享维护状态存储（数据库）不可用时的 fail-closed 写保护响应。
+     *
+     * <p>与管理员主动开启的维护窗口严格区分：不发送 {@code X-Maintenance} 头且 {@code maintenance=false}，改以
+     * {@code X-Degraded-Source: database} 与 {@code degraded=true} 告知前端这是被动基础设施降级，避免误跳转至「系统维护中」页面。
+     */
+    private void writeSharedStateUnavailableResponse(HttpServletResponse response, MaintenanceState state)
+            throws IOException {
+        if (response.isCommitted()) {
+            return;
+        }
+        response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+        response.setCharacterEncoding(EncodingUtils.UTF_8);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setHeader(DegradedResponseHeaders.HEADER_NAME, "database");
+        response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(MIN_RETRY_AFTER_SECONDS));
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", "SERVICE_UNAVAILABLE");
+        body.put("maintenance", false);
+        body.put("degraded", true);
+        body.put("degradedReason", "maintenance_state_unavailable");
+        body.put("message", "maintenance state unavailable; writes blocked");
         body.put("version", state.version());
         body.put(
                 "updatedAt",
