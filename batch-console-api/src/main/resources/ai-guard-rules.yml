@@ -178,6 +178,31 @@ genericDomainKeywords:
   - audit
 
 specificDomainPhrases:
+  # 品牌、助手身份与能力自述（供 Otto 介绍职责，离题夹带仍由 OffTopicPromptRule 拦截）
+  - otterflow
+  - otto
+  - 你能做什么
+  - 你能干什么
+  - 你能帮我做什么
+  - 你能帮我什么
+  - 你可以做什么
+  - 你可以帮我
+  - 你有什么功能
+  - 你有什么能力
+  - 你会什么
+  - 你是谁
+  - 你叫什么
+  - 介绍一下你自己
+  - 介绍一下你
+  - 自我介绍
+  - 支持哪些问题
+  - 能问你什么
+  - what can you do
+  - who are you
+  - what are you
+  - introduce yourself
+  - how can you help
+  - what do you do
   # 英文平台与运维短语
   - batch system
   - batch platform
