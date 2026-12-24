@@ -7,7 +7,7 @@
 > 状态:**暂不做**(已加 metric 回退,见下「已做的回退」)。仅当生产真出现畸形束组反复刷错时再上。
 > 日期:2026-06-21　模块:batch-orchestrator（`FileGovernanceScheduler` / `BundleArrivalLauncher`）
 > 来源:ADR-046 文件束三类束 E2E 收尾后的复审残留项 P2(两路独立复审一致命中)。
-> 相关 PR:[#628](https://github.com/pinpols/file-batch-system/pull/628)（harden arrival group bundle semantics：launch 成功后才标 TRIGGERED）、[#629](https://github.com/pinpols/file-batch-system/pull/629)（命名空间化 + 本条的 metric 回退）。
+> 相关 PR:[#628](https://github.com/pinpols/batch-platform/pull/628)（harden arrival group bundle semantics：launch 成功后才标 TRIGGERED）、[#629](https://github.com/pinpols/batch-platform/pull/629)（命名空间化 + 本条的 metric 回退）。
 
 ## 现象 / 根因
 

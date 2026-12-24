@@ -22,7 +22,7 @@
 | Qodana（IDEA 本地） | 已执行并导出 | `qodana.sarif.json`：945 个结果；Critical 24 个，均已完成逐项分类，见下节 |
 | Qodana Docker CLI | 未形成独立结果 | `jetbrains/qodana-jvm:2026.1` 镜像拉取无进展后停止；不影响 IDEA 本地扫描结论 |
 
-复跑 Sonar 前必须先保持工作树不再并发修改。由于本地 Sonar 项目保存了旧文件行数，若仍报组件行数冲突，应删除仅本机的 `file-batch-system` Sonar 项目后重新扫描，不能引用失败扫描导出的 CSV。
+复跑 Sonar 前必须先保持工作树不再并发修改。由于本地 Sonar 项目保存了旧文件行数，若仍报组件行数冲突，应删除仅本机的 `batch-platform` Sonar 项目后重新扫描，不能引用失败扫描导出的 CSV。
 
 ## 截图项复核
 

@@ -53,7 +53,7 @@
 
 ## 2026-05-31 — ⚠️ Phase 0 代码完成,**push 被环境权限拦截**
 
-- **状态**:本地分支 `feature/sdk-phase-0-protocol-foundation` 已 commit 1 个 commit;`git push` 与 `mcp__github__push_files` / `create_branch` 均返回 `403 Permission to pinpols/file-batch-system.git denied to idengzhao`。GitHub MCP 鉴权身份是 `idengzhao`,但目标仓库 `pinpols/file-batch-system` 上没有 write 权限,无法走自动 push + create PR 流程。
+- **状态**:本地分支 `feature/sdk-phase-0-protocol-foundation` 已 commit 1 个 commit;`git push` 与 `mcp__github__push_files` / `create_branch` 均返回 `403 Permission to pinpols/batch-platform.git denied to idengzhao`。GitHub MCP 鉴权身份是 `idengzhao`,但目标仓库 `pinpols/batch-platform` 上没有 write 权限,无法走自动 push + create PR 流程。
 - **退出原因**(对照自动执行流程的停下条件):**触红线(pre-push 拒绝)**;需人工介入授权或改鉴权身份。
 - **本地交付**:见下方 Phase 0 完成段;`mvn -pl sdk/java/core test` 140/140 绿;`SdkWireContractTest` 9/9 绿;pre-push self-check 全过。
 - **下次启动**:用户授权完成后,本地 `git push -u origin feature/sdk-phase-0-protocol-foundation` 即可,后续 PR 描述 + auto-merge / plan doc 划线已就绪(commit 已含,分支 ready)。

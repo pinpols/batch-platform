@@ -6,7 +6,7 @@ import org.testcontainers.containers.GenericContainer;
 public final class TestContainerLabels {
 
     public static final String OWNER = "io.github.pinpols.batch.testcontainers.owner";
-    public static final String OWNER_VALUE = "file-batch-system";
+    public static final String OWNER_VALUE = "batch-platform";
     public static final String LOCAL_REUSE = "io.github.pinpols.batch.testcontainers.reuse";
     public static final String LOCAL_REUSE_VALUE = "local-opt-in";
 

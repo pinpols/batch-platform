@@ -5,7 +5,7 @@
 - 日期:2026-06-03
 - 扫描仓:`../batch-console`(Vue 3 + TS + Pinia + Element Plus)
 - 范围:布局体系 / 栅格 + 间距 / 响应式 / 滚动 / 空态 + 骨架 / a11y / i18n 长度 / 核心页 + 新功能页
-- 模式:**只读**,不修改 batch-console;报告写入 file-batch-system。
+- 模式:**只读**,不修改 batch-console;报告写入 batch-platform。
 - 扫描时长:>= 40min。
 
 ---

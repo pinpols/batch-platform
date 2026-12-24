@@ -14,7 +14,7 @@
 
 ## 范围与结论
 
-- 仓库 `file-batch-system`，分支 `fix/workbook-calendar-preflight`，HEAD `83e84f8ef`，工作区干净。
+- 仓库 `batch-platform`，分支 `fix/workbook-calendar-preflight`，HEAD `83e84f8ef`，工作区干净。
 - 范围：`batch-common`、`batch-trigger`、`batch-orchestrator`、`batch-console-api`、`batch-worker` 的 `src/main/java`，另核对 `sdk/java` 中同类写法 1 处。
 - 方法：全仓正则扫描产生候选，再逐处打开源码核对参数来源、构造路径和调用方。脚本只产生候选，下列结论均经过人工判定。
 - 结论：未发现新增的阶段性缺陷。真正的语义风险只有一类（`requireNonNull` 把可空的「空」变成 NPE），其余是纯噪声、跨层重复判定和测试专用构造器留下的生产分支。**本文只记录发现和建议，未修改任何代码，未编译、未运行测试。**

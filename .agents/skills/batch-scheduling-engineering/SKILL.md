@@ -1,6 +1,6 @@
 ---
 name: batch-scheduling-engineering
-description: 设计、开发、评估或审查 file-batch-system 的批量业务、分布式执行和调度主链时使用；固化业务日、状态推进、幂等、恢复与容量语义，并路由至专项技能。
+description: 设计、开发、评估或审查 batch-platform 的批量业务、分布式执行和调度主链时使用；固化业务日、状态推进、幂等、恢复与容量语义，并路由至专项技能。
 ---
 
 # 批量分布式调度工程

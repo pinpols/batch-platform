@@ -113,7 +113,7 @@ R25 已完成本地范围，不继续追加任意插件配置、厂商或远端�
 | 责任方 | 专用工作树与分支 | 本批职责与文件所有权 |
 |---|---|---|
 | 主会话 | workflow-daily-integration，feature/workflow-daily-integration | 总计划/矩阵/执行日志/ADR/Changelog；共享 DTO/枚举、OpenAPI、Flyway、共享 fixture、运行配置和脚本；环境排队与最终整合。完成 B164 的记录后，本批不再并行修改 A/B 所有的业务文件。 |
-| 会话 A：R25 后端恢复 | r25-recovery-lane/file-batch-system（独立工作树），codex/r25-recovery-lane-20261023 | R25 剩余真实副作用/回报丢失矩阵；本批已选 ATOMIC HTTP 接收端产生副作用、结果 UNKNOWN 后的 reclaim 防自动重发组合场景。拥有后端 Worker 运行实现及相邻测试、R25 专属 E2E 测试；Orchestrator 恢复实现修改先列出准确文件。不改配对前端、共享合同/迁移/fixture及主记录。 |
+| 会话 A：R25 后端恢复 | r25-recovery-lane/batch-platform（独立工作树），codex/r25-recovery-lane-20261023 | R25 剩余真实副作用/回报丢失矩阵；本批已选 ATOMIC HTTP 接收端产生副作用、结果 UNKNOWN 后的 reclaim 防自动重发组合场景。拥有后端 Worker 运行实现及相邻测试、R25 专属 E2E 测试；Orchestrator 恢复实现修改先列出准确文件。不改配对前端、共享合同/迁移/fixture及主记录。 |
 | 会话 B：Console 恢复入口 | console-closure-lane/batch-console（独立工作树），codex/console-closure-lane-20261023 | R25/R35 的恢复交互；本批已选批量日区间 Replay 切换日期/租户后的旧预览、迟到响应与提交身份隔离；拥有相关前端页面、API 封装、工具与相邻测试、必要 i18n。配对后端只读；生成类型和共享权限/路由/客户端变更先交主会话协调。 |
 
 **基线**：后端 HEAD ee01e97515b04fd167ed17977535ec5cab8572f8、前端 HEAD 662d254e2f8b97f93021de548815470d2291c997 加两仓当时全部非忽略源码改动；补丁、非忽略未跟踪文件与 SHA-256 清单保存在主工作树 tmp/log-artifacts/coordination/20261023-parallel/。两个分工各有完整配对仓副本；逐路径校验后端 6791、前端 1329 个路径与快照一致，含 3 个审计 CSV 的原始换行字节。各分工 Git diff HEAD 包含继承基线，不能将整份 diff 当本会话新增修改。

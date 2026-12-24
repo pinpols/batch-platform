@@ -34,7 +34,7 @@ class SdkRuntimeAlignmentTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
-        self.backend = root / "file-batch-system"
+        self.backend = root / "batch-platform"
         self.frontend = root / "batch-console"
         self.frontend.mkdir()
         for name in BACKEND_FILES:

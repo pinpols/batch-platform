@@ -4,7 +4,7 @@
 
 本轮按用户要求，以 `code-review-and-gates` 与 `ci-governance` 技能口径，对本地两个 Git 钩子（pre-commit、pre-push）内部的**全部门禁**做**全量、只读**扫描，并输出本报告。**未修改任何源码、未暂存、未提交、未推送**；仅新增本报告和 `docs/audit/README.md` 索引行。
 
-- 扫描快照：工作树 `~/.codex/worktrees/wdi-current/file-batch-system`，分支 `fix/wdi-current`，HEAD `f3d5e400d3b5bd737124b57cf0a38e685432aab2` 加未提交增量；2026-10-25 23:21–23:50 CST。
+- 扫描快照：工作树 `~/.codex/worktrees/wdi-current/batch-platform`，分支 `fix/wdi-current`，HEAD `f3d5e400d3b5bd737124b57cf0a38e685432aab2` 加未提交增量；2026-10-25 23:21–23:50 CST。
 - 扫描前状态：staged 1440 / unstaged 680 / untracked 40；扫描期间树仍被并行工作流修改（结束态 unstaged 684 / untracked 43），结论只代表上述快照。
 - **pre-commit 钩子：53 个门禁，45 通过 / 8 失败。**
 - **pre-push 钩子：21 个门禁，18 通过 / 3 失败**；另做 1 项钩子外补充检查（OpenAPI breaking，失败）。

@@ -38,7 +38,7 @@ trap cleanup EXIT
 
 docker run -d \
   --name "$CONTAINER" \
-  --label com.file-batch-system.poc=seaweedfs \
+  --label com.batch-platform.poc=seaweedfs \
   --publish 127.0.0.1::8333 \
   --publish 127.0.0.1::9333 \
   --publish 127.0.0.1::23646 \

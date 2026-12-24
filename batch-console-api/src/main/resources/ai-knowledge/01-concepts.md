@@ -2,7 +2,7 @@
 category: usage-guide
 ---
 
-# file-batch-system 核心概念与主链路
+# batch-platform 核心概念与主链路
 
 ## 系统定位
 批量任务编排控制面 + 文件/任务交付闭环。运行时主链是 trigger 触发 → orchestrator 派发 → workers 执行 → console-api 控制面。

@@ -1,6 +1,6 @@
 # Contributing
 
-感谢参与 `file-batch-system`。这是一个批量调度与执行平台，仓库同时包含控制面、Trigger、Orchestrator、五类 Worker、五语言 SDK、部署资产和运维脚本。贡献时优先保持系统边界清晰、契约可验证、变更可回滚。
+感谢参与 `batch-platform`。这是一个批量调度与执行平台，仓库同时包含控制面、Trigger、Orchestrator、五类 Worker、五语言 SDK、部署资产和运维脚本。贡献时优先保持系统边界清晰、契约可验证、变更可回滚。
 
 ## 基本原则
 

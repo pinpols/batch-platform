@@ -22,7 +22,7 @@ batch_local_lifecycle_lock_acquire() {
   local root_hash lock_parent lock_dir recovery_dir timeout start owner_pid stale_dir
   root_hash="$(printf '%s' "$root" | cksum | awk '{print $1}')"
   lock_parent="${TMPDIR:-/tmp}"
-  lock_dir="$lock_parent/file-batch-system-local-${UID:-$(id -u)}-${root_hash}.lock"
+  lock_dir="$lock_parent/batch-platform-local-${UID:-$(id -u)}-${root_hash}.lock"
   recovery_dir="${lock_dir}.recovery"
   timeout="${BATCH_LOCAL_LOCK_TIMEOUT_SECONDS:-600}"
   if [[ ! "$timeout" =~ ^[0-9]+$ ]]; then

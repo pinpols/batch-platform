@@ -1,6 +1,6 @@
 # 固定契约、有限域与常量治理计划（2026-10-07）
 
-> 状态：已合并（后端 PR [#1160](https://github.com/pinpols/file-batch-system/pull/1160)、前端 PR [#284](https://github.com/pinpols/batch-console/pull/284) 于 2026-10-07 合并）。本地定向验收见关联记录；合并状态不等同于 Full Gate、sim 或生产验证结论。
+> 状态：已合并（后端 PR [#1160](https://github.com/pinpols/batch-platform/pull/1160)、前端 PR [#284](https://github.com/pinpols/batch-console/pull/284) 于 2026-10-07 合并）。本地定向验收见关联记录；合并状态不等同于 Full Gate、sim 或生产验证结论。
 >
 > 目标：治理固定结构使用 `Map` / `Object`、有限状态使用裸字符串、同一语义字面量重复散落三类问题，并建立低误报的增量门禁。
 >

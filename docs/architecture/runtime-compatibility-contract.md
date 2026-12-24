@@ -2,7 +2,7 @@
 
 ## 目的
 
-本文件是 file-batch-system 后端、配套 `../batch-console` 前端、五语言 SDK、测试与运维脚本的运行时基线。版本升级必须同时检查本文件、根 `pom.xml`、前端 `package.json`、Compose 环境文件和 CI workflow，不能只改单个 README。
+本文件是 batch-platform 后端、配套 `../batch-console` 前端、五语言 SDK、测试与运维脚本的运行时基线。版本升级必须同时检查本文件、根 `pom.xml`、前端 `package.json`、Compose 环境文件和 CI workflow，不能只改单个 README。
 
 ## 固定基线
 

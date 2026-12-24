@@ -2,7 +2,7 @@
 
 文档查找与更新按 [文档路由指南](document-routing-guide.md)：先确定内容归属，再判断原资产更新、阶段方案维护、执行日志追加或每轮日期记录；详细规则只在文档治理规范维护。
 
-本指南说明在 `file-batch-system` 与配对前端 `batch-console` 中如何选择、组合和验收 Agent Skill。它是使用入口，不复制各 `SKILL.md` 的完整流程；当前代码、契约、CI、`AGENTS.md` 和对应 Skill 才是执行依据。
+本指南说明在 `batch-platform` 与配对前端 `batch-console` 中如何选择、组合和验收 Agent Skill。它是使用入口，不复制各 `SKILL.md` 的完整流程；当前代码、契约、CI、`AGENTS.md` 和对应 Skill 才是执行依据。
 
 两仓全部项目 Skill 均配置中文界面显示名与中文短说明，方便在 Skill 列表中识别；自然语言任务匹配以`SKILL.md`的`description`为依据。Skill 的 `name` 和目录名保留英文规范名；明确使用 `$skill` 时仍使用该英文名，中文显示名不是命令别名。
 

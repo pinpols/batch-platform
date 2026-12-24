@@ -16576,11 +16576,11 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://github.com/pinpols/file-batch-system"
+          "url" : "https://github.com/pinpols/batch-platform"
         },
         {
           "type" : "vcs",
-          "url" : "https://github.com/pinpols/file-batch-system"
+          "url" : "https://github.com/pinpols/batch-platform"
         }
       ]
     },

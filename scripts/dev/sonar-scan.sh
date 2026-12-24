@@ -61,8 +61,8 @@ SONAR_ADMIN_USER="${SONAR_ADMIN_USER:-admin}"
 SONAR_ADMIN_PASS="${SONAR_ADMIN_PASS:-admin}"
 SONAR_IMAGE="${SONAR_IMAGE:-sonarqube@sha256:d4899d380ad9d7b63ebaa751e047f5a4f064f8902cdf7c1a3c3c96f7d71600ed}"
 TOKEN_CREATED=false
-BASE_PROJECT_KEY="${SONAR_PROJECT_KEY:-file-batch-system}"
-BASE_PROJECT_NAME="${SONAR_PROJECT_NAME:-File Batch System}"
+BASE_PROJECT_KEY="${SONAR_PROJECT_KEY:-batch-platform}"
+BASE_PROJECT_NAME="${SONAR_PROJECT_NAME:-Batch Platform}"
 if [[ "$SCAN_MODE" == "incremental" ]]; then
   PROJECT_KEY="${SONAR_INCREMENTAL_PROJECT_KEY:-${BASE_PROJECT_KEY}-incremental}"
   PROJECT_NAME="${BASE_PROJECT_NAME} Incremental"
@@ -540,7 +540,7 @@ RATING = {"1.0":"A","2.0":"B","3.0":"C","4.0":"D","5.0":"E"}
 md_path = f"{OUT_DIR}/sonar-report.md"
 now = datetime.now().strftime("%Y-%m-%d %H:%M")
 with open(md_path, "w", encoding="utf-8") as f:
-    f.write(f"# SonarQube Scan Report — File Batch System\n\n")
+    f.write(f"# SonarQube Scan Report — Batch Platform\n\n")
     f.write(f"扫描时间：{now}   |   SonarQube: {SONAR_URL}/dashboard?id={PROJECT_KEY}\n\n")
     f.write("## 整体指标\n\n")
     f.write("| 指标 | 数值 | 评级 |\n|---|---|---|\n")

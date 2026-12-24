@@ -17,7 +17,7 @@
 ## 与既有工作的关系
 
 - [2026-10-25 现行文档图整理](../audit/document-diagram-refresh-2026-10-25.md)完成了图义修正、ASCII 转换和拆图，并刻意去掉了无语义的多色样式。本计划不重复其语义工作。
-- [#1365](https://github.com/pinpols/file-batch-system/pull/1365) 在[架构导航](../architecture/README.md#图例)为 17 张核心图引入按角色着色的图例。本计划把同一图例推广到其余图；颜色只表达图例中定义的角色或结果语义，与 10-25 记录及[文档治理](../standards/document-governance.md) §9「颜色只用于明确的语义」一致。
+- [#1365](https://github.com/pinpols/batch-platform/pull/1365) 在[架构导航](../architecture/README.md#图例)为 17 张核心图引入按角色着色的图例。本计划把同一图例推广到其余图；颜色只表达图例中定义的角色或结果语义，与 10-25 记录及[文档治理](../standards/document-governance.md) §9「颜色只用于明确的语义」一致。
 
 ## 方法与证据
 

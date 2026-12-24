@@ -6,7 +6,7 @@
 
 ## 1. 范围与方法
 
-- **分析对象**：`file-batch-system` 全仓库，重点覆盖 `batch-trigger` / `batch-orchestrator` / `batch-worker-*` / `batch-console-api` / 数据库迁移脚本与架构文档
+- **分析对象**：`batch-platform` 全仓库，重点覆盖 `batch-trigger` / `batch-orchestrator` / `batch-worker-*` / `batch-console-api` / 数据库迁移脚本与架构文档
 - **分析方式**：基于当前代码树的静态阅读、模块边界梳理、关键链路追踪、设计一致性审查
 - **不覆盖**：动态压测、渗透测试、全量回归 — 因此对运行时容量、极端并发、真实生产流量下的表现仅做基于代码的判断
 - **结论分类**：

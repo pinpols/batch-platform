@@ -3,7 +3,7 @@
 # 后端深度扫描复核报告
 
 - 日期：2026-05-16
-- 范围：`file-batch-system` 后端全仓，含 Console API、Trigger、Orchestrator、Worker、Dispatch、迁移、CI、部署脚本、OpenAPI 与配对前端契约抽查。
+- 范围：`batch-platform` 后端全仓，含 Console API、Trigger、Orchestrator、Worker、Dispatch、迁移、CI、部署脚本、OpenAPI 与配对前端契约抽查。
 - 方式：代码审计 + 静态脚本门禁 + Maven 编译验证 + 前端调用点抽查。
 - 结论：本轮仍发现 2 个生产 P0、4 个 P1、3 个 P2。当前不建议进入生产验收，需先完成 P0/P1 整改并重跑门禁。
 

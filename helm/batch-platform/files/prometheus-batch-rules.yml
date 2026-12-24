@@ -33,7 +33,7 @@ groups:
         annotations:
           summary: "Prometheus 自监控目标缺失或抓取失败"
           description: "Prometheus 未能抓取自身指标端点。此规则不能在 Prometheus 整体停止时自行送达，必须由栈外监控检测。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchPrometheusConfigReloadFailed
         expr: prometheus_config_last_reload_successful == 0
@@ -45,7 +45,7 @@ groups:
         annotations:
           summary: "Prometheus 配置重载失败"
           description: "Prometheus 拒绝了最近一次配置重载，当前仍使用旧配置；检查抓取、规则文件和服务发现配置。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchPrometheusRuleEvaluationFailures
         expr: increase(prometheus_rule_evaluation_failures_total[5m]) > 0
@@ -57,7 +57,7 @@ groups:
         annotations:
           summary: "Prometheus 告警规则计算失败"
           description: "最近五分钟内发生规则计算失败；检查 Prometheus 规则日志及查询耗时，确认业务告警仍可计算。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchAlertmanagerDown
         expr: absent(up{job="alertmanager"}) or up{job="alertmanager"} == 0
@@ -113,7 +113,7 @@ groups:
         annotations:
           summary: "PostgreSQL 数据库探测失败"
           description: "Exporter 抓取端点可达，但 pg_up 为 0；检查数据库连通性、认证和连接配置。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchRedisUnavailable
         expr: redis_up == 0
@@ -125,7 +125,7 @@ groups:
         annotations:
           summary: "Redis 服务探测失败"
           description: "Redis exporter 报告目标不可达；检查 Redis 实例、网络和鉴权。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchKafkaUnavailable
         expr: kafka_brokers < 1
@@ -137,7 +137,7 @@ groups:
         annotations:
           summary: "Kafka 未发现可用 Broker"
           description: "Kafka exporter 发现的 Broker 数为 0；检查集群连通性和 exporter 权限。该规则不判定部分 Broker 故障。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchMinioNodesOffline
         expr: |
@@ -151,7 +151,7 @@ groups:
         annotations:
           summary: "MinIO 集群出现离线节点或磁盘"
           description: "MinIO 集群指标报告节点或磁盘离线；检查集群仲裁、磁盘和对象存储读写能力。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchAlertmanagerNotifySkipped
         expr: increase(am_notify_skipped_total[5m]) > 0
@@ -360,7 +360,7 @@ groups:
         annotations:
           summary: "作业监控查询尚未恢复：{{ $labels.violation_type }}"
           description: "最近一次查询失败晚于该类别最近一次成功查询；等待完整成功扫描后自动解除，并检查数据库和 JobMonitoringScheduler 日志。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchJobMonitoringEventFailures
         expr: |
@@ -373,7 +373,7 @@ groups:
         annotations:
           summary: "作业监控告警写入尚未恢复：{{ $labels.violation_type }}"
           description: "最近一次告警持久化失败晚于该类别最近一次成功处理；等待该类别完整成功处理后自动解除，并检查 alert_event 数据库写入。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchWorkflowMonitoringFailures
         expr: |
@@ -386,7 +386,7 @@ groups:
         annotations:
           summary: "Workflow 监控扫描尚未恢复：{{ $labels.stage }}"
           description: "最近一次完整 Workflow 监控扫描失败晚于最近一次成功扫描；修复租户目录、候选查询或告警写入后，成功完成整轮扫描会自动解除。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchJobMonitoringStale
         expr: |
@@ -406,7 +406,7 @@ groups:
         annotations:
           summary: "作业时限监控扫描长时间未成功"
           description: "作业监控从未完成成功扫描，或距离上次成功扫描已超过扫描周期的五倍且至少五分钟；检查启用状态、ShedLock、扫描线程和数据库。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchWorkflowMonitoringStale
         expr: |
@@ -426,7 +426,7 @@ groups:
         annotations:
           summary: "Workflow 时限监控扫描长时间未成功"
           description: "Workflow 监控从未完成成功整轮扫描，或距离上次成功扫描已超过扫描周期的五倍且至少五分钟；检查启用状态、租户目录、ShedLock、扫描线程和数据库。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchFinalPartitionFailures
         expr: increase(batch_job_monitoring_violation_total{violation_type="FAILED_PARTITION"}[10m]) > 0
@@ -580,7 +580,7 @@ groups:
         annotations:
           summary: "Kafka consumer lag is high for {{ $labels.consumergroup }}"
           description: "Consumer group {{ $labels.consumergroup }} topic {{ $labels.topic }} partition {{ $labels.partition }} lag exceeds 1000 messages for 10 minutes."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchTaskClaimLatencyHigh
         expr: histogram_quantile(0.95, sum by (le, job) (rate(batch_task_claim_duration_seconds_bucket[5m]))) > 2
@@ -636,7 +636,7 @@ groups:
         annotations:
           summary: "Worker checkpoint persistence failed"
           description: "Checkpoint {{ $labels.operation }} failed for stage {{ $labels.stage }}. Stop widening the checkpoint rollout and inspect platform PostgreSQL connectivity and worker logs."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/platform-worker-checkpoint-howto.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/platform-worker-checkpoint-howto.md"
 
       - alert: BatchRedisMemoryUsageHigh
         expr: redis_memory_max_bytes > 0 and redis_memory_used_bytes / redis_memory_max_bytes > 0.80
@@ -670,7 +670,7 @@ groups:
         annotations:
           summary: "ShedLock {{ $labels.provider }} provider is failing"
           description: "{{ $labels.application }} observed ShedLock provider exceptions for five minutes. Normal lock contention is excluded; inspect Valkey/PostgreSQL connectivity before scheduled work begins to skip repeatedly."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/distributed-locking-checklist.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/distributed-locking-checklist.md"
 
       - alert: BatchConsoleRealtimeReplayCursorMissGrowing
         expr: sum by (stream) (increase(batch_console_realtime_replay_cursor_miss_total[10m])) > 5
@@ -790,7 +790,7 @@ groups:
         annotations:
           summary: "Outbox publish circuit breaker is open"
           description: "The cluster-wide outbox publish circuit is open and delivery is paused. Check Kafka reachability, Redis circuit state, and the outbox backlog before restarting workers."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/playbooks/outbox-stuck-publishing.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/playbooks/outbox-stuck-publishing.md"
 
       - alert: BatchOutboxCircuitBreakerFailOpen
         expr: rate(batch_outbox_circuit_failopen_total[5m]) > 0
@@ -802,7 +802,7 @@ groups:
         annotations:
           summary: "Outbox circuit breaker is failing open because Redis is unavailable"
           description: "The outbox circuit breaker is using cached state while Redis is unreachable. Delivery is not necessarily lost, but protection state is no longer cluster-authoritative."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/playbooks/redis-shedlock-down.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/playbooks/redis-shedlock-down.md"
 
       - alert: ConsoleRateLimitRedisCircuitOpen
         expr: batch_console_rate_limit_redis_circuit_opened == 1
@@ -814,7 +814,7 @@ groups:
         annotations:
           summary: "Console Redis rate-limit circuit is open"
           description: "Console rate limiting is fail-open and bypassing Redis for this process. Check Redis latency/reachability and confirm upstream WAF protection is active."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/playbooks/redis-shedlock-down.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/playbooks/redis-shedlock-down.md"
 
       - alert: ConsoleRateLimitRedisFailure
         expr: rate(batch_console_rate_limit_redis_failure_total[5m]) > 0
@@ -826,7 +826,7 @@ groups:
         annotations:
           summary: "Console Redis rate-limit calls are failing"
           description: "Console rate-limit Redis calls have failed continuously for 5 minutes. The local circuit may be fail-open; verify Redis and WAF capacity before treating traffic as protected."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/playbooks/redis-shedlock-down.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/playbooks/redis-shedlock-down.md"
 
       - alert: BatchDeadLetterBacklogHigh
         expr: batch_dead_letter_tasks_pending > 100
@@ -1147,7 +1147,7 @@ groups:
         annotations:
           summary: "Worker REPORT dropped on {{ $labels.tenant_id }}"
           description: "5m 内有 REPORT 被 worker 丢弃,orchestrator 不会收到任务结果,等价数据丢失。立刻看 worker 日志 + REPORT 队列容量。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-report-dropped"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-report-dropped"
 
       - alert: WorkerReportOutboxGaveUp
         # 数据丢失类:REPORT outbox 重试耗尽后 give_up,该 REPORT 永远不会送达 orchestrator
@@ -1160,7 +1160,7 @@ groups:
         annotations:
           summary: "Worker REPORT outbox gave up"
           description: "REPORT outbox 重试耗尽,该任务结果永久丢失。立刻定位 give_up 的 task_id 走 orchestrator 强制 RECONCILE。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-report-outbox-give-up"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-report-outbox-give-up"
 
       - alert: WorkerDlqPublishFailed
         # DLQ 发布失败 → 失败任务无处归档,审计/排障盲区
@@ -1173,7 +1173,7 @@ groups:
         annotations:
           summary: "Worker DLQ publish failing"
           description: "DLQ 发布失败率 > 0.01/s 持续 10m,失败任务无 DLQ 留底。检查 DLQ topic / Kafka 健康。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-dlq-publish-failed"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-dlq-publish-failed"
 
       - alert: WorkerTaskTimeoutHigh
         # 超时率高 → worker 容量不足或任务异常长尾
@@ -1186,7 +1186,7 @@ groups:
         annotations:
           summary: "Worker task timeout rate high"
           description: "Worker 任务超时率 > 0.05/s 持续 10m,容量不足或任务长尾。看 worker pool 利用率 + 任务分布。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-task-timeout-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-task-timeout-high"
 
       - alert: WorkerThreadLeaked
         # 线程泄漏:执行线程未被中断回收 → 池容量持续下降
@@ -1199,7 +1199,7 @@ groups:
         annotations:
           summary: "Worker thread leaked"
           description: "近 1h 检测到执行线程泄漏,worker 池容量在持续下降。立刻 thread dump 看泄漏栈 + 重启 worker。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-thread-leaked"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-thread-leaked"
 
       - alert: FileArrivalSlaViolation
         # 文件到达 SLA 违反:上游延迟到货,下游 pipeline 起不来
@@ -1212,7 +1212,7 @@ groups:
         annotations:
           summary: "File arrival SLA violated"
           description: "文件到达 SLA 违反持续 10m,上游延迟或文件缺失。看 batch_file_arrival_group_* 找出哪个组在 waiting。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#file-arrival-sla"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#file-arrival-sla"
 
       - alert: PipelineProcessingSlaViolation
         # Pipeline 处理 SLA 违反:文件已到但处理超时
@@ -1225,7 +1225,7 @@ groups:
         annotations:
           summary: "Pipeline processing SLA violated"
           description: "Pipeline 处理 SLA 违反持续 10m。看 worker_task_execution_duration P99 + pipeline stage 卡点。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#pipeline-processing-sla"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#pipeline-processing-sla"
 
       - alert: JobFailureRateHigh
         # Job 失败率高(失败 / 完成 > 10%)
@@ -1240,7 +1240,7 @@ groups:
         annotations:
           summary: "Job failure rate > 10%"
           description: "Job 失败率 > 10% 持续 10m。按 error_code 分组看 batch_orchestrator_job_failure_total 找主因。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#job-failure-rate-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#job-failure-rate-high"
 
       - alert: WorkerSelectionNoMatch
         # 调度选不到 worker → 任务积压,通常是 worker 全宕或 tag/affinity 配置错
@@ -1253,7 +1253,7 @@ groups:
         annotations:
           summary: "Scheduler cannot find matching worker"
           description: "调度选不到 worker > 0.1/s 持续 5m。检查 worker 健康 + tag/affinity 配置。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-selection-no-match"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-selection-no-match"
 
       - alert: OrchestratorCasMiss
         # CAS 失败率高 → 并发竞争或重复 REPORT,可能有重复消费 bug
@@ -1266,7 +1266,7 @@ groups:
         annotations:
           summary: "Orchestrator CAS miss rate high"
           description: "状态机 CAS 失败 > 0.5/s 持续 5m,通常意味着重复消费 / 并发 bug。看 entity/from_status 维度 + 关联 trace。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#orchestrator-cas-miss"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#orchestrator-cas-miss"
 
       - alert: WorkflowStuckFinalized
         # workflow 卡在 finalized 之前(节点全跑完但 workflow_run 未收尾)
@@ -1279,7 +1279,7 @@ groups:
         annotations:
           summary: "Workflow stuck before finalized"
           description: "近 1h 有 workflow 节点全跑完但 workflow_run 未 finalized。看 orchestrator finalize 调度 + retry。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#workflow-stuck-finalized"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#workflow-stuck-finalized"
 
   - name: batch.import-ingress
     rules:
@@ -1333,7 +1333,7 @@ groups:
         annotations:
           summary: "Timeout enforcer failing"
           description: "timeout enforcer 错误率 > 0.01/s 持续 5m,超时任务可能逃逸强杀。看 orchestrator 日志 + 数据库锁。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#timeout-enforcer-failed"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#timeout-enforcer-failed"
 
       - alert: DispatchChannelProbeFailing
         # 派发通道探活失败 → 下游不可达,任务即将堆积
@@ -1346,7 +1346,7 @@ groups:
         annotations:
           summary: "Dispatch channel probe failing"
           description: "dispatch channel 探活失败 > 0.1/s 持续 5m。检查下游 worker / kafka 通道可达性。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#dispatch-channel-probe-failing"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#dispatch-channel-probe-failing"
 
       - alert: WorkerLeaseCircuitOpen
         # worker lease 熔断器跳闸 → 该 worker 实际已脱管,任务会被回收
@@ -1359,7 +1359,7 @@ groups:
         annotations:
           summary: "Worker lease circuit open"
           description: "worker lease 熔断打开 > 0.01/s 持续 5m,该 worker 即将被踢出。看 worker_id 维度 + 心跳通道。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-lease-circuit-open"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-lease-circuit-open"
 
       - alert: WorkerLeaseCircuitCurrentlyOpen
         expr: batch_worker_lease_circuit_open == 1
@@ -1371,7 +1371,7 @@ groups:
         annotations:
           summary: "Worker lease renew circuit is currently open"
           description: "The worker is currently skipping lease renewals until a half-open probe succeeds. Verify orchestrator reachability and task reclaim pressure; a historical open counter alone is not sufficient to identify this state."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-lease-circuit-open"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-lease-circuit-open"
 
       - alert: WorkerBackpressureSaturated
         expr: batch_worker_semaphore_available == 0
@@ -1383,7 +1383,7 @@ groups:
         annotations:
           summary: "Worker concurrency permits are exhausted"
           description: "A worker has had no available execution permits for 10 minutes and is pausing Kafka consumption. Check task latency, downstream dependencies, and max-concurrent-tasks before increasing capacity."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/playbooks/worker-backpressure-saturated.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/playbooks/worker-backpressure-saturated.md"
 
       - alert: ProcessStagingOldestAgeHigh
         # process 模块 staging 区最老文件超过 1h → 孤儿文件没被消费
@@ -1396,7 +1396,7 @@ groups:
         annotations:
           summary: "Process staging oldest age > 1h"
           description: "process worker staging 区最老文件存在 > 1h,通常是 stage 转换失败遗留孤儿。看 worker_id + 文件清单。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#process-staging-oldest-age-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#process-staging-oldest-age-high"
 
       - alert: ReplicaReplayLagHigh
         # console 读副本回放延迟 > 5s,读写分离会读到陈旧数据
@@ -1409,7 +1409,7 @@ groups:
         annotations:
           summary: "Console replica replay lag > 5s"
           description: "console-api 读副本回放延迟持续 > 5s,UI 会看到陈旧状态。检查 PG replication 与 replay 进程。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#replica-replay-lag-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#replica-replay-lag-high"
 
       - alert: VerifierFailureRateHigh
         # content verifier 校验失败率 > 0.05/s,持续 10m → 上游文件批次质量异常或 verifier 配置漂
@@ -1422,7 +1422,7 @@ groups:
         annotations:
           summary: "Content verifier failure rate > 0.05/s"
           description: "verifier 失败率 > 0.05/s 持续 10m。按 verifier + reason label 拆维度,排查源文件或 verifier 规则。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#verifier-failure-rate-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#verifier-failure-rate-high"
 
       - alert: JobErrorCodeRateHigh
         # 单一 error_code 5m 内 rate > 0.1/s,定位错误归因聚集
@@ -1435,7 +1435,7 @@ groups:
         annotations:
           summary: "Job failure rate high for error_code={{ $labels.error_code }}"
           description: "error_code={{ $labels.error_code }} 失败率 > 0.1/s 持续 10m。看具体 error_code 对应根因(资源/超时/依赖)。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#job-error-code-rate-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#job-error-code-rate-high"
 
       - alert: ReplicaFailoverOccurred
         # console 读副本 failover 一旦发生立即告警(rate > 0 即触发)— 表示 primary 不可达或 failover 触发
@@ -1448,7 +1448,7 @@ groups:
         annotations:
           summary: "Console replica failover occurred"
           description: "console-api 读副本发生 failover ≥ 1 次。检查 PG primary 健康 + 路由表是否切换正确,确认无静默主备切换。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#replica-failover-occurred"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#replica-failover-occurred"
 
   - name: batch.mainline-extra
     rules:
@@ -1463,7 +1463,7 @@ groups:
         annotations:
           summary: "Webhook delivery give-up rate > 0.01/s"
           description: "webhook 投递放弃率 > 0.01/s 持续 10m。检查目标 endpoint 健康 / 鉴权 / dispatcher 配置。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#webhook-delivery-give-up-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#webhook-delivery-give-up-high"
 
       - alert: RealtimeReplayCursorMissHigh
         # SSE 重放 cursor miss > 0.5/s 持续 5m,客户端断连后落入空洞,需检查 buffer 容量 / TTL
@@ -1476,7 +1476,7 @@ groups:
         annotations:
           summary: "Realtime SSE replay cursor miss > 0.5/s"
           description: "SSE 客户端重连频繁落入 cursor 空洞 (> 0.5/s for 5m),buffer TTL/容量不足或客户端断连过久。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#realtime-replay-cursor-miss-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#realtime-replay-cursor-miss-high"
 
       - alert: WorkerLeaseFastRetryStorm
         # lease 快速重试 > 1/s 持续 5m,说明 lease 续约抖动,可能是网络/orch 拥塞/时钟漂移
@@ -1489,7 +1489,7 @@ groups:
         annotations:
           summary: "Worker lease fast-retry storm (> 1/s)"
           description: "worker lease 快速重试 > 1/s 持续 5m。按 reason 拆维度,常见根因:orchestrator 拥塞 / 网络抖动 / 时钟漂移。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-lease-fast-retry-storm"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-lease-fast-retry-storm"
 
       - alert: WorkerReportOutboxGiveUpHigh
         # worker report outbox give_up 增长 > 0,说明 orch 长时间不可达导致 outbox 放弃
@@ -1502,7 +1502,7 @@ groups:
         annotations:
           summary: "Worker report outbox give-up occurred"
           description: "worker report outbox 放弃投递 ≥ 1 条 (10m 内)。orchestrator 长时间不可达或回报 endpoint 错误,会丢失状态回报。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md#worker-report-outbox-give-up-high"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md#worker-report-outbox-give-up-high"
 
   # ===========================================================================
   # 容量护栏(2026-06-10 审计 P2-7 补)。
@@ -1527,7 +1527,7 @@ groups:
         annotations:
           summary: "Disk space low (<15% free) on {{ $labels.instance }}:{{ $labels.mountpoint }}"
           description: "挂载点 {{ $labels.mountpoint }} 可用空间 {{ $value | humanizePercentage }},持续 10m。PG 数据盘写满会导致主库拒写、全链路 outage。先查 pg_database_size 与 process_staging 是否失控,确认归档/清理调度在跑。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/backup-and-pitr.md#磁盘水位与容量护栏"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/backup-and-pitr.md#磁盘水位与容量护栏"
 
       - alert: NodeDiskSpaceCritical
         # 可用率 < 7% = 逼近写满,任何大事务/WAL 突增就 outage
@@ -1542,7 +1542,7 @@ groups:
         annotations:
           summary: "Disk space CRITICAL (<7% free) on {{ $labels.instance }}:{{ $labels.mountpoint }}"
           description: "挂载点 {{ $labels.mountpoint }} 可用 {{ $value | humanizePercentage }},逼近写满。PG 主库一旦无法写 WAL 即停服。立刻人工干预:DROP 过期分区 / 清归档表 / 扩盘。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/backup-and-pitr.md#磁盘水位与容量护栏"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/backup-and-pitr.md#磁盘水位与容量护栏"
 
       - alert: NodeDiskWillFillIn4Hours
         # 按近 1h 写入斜率线性外推,预测 4h 内写满 → 提前告警争取处置窗口
@@ -1556,7 +1556,7 @@ groups:
         annotations:
           summary: "Disk on {{ $labels.instance }}:{{ $labels.mountpoint }} will fill within 4h"
           description: "按近 1h 写入速率外推,{{ $labels.mountpoint }} 将在 ~4h 内写满。常见根因:归档/清理调度停摆导致表无界增长。查 ProcessStagingOldestAge 与 Outbox backlog 告警是否同时触发。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/backup-and-pitr.md#磁盘水位与容量护栏"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/backup-and-pitr.md#磁盘水位与容量护栏"
 
       - alert: PostgresDatabaseGrowthHigh
         # 单库 6h 净增 > 10GB = 异常增长(正常增量批处理远低于此);归档失效的最早可观测信号
@@ -1569,7 +1569,7 @@ groups:
         annotations:
           summary: "PostgreSQL database {{ $labels.datname }} grew >10GB in 6h"
           description: "库 {{ $labels.datname }} 6h 内净增 {{ $value | humanize1024 }}B。正常增量同步远低于此——多半是归档/清理调度坏死(outbox PUBLISHED 不归档 / process_staging 不清 / run 表不归档)。查对应 ShedLock 是否长期停滞、scheduler 日志有无异常。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/backup-and-pitr.md#库体积增长治理"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/backup-and-pitr.md#库体积增长治理"
 
       - alert: PostgresDatabaseSizeHigh
         # 绝对体积早期预警(默认 200GB,按实际盘容量调)。给运维"该清理/扩容了"的提前量
@@ -1582,7 +1582,7 @@ groups:
         annotations:
           summary: "PostgreSQL database {{ $labels.datname }} size > 200GB"
           description: "库 {{ $labels.datname }} 体积 {{ $value | humanize1024 }}B 超 200GB 阈值。确认归档保留策略与分区回收符合预期;阈值按实际数据盘容量在本规则内调整。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/backup-and-pitr.md#库体积增长治理"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/backup-and-pitr.md#库体积增长治理"
 
       - alert: PostgresBackupStale
         # 备份新鲜度:依赖备份脚本成功后 push 一个 unix 时间戳到 Pushgateway(见 backup-and-pitr.md)。
@@ -1598,7 +1598,7 @@ groups:
         annotations:
           summary: "PostgreSQL backup is stale or missing ({{ $labels.datname }})"
           description: "距上次成功备份已超 26h,或备份新鲜度指标缺失。备份链路(pg_basebackup / pg_dump / WAL 归档)可能已断——这是数据安全底线,立刻排查备份 cron 与归档目标可写性。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/backup-and-pitr.md#备份新鲜度监控"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/backup-and-pitr.md#备份新鲜度监控"
 
       - alert: ArchiveSchedulerNeverSucceeded
         expr: |
@@ -1614,7 +1614,7 @@ groups:
         annotations:
           summary: "Archive scheduler {{ $labels.scheduler }} has never completed a run"
           description: "Enabled archive scheduler {{ $labels.scheduler }} has not recorded a run that returned normally within its expected interval after process startup. Check its logs, ShedLock state, database connectivity, and feature configuration."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/backup-and-pitr.md#库体积增长治理"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/backup-and-pitr.md#库体积增长治理"
 
       - alert: ArchiveSchedulerStale
         expr: |
@@ -1630,7 +1630,7 @@ groups:
         annotations:
           summary: "Archive scheduler {{ $labels.scheduler }} has not completed a run within its expected interval"
           description: "Last normally completed archive run was {{ $value | humanizeDuration }} ago. Check scheduler logs, ShedLock state, database connectivity, and whether the archive is falling behind."
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/backup-and-pitr.md#库体积增长治理"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/backup-and-pitr.md#库体积增长治理"
 
   # ── readiness 超时 + DB 锁等待 ───────────────────────────────────
   # 体检维度8 补漏:这两类此前只有 metric(readiness)或根本没指标(锁等待),无 alert rule。
@@ -1646,7 +1646,7 @@ groups:
         annotations:
           summary: "上游就绪窗口超时，Quartz 已停止重试"
           description: "trigger 等待上游就绪超过 readinessWindow（默认 2h），已停止该 bizDate 的 retry trigger。需核对上游终态并决定是否补跑。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md"
 
       - alert: BatchReadinessDeferredHigh
         expr: increase(batch_trigger_quartz_readiness_deferred_total[30m]) > 20
@@ -1658,7 +1658,7 @@ groups:
         annotations:
           summary: "上游就绪 Quartz retry 频繁"
           description: "trigger 在 30m 内创建超过 20 次 readiness retry，上游交付偏慢，有逼近放弃窗口的风险。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md"
 
       - alert: BatchPostgresLockWaitStuck
         # 真"等锁阻塞"会话数(pg_stat_activity wait_event_type='Lock'),来自自定义 query
@@ -1673,7 +1673,7 @@ groups:
         annotations:
           summary: "Postgres 有会话持续等锁阻塞({{ $value }} 个会话)"
           description: "有会话被 Lock 阻塞超过 5 分钟未推进(pg_lock_waits_max_wait_seconds 为最长等待)。主链 DB→Outbox 写入对锁敏感,持续等锁会拖垮派发。用 pg_stat_activity(wait_event_type='Lock')定位 blocker PID 并评估处置。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md"
 
       - alert: BatchPostgresLongRunningTransaction
         # 长事务≈持锁不放的元凶;用默认 postgres-exporter 指标,各环境通用,作锁等待补充告警。
@@ -1686,4 +1686,4 @@ groups:
         annotations:
           summary: "Postgres 长事务 datname={{ $labels.datname }} 已 {{ $value | humanize }}s"
           description: "存在运行超过 5 分钟的事务,通常持锁不放,会阻塞 outbox/job_instance 写入。请用 pg_stat_activity 定位 PID 并评估 kill。"
-          runbook_url: "https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/incident-response.md"
+          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/incident-response.md"

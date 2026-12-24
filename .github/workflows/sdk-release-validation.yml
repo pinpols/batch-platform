@@ -650,4 +650,4 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           echo "Go SDK 发布 = git tag(release 已建 tag '${RELEASE_TAG}')。"
-          echo "下游 go get github.com/pinpols/file-batch-system/batch-worker-sdk-go@<tag> 即可,无 registry 推送。"
+          echo "下游 go get github.com/pinpols/batch-platform/batch-worker-sdk-go@<tag> 即可,无 registry 推送。"

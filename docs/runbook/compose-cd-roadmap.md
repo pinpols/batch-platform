@@ -1,7 +1,7 @@
 # 前后端持续部署路线：Compose CD → Kubernetes GitOps
 
 > 状态：前后端 digest 构建、统一 release manifest、手动 staging CD、production 晋级与独立回滚工作流均已实现；staging / production 主机与 GitHub Environments 仍待外部环境接入
-> 适用仓库：file-batch-system + batch-console
+> 适用仓库：batch-platform + batch-console
 > 决策：当前优先 Docker Compose CD；Helm / Kubernetes / Argo CD 保留为后续高可用路线。
 
 ## 1. 决策

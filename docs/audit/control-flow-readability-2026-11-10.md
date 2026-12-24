@@ -8,7 +8,7 @@
 
 ## 基线与范围
 
-- 仓库：`file-batch-system`。结论针对当前工作区，不表示已经合入 `main`。
+- 仓库：`batch-platform`。结论针对当前工作区，不表示已经合入 `main`。
 - 生产 Java 3100 个。去掉注释、字符串和泛型 `?` 后，同一语句里两个三元运算符 16 处：并列缺省 3 处保留，同一行嵌套选择 13 处。另有 1 处跨行嵌套，合计 14 处。
 - 并列缺省保留在 `ConsoleTriggerStatsResponse`、`ConsoleWorkerLoadResponse`、`ConfigPackageExcelWorkbookWriter`。
 - 调度器三层 catch、已有失败翻译边界、持久化阶段字符串、按行数拆类，都不在本轮改动里。

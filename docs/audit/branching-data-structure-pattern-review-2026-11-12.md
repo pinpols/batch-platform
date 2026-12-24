@@ -2,7 +2,7 @@
 
 ## 范围与结论
 
-- 仓库 `file-batch-system`，`main` @ `1db0c5c5e`，工作区干净。审查本身只读；整改在 `chore/branching-pattern-remediation`（基于 `3ff888db3`）实施，见文末「整改记录」。
+- 仓库 `batch-platform`，`main` @ `1db0c5c5e`，工作区干净。审查本身只读；整改在 `chore/branching-pattern-remediation`（基于 `3ff888db3`）实施，见文末「整改记录」。
 - 入口 `project-engineering-review`，覆盖工作包 3b（Service 与设计模式）、16/19（条件）、23（枚举/常量）、24（数据结构、策略与工厂）。依据 [编码规约](../coding-conventions.md) §1.5、§1.7、§4、§22。
 - 范围：全部模块 `src/main/java` 生产 Java 3139 个。先用脚本扫出候选（去掉注释后），再人工逐条核对。脚本只产生候选，不代表结论。
 - 结论：总体健康。98 个 `switch` 里 97 个是箭头式；枚举里的 `switch (this)` 没有 `default`，由编译器检查是否穷尽；循环里的成员判断全部用 `Set`；没有可变的静态集合字段。登记 8 项 P3、5 项 P4（含设计模式盘点里的 CONV-11、CONV-12）。其中 CONV-0 已经造成用户可见的漂移；其余是潜在漂移或维护性问题，没有发现运行时故障。

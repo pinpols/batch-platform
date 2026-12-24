@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "batch-worker-sdk"
 dynamic = ["version"]
-description = "Python SDK for the file-batch-system worker protocol (async-only)."
+description = "Python SDK for the batch-platform worker protocol (async-only)."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 authors = [
-    { name = "file-batch-system maintainers" },
+    { name = "batch-platform maintainers" },
 ]
 keywords = ["batch", "worker", "sdk", "async", "kafka"]
 classifiers = [
@@ -62,11 +62,11 @@ sql = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/pinpols/file-batch-system"
-Repository = "https://github.com/pinpols/file-batch-system"
-Issues = "https://github.com/pinpols/file-batch-system/issues"
-"Java SDK (equivalent)" = "https://github.com/pinpols/file-batch-system/tree/main/batch-worker-sdk"
-"Wire Protocol" = "https://github.com/pinpols/file-batch-system/blob/main/docs/sdk/wire-protocol.md"
+Homepage = "https://github.com/pinpols/batch-platform"
+Repository = "https://github.com/pinpols/batch-platform"
+Issues = "https://github.com/pinpols/batch-platform/issues"
+"Java SDK (equivalent)" = "https://github.com/pinpols/batch-platform/tree/main/batch-worker-sdk"
+"Wire Protocol" = "https://github.com/pinpols/batch-platform/blob/main/docs/sdk/wire-protocol.md"
 
 [tool.hatch.version]
 # Read __version__ string out of _version.py via regex (hatch's default

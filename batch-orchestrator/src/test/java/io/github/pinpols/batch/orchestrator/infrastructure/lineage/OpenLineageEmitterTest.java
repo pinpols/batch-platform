@@ -28,7 +28,7 @@ class OpenLineageEmitterTest {
         OpenLineageProperties p = new OpenLineageProperties();
         p.setEnabled(enabled);
         p.setEndpoint(endpoint);
-        p.setNamespace("file-batch-system");
+        p.setNamespace("batch-platform");
         return p;
     }
 
@@ -73,7 +73,7 @@ class OpenLineageEmitterTest {
         assertThat(ev).containsKey("schemaURL");
 
         Map<String, Object> job = objectMap(ev.get("job"));
-        assertThat(job).containsEntry("namespace", "file-batch-system");
+        assertThat(job).containsEntry("namespace", "batch-platform");
         assertThat(job).containsEntry("name", "workflow.t1.def7");
 
         Map<String, Object> runNode = objectMap(ev.get("run"));

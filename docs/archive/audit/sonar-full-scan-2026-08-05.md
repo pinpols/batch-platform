@@ -2,7 +2,7 @@
 
 # SonarQube Scan Report — File Batch System
 
-扫描时间：2026-08-05 21:38   |   SonarQube: http://localhost:9001/dashboard?id=file-batch-system
+扫描时间：2026-08-05 21:38   |   SonarQube: http://localhost:9001/dashboard?id=batch-platform
 
 ## 整体指标
 
@@ -79,5 +79,5 @@
 - 本轮生成 13 份 JaCoCo XML，`git diff --check` 通过。
 - 本地 Sonar 最新扫描：新代码问题 `0` 个、新重复率 `0.0%`、新代码覆盖率 `79.9%`（178 行中 38 行未覆盖）。
 - 本地质量门禁状态为 `ERROR`，唯一失败项是新代码覆盖率 `79.9% < 80%`；不是静态问题或安全问题导致。
-- GitHub Actions `full-ci-gate` 运行 [31004570779](https://github.com/pinpols/file-batch-system/actions/runs/31004570779) 全部通过，包括静态检查、安全扫描、单测/集成测试和 4 个 E2E 分片；该运行对应远端 `main` SHA `b20fc118778166e2c6e3885df8ed8e7ebc088b95`，不包含本地未提交改动。
+- GitHub Actions `full-ci-gate` 运行 [31004570779](https://github.com/pinpols/batch-platform/actions/runs/31004570779) 全部通过，包括静态检查、安全扫描、单测/集成测试和 4 个 E2E 分片；该运行对应远端 `main` SHA `b20fc118778166e2c6e3885df8ed8e7ebc088b95`，不包含本地未提交改动。
 - 历史总量 2848 条是 Sonar 基线问题，不能等同于本轮新增缺陷。当前仍需补足至少 0.1 个百分点的新代码覆盖率，才能让本地质量门禁全绿。

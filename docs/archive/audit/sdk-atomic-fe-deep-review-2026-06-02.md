@@ -231,13 +231,13 @@
 
 | Lane | TOP # | PR | 状态 | 落地点 / 关键文件 | 测试 |
 |---|---|---|---|---|---|
-| **A** SDK Kafka pause + stop(timeout) | #1 | [#239](https://github.com/pinpols/file-batch-system/pull/239) | ✅ MERGED | `batch-worker-sdk/.../client/BatchPlatformClient.java:163-209`(`stop(Duration)` + 预算分摊 kafka 20% / dispatcher 75%)+ `dispatcher/TaskDispatcher.java:490-519`(超时 WARN 列 `inFlightTaskIds()`)| 286 单测全部通过,新增 8(`*StopTimeoutTest` + `*CapacityPauseTest`)|
-| **B** Atomic dry-run + prod fail-closed | #2 | [#241](https://github.com/pinpols/file-batch-system/pull/241) | ✅ MERGED | `batch-common/.../spi/task/TaskContext.java` 加默认 `isDryRun()` + 4 个 `*TaskExecutor` 短路 + `runtime/AtomicExecutorProductionGuard.java` 启动期 fail-fast(`prod` / `prod-*` profile 强制白名单)| atomic 155/155、common 325/1-skip,新 15 用例 |
-| **C** SensitiveDataValidator(BE) | #3 | [#242](https://github.com/pinpols/file-batch-system/pull/242) | ✅ MERGED | `batch-common/.../security/SensitiveDataValidator.java`(116 行)+ i18n 2 文件 + atomic 4 executor 入口接入 + `DefaultWorkerRegistryService.java:119-122` register 路径拒入 + 21 用例 | 全部通过,5 测试文件;HTTP `auth` 子树豁免(协议字段),需 FE follow-up 警示 |
-| **D** Worker fingerprint 端点 | #5 BE 部分 | [#240](https://github.com/pinpols/file-batch-system/pull/240) | ✅ MERGED | `ConsoleWorkerFingerprintController.java` + `WorkerFingerprintMapper.{java,xml}` + 2 Response record + OpenAPI `/api/console/workers/fingerprints[/summary]` 双端点 + protocol.md changelog | 794/794 全量绿;5 控制器测;`check-console-openapi-paths.py` 327 routes OK |
-| **E1** docs/sdk/ 集中化 | #6 | [#238](https://github.com/pinpols/file-batch-system/pull/238) | ✅ MERGED | `docs/sdk/quickstart.md`(92 行)+ `docs/sdk/troubleshooting.md`(88 行)| — |
-| **E2** wire-protocol 协议文档 | #6 续 | [#243](https://github.com/pinpols/file-batch-system/pull/243) | ⏳ OPEN(auto-merge armed) | `docs/sdk/wire-protocol.md`(161 行,双通道分工 + 12 故障矩阵 + 6 项时序约束)| — |
-| **doc** 本报告本身 | — | [#237](https://github.com/pinpols/file-batch-system/pull/237) | ✅ MERGED | `docs/archive/audit/sdk-atomic-fe-deep-review-2026-06-02.md`(本文)| — |
+| **A** SDK Kafka pause + stop(timeout) | #1 | [#239](https://github.com/pinpols/batch-platform/pull/239) | ✅ MERGED | `batch-worker-sdk/.../client/BatchPlatformClient.java:163-209`(`stop(Duration)` + 预算分摊 kafka 20% / dispatcher 75%)+ `dispatcher/TaskDispatcher.java:490-519`(超时 WARN 列 `inFlightTaskIds()`)| 286 单测全部通过,新增 8(`*StopTimeoutTest` + `*CapacityPauseTest`)|
+| **B** Atomic dry-run + prod fail-closed | #2 | [#241](https://github.com/pinpols/batch-platform/pull/241) | ✅ MERGED | `batch-common/.../spi/task/TaskContext.java` 加默认 `isDryRun()` + 4 个 `*TaskExecutor` 短路 + `runtime/AtomicExecutorProductionGuard.java` 启动期 fail-fast(`prod` / `prod-*` profile 强制白名单)| atomic 155/155、common 325/1-skip,新 15 用例 |
+| **C** SensitiveDataValidator(BE) | #3 | [#242](https://github.com/pinpols/batch-platform/pull/242) | ✅ MERGED | `batch-common/.../security/SensitiveDataValidator.java`(116 行)+ i18n 2 文件 + atomic 4 executor 入口接入 + `DefaultWorkerRegistryService.java:119-122` register 路径拒入 + 21 用例 | 全部通过,5 测试文件;HTTP `auth` 子树豁免(协议字段),需 FE follow-up 警示 |
+| **D** Worker fingerprint 端点 | #5 BE 部分 | [#240](https://github.com/pinpols/batch-platform/pull/240) | ✅ MERGED | `ConsoleWorkerFingerprintController.java` + `WorkerFingerprintMapper.{java,xml}` + 2 Response record + OpenAPI `/api/console/workers/fingerprints[/summary]` 双端点 + protocol.md changelog | 794/794 全量绿;5 控制器测;`check-console-openapi-paths.py` 327 routes OK |
+| **E1** docs/sdk/ 集中化 | #6 | [#238](https://github.com/pinpols/batch-platform/pull/238) | ✅ MERGED | `docs/sdk/quickstart.md`(92 行)+ `docs/sdk/troubleshooting.md`(88 行)| — |
+| **E2** wire-protocol 协议文档 | #6 续 | [#243](https://github.com/pinpols/batch-platform/pull/243) | ⏳ OPEN(auto-merge armed) | `docs/sdk/wire-protocol.md`(161 行,双通道分工 + 12 故障矩阵 + 6 项时序约束)| — |
+| **doc** 本报告本身 | — | [#237](https://github.com/pinpols/batch-platform/pull/237) | ✅ MERGED | `docs/archive/audit/sdk-atomic-fe-deep-review-2026-06-02.md`(本文)| — |
 
 ### 8.1 关键超出预期发现(交付中浮现)
 

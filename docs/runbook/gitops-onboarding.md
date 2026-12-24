@@ -29,13 +29,13 @@
 
 按 GitOps 最佳实践,**应用代码**和**部署声明**分两个 repo:
 
-- 应用代码:**本仓库** `pinpols/file-batch-system`(Java + Helm chart)
-- 部署声明:**新建** `pinpols/file-batch-system-ops`(values + Argo Application)
+- 应用代码:**本仓库** `pinpols/batch-platform`(Java + Helm chart)
+- 部署声明:**新建** `pinpols/batch-platform-ops`(values + Argo Application)
 
 ops repo 目录示例（可从 `deploy/gitops/ops-repo-template` 初始化）：
 
 ```
-file-batch-system-ops/
+batch-platform-ops/
 ├── README.md
 ├── argo/
 │   └── application-staging.yaml      # Argo Application 指 staging
@@ -59,14 +59,14 @@ spec:
   project: default
   # multi-source:本 repo 提供 chart,ops repo 提供 values
   sources:
-    - repoURL: https://github.com/pinpols/file-batch-system.git
+    - repoURL: https://github.com/pinpols/batch-platform.git
       targetRevision: main
       path: helm/batch-platform
       helm:
         valueFiles:
           - $values/environments/staging/values.yaml
           - $values/environments/staging/release-images.yaml
-    - repoURL: https://github.com/pinpols/file-batch-system-ops.git
+    - repoURL: https://github.com/pinpols/batch-platform-ops.git
       targetRevision: main
       ref: values
   destination:
@@ -100,7 +100,7 @@ Helm 可通过 `security.existingSecretName` 引用由外部密钥控制器预�
 
 | Secret | 配置位置 | 内容 |
 |---|---|---|
-| `OPS_REPO_TOKEN` | GitHub Repo Settings → Secrets → Actions | PAT,scope: `repo` 写权限到 `pinpols/file-batch-system-ops` |
+| `OPS_REPO_TOKEN` | GitHub Repo Settings → Secrets → Actions | PAT,scope: `repo` 写权限到 `pinpols/batch-platform-ops` |
 | `GHCR_TOKEN` | 集群 imagePullSecret + 本 repo Secrets(可选) | PAT,scope: `read:packages`(集群拉)/ `write:packages`(本 repo 推镜像;workflow 内建 `GITHUB_TOKEN` 已够,通常不用单配) |
 | Slack webhook | flagger / Argo CD notification config | 标准 incoming webhook URL |
 | 数据库 / Kafka / Redis 密码 | 集群 Sealed Secret 或 External Secrets Operator | 不在 ops repo 明文存 |
@@ -128,7 +128,7 @@ imagePullSecrets:
 
 接入状态以 [Compose CD 路线](compose-cd-roadmap.md#8-待办)为准。以下为目标环境的执行步骤。
 
-- [ ] **创建 ops repo** `pinpols/file-batch-system-ops`,按 §2 目录结构 init
+- [ ] **创建 ops repo** `pinpols/batch-platform-ops`,按 §2 目录结构 init
 - [ ] **GitHub Secrets** 配 `OPS_REPO_TOKEN`(本仓库)
 - [ ] **集群安装 Argo CD**(`kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml`)
 - [ ] **集群安装 flagger**(`helm install flagger flagger/flagger -n flagger-system`,prod 必装)

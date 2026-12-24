@@ -1,4 +1,4 @@
-module github.com/pinpols/file-batch-system/sdk/go
+module github.com/pinpols/batch-platform/sdk/go
 
 
 go 1.26.0

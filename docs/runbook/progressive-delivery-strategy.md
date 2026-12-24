@@ -1,7 +1,7 @@
 # 渐进式发布与组件级发布策略（Progressive Delivery Strategy）
 
 - 文档类型：运维 Runbook / 发布架构策略
-- 适用范围：`file-batch-system`（后端控制面、5 类 Worker、Flyway、Kafka、Valkey）与 `batch-console`（前端）
+- 适用范围：`batch-platform`（后端控制面、5 类 Worker、Flyway、Kafka、Valkey）与 `batch-console`（前端）
 - 关联文档：
   - [发布与发版手册](releasing.md)
   - [Compose CD 演进路线图](compose-cd-roadmap.md)

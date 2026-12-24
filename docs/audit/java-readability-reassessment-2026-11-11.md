@@ -8,7 +8,7 @@
 
 ## 基线与方法
 
-- 仓库：`file-batch-system`，revision `29cede911`，工作区干净。
+- 仓库：`batch-platform`，revision `29cede911`，工作区干净。
 - 范围：各模块 `src/main/java`，共 3139 个文件（含 `batch-test-support`、`security-scan`）。
 - 方法：去掉注释和字符串后，按花括号做启发式统计，再人工抽查。行数、参数个数和嵌套深度只用于找候选，不作为清理指标（[`coding-conventions.md` §1.3、§1.7](../coding-conventions.md#13-长方法与参数密度)）。
 - 机器统计口径：方法非空行 ≥ 80 的有 79 个（已排除 record/构造器）；花括号嵌套 ≥ 6 层的有 28 个；`catch (Exception|RuntimeException)` 共 593 处，其中 `catch (Exception ignored)` 48 处（注：2d101162f 及 Task 2 之后按实际核对为 32 处，其中 30 处原本已有注释或走 `SwallowedExceptionLogger`，Task 2 补了 2 处注释）。参数 ≥ 7 的命中大多是带注解的 Controller 查询参数，属于误报，不列入。

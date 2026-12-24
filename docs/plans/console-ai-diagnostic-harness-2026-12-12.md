@@ -25,7 +25,7 @@
 | 运行时 Harness（H01–H03） | Console 按 §4.1 授权取数，先计算发现和允许的检查项，再按场景、发现代码和适用条件在本地匹配已审核知识 | 知识不能补造实时事实、扩大检查范围或授权。未命中仍展示事实卡，候选唯一时零模型调用，输出引用不成立时退回模板 |
 | 评测集（H02、H04） | 测试与值班人员独立标注预期事实、禁用结论、知识条目和下一项检查。按 §5 记录快照、知识、规则、提示及模型版本 | 分别核对取数、规则、知识匹配和模型排序，定位误判发生在哪一步。经人工确认的误判脱敏后加入回归集，保留集继续独立 |
 
-首期优先复核内置知识包的[失败根因](https://github.com/pinpols/file-batch-system/blob/main/batch-console-api/src/main/resources/ai-knowledge/06-failure-root-causes.md)和[集群阻塞](https://github.com/pinpols/file-batch-system/blob/main/batch-console-api/src/main/resources/ai-knowledge/07-cluster-stuck.md)。历史故障只作为候选案例，须对照当前实现与手册复核，保留出处，不整库导入归档。知识条目默认供本地匹配与展示，外发仍受 §4.5 限制，不新增模型工具或向量化调用。
+首期优先复核内置知识包的[失败根因](https://github.com/pinpols/batch-platform/blob/main/batch-console-api/src/main/resources/ai-knowledge/06-failure-root-causes.md)和[集群阻塞](https://github.com/pinpols/batch-platform/blob/main/batch-console-api/src/main/resources/ai-knowledge/07-cluster-stuck.md)。历史故障只作为候选案例，须对照当前实现与手册复核，保留出处，不整库导入归档。知识条目默认供本地匹配与展示，外发仍受 §4.5 限制，不新增模型工具或向量化调用。
 
 **配对示例（沿用 §4.3）**：本组在线数为零且存在就绪任务时，若共享回退未采集，提示核对可用路由。若已确认共享池有符合条件的在线节点，排除“无可用 Worker”这一归因，也不能据此断言任务已被领取。两例都应保留本组在线数为零的事实。由此可以分别验证取数是否准确、知识是否适用、检查建议是否越过证据边界。
 

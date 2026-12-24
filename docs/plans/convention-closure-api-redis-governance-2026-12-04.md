@@ -149,7 +149,7 @@ python3 -m unittest scripts/ci/tests/test_check_api_field_naming.py scripts/ci/t
 
 ## 交付状态（2026-12-04）
 
-- 后端 PR：[#1537](https://github.com/pinpols/file-batch-system/pull/1537)
+- 后端 PR：[#1537](https://github.com/pinpols/batch-platform/pull/1537)
 - 配对前端 PR：[#437](https://github.com/pinpols/batch-console/pull/437)
 - 合并顺序：先后端 #1537，再前端 #437；后端字段为 breaking，前端未保留 snake_case 兼容读取。
 - 前端 #437 全部 required checks 通过（`mergeStateStatus=CLEAN`）。

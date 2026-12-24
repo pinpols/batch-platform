@@ -79,7 +79,7 @@ V119 把 `job_execution_log` / `job_step_instance` 的 FK 改为 `ON DELETE CASC
 
 ### 1.1 前后端联合版本约定
 
-`file-batch-system` 与 `batch-console` 作为同一平台发布，正式版本和 RC 使用相同的
+`batch-platform` 与 `batch-console` 作为同一平台发布，正式版本和 RC 使用相同的
 `MAJOR.MINOR.PATCH[-PRERELEASE]`。后端发布计划是联合版本号的权威入口，实际部署仍由
 Release Manifest 中固定的前后端 commit SHA 和镜像 digest 唯一标识。
 
@@ -175,7 +175,7 @@ bash scripts/ci/check-version-alignment.sh
 - 后端 `prepare-platform-release` workflow 可手动选择 patch/minor/major；它校验前后端当前版本一致，计算下一版本，并在两仓创建同名 Release PR。普通功能/修复 PR 不自动递增版本。
 - 前端由联合 workflow 同步 `package.json`、lockfile、平台版本清单和 Changelog；前端不再单独运行 release-please。
 - `compose-cd` 自动固定前后端 SHA、构建不可变镜像、生成 Release Manifest，并可部署和验收 staging。
-- 首次启用需要同一个 GitHub App 安装到 `file-batch-system` 与 `batch-console`，授予仓库级 `Contents: read/write`、`Pull requests: read/write`；在后端仓库配置变量 `RELEASE_AUTOMATION_APP_CLIENT_ID` 和 secret `RELEASE_AUTOMATION_APP_PRIVATE_KEY`。没有配置凭据时 workflow 无法运行。
+- 首次启用需要同一个 GitHub App 安装到 `batch-platform` 与 `batch-console`，授予仓库级 `Contents: read/write`、`Pull requests: read/write`；在后端仓库配置变量 `RELEASE_AUTOMATION_APP_CLIENT_ID` 和 secret `RELEASE_AUTOMATION_APP_PRIVATE_KEY`。没有配置凭据时 workflow 无法运行。
 - 自动化只准备/创建 Release PR，不自动合并、不打 tag、不创建 GitHub Release，也不部署生产。两个 PR 应作为一个版本一起审核合并；tag、GitHub Release 与生产晋级仍等待 staging 成功和受保护环境批准。
 
 重复运行时 workflow 以目标版本分支名查找已有 PR，避免为同一版本创建重复 PR；若上次运行只成功创建了一侧 PR，可重跑以补齐另一侧。自动化不推断版本级别，发布负责人需按本周期最高影响选择 bump 类型；不得移动已存在 tag。

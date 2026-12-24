@@ -1,7 +1,7 @@
 # 文档站角色导航分组与 AI 文档拆分方案（2026-12-21）
 
 - **状态**：本地实现完成；生产四角色文档站联验待 Nginx `auth_request` 环境执行
-- **范围**：配对前端 `batch-console`（`feat/docs-role-nav-grouping`）与后端 `file-batch-system`（`feat/docs-role-nav-grouping`）
+- **范围**：配对前端 `batch-console`（`feat/docs-role-nav-grouping`）与后端 `batch-platform`（`feat/docs-role-nav-grouping`）
 - **基线**：前端 `124574e96`、后端 `5789ff0f2`；包含主工作区暂存的文档站 404 修复基线
 - **依据**：现有双产物 VitePress 文档站、`DocsAccessPolicy`、`ConsoleAiKnowledgeBase` 与四类正式角色模型
 
@@ -75,7 +75,7 @@
 - `scripts/lib/docs-static.mjs`：旧 `/docs/docs/internal/` 302 兼容与分卷 `.part-NNN` 直接访问（基线）。
 - `docs/engineering/unified-documentation-site.md`、`docs/user-guide/README.md`、`docs/user-guide/ai-assistant.md`、`CHANGELOG.md`。
 
-### 后端（file-batch-system）
+### 后端（batch-platform）
 
 - `ConsoleAiKnowledgeCategory`、`ConsoleAiKnowledgeBase`、`DefaultConsoleAiApplicationService`：分类权限过滤与单篇文档读取授权。
 - `ai-knowledge/*.md`：front matter 分类声明与治理说明。
