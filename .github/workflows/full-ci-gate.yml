@@ -48,7 +48,9 @@ env:
 
 concurrency:
   group: full-ci-gate-${{ github.ref }}
-  cancel-in-progress: true
+  # 禁止取消进行中的 Full CI：GitHub Actions 会保留 1 个运行中 + 最多 1 个最新排队，
+  # 中间连续合入自动折叠，避免即将跑完的 25 分钟全量门禁被反复中断。
+  cancel-in-progress: false
 
 jobs:
   # ===========================================================================
@@ -217,9 +219,8 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_REPOSITORY_HYGIENE "仓库卫生" -- python3 scripts/ci/check-repository-hygiene.py
 
-      - name: Verify LOC snapshot
-        shell: bash
-        run: bash scripts/ci/run-gate.sh FULL_LOC_SNAPSHOT "代码量快照同步" -- python3 scripts/ci/check-loc-snapshot.py
+      # 代码量快照 docs/stats/loc-current-lean.md 已解耦至每日定时工作流 refresh-repo-stats.yml 自动刷新，
+      # 避免所有业务 PR 在同一统计文件上产生无意义合并冲突。
 
       - name: Verify script governance and zero ShellCheck warnings
         shell: bash
@@ -479,9 +480,8 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_JAVA_STRUCTURED_STRING_CONCAT_TEST "Java 结构化多行字符串门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_java_structured_string_concat.py
 
-      - name: Verify Java readability inventory
-        shell: bash
-        run: bash scripts/ci/run-gate.sh FULL_JAVA_READABILITY_INVENTORY "Java 可读性快照" -- python3 scripts/ci/report-java-readability-inventory.py --check docs/stats/java-readability-inventory.md
+      # Java 可读性快照 docs/stats/java-readability-inventory.md 已解耦至每日定时工作流 refresh-repo-stats.yml 自动刷新，
+      # 避免并行 Java PR 在同一统计文件上频繁合并冲突。
 
       - name: Enforce centralized empty checks
         shell: bash

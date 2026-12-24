@@ -164,18 +164,8 @@ def pr_jobs(files: list[str], result: dict[str, object], modules: list[str]) -> 
 
 def generated_artifacts(files: list[str]) -> list[dict[str, str]]:
     artifacts: list[dict[str, str]] = []
-    source_changed = any(
-        not path.startswith(("docs/", "db/migration/")) and path.endswith((".java", ".sh", ".py", ".xml", ".yml", ".yaml"))
-        for path in files
-    )
-    if source_changed:
-        artifacts.append(
-            gate("docs/stats/loc-current-lean.md", "tracked 源码变化后重新生成 LOC 快照", "python3 scripts/dev/lean-loc-report.py --write docs/stats/loc-current-lean.md")
-        )
-    if any(path.endswith(".java") for path in files):
-        artifacts.append(
-            gate("docs/stats/java-readability-inventory.md", "Java 变化后重新生成可读性清单", "python3 scripts/ci/report-java-readability-inventory.py --output docs/stats/java-readability-inventory.md")
-        )
+    # docs/stats/loc-current-lean.md 与 docs/stats/java-readability-inventory.md 已解耦至
+    # .github/workflows/refresh-repo-stats.yml 每日自动刷新，不再要求每个业务 PR 同步生成。
     if any(path.startswith("db/migration/") for path in files):
         artifacts.append(
             gate("batch-orchestrator/src/test/resources/db/platform-test-seed-manifest.sha256", "迁移变化后刷新 fresh schema 摘要", "bash scripts/local/refresh-fresh-schema-manifest.sh")

@@ -44,6 +44,7 @@ PR 的 import/export/atomic Worker 分片试用 [Google Cloud Central 镜像](..
 | [compose-cd-production.yml](compose-cd-production.yml) | 仅手动，执行限制到 main | 校验已通过 staging 全套验收的 compose-cd.yml run 与不可变 manifest（禁止重构建），经 production Environment 审批后晋级同一组 digest，执行生产只读 smoke 并在失败时自动回滚 |
 | [compose-cd-rollback.yml](compose-cd-rollback.yml) | 仅手动，执行限制到 main | 对 staging 或 production 执行受控一键回滚至上一稳定 manifest（需二次确认短语并勾选 Flyway 不可逆声明），回滚后校验健康与版本接口 |
 | [prepare-platform-release.yml](prepare-platform-release.yml) | 手动选择 patch/minor/major | 使用 GitHub App 准备双仓统一版本的 Release PR；创建 PR，不自动合并或发布 |
+| [refresh-repo-stats.yml](refresh-repo-stats.yml) | 每天 03:00 UTC、手动 | 自动刷新 `docs/stats/loc-current-lean.md` 与 `docs/stats/java-readability-inventory.md` 并创建/更新 PR；避免并行业务 PR 在统计快照文件上冲突 |
 | [label-automerge.yml](label-automerge.yml) | PR labeled/synchronize/reopened/ready_for_review | 仅对同仓非草稿且带 automerge 标签的 PR 登记 GitHub 原生 squash auto-merge；等待平台 required checks，具有合并写入能力 |
 
 ## 供应链治理报告

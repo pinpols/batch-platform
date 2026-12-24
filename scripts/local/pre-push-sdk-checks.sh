@@ -296,8 +296,10 @@ if [[ -n "$CHANGED_RELEASE_SENSITIVE" ]] && decision PRE_PUSH_CHANGELOG_SYNC "Ch
   fi
 fi
 
+# Java 可读性清单 docs/stats/java-readability-inventory.md 已解耦至每日定时工作流 refresh-repo-stats.yml 自动刷新；
+# 本地默认跳过，避免并行 Java 分支在统计清单上互相冲突（显式设置 PRE_PUSH_INCLUDE_STATS=1 可启用）。
 READABILITY_INVENTORY="docs/stats/java-readability-inventory.md"
-if [[ -n "$CHANGED_JAVA" || "$CHANGED_FILES" == *"$READABILITY_INVENTORY"* ]] && decision PRE_PUSH_READABILITY_INVENTORY "Java 可读性清单同步"; then
+if [[ "${PRE_PUSH_INCLUDE_STATS:-0}" == "1" ]] && [[ -n "$CHANGED_JAVA" || "$CHANGED_FILES" == *"$READABILITY_INVENTORY"* ]] && decision PRE_PUSH_READABILITY_INVENTORY "Java 可读性清单同步"; then
   if [[ -f "scripts/ci/report-java-readability-inventory.py" && -f "$READABILITY_INVENTORY" ]]; then
     readability_start=$SECONDS
     # 仅在当前工作树检出待推提交且清单无本地修改时回写。

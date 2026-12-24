@@ -1,0 +1,75 @@
+name: Platform / Refresh repo stats snapshots
+
+on:
+  schedule:
+    # 每日 03:00 UTC 自动刷新代码量与 Java 可读性统计快照，
+    # 避免并行业务 PR 在 docs/stats/*.md 上反复发生合并冲突。
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-repo-stats
+  cancel-in-progress: false
+
+jobs:
+  refresh-stats:
+    name: Platform / Refresh stats snapshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up pinned Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+
+      - name: Regenerate LOC and Java readability snapshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/dev/lean-loc-report.py --write docs/stats/loc-current-lean.md
+          python3 scripts/ci/report-java-readability-inventory.py --output docs/stats/java-readability-inventory.md
+
+      - name: Create or update stats refresh PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- docs/stats/loc-current-lean.md docs/stats/java-readability-inventory.md; then
+            echo "Stats snapshots are already up to date."
+            exit 0
+          fi
+
+          gh auth setup-git --hostname github.com
+          branch="chore/refresh-repo-stats"
+          git switch -C "$branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/stats/loc-current-lean.md docs/stats/java-readability-inventory.md
+          git commit -m "chore(stats): refresh LOC and Java readability snapshots"
+          git push --force-with-lease origin "HEAD:${branch}"
+
+          existing_pr="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open --head "${branch}" --json number --jq '.[0].number // empty')"
+          if [[ -z "$existing_pr" ]]; then
+            gh pr create \
+              --repo "${GITHUB_REPOSITORY}" \
+              --base main \
+              --head "$branch" \
+              --title "chore(stats): refresh LOC and Java readability snapshots" \
+              --body "每日自动刷新 \`docs/stats/loc-current-lean.md\` 与 \`docs/stats/java-readability-inventory.md\`，避免业务 PR 在统计快照文件上冲突。"
+          else
+            echo "Updated existing stats refresh PR #${existing_pr}."
+          fi

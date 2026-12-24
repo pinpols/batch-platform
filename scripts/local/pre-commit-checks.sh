@@ -673,7 +673,9 @@ if ((helm_changed == 1)); then
   gate_run PRE_COMMIT_PRODUCTION_OVERLAY "Helm 生产配置安全" \
     "$PYTHON_BIN" scripts/ci/check-production-overlay-safety.py
 fi
-if ((loc_affecting_changed == 1)); then
+# 代码量快照 docs/stats/loc-current-lean.md 已解耦至每日定时工作流 refresh-repo-stats.yml 自动刷新；
+# 本地默认跳过，避免并行业务分支在统计快照文件上互相冲突（显式设置 PRE_COMMIT_INCLUDE_STATS=1 可启用）。
+if ((loc_affecting_changed == 1)) && [[ "${PRE_COMMIT_INCLUDE_STATS:-0}" == "1" ]]; then
   update_loc_snapshot() {
     local staged_tree
     local snapshot_commit
