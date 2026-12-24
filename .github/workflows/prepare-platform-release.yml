@@ -33,7 +33,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_AUTOMATION_APP_PRIVATE_KEY }}
           owner: pinpols
           repositories: |
-            file-batch-system
+            batch-platform
             batch-console
           permission-contents: write
           permission-pull-requests: write
@@ -78,7 +78,7 @@ jobs:
           set -euo pipefail
           gh auth setup-git --hostname github.com
           branch="release/platform-v${RELEASE_VERSION}"
-          existing_pr=$(gh pr list --repo pinpols/file-batch-system \
+          existing_pr=$(gh pr list --repo pinpols/batch-platform \
             --state open --head "pinpols:${branch}" --json number,url --jq '.[0] // empty')
 
           if [[ -z "$existing_pr" ]]; then
@@ -100,7 +100,7 @@ jobs:
             }
             git commit -m "release: prepare platform v${RELEASE_VERSION}"
             git push --set-upstream origin "$branch"
-            pr_url=$(gh pr create --repo pinpols/file-batch-system \
+            pr_url=$(gh pr create --repo pinpols/batch-platform \
               --base main --head "$branch" \
               --title "release: prepare platform v${RELEASE_VERSION}" \
               --body "Automated ${BUMP_TYPE} release preparation for the coordinated frontend/backend platform release v${RELEASE_VERSION}. Review this PR together with the frontend release PR. This PR prepares version metadata; it does not publish or deploy the release.")

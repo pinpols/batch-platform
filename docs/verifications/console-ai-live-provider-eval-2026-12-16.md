@@ -2,7 +2,7 @@
 
 > 验证日期：2026-12-16
 >
-> 仓库基线：`file-batch-system` `main@dceff077d`（Spring AI 2.1.0 / Spring Boot 4.2.0 / Java 25.0.2）
+> 仓库基线：`batch-platform` `main@dceff077d`（Spring AI 2.1.0 / Spring Boot 4.2.0 / Java 25.0.2）
 >
 > 真实模型 Provider：`openai-compatible`（`providerName=deepseek`，`model=deepseek-v4.1-flash-economy`，实际响应模型标识 `deepseek:deepseek-v4-1-flash-economy-261017`）
 >

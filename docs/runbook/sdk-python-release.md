@@ -14,7 +14,7 @@
 1. 登录 `https://pypi.org/manage/project/batch-worker-sdk/settings/publishing/`
 2. **Add a new pending publisher**:
    - Owner:`pinpols`
-   - Repository name:`file-batch-system`
+   - Repository name:`batch-platform`
    - Workflow filename:`sdk-release-validation.yml`
    - Environment name:(留空)
 3. TestPyPI 同样配一遍:`https://test.pypi.org/manage/project/batch-worker-sdk/settings/publishing/`

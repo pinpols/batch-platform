@@ -341,7 +341,7 @@ Ops 大屏 TopN 触发类型/Worker 加载分布有可能 >7 类,需要扩到 10
 
 **[P2-B3] 通知 / 邮件模板未审计**
 
-本次扫描仅前端 SPA,后端推送/邮件/Web Push 模板的 logo 与色彩**未覆盖**,需另一轮跨仓审计(通知模块在 `file-batch-system` 后端 + push 服务)。
+本次扫描仅前端 SPA,后端推送/邮件/Web Push 模板的 logo 与色彩**未覆盖**,需另一轮跨仓审计(通知模块在 `batch-platform` 后端 + push 服务)。
 
 **[P2-B4] favicon / apple-touch-icon 未审计**
 

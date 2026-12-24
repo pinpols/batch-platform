@@ -1,7 +1,7 @@
 # 业务可运营性专项与 AI 故障隔离本地联验报告（2026-12-19）
 
 - **日期**：2026-12-19
-- **基线**：后端 `file-batch-system@03b2810c4`（含本轮 `BatchDayMapper.xml` 真实 PG 缺陷修复）、前端 `batch-console@e7ff9b698`
+- **基线**：后端 `batch-platform@03b2810c4`（含本轮 `BatchDayMapper.xml` 真实 PG 缺陷修复）、前端 `batch-console@e7ff9b698`
 - **验证层级**：本机真实依赖容器（PostgreSQL 17.11 + Flyway v401 + Valkey 8.1.10 + Kafka 4.1.2 + MinIO）与真实 Chromium 浏览器；**不替代目标集群（Staging / 生产）15 分钟长稳压测、真实外部 Provider 账单/合规签审或真机软键盘人工复核**。
 
 ---

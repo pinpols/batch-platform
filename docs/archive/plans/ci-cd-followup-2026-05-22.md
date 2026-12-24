@@ -44,7 +44,7 @@
 ## #2 Branch protection — 配置在但 GitHub 锁 enforcement
 
 **已完成**:
-- `https://github.com/pinpols/file-batch-system/rules` 创建 ruleset `main protection`
+- `https://github.com/pinpols/batch-platform/rules` 创建 ruleset `main protection`
 - Active 状态,4 个 required checks(static-checks / unit-it-a / unit-it-b / security-scan)
 - Require PR + 1 approval,Dismiss stale,Conversation resolution,Block force pushes 都勾
 
@@ -75,7 +75,7 @@
 
 **首次扫描时机**:
 - 自动:**周一 03:00 Asia/Shanghai**(下周一 2026-05-25)
-- 手动:https://github.com/pinpols/file-batch-system/network/updates → 每个 ecosystem 旁点 `Check for updates`,1-5 min 后看 PR 列表
+- 手动:https://github.com/pinpols/batch-platform/network/updates → 每个 ecosystem 旁点 `Check for updates`,1-5 min 后看 PR 列表
 
 **待验证**:
 1. PR 列表出现 `chore(deps): bump spring-boot...` 类 PR
@@ -126,7 +126,7 @@
 
 **5 步 ops 接入清单**(按顺序执行):
 
-1. **创建 ops repo** `pinpols/file-batch-system-ops`
+1. **创建 ops repo** `pinpols/batch-platform-ops`
    - 目录结构(模板见 `gitops-onboarding-2026-05-22.md` §2):
      ```
      argo/staging-application.yaml
@@ -135,7 +135,7 @@
      helm/values-prod.yaml
      ```
 
-2. **配 GitHub secrets** 在 `pinpols/file-batch-system`:
+2. **配 GitHub secrets** 在 `pinpols/batch-platform`:
    - `OPS_REPO_TOKEN`:PAT 写权限到 ops repo
    - `GHCR_TOKEN`:ghcr.io push 权限(或用默认 `GITHUB_TOKEN` + `packages: write` permission)
    - 修改 `build-image.yml` 的 `REGISTRY_NAMESPACE` 默认值 `pinpols` 跟实际对齐
@@ -148,8 +148,8 @@
    - 每个 namespace 创建 `ghcr-pull` imagePullSecret
 
 4. **kubectl apply Argo Application**:
-   - `kubectl apply -f file-batch-system-ops/argo/staging-application.yaml`
-   - `kubectl apply -f file-batch-system-ops/argo/prod-application.yaml`(prod 设 manual sync)
+   - `kubectl apply -f batch-platform-ops/argo/staging-application.yaml`
+   - `kubectl apply -f batch-platform-ops/argo/prod-application.yaml`(prod 设 manual sync)
 
 5. **end-to-end smoke**:
    - 推 main 一个 no-op commit

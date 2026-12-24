@@ -2,7 +2,7 @@
 
 ## 基线与完成口径
 
-实际后端为 `~/.codex/worktrees/wdi-current/file-batch-system`，分支 `fix/wdi-current`、HEAD `f3d5e400d`；实际前端为同级 `batch-console`，同名分支、HEAD `662d254`。两仓已有暂存、未暂存和新增内容均保留，HEAD 不能单独代表验证源码。原 Workflow 工作树保持冻结；没有提交、推送或创建 PR。
+实际后端为 `~/.codex/worktrees/wdi-current/batch-platform`，分支 `fix/wdi-current`、HEAD `f3d5e400d`；实际前端为同级 `batch-console`，同名分支、HEAD `662d254`。两仓已有暂存、未暂存和新增内容均保留，HEAD 不能单独代表验证源码。原 Workflow 工作树保持冻结；没有提交、推送或创建 PR。
 
 本批按六组收尾：测试规约、模型候选、脚本守卫、安全/质量、归档对照、最终运行联验。以下记录本批已取得证据，运行联验及后续用户追加的 Worker 批量报告接线分别补记，不能用较早 SIM 代表后续代码。
 

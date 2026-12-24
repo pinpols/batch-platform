@@ -34,7 +34,7 @@ public class ConsoleSdkCatalogService {
      *   <li>python {@code batch-worker-sdk} ← {@code _version.py} 0.5.0a0(pre-release)
      *   <li>typescript {@code @batch/worker-sdk} ← package.json 1.1.0
      *   <li>rust {@code batch-worker-sdk} ← Cargo.toml 1.1.0
-     *   <li>go {@code github.com/pinpols/file-batch-system/batch-worker-sdk-go} ← 无 tag(仓库版)
+     *   <li>go {@code github.com/pinpols/batch-platform/batch-worker-sdk-go} ← 无 tag(仓库版)
      * </ul>
      */
     private static final List<SdkLanguage> LANGUAGES = List.of(
@@ -62,9 +62,9 @@ public class ConsoleSdkCatalogService {
                     "rust", "batch-worker-sdk", "1.1.0", "cargo add batch-worker-sdk", CONFORMANCE_PER_PR_PARITY),
             new SdkLanguage(
                     "go",
-                    "github.com/pinpols/file-batch-system/batch-worker-sdk-go",
+                    "github.com/pinpols/batch-platform/batch-worker-sdk-go",
                     "repo-version",
-                    "go get github.com/pinpols/file-batch-system/batch-worker-sdk-go",
+                    "go get github.com/pinpols/batch-platform/batch-worker-sdk-go",
                     CONFORMANCE_PER_PR_PARITY));
 
     /** SDK 契约文档索引(仓库相对路径)。 */

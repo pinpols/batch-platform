@@ -1,6 +1,6 @@
 ---
 name: backend-testing-governance
-description: 新增、重构或审查 file-batch-system 的 Java 测试类、共享测试能力、fixture 或测试分层时使用。按项目测试规范选择能证明业务行为的最小测试层级；不代替验收执行或 CI 门禁治理。
+description: 新增、重构或审查 batch-platform 的 Java 测试类、共享测试能力、fixture 或测试分层时使用。按项目测试规范选择能证明业务行为的最小测试层级；不代替验收执行或 CI 门禁治理。
 ---
 
 # 后端测试设计与治理

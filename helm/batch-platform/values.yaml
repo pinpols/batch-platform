@@ -380,7 +380,7 @@ orchestrator:
   openLineage:
     enabled: false
     endpoint: ""
-    namespace: "file-batch-system"
+    namespace: "batch-platform"
     consumerGroupId: "batch-openlineage-emitter"
     retryBackoffMs: 5000
   # 状态机大量短命对象,用 Generational ZGC sub-ms pause(JDK 21+)

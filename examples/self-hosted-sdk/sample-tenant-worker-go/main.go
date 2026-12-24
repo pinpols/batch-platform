@@ -1,5 +1,4 @@
-// Command sample-tenant-worker-go is a minimal, runnable self-hosted worker
-// built on the Go BYO SDK (github.com/pinpols/file-batch-system/sdk/go).
+// sample-tenant-worker-go 是基于 Go BYO SDK（github.com/pinpols/batch-platform/sdk/go）的最小可运行自托管 Worker 示例。
 //
 // It demonstrates the smallest end-to-end wiring a tenant needs:
 //   - read config + credentials from the environment (never from payloads),
@@ -22,9 +21,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pinpols/file-batch-system/sdk/go/client"
-	"github.com/pinpols/file-batch-system/sdk/go/kafka"
-	"github.com/pinpols/file-batch-system/sdk/go/protocol"
+	"github.com/pinpols/batch-platform/sdk/go/client"
+	"github.com/pinpols/batch-platform/sdk/go/kafka"
+	"github.com/pinpols/batch-platform/sdk/go/protocol"
 )
 
 func main() {

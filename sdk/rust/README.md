@@ -1,7 +1,7 @@
 # batch-worker-sdk (Rust)
 
 Rust BYO worker SDK decision core + runtime engine + conformance runner for the
-file-batch-system control plane. It mirrors the Go (`../go`) and TypeScript
+batch-platform control plane. It mirrors the Go (`../go`) and TypeScript
 (`../typescript`) reference implementations 1:1 in behavior: pure, IO-free decision
 functions (`src/decide.rs`) that map a protocol input (HTTP status, heartbeat
 directive, lease renew, capacity / stop signal) to a `Decision` whose fields are the

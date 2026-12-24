@@ -30,7 +30,7 @@
       Central **不接受** example 命名空间——发布前须把根 pom <groupId> 改成自有
       且已在 Central 验证的命名空间(如 io.yourorg)。详见 docs/sdk/RELEASING.md。
     -->
-    <url>https://github.com/pinpols/file-batch-system</url>
+    <url>https://github.com/pinpols/batch-platform</url>
     <licenses>
         <license>
             <name>Apache License, Version 2.0</name>
@@ -47,9 +47,9 @@
         </developer>
     </developers>
     <scm>
-        <connection>scm:git:https://github.com/pinpols/file-batch-system.git</connection>
-        <developerConnection>scm:git:git@github.com:pinpols/file-batch-system.git</developerConnection>
-        <url>https://github.com/pinpols/file-batch-system</url>
+        <connection>scm:git:https://github.com/pinpols/batch-platform.git</connection>
+        <developerConnection>scm:git:git@github.com:pinpols/batch-platform.git</developerConnection>
+        <url>https://github.com/pinpols/batch-platform</url>
     </scm>
 
     <properties>

@@ -291,7 +291,7 @@ Workflow Run 成为新顶层身份后，不能只检查 Trigger 和 Orchestrator
 
 两份快照于 `2026-10-14T12:38:22Z` 捕获，有 52 个共同路径，合计 417 个来源变更路径。快照包含已跟踪与未跟踪文件、各自 HEAD 版本、补丁和逐文件 SHA-256。按各来源自己的 HEAD 做三方合并，保留 main 后续变更；不是整目录覆盖。
 
-本机可恢复材料位于 `<Codex 数据目录>/integration-snapshots/workflow-daily-20261014T123822Z`；整合工作区位于 `<Codex 数据目录>/worktrees/workflow-daily-integration/file-batch-system`。这些本机快照没有随文档纳入 Git；后续提交前仍需保留其来源记录。
+本机可恢复材料位于 `<Codex 数据目录>/integration-snapshots/workflow-daily-20261014T123822Z`；整合工作区位于 `<Codex 数据目录>/worktrees/workflow-daily-integration/batch-platform`。这些本机快照没有随文档纳入 Git；后续提交前仍需保留其来源记录。
 
 | 快照清单 | SHA-256 |
 |---|---|

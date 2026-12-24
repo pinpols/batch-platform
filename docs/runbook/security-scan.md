@@ -61,8 +61,8 @@ java -jar security-scan/target/security-scan-1.0.0.jar --mode=all --root=. --tar
 PR 与 main 维持现有 CodeQL 检查,新增/重开告警优先处理。新增自动守护先报告,再基线增量阻断;历史项按计划消化,不未经验证强制全仓失败。Secret scanning 涉及真实凭据时须撤销与轮换;删字符串不构成修复。Dependabot 核对可达性、锁定版本及 SBOM/许可门禁,不与 CodeQL 清零混称。
 
 ```bash
-gh run list --repo pinpols/file-batch-system --workflow codeql --branch main --limit 3
-gh api 'repos/pinpols/file-batch-system/code-scanning/alerts?state=open&ref=refs/heads/main&per_page=100' --paginate
+gh run list --repo pinpols/batch-platform --workflow codeql --branch main --limit 3
+gh api 'repos/pinpols/batch-platform/code-scanning/alerts?state=open&ref=refs/heads/main&per_page=100' --paginate
 ```
 
 每次记录告警编号、规则、修复提交、PR、定向验证、扫描提交、关闭状态与残余风险。配对前端遵循对应 `docs/runbook/security-alert-governance.md`,不复制后端权限和存储治理实现。

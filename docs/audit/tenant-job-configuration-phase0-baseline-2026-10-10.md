@@ -8,7 +8,7 @@
 
 | 仓库 | 基线分支 | SHA |
 |---|---|---|
-| 后端 `file-batch-system` | `main` | `f22bd50fe946a0643ddaf270149fdb8f917ca59d` |
+| 后端 `batch-platform` | `main` | `f22bd50fe946a0643ddaf270149fdb8f917ca59d` |
 | 前端 `batch-console` | `main` | `fb3f603d7c969a9ce5ed095df42a71ec33265d9a` |
 
 本次只读检查配置包 schema/解析与 apply 权限、Job Definition REST 写入入口、前端模板下载与导入向导；未修改运行代码、数据库、API 契约或前端页面，也未运行业务测试。当前正在进行的 #1203 与配对前端已有产品旅程分支均未纳入本次基线或修改范围。

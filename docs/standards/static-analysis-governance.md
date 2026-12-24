@@ -74,7 +74,7 @@ Sonar issue 是候选，不是缺陷判决；`SKIP_FP`、`DEFERRED` 等标注是
 
 2026-10-12 后续修复分支的标准增量扫描以 `origin/main` SHA `fa5f53fc75b6adf678ade16945afd47568947ee` 为基线，Sonar 任务 `bddf2967-f663-4cad-9557-2838db9db5c4` 成功；14 个 Java 变更文件的变更行 issue/hotspot 均为 0。30 天新代码周期 OPEN issue 从 86 降至 68，确认的 `java:S2259` 空值候选从 18 降至 0；剩余 68 条包含测试断言、可读性和空值契约候选，仍须按风险分诊，不作机械清零。增量扫描未运行 Quality Gate；PR CI 尚待验证。
 
-2026-10-12 对 `51bf78e70` 的全量报告曾记录 1,173 个 OPEN issues（12 Bug、1 Vulnerability、1,160 Code Smell，覆盖率 68.9%）。唯一 Vulnerability 是 `java:S5443`：Excel 上传临时文件落在公共系统临时根目录；本轮已改用 owner-only `PrivateTempFiles` 并增加成功/失败路径测试。`./scripts/dev/sonar-scan.sh --incremental --base-ref origin/main` 的全 reactor 扫描运行超过 17 分钟未产出最终报告，已中断，不能算全量扫描通过。随后对同一工作树内容执行单文件范围 Sonar 分析（临时项目 `file-batch-system-console-review-20261012`、配置 `Batch Platform Sonar Way`、只纳入 `DefaultTenantConfigPackageExcelService.java`）；分析任务 `63939472-6d92-4f2a-8550-d52f98eccc0b` 为 `SUCCESS`，服务端查询该文件的 `java:S5443` OPEN 数为 0。此结果只验证指定文件和规则，不代表全 reactor 分析或 Quality Gate 通过。历史全量快照不代表当前最新 main；后续报告以最新 main 的实际扫描和 Quality Gate 校验为准。旧的带日期分析留作历史快照，不应继续作为当前待办源。
+2026-10-12 对 `51bf78e70` 的全量报告曾记录 1,173 个 OPEN issues（12 Bug、1 Vulnerability、1,160 Code Smell，覆盖率 68.9%）。唯一 Vulnerability 是 `java:S5443`：Excel 上传临时文件落在公共系统临时根目录；本轮已改用 owner-only `PrivateTempFiles` 并增加成功/失败路径测试。`./scripts/dev/sonar-scan.sh --incremental --base-ref origin/main` 的全 reactor 扫描运行超过 17 分钟未产出最终报告，已中断，不能算全量扫描通过。随后对同一工作树内容执行单文件范围 Sonar 分析（临时项目 `batch-platform-console-review-20261012`、配置 `Batch Platform Sonar Way`、只纳入 `DefaultTenantConfigPackageExcelService.java`）；分析任务 `63939472-6d92-4f2a-8550-d52f98eccc0b` 为 `SUCCESS`，服务端查询该文件的 `java:S5443` OPEN 数为 0。此结果只验证指定文件和规则，不代表全 reactor 分析或 Quality Gate 通过。历史全量快照不代表当前最新 main；后续报告以最新 main 的实际扫描和 Quality Gate 校验为准。旧的带日期分析留作历史快照，不应继续作为当前待办源。
 
 ## 分阶段完成状态
 

@@ -3,7 +3,7 @@
 # 后端上线深度复核报告
 
 审计日期：2026-05-18 13:04 CST  
-范围：`file-batch-system` 后端全仓库、Helm/CI/安全脚本、配对前端 `../batch-console` 中与 Console API 直接相关的调用点。  
+范围：`batch-platform` 后端全仓库、Helm/CI/安全脚本、配对前端 `../batch-console` 中与 Console API 直接相关的调用点。
 原始结论：核心批量调度主链路已经具备灰度上线候选条件；全量生产上线前需要先处理 Push 契约、Webhook 可靠性、Telemetry payload 上限与 DAST 有效性问题。
 
 ## 2026-05-18 整改复核更新

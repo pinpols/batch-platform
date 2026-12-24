@@ -2,7 +2,7 @@
 
 # 四轮深度扫描修复战役报告（2026-05-14 ~ 2026-05-15）
 
-> 范围：file-batch-system 全仓库（12 个 Maven 模块 + 124 个 Flyway 迁移 + Helm chart + docker-compose）
+> 范围：batch-platform 全仓库（12 个 Maven 模块 + 124 个 Flyway 迁移 + Helm chart + docker-compose）
 >
 > 方法：每轮启动 6 个并行 code-reviewer agent，各扫一个独立角度；agent 结束后人工去重、对照已知跳过清单、按 P0/P1/P2 排序修复。
 >
