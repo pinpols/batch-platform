@@ -1153,6 +1153,8 @@ jobs:
 
       - name: Run unit tests (orchestrator + worker-core + sdk×3)
         if: steps.shard-reuse.outputs.cache-hit != 'true'
+        env:
+          TIA_TEST_FILTER: ${{ steps.tia.outputs.mvn_test_filter }}
         shell: bash
         # 先安装依赖闭包但不运行上游测试,再只测当前分片;避免 batch-common /
         # batch-test-support 的守卫与 Testcontainers 用例被多分片重复执行。
@@ -1161,7 +1163,7 @@ jobs:
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl "$MODULES" -am -DskipTests \
             -Dspotless.check.skip=true -Dpmd.skip=true -B
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl "$MODULES" \
-            -Dtest="${{ steps.tia.outputs.mvn_test_filter }}" -DfailIfNoTests=false \
+            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false \
             -DskipITs=true -Dspotless.check.skip=true -Dpmd.skip=true \
             -fae -B
 
@@ -1429,13 +1431,15 @@ jobs:
 
       - name: Run unit tests (common + test-support + trigger + worker-process + worker-dispatch)
         if: steps.shard-reuse.outputs.cache-hit != 'true'
+        env:
+          TIA_TEST_FILTER: ${{ steps.tia.outputs.mvn_test_filter }}
         shell: bash
         run: |
           MODULES="batch-common,batch-test-support,batch-trigger,batch-worker/process,batch-worker/dispatch"
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl "$MODULES" -am -DskipTests \
             -Dspotless.check.skip=true -Dpmd.skip=true -B
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl "$MODULES" \
-            -Dtest="${{ steps.tia.outputs.mvn_test_filter }}" -DfailIfNoTests=false \
+            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false \
             -DskipITs=true -Dspotless.check.skip=true -Dpmd.skip=true \
             -fae -B
 
@@ -1717,6 +1721,8 @@ jobs:
 
       - name: Run unit tests (worker-import + worker-export + worker-atomic)
         if: steps.shard-reuse.outputs.cache-hit != 'true'
+        env:
+          TIA_TEST_FILTER: ${{ steps.tia.outputs.mvn_test_filter }}
         shell: bash
         run: |
           MODULES="batch-worker/import,batch-worker/export,batch-worker/atomic"
@@ -1727,7 +1733,7 @@ jobs:
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl "$MODULES" -am -DskipTests \
             -Dspotless.check.skip=true -Dpmd.skip=true -B
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl "$MODULES" \
-            -Dtest="${{ steps.tia.outputs.mvn_test_filter }}" -DfailIfNoTests=false \
+            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false \
             -DskipITs=true -Dspotless.check.skip=true -Dpmd.skip=true \
             -fae -B
 
@@ -1849,13 +1855,15 @@ jobs:
 
       - name: Run unit tests (console-api)
         if: steps.shard-reuse.outputs.cache-hit != 'true'
+        env:
+          TIA_TEST_FILTER: ${{ steps.tia.outputs.mvn_test_filter }}
         shell: bash
         run: |
           MODULES="batch-console-api"
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl "$MODULES" -am -DskipTests \
             -Dspotless.check.skip=true -Dpmd.skip=true -B
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl "$MODULES" \
-            -Dtest="${{ steps.tia.outputs.mvn_test_filter }}" -DfailIfNoTests=false \
+            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false \
             -DskipITs=true -Dspotless.check.skip=true -Dpmd.skip=true \
             -fae -B
 

@@ -309,13 +309,20 @@ def compute_impacted_and_selected(
             main_index[fqn] = jf
 
     impacted: set[str] = set(changed_main_fqns)
-    # 先对改动生产类做父接口/父类展开，覆盖 Spring DI 面向接口注入
-    expanded_supertypes: set[str] = set()
-    for fqn in list(changed_main_fqns):
-        jf = main_index.get(fqn)
-        if jf:
-            expanded_supertypes.update(supertypes_of(jf, main_index))
-    impacted |= expanded_supertypes
+    # 沿继承/实现链向上递归展开父接口与父类，覆盖多层继承下的 Spring DI 面向接口注入
+    super_frontier: set[str] = set(changed_main_fqns)
+    for _ in range(MAX_HOPS):
+        if not super_frontier:
+            break
+        next_supers: set[str] = set()
+        for fqn in super_frontier:
+            jf = main_index.get(fqn)
+            if jf:
+                next_supers.update(supertypes_of(jf, main_index) - impacted)
+        if not next_supers:
+            break
+        impacted |= next_supers
+        super_frontier = next_supers
 
     frontier: set[str] = set(impacted)
     for hop in range(1, MAX_HOPS + 1):
