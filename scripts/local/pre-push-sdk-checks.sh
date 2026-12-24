@@ -684,7 +684,8 @@ run_maven_checks() {
   if [[ -n "$CHANGED_JAVA_GOVERNANCE" ]]; then
     local gov_start=$SECONDS
     if (cd "$worktree" && BATCH_GOVERNANCE_BASE_SHA="$BASE_REF" BATCH_GOVERNANCE_INCREMENTAL="${governance_incremental}" \
-        BATCH_GOVERNANCE_LOCAL=1 bash scripts/ci/run-java-governance-tests.sh); then
+        BATCH_GOVERNANCE_LOCAL=1 BATCH_GOVERNANCE_CHANGED_FILES="$CHANGED_FILES" \
+        bash scripts/ci/run-java-governance-tests.sh); then
       governance_passed=1
       gate_record_stat PASS PRE_PUSH_JAVA_GOVERNANCE "Java 架构与约定守卫" governance enforce 0 "$((SECONDS - gov_start))"
       gate_result PASS PRE_PUSH_JAVA_GOVERNANCE "Java 架构与约定守卫" 0 governance enforce

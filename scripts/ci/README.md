@@ -11,6 +11,7 @@
 | [check-guard-boundaries.py](check-guard-boundaries.py) | 核对 Controller、Worker、Mapper、SDK 四个边界的治理守卫仍被登记，并仍在治理测试执行范围内。 |
 | [check-generated-contract-drift.py](check-generated-contract-drift.py) | 检查 OpenAPI→前端生成类型、配置治理、LOC、可读性和 schema 资产是否与权威输入同步。 |
 | [report-pr-closure.py](report-pr-closure.py) | 只读核对 PR head、必需检查、合并 SHA、主干 Full CI、分支/worktree 占用并给出清理候选。 |
+| [resolve-full-ci-pr-reuse.py](resolve-full-ci-pr-reuse.py) | 在 Full CI `push` 到 `main` 且关联单 PR 无基线漂移时，判定是否可安全复用 PR Gate 已严格通过的等价分片（默认 fail-closed）。 |
 
 ## Java 固定契约与协议值守卫
 
@@ -407,7 +408,7 @@ bash scripts/ci/run-staging-live-smoke.sh
 
 PR / Full Gate 的各 Java shard 在现有测试后生成 JaCoCo XML，并由 `check-diff-coverage.py` 校验本 shard 变更可执行行覆盖率不低于 80%。检查器自动豁免顶层 `record`、`entity` / `entities` 包和 JPA 实体等数据载体，并输出豁免文件、原因与变更行数；装配配置类、监听器和普通业务类仍按变更行计算。PR 的编排、Trigger、PROCESS、DISPATCH、IMPORT、EXPORT 和 Console API 分片通过 `run-pr-coverage-integration.sh` 追加经验证的真实业务集成场景；Console API 分片也运行配置包和配置定义的定向 Testcontainers 集成测试。Full Gate 仍执行各模块完整单测与集成测试。这样保留覆盖率门槛，同时避免将所有慢速集成测试重复塞入 PR。每周或手动 Full Gate 通过 `run-critical-mutation.sh` 对文件状态机和生命周期映射器运行 PIT，不扩展到全仓。
 
-PR 的编排集成场景拆为 `a` / `a-extra`；`JobNodeDispatchIntegrationTest` 独立运行在 `a-extra`，CompensationFailureRecovery 与 BatchDayWaitingLaunchReference 集成类也分配到该片，以减轻主片长尾，Console 拆为 `b2-console` / `b2-console-extra` 并行执行；`unit-it-a` 和 `unit-it-b2` 分别要求两片成功并按行合并 JaCoCo 覆盖率，报告缺失即失败。`check-diff-coverage.py --extra-report MODULE=XML` 只接受已选择模块的现存报告，不改变 80% 门槛。拆分耗时以远端实际运行结果为准。PR 的 Trigger 与 PROCESS/DISPATCH 测试也拆为单测及集成两片，由 `unit-it-b1` 汇合两片状态与覆盖率。Full CI 将编排耗时类按 `scripts/ci/test-shards/full-orchestrator-heavy.txt` 拆出，合并两片 JaCoCo 执行数据后保留完整覆盖率门槛；业务提交恢复场景也按方法拆片。实际总耗时仍受 runner 排队影响。
+PR 的编排集成场景拆为 `a` / `a-extra`；`JobNodeDispatchIntegrationTest` 独立运行在 `a-extra`，CompensationFailureRecovery 与 BatchDayWaitingLaunchReference 集成类也分配到该片，以减轻主片长尾；Console 拆为 `06a`（单测 + 配置 IT）、`06b`（`b2-console` 工作流/投递 IT）与 `07`（`b2-console-extra` 查询/运维 IT）三片并行执行；`unit-it-a` 和 `unit-it-b2` 分别要求所有子片成功并按行合并 JaCoCo 覆盖率，报告缺失即失败。`check-diff-coverage.py --extra-report MODULE=XML` 只接受已选择模块的现存报告，不改变 80% 门槛。拆分耗时以远端实际运行结果为准。PR 的 Trigger 与 PROCESS/DISPATCH 测试也拆为单测及集成两片，由 `unit-it-b1` 汇合两片状态与覆盖率。Full CI 将编排耗时类按 `scripts/ci/test-shards/full-orchestrator-heavy.txt`（拆分为 `full-orchestrator-heavy-a.txt` / `full-orchestrator-heavy-b.txt` 并行执行）拆出，合并三片 JaCoCo 执行数据后保留完整覆盖率门槛；`resolve-full-ci-pr-reuse.py` 在 `push` 到 `main` 且关联单 PR 无基线漂移时复用 PR Gate 已严格通过的等价分片（`Unit & IT / 08`），`schedule` 与默认 `workflow_dispatch` 始终全量执行。本地 `pre-push` 在未触及公共上游模块时按变更模块增量运行治理守卫，云端 `Unit & IT / 08` 保持全量兜底。实际总耗时仍受 runner 排队影响。
 
 Console 主分片明确包含 `WorkflowDefinitionWriteContractIntegrationTest` 和 `WorkflowCreateVersionSnapshotIntegrationTest`，在真实 PostgreSQL 上验证调度开关、Excel 缺省时区回读及普通新建 Workflow 的版本快照兼容；选测清单由 `test_pr_coverage_integration.py` 守护。
 

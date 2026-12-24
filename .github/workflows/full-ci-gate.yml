@@ -2,6 +2,12 @@ name: Backend / Full CI gate
 
 on:
   workflow_dispatch:
+    inputs:
+      reuse_pr_gate:
+        description: '复用关联 PR Gate 已严格通过的等价分片（默认关闭，手动触发默认全跑）'
+        required: false
+        type: boolean
+        default: false
   schedule:
     # 每周无条件运行一次，发现 paths-ignore 与范围路由漂移。
     - cron: '0 2 * * 0'
@@ -45,6 +51,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ===========================================================================
+  # Job 0: 判定 push 到 main 的单 PR 合并是否可安全复用 PR Gate 已严格通过的等价分片。
+  # 任何基线漂移、非单 PR 合并、schedule 周期跑或 API 异常均 fail-closed（不跳过）。
+  # ===========================================================================
+  pr-reuse:
+    name: 'Checks / 00 PR Gate Reuse Check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      skip-java-governance: ${{ steps.resolve.outputs.skip-java-governance }}
+      reason: ${{ steps.resolve.outputs.reason }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: |
+            scripts/ci/resolve-full-ci-pr-reuse.py
+          persist-credentials: false
+      - name: Evaluate PR Gate equivalence
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 scripts/ci/resolve-full-ci-pr-reuse.py \
+            --event "${{ github.event_name }}" \
+            --sha "${{ github.sha }}" \
+            --before "${{ github.event.before }}" \
+            --repo "${{ github.repository }}" \
+            --allow-dispatch-reuse "${{ inputs.reuse_pr_gate || false }}" \
+            --github-output "$GITHUB_OUTPUT"
+
   # ===========================================================================
   # Job 1: 静态检查(PMD + Spotless + dependency boundary + 脚本/契约守卫)。
   # 独立小 job(~3-5 min),跟 unit-it 测试并发跑。
@@ -609,7 +651,7 @@ jobs:
           retention-days: 14
 
   unit-it-a-heavy:
-    name: 'Unit & IT / 02 Orchestration Recovery & DB'
+    name: 'Unit & IT / 02a Orchestration Recovery'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -624,14 +666,14 @@ jobs:
         uses: ./.github/actions/setup-build-env
       - name: Install orchestrator dependencies
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-orchestrator -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
-      - name: Run long orchestrator integration classes
+      - name: Run long orchestrator integration classes (shard A)
         shell: bash
         run: |
-          tests=$(paste -sd, scripts/ci/test-shards/full-orchestrator-heavy.txt)
+          tests=$(paste -sd, scripts/ci/test-shards/full-orchestrator-heavy-a.txt)
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl batch-orchestrator "-Dtest=$tests" -Dsurefire.failIfNoSpecifiedTests=true \
             -Dspotless.check.skip=true -Dpmd.skip=true -fae -B
       - name: Verify selected orchestrator classes ran
-        run: bash scripts/ci/check-e2e-run-completeness.sh "$(paste -sd, scripts/ci/test-shards/full-orchestrator-heavy.txt)" batch-orchestrator/target/surefire-reports
+        run: bash scripts/ci/check-e2e-run-completeness.sh "$(paste -sd, scripts/ci/test-shards/full-orchestrator-heavy-a.txt)" batch-orchestrator/target/surefire-reports
       - name: Upload orchestrator coverage data
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -647,10 +689,49 @@ jobs:
           path: '**/target/surefire-reports/**'
           retention-days: 14
 
+  unit-it-a-heavy-b:
+    name: 'Unit & IT / 02b Orchestration DB & Dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: /var/run/docker.sock
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build-env
+      - name: Install orchestrator dependencies
+        run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-orchestrator -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
+      - name: Run long orchestrator integration classes (shard B)
+        shell: bash
+        run: |
+          tests=$(paste -sd, scripts/ci/test-shards/full-orchestrator-heavy-b.txt)
+          bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl batch-orchestrator "-Dtest=$tests" -Dsurefire.failIfNoSpecifiedTests=true \
+            -Dspotless.check.skip=true -Dpmd.skip=true -fae -B
+      - name: Verify selected orchestrator classes ran
+        run: bash scripts/ci/check-e2e-run-completeness.sh "$(paste -sd, scripts/ci/test-shards/full-orchestrator-heavy-b.txt)" batch-orchestrator/target/surefire-reports
+      - name: Upload orchestrator coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: full-ci-a-heavy-b-coverage
+          path: batch-orchestrator/target/jacoco.exec
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload Surefire Reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: full-ci-unit-it-a-heavy-b-reports
+          path: '**/target/surefire-reports/**'
+          retention-days: 14
+
   unit-it-a:
     name: 'Unit & IT / Summary A (Orchestration)'
     if: always()
-    needs: [unit-it-a-main, unit-it-a-heavy]
+    needs: [unit-it-a-main, unit-it-a-heavy, unit-it-a-heavy-b]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -658,7 +739,8 @@ jobs:
         env:
           MAIN_RESULT: ${{ needs.unit-it-a-main.result }}
           HEAVY_RESULT: ${{ needs.unit-it-a-heavy.result }}
-        run: '[[ "$MAIN_RESULT" == "success" && "$HEAVY_RESULT" == "success" ]]'
+          HEAVY_B_RESULT: ${{ needs.unit-it-a-heavy-b.result }}
+        run: '[[ "$MAIN_RESULT" == "success" && "$HEAVY_RESULT" == "success" && "$HEAVY_B_RESULT" == "success" ]]'
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -673,17 +755,23 @@ jobs:
         with:
           name: full-ci-a-main-coverage
           path: batch-orchestrator/target/ci-jacoco-shards/main
-      - name: Download heavy coverage data
+      - name: Download heavy coverage data (shard A)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: full-ci-a-heavy-coverage
           path: batch-orchestrator/target/ci-jacoco-shards/heavy
+      - name: Download heavy coverage data (shard B)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: full-ci-a-heavy-b-coverage
+          path: batch-orchestrator/target/ci-jacoco-shards/heavy-b
       - name: Merge and verify orchestrator coverage
         shell: bash
         run: |
           mkdir -p batch-orchestrator/target/ci-jacoco-shards
           mv batch-orchestrator/target/ci-jacoco-shards/main/jacoco.exec batch-orchestrator/target/ci-jacoco-shards/main.exec
           mv batch-orchestrator/target/ci-jacoco-shards/heavy/jacoco.exec batch-orchestrator/target/ci-jacoco-shards/heavy.exec
+          mv batch-orchestrator/target/ci-jacoco-shards/heavy-b/jacoco.exec batch-orchestrator/target/ci-jacoco-shards/heavy-b.exec
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:merge@merge-ci-shards -pl batch-orchestrator -B
           test -s batch-orchestrator/target/jacoco.exec
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:check@check jacoco:report -pl batch-orchestrator -B
@@ -874,6 +962,8 @@ jobs:
   # ===========================================================================
   java-governance:
     name: 'Unit & IT / 08 Java Arch & Conventions'
+    needs: [pr-reuse]
+    if: needs.pr-reuse.outputs.skip-java-governance != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -1288,7 +1378,7 @@ jobs:
   quality-trend:
     name: Full checks / quality trend
     if: always()
-    needs: [unit-it-a, unit-it-a-main, unit-it-a-heavy, unit-it-b1, unit-it-b2-workers, unit-it-b2, java-governance, e2e-maven-prepare, e2e-shard]
+    needs: [unit-it-a, unit-it-a-main, unit-it-a-heavy, unit-it-a-heavy-b, unit-it-b1, unit-it-b2-workers, unit-it-b2, java-governance, e2e-maven-prepare, e2e-shard]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1326,6 +1416,7 @@ jobs:
             --jobs-json build/ci-quality/jobs.json \
             --expect-artifact unit-it-a-main=full-ci-unit-it-a-main-reports \
             --expect-artifact unit-it-a-heavy=full-ci-unit-it-a-heavy-reports \
+            --expect-artifact unit-it-a-heavy-b=full-ci-unit-it-a-heavy-b-reports \
             --expect-artifact unit-it-b1=full-ci-unit-it-b1-reports \
             --expect-artifact unit-it-b2-workers=full-ci-unit-it-b2-workers-reports \
             --expect-artifact unit-it-b2=full-ci-unit-it-b2-console-reports \

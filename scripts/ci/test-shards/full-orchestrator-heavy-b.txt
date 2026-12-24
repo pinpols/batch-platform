@@ -1,0 +1,4 @@
+JobNodeDispatchIntegrationTest
+BatchDayMetricsMapperIntegrationTest
+CountContinuityOutboxIntegrationTest
+ResourceAdmissionConcurrencyIntegrationTest
