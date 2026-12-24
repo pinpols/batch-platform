@@ -1000,6 +1000,7 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 |---|---|
 | [assemble-changelog-fragments.py](assemble-changelog-fragments.py) | 将 `docs/changelog.d/*.md` 无冲突变更片段汇总并归档至 `CHANGELOG.md`（由发版准备脚本自动调用）。 |
 | [bump-version.sh](bump-version.sh) | 一条命令升级应用版本，同步关键落点。 |
+| [compute-pr-shard-hash.py](compute-pr-shard-hash.py) | 计算后端 PR Gate 各分片完整依赖闭包的 SHA-256 指纹，供同 PR 跨 commit 精确复用已通过分片。 |
 | [manage-stale-prs.py](manage-stale-prs.py) | 定时巡检陈旧 PR，执行 14 天打标提醒与宽限期后关闭（支持 `--dry-run`）。 |
 | [pr-triage.py](pr-triage.py) | PR 标题 Conventional Commits 校验、自动 `size/*` 与 `area/*` 打标及单条汇总评论维护。 |
 | [capture-sdk-test.sh](capture-sdk-test.sh) | 保留 SDK 测试原始日志及真实退出码，供跨语言汇总。 |
