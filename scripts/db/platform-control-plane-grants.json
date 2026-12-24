@@ -129,6 +129,7 @@
           ],
           "sources": [
             "batch-console-api/src/main/resources/mapper/ConsoleArchivePolicyMapper.xml",
+            "batch-console-api/src/main/resources/mapper/ConsoleClusterDiagnosticMapper.xml",
             "batch-console-api/src/main/resources/mapper/TerminalNotificationArchiveMapper.xml"
           ]
         },
@@ -748,6 +749,7 @@
             "SELECT"
           ],
           "sources": [
+            "batch-console-api/src/main/resources/mapper/ConsoleClusterDiagnosticMapper.xml",
             "batch-console-api/src/main/resources/mapper/ConsolePipelineProgressDirtyMapper.xml",
             "batch-console-api/src/main/resources/mapper/FilePipelineMapper.xml",
             "batch-console-api/src/main/resources/mapper/FilePipelineStepRunMapper.xml",
