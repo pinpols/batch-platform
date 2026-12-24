@@ -8,8 +8,8 @@ Actions 展示名按 `Backend /`、`SDK /`、`Platform /` 区分工作流职责�
 
 | 工作流 | 触发条件 | 用途与结果边界 |
 |---|---|---|
-| [pr-gate.yml](pr-gate.yml) | 非草稿 PR → main、merge_group、手动 | 按变更范围先经 `Checks / 00b Fast Format & Hygiene`（空白/UTF-8 + Spotless）极速拦截未跑本地钩子的格式与卫生问题，再并行执行静态治理、单测及定向集成测试分片和安全扫描；编排、Console 并行片分别合并覆盖率，汇总 Java 测试报告；`Gate / Static Checks` 汇总静态分组 |
-| [full-ci-gate.yml](full-ci-gate.yml) | main push（有路径排除）、周日 02:00 UTC、手动 | 主干静态检查、单元/集成测试、并行 E2E、安全扫描；定时/手动补充测试质量分析。main-failure-triage 是本工作流内的失败归责 job，可写 PR 标签/评论或 Issue |
+| [pr-gate.yml](pr-gate.yml) | 非草稿 PR → main、merge_group、手动 | 按变更范围先经 `Checks / 00b Fast Format & Hygiene`（空白/UTF-8 + Spotless）极速拦截未跑本地钩子的格式与卫生问题，再并行执行静态治理、类粒度 TIA 单测（含接口展开、字节码倒排索引融合与 fail-closed 全模块回退）及定向集成测试分片和安全扫描；编排、Console 并行片分别合并覆盖率，汇总 Java 测试报告；`Gate / Static Checks` 汇总静态分组 |
+| [full-ci-gate.yml](full-ci-gate.yml) | main push（有路径排除）、周日 02:00 UTC、手动 | 主干静态检查、全仓编译后刷新 TIA 字节码倒排索引缓存、单元/集成测试、并行 E2E、安全扫描；定时/手动补充测试质量分析。main-failure-triage 是本工作流内的失败归责 job，可写 PR 标签/评论或 Issue |
 | [codeql.yml](codeql.yml) | PR → main、main push（有路径排除）、周一 03:00 UTC | Java CodeQL；PR 跳过文档/测试/CI/脚本/部署/SQL/非 Java SDK 等无关路径并使用无构建模式，main/定时使用编译和扩展查询；成功结果裁剪相关位置后上传一次 |
 | [workflow-lint.yml](workflow-lint.yml) | workflow/action、Zizmor 配置或其 Python 工具依赖变更的 PR 和 main push | actionlint 与 zizmor 检查 Actions 语法和安全配置 |
 | [sonar-gate.yml](sonar-gate.yml) | main 的 Java/构建/扫描工具变更、每天 18:23 UTC、手动 | 独立执行 Sonar 分析与 Quality Gate 校验；结果与 Full Gate 分开判断 |

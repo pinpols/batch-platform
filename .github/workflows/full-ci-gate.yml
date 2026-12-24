@@ -539,6 +539,18 @@ jobs:
           # test-compile 必要(PMD 需要 class 文件分析),不跑 surefire
           bash scripts/ci/run-gate.sh FULL_JAVA_STATIC_ANALYSIS "PMD、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -DskipTests test-compile pmd:check spotless:check -fae -B
 
+      - name: Build TIA bytecode reverse index (main)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: python3 scripts/ci/build-tia-reverse-index.py --out build/ci-tia/reverse-index.json
+
+      - name: Save TIA bytecode reverse index cache (main)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: build/ci-tia/reverse-index.json
+          key: tia-reverse-index-main-${{ github.sha }}
+
       - name: Report all static check failures
         if: always()
         shell: bash
