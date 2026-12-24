@@ -31,7 +31,7 @@
 | 3 | **Python**(`batch-worker-sdk`) | **3.12+** | `httpx>=0.27` / `pydantic` / `aiokafka` | async-only(现代 typing:`type` 语句 / PEP 695) |
 | 4 | **Go**(`batch-worker-sdk-go`) | **Go 1.26+** | 核心零依赖;Kafka 适配器 = 独立 nested module(`segmentio/kafka-go`) | CI 覆盖 Go 1.26/1.27；不用 Kafka 则不引该依赖 |
 | 5 | **TypeScript**(`@batch/worker-sdk`) | **Node 22 或 24** | 核心零依赖;Kafka = 可选 `kafkajs`(`optionalDependencies`) | `engines` 仅允许两条 LTS major；CI 双版本验证 |
-| 6 | **Rust**(`batch-worker-sdk` crate) | **核心 Rust 1.75+** | 核心零依赖;`http`(reqwest+rustls)/ `kafka`(rdkafka)= 可选 feature | 锁定依赖下适配器需 Rust 1.88+；默认 feature 全关 = std-only |
+| 6 | **Rust**(`batch-worker-sdk` crate) | **核心 Rust 1.85+** | 核心零依赖;`http`(reqwest+rustls)/ `kafka`(rdkafka)= 可选 feature | 锁定依赖下适配器需 Rust 1.88+；默认 feature 全关 = std-only |
 
 **通用前置(所有语言)**:
 - 网络可达平台：HTTP `/internal/*` + Kafka broker（`batch.task.dispatch.<tenant>.*`）

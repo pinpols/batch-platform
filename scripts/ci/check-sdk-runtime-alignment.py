@@ -94,9 +94,9 @@ rust_manifest = read(ROOT / "sdk/rust/Cargo.toml")
 rust_policy = read(ROOT / "docs/architecture/runtime-compatibility-contract.md")
 rust_workflow = read(ROOT / ".github/workflows/sdk-contract-parity.yml")
 rust_toolchain = read(ROOT / "rust-toolchain.toml")
-require('rust-version = "1.75"' in rust_manifest, "Rust core MSRV must remain explicit in Cargo.toml")
+require('rust-version = "1.85"' in rust_manifest, "Rust core MSRV must remain explicit in Cargo.toml")
 require("Rust 1.88+" in rust_policy, "Rust adapter toolchain floor must be documented from the locked dependency tree")
-require("cargo +1.75.0 test --locked" in rust_workflow, "Rust core MSRV must be exercised in SDK contract CI")
+require("cargo +1.85.0 test --locked" in rust_workflow, "Rust core MSRV must be exercised in SDK contract CI")
 require(bool(re.search(r'^channel = "\d+\.\d+\.\d+"$', rust_toolchain, re.M)), "repository Rust baseline must pin an exact release")
 
 if errors:
