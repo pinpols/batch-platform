@@ -132,6 +132,54 @@ jobs:
           fi
 
   # ===========================================================================
+  # Job 0b: fast-format — 极速格式与基础卫生门禁（本地 pre-commit 服务端兜底）
+  # 几十秒内打回未跑本地钩子（--no-verify）的空白/冲突标记、UTF-8 编码与 Spotless 格式问题，
+  # 避免重型 Maven 单测/集成测试分片浪费算力；Ruleset 必需检查名保持不变。
+  # ===========================================================================
+  fast-format:
+    name: Checks / 00b Fast Format & Hygiene
+    needs: changes
+    if: |
+      (needs.changes.outputs.java == 'true' || needs.changes.outputs.maven == 'true' || needs.changes.outputs.scripts == 'true') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      BATCH_GATE_COLLECT: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Instant whitespace & UTF-8 checks (zero-Maven)
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+        run: |
+          if [[ -n "$BASE_SHA" ]] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            bash scripts/ci/run-gate.sh --group hygiene PR_FAST_DIFF_CHECK "空白与冲突标记（极速门禁）" -- git diff --check "${BASE_SHA}...HEAD"
+          fi
+          bash scripts/ci/run-gate.sh --group hygiene PR_FAST_UTF8 "仓库文本 UTF-8 编码（极速门禁）" -- python3 scripts/ci/check-utf8-encoding.py
+          source scripts/lib/gate-result.sh
+          gate_assert_collected
+
+      - name: Setup build environment
+        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.maven == 'true'
+        uses: ./.github/actions/setup-build-env
+        with:
+          cache-testcontainers: 'false'
+
+      - name: Spotless format check (fast-fail before heavy unit shards)
+        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.maven == 'true'
+        shell: bash
+        run: |
+          bash scripts/ci/run-gate.sh --group quality PR_FAST_SPOTLESS "Spotless 代码格式（极速门禁）" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw spotless:check -B
+          source scripts/lib/gate-result.sh
+          gate_assert_collected
+
+  # ===========================================================================
   # Job 1a: static-policy — Python/Shell/契约/配置等轻量守卫
   # 与供应链和 Java 静态质量分路并发，末尾继续汇总本路所有独立失败。
   # ===========================================================================
@@ -1009,6 +1057,7 @@ jobs:
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     needs:
       - changes
+      - fast-format
       - static-policy
       - static-supply-chain
       - static-java-quality
@@ -1018,10 +1067,12 @@ jobs:
       - name: Verify static check lanes
         shell: bash
         env:
+          FAST_FORMAT_RESULT: ${{ needs.fast-format.result }}
           POLICY_RESULT: ${{ needs.static-policy.result }}
           SUPPLY_CHAIN_RESULT: ${{ needs.static-supply-chain.result }}
           JAVA_QUALITY_RESULT: ${{ needs.static-java-quality.result }}
         run: |
+          [[ "$FAST_FORMAT_RESULT" == "success" || "$FAST_FORMAT_RESULT" == "skipped" ]]
           [[ "$POLICY_RESULT" == "success" ]]
           [[ "$SUPPLY_CHAIN_RESULT" == "success" ]]
           [[ "$JAVA_QUALITY_RESULT" == "success" || "$JAVA_QUALITY_RESULT" == "skipped" ]]
@@ -1037,9 +1088,12 @@ jobs:
   # ===========================================================================
   unit-it-a-main:
     name: 'Unit & IT / 01 Orchestration & Core'
-    needs: changes
+    needs: [changes, fast-format]
     # 无 A 分片影响的变更跳过；Java SDK 变更属于 A 分片。
     if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.fast-format.result == 'success' || needs.fast-format.result == 'skipped') &&
       needs.changes.outputs.unit-a-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
@@ -1103,8 +1157,11 @@ jobs:
 
   unit-it-a-extra:
     name: 'Unit & IT / 02 Orchestration Recovery'
-    needs: changes
+    needs: [changes, fast-format]
     if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.fast-format.result == 'success' || needs.fast-format.result == 'skipped') &&
       needs.changes.outputs.unit-a-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
@@ -1214,8 +1271,11 @@ jobs:
   # ===========================================================================
   unit-it-b1-main:
     name: 'Unit & IT / 03 Trigger & Workers (Unit)'
-    needs: changes
+    needs: [changes, fast-format]
     if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.fast-format.result == 'success' || needs.fast-format.result == 'skipped') &&
       needs.changes.outputs.unit-b1-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
@@ -1270,8 +1330,11 @@ jobs:
 
   unit-it-b1-extra:
     name: 'Unit & IT / 04 Trigger & Workers (IT)'
-    needs: changes
+    needs: [changes, fast-format]
     if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.fast-format.result == 'success' || needs.fast-format.result == 'skipped') &&
       needs.changes.outputs.unit-b1-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
@@ -1389,8 +1452,11 @@ jobs:
   # ===========================================================================
   unit-it-b2-workers:
     name: 'Unit & IT / 05 Workers (Import / Export / Atomic)'
-    needs: changes
+    needs: [changes, fast-format]
     if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.fast-format.result == 'success' || needs.fast-format.result == 'skipped') &&
       needs.changes.outputs.unit-b2-workers-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
@@ -1459,8 +1525,11 @@ jobs:
   # ===========================================================================
   unit-it-b2-console:
     name: 'Unit & IT / 06 Console (Config & Delivery)'
-    needs: changes
+    needs: [changes, fast-format]
     if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.fast-format.result == 'success' || needs.fast-format.result == 'skipped') &&
       needs.changes.outputs.unit-b2-console-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
@@ -1523,8 +1592,11 @@ jobs:
   # Console 补充场景与主分片并行；两个报告由稳定的 unit-it-b2 汇总。
   unit-it-b2-console-extra:
     name: 'Unit & IT / 07 Console (Query & Ops)'
-    needs: changes
+    needs: [changes, fast-format]
     if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.fast-format.result == 'success' || needs.fast-format.result == 'skipped') &&
       needs.changes.outputs.unit-b2-console-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
@@ -1562,8 +1634,11 @@ jobs:
   # ==========================================================================
   java-governance:
     name: 'Unit & IT / 08 Java Arch & Conventions'
-    needs: changes
+    needs: [changes, fast-format]
     if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.fast-format.result == 'success' || needs.fast-format.result == 'skipped') &&
       needs.changes.outputs.governance-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest

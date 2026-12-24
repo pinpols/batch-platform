@@ -89,6 +89,7 @@ CodeQL 的 `CodeQL Java security analysis` 只有在 `codeql.yml` 已于 main �
 
 ## 关键设计
 
+- **本地钩子与 CI 极速静态门禁分层**：本地 `.githooks/pre-commit` 与 `pre-push` 仅作为开发者侧快速反馈（Fail-Fast），**不作为防绕过边界**，也不依赖易在本地伪造且影响 rebase/amend 的本地钩子指纹。PR 门禁在范围探测后先运行独立极速 job `Checks / 00b Fast Format & Hygiene`（零 Maven 空白/冲突标记与 UTF-8 编码检查 + Java 变更时 `./mvnw spotless:check`），几十秒内打回绕过本地钩子（`--no-verify`）推送的格式/卫生问题，避免空耗后续 8 路重型 Maven 单测与集成测试分片；合入底线由 GitHub Rulesets（`Main CI required checks` + `main protection`）强制所有 `Gate / *` 必需检查通过保障。
 - **新增静态检查脚本准入**：新增 `scripts/ci/check-*.py` 必须声明 `# 扫描域：...` 和 `# 独立规则：...` 或 `# 合并组：...`；`check-script-governance.py` 在 PR/Full Gate 拦截未声明的新脚本，一次性问题优先扩展现有检查。
 - **治理基线扩张必须显式审批**：已清零的 JCON、直接配置 Key 与测试代码约定基线已删除，缺少基线时按 0 增量硬门禁执行；新增/调高基线仍须在 `check-governance-baseline-expansion.py` 的审批清单登记 owner、理由、复核日期和移除条件，且 JSON 计数必须匹配批准值；空基线必须删除。精确治理文件变更进入 `ci` 范围，普通 Markdown 不因此触发 CI 专项守卫。
 
