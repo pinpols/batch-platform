@@ -1,8 +1,8 @@
-# Batch Platform
+# <img src="assets/mascot-otter.png" alt="OtterFlow Platform" width="32" height="32" align="absmiddle" /> OtterFlow Platform (`batch-platform`)
 
 **English** | [中文](README.md)
 
-A reliable, multi-tenant distributed batch scheduling and orchestration platform. By decoupling the control plane from execution, BFS focuses on state machines, DAG orchestration, transactional dispatch, and observability—scaling business execution through tenant self-hosted SDK workers while offering built-in workers for standard file pipelines.
+**OtterFlow Platform** (repository `batch-platform`, formerly `file-batch-system`) is a reliable, multi-tenant distributed batch scheduling and orchestration platform (mascot: **Otto**). By decoupling the control plane from execution, OtterFlow Platform focuses on state machines, DAG orchestration, transactional dispatch, and observability—scaling business execution through tenant self-hosted SDK workers while offering built-in workers for standard file pipelines and controlled atomic tasks.
 
 [![PR Gate](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml/badge.svg?event=pull_request)](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml?query=event%3Apull_request)
 [![Full CI](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml?query=branch%3Amain)
@@ -55,7 +55,7 @@ flowchart LR
 
 ### Execution tracks
 
-- **Tenant self-hosted workers (primary scale-out model)**: designed for large-scale multi-tenancy, custom business logic, private databases, and strict data residency. Tenant processes connect over HTTP and Kafka via the SDK while BFS manages scheduling and observability.
+- **Tenant self-hosted workers (primary scale-out model)**: designed for large-scale multi-tenancy, custom business logic, private databases, and strict data residency. Tenant processes connect over HTTP and Kafka via the SDK while Batch Platform manages scheduling and observability.
 - **Heavy file-pipeline enterprises (dedicated deployment)**: enterprise customers requiring physical isolation and heavy built-in file pipelines deploy a dedicated full stack (control plane + built-in workers) via Helm Chart.
 - **Built-in platform workers (shared batteries-included option)**: designed for lightweight onboarding, declarative config-driven file pipelines, or single-org deployments.
 
@@ -74,7 +74,7 @@ See [Project structure](docs/architecture/project-structure.md) and [Architectur
 
 ## Tenant-hosted SDK
 
-Tenant processes communicate with BFS exclusively over `/internal/*` HTTP endpoints and Kafka task topics—with no platform database access or server-side dependencies:
+Tenant processes communicate with Batch Platform exclusively over `/internal/*` HTTP endpoints and Kafka task topics—with no platform database access or server-side dependencies:
 
 - **Java**: `io.github.pinpols.batch:batch-worker-sdk` (zero-Spring core, optional Spring Boot starter, and `FakeBatchPlatform` testkit)
 - **Python**: `batch-worker-sdk` (Python 3.12+ async runtime)

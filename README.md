@@ -1,8 +1,8 @@
-# Batch Platform
+# <img src="assets/mascot-otter.png" alt="OtterFlow Platform" width="32" height="32" align="absmiddle" /> OtterFlow Platform (`batch-platform`)
 
 [English](README.en.md) | **中文**
 
-高可靠、多租户的分布式批处理调度与编排平台。将控制面与执行面彻底解耦：平台专注状态机、DAG 编排、可靠派发与全链路观测，业务执行由租户自托管 Worker（多语言 SDK）水平承载，同时提供开箱即用的标准文件流水线 Worker。
+**OtterFlow Platform**（仓库 `batch-platform`，原 `file-batch-system`）是高可靠、多租户的分布式批处理调度与编排平台（吉祥物 **Otto**）。平台将控制面与执行面彻底解耦：控制面专注状态机、DAG 编排、可靠派发与全链路观测，业务执行由租户自托管 Worker（五语言 SDK）水平承载，同时提供开箱即用的标准文件流水线与受控原子 Worker。
 
 [![PR Gate](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml/badge.svg?event=pull_request)](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml?query=event%3Apull_request)
 [![Full CI](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml?query=branch%3Amain)
