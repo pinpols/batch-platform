@@ -1,0 +1,1 @@
+- chore(brand): 同步水獭品牌图标（亮/暗双版 Helm SVG 与 README 自动切换）、`NOTICE` 归属说明，以及 Console AI 提示词与防护规则更新。
