@@ -5,7 +5,6 @@ import java.time.LocalTime;
 import lombok.Builder;
 
 @Builder(toBuilder = true)
-@SuppressWarnings("PMD.ExcessiveParameterList")
 public record BusinessCalendarEntity(
         Long id,
         String tenantId,

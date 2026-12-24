@@ -41,7 +41,6 @@ public record BatchDayReplaySessionEntity(
         Instant updatedAt) {
 
     /** V202 前的兼容构造器：旧调用默认正式重放已有实例。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public BatchDayReplaySessionEntity(
             Long id,
             String tenantId,

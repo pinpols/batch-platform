@@ -84,7 +84,6 @@ public class GenericJdbcMappedExportDataPlugin implements ExportDataPlugin {
     }
 
     @Override
-    @SuppressWarnings("java:S2077")
     public Map<String, Object> loadBatch(ExportDataContext context) {
         JdbcMappedExportSpec spec = JdbcMappedExportSpec.parse(context.templateConfig(), objectMapper);
         spec.validateIdentifiers(securityProperties.getAllowedSchemas());
@@ -113,7 +112,6 @@ public class GenericJdbcMappedExportDataPlugin implements ExportDataPlugin {
     }
 
     @Override
-    @SuppressWarnings("java:S2077")
     public DetailPage loadDetailPage(ExportDataContext context, Long batchId, int pageSize, Object cursor) {
         if (batchId == null) {
             return DetailPage.empty();
@@ -307,7 +305,6 @@ public class GenericJdbcMappedExportDataPlugin implements ExportDataPlugin {
     }
 
     /** 构造明细分页 SQL + 顺序参数。partitionCount>1 时叠加 hashtext 分片谓词。 */
-    @SuppressWarnings("java:S6218")
     static record PagedQuery(String sql, Object[] args) {}
 
     /** 明细 SQL 片段打包(避免 buildDetailQuery 超 6 参,PMD ExcessiveParameterList)。 */
@@ -408,7 +405,6 @@ public class GenericJdbcMappedExportDataPlugin implements ExportDataPlugin {
     }
 
     /** 物理表游标列 [min,max];非数值列 → 元素 null(planner 退 hashtext)。复用只读 RLS tx。 */
-    @SuppressWarnings("java:S2077")
     private BigDecimal[] minMax(JdbcMappedExportSpec spec, Long batchId) {
         String fq = JdbcMappedSqlValidator.quotePg(spec.schema())
                 + "."

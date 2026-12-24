@@ -604,7 +604,6 @@ public class ConsoleAiKnowledgeBase {
 
     record ParsedKnowledge(String body, ConsoleAiKnowledgeCategory category) {}
 
-    @SuppressWarnings("java:S6218")
     private record Chunk(String source, String text, float[] vector, ConsoleAiKnowledgeCategory category) {}
 
     private record LexicalSection(

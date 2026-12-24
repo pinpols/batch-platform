@@ -31,15 +31,20 @@ import io.github.pinpols.batch.console.domain.ops.application.contract.response.
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleInstanceDiagnosisResponse.StatusCount;
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleOutboxHealthResponse;
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleShedLockStatusResponse;
+import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleStalePipelinesResponse;
+import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleStorageRetentionResponse;
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleTerminalChildrenHealthResponse;
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleWorkerConsistencyResponse;
 import io.github.pinpols.batch.console.domain.ops.mapper.ConsoleClusterDiagnosticMapper;
 import io.github.pinpols.batch.console.domain.ops.mapper.WorkerRegistryMapper;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ActiveTaskWorkerIssueView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.ArchivePolicyCoverageView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ClusterStatusCountView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.JobInstanceDiagnosticView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.OutboxStatusCountView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.PartitionedTableSummaryView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ShedLockView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.StalePipelineView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.WorkerGroupCapacityView;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
 import io.github.pinpols.batch.console.support.cache.ConsoleQueryCacheService;
@@ -53,9 +58,28 @@ public class ConsoleClusterDiagnosticService {
     /** outbox 积压低于该条数且无卡住的 PUBLISHING 时判定健康。 */
     private static final int HEALTHY_PENDING_OUTBOX_THRESHOLD = 1000;
 
+    private static final String DIAGNOSTIC_CACHE_PREFIX = "diagnostic:";
+
     private static final long WORKER_STALE_SECONDS = 120L;
     private static final long OUTBOX_STALE_SECONDS = 120L;
     private static final long TASK_HEARTBEAT_STALE_SECONDS = 120L;
+    private static final long DEFAULT_STALE_PIPELINE_AGE_SECONDS = 86_400L;
+    private static final long MIN_STALE_PIPELINE_AGE_SECONDS = 60L;
+    private static final long MAX_STALE_PIPELINE_AGE_SECONDS = 2_592_000L;
+    private static final int STALE_PIPELINE_SAMPLE_LIMIT = 20;
+    private static final int RETENTION_RUNTIME_THRESHOLD_DAYS = 30;
+    private static final int RETENTION_OUTBOX_THRESHOLD_DAYS = 7;
+    private static final long RETENTION_OUTBOX_WARN_ROWS = 100_000L;
+    private static final List<String> REQUIRED_ARCHIVE_POLICY_TABLES = List.of(
+            "job_instance",
+            "workflow_run",
+            "job_partition",
+            "file_record",
+            "audit_log",
+            "outbox_event",
+            "trigger_outbox_event",
+            "dead_letter_task",
+            "job_execution_log");
     private static final Set<String> ACTIVE_INSTANCE_STATUSES = JobInstanceStatus.activeCodes();
     private static final Set<String> TERMINAL_INSTANCE_STATUSES = JobInstanceStatus.terminalCodes();
     private static final Set<String> ACTIVE_CHILD_STATUSES =
@@ -69,7 +93,7 @@ public class ConsoleClusterDiagnosticService {
 
     public ConsoleClusterDiagnosticResponse diagnose(String tenantId) {
         String resolved = tenantGuard.resolveTenant(tenantId);
-        String cacheKey = "diagnostic:" + ConsoleQueryCacheService.keySegment(resolved) + ":all";
+        String cacheKey = DIAGNOSTIC_CACHE_PREFIX + ConsoleQueryCacheService.keySegment(resolved) + ":all";
         return cacheService.getOrLoad(
                 cacheKey,
                 ConsoleQueryCacheService.DIAGNOSTIC_TTL,
@@ -88,7 +112,7 @@ public class ConsoleClusterDiagnosticService {
 
     public ConsoleShedLockStatusResponse shedLockStatus(String tenantId) {
         String resolved = tenantGuard.resolveTenant(tenantId);
-        String cacheKey = "diagnostic:" + ConsoleQueryCacheService.keySegment(resolved) + ":shedlock";
+        String cacheKey = DIAGNOSTIC_CACHE_PREFIX + ConsoleQueryCacheService.keySegment(resolved) + ":shedlock";
         return cacheService.getOrLoad(
                 cacheKey,
                 ConsoleQueryCacheService.DIAGNOSTIC_TTL,
@@ -109,7 +133,7 @@ public class ConsoleClusterDiagnosticService {
 
     public ConsoleWorkerConsistencyResponse workerConsistency(String tenantId) {
         String resolved = tenantGuard.resolveTenant(tenantId);
-        String cacheKey = "diagnostic:" + ConsoleQueryCacheService.keySegment(resolved) + ":workers";
+        String cacheKey = DIAGNOSTIC_CACHE_PREFIX + ConsoleQueryCacheService.keySegment(resolved) + ":workers";
         return cacheService.getOrLoad(
                 cacheKey,
                 ConsoleQueryCacheService.DIAGNOSTIC_TTL,
@@ -156,7 +180,7 @@ public class ConsoleClusterDiagnosticService {
 
     public ConsoleOutboxHealthResponse outboxHealth(String tenantId) {
         String resolved = tenantGuard.resolveTenant(tenantId);
-        String cacheKey = "diagnostic:" + ConsoleQueryCacheService.keySegment(resolved) + ":outbox";
+        String cacheKey = DIAGNOSTIC_CACHE_PREFIX + ConsoleQueryCacheService.keySegment(resolved) + ":outbox";
         return cacheService.getOrLoad(
                 cacheKey,
                 ConsoleQueryCacheService.DIAGNOSTIC_TTL,
@@ -189,7 +213,8 @@ public class ConsoleClusterDiagnosticService {
 
     public ConsoleTerminalChildrenHealthResponse terminalChildrenHealth(String tenantId) {
         String resolved = tenantGuard.resolveTenant(tenantId);
-        String cacheKey = "diagnostic:" + ConsoleQueryCacheService.keySegment(resolved) + ":terminal-children";
+        String cacheKey =
+                DIAGNOSTIC_CACHE_PREFIX + ConsoleQueryCacheService.keySegment(resolved) + ":terminal-children";
         return cacheService.getOrLoad(
                 cacheKey,
                 ConsoleQueryCacheService.DIAGNOSTIC_TTL,
@@ -203,6 +228,85 @@ public class ConsoleClusterDiagnosticService {
         long terminalInstancesWithActiveChildren = valueOrZero(terminalInstancesWithActiveChildrenCount);
         return new ConsoleTerminalChildrenHealthResponse(
                 terminalInstancesWithActiveChildren, terminalInstancesWithActiveChildren == 0);
+    }
+
+    public ConsoleStalePipelinesResponse stalePipelines(String tenantId, Long maxAgeSeconds) {
+        String resolved = tenantGuard.resolveTenant(tenantId);
+        long effectiveAge = normalizeStalePipelineAge(maxAgeSeconds);
+        String cacheKey = DIAGNOSTIC_CACHE_PREFIX + ConsoleQueryCacheService.keySegment(resolved) + ":stale-pipelines:"
+                + effectiveAge;
+        return cacheService.getOrLoad(
+                cacheKey,
+                ConsoleQueryCacheService.DIAGNOSTIC_TTL,
+                new TypeReference<ConsoleStalePipelinesResponse>() {},
+                () -> loadStalePipelines(resolved, effectiveAge));
+    }
+
+    private ConsoleStalePipelinesResponse loadStalePipelines(String resolved, long effectiveAge) {
+        long staleCount = valueOrZero(diagnosticMapper.countStaleRunningPipelines(resolved, effectiveAge));
+        List<StalePipelineView> rows =
+                diagnosticMapper.selectStaleRunningPipelines(resolved, effectiveAge, STALE_PIPELINE_SAMPLE_LIMIT);
+        List<ConsoleStalePipelinesResponse.StalePipelineItem> items = rows.stream()
+                .map(row -> new ConsoleStalePipelinesResponse.StalePipelineItem(
+                        row.id(), row.jobCode(), row.pipelineType(), row.startedAt(), row.ageSeconds()))
+                .toList();
+        return new ConsoleStalePipelinesResponse(staleCount, effectiveAge, items, staleCount == 0);
+    }
+
+    private static long normalizeStalePipelineAge(Long maxAgeSeconds) {
+        if (maxAgeSeconds == null) {
+            return DEFAULT_STALE_PIPELINE_AGE_SECONDS;
+        }
+        return Math.max(MIN_STALE_PIPELINE_AGE_SECONDS, Math.min(MAX_STALE_PIPELINE_AGE_SECONDS, maxAgeSeconds));
+    }
+
+    public ConsoleStorageRetentionResponse storageRetention(String tenantId) {
+        String resolved = tenantGuard.resolveTenant(tenantId);
+        String cacheKey =
+                DIAGNOSTIC_CACHE_PREFIX + ConsoleQueryCacheService.keySegment(resolved) + ":storage-retention";
+        return cacheService.getOrLoad(
+                cacheKey,
+                ConsoleQueryCacheService.DIAGNOSTIC_TTL,
+                new TypeReference<ConsoleStorageRetentionResponse>() {},
+                () -> loadStorageRetention(resolved));
+    }
+
+    private ConsoleStorageRetentionResponse loadStorageRetention(String resolved) {
+        long oldTerminalJobs = valueOrZero(diagnosticMapper.countOldTerminalJobInstances(
+                resolved, List.copyOf(TERMINAL_INSTANCE_STATUSES), RETENTION_RUNTIME_THRESHOLD_DAYS));
+        long oldPublishedOutbox =
+                valueOrZero(diagnosticMapper.countOldPublishedOutboxEvents(resolved, RETENTION_OUTBOX_THRESHOLD_DAYS));
+        List<ArchivePolicyCoverageView> coverageRows =
+                diagnosticMapper.selectArchivePolicyCoverage(REQUIRED_ARCHIVE_POLICY_TABLES);
+        Set<String> coveredTables = coverageRows.stream()
+                .map(ArchivePolicyCoverageView::targetTable)
+                .collect(java.util.stream.Collectors.toSet());
+        List<String> missingPolicyTables = REQUIRED_ARCHIVE_POLICY_TABLES.stream()
+                .filter(table -> !coveredTables.contains(table))
+                .toList();
+        List<ConsoleStorageRetentionResponse.ArchivePolicyItem> policyItems = coverageRows.stream()
+                .map(row -> new ConsoleStorageRetentionResponse.ArchivePolicyItem(
+                        row.targetTable(),
+                        row.policyRows(),
+                        row.archiveEnabledRows(),
+                        row.cleanupEnabledRows(),
+                        row.minRetentionDays()))
+                .toList();
+        List<PartitionedTableSummaryView> partitionRows = diagnosticMapper.selectPartitionedTableSummaries();
+        List<ConsoleStorageRetentionResponse.PartitionedTableItem> partitionItems = partitionRows.stream()
+                .map(row -> new ConsoleStorageRetentionResponse.PartitionedTableItem(
+                        row.tableName(), row.partitionCount(), row.latestPartitionName(), row.estimatedRows()))
+                .toList();
+        boolean healthy = EmptyValues.isEmpty(missingPolicyTables) && oldPublishedOutbox < RETENTION_OUTBOX_WARN_ROWS;
+        return new ConsoleStorageRetentionResponse(
+                oldTerminalJobs,
+                oldPublishedOutbox,
+                RETENTION_RUNTIME_THRESHOLD_DAYS,
+                RETENTION_OUTBOX_THRESHOLD_DAYS,
+                missingPolicyTables,
+                policyItems,
+                partitionItems,
+                healthy);
     }
 
     public ConsoleInstanceDiagnosisResponse instanceDiagnosis(String tenantId, Long instanceId) {

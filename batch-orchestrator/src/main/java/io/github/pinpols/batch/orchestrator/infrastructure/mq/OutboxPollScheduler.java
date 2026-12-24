@@ -105,7 +105,6 @@ public class OutboxPollScheduler {
     private final AtomicLong currentIntervalMillis = new AtomicLong(0);
     private final AtomicReference<ScheduledFuture<?>> pendingPoll = new AtomicReference<>();
 
-    @SuppressWarnings("PMD.ExcessiveParameterList") // 9 项依赖均单一职责,封装 Command 类反而模糊语义
     public OutboxPollScheduler(
             DefaultScheduleForwarder scheduleForwarder,
             OutboxPublishCircuitBreaker outboxPublishCircuitBreaker,

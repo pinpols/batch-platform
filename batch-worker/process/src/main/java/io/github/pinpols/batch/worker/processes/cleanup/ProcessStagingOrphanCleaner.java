@@ -49,7 +49,6 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
         name = "batch.worker.process.staging-cleanup.enabled",
         havingValue = "true",
         matchIfMissing = true)
-@SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection") // Mapper 由应用启动类的业务库 @MapperScan 注册。
 public class ProcessStagingOrphanCleaner {
 
     /**

@@ -46,7 +46,6 @@ import jakarta.servlet.http.HttpServletResponse;
 @Validated
 @RequestMapping("/api/console/auth")
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2583")
 public class ConsoleAuthController {
 
     private final ConsoleAuthApplicationService authApplicationService;

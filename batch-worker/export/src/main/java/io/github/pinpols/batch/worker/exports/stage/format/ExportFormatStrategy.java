@@ -7,7 +7,6 @@ import io.github.pinpols.batch.common.enums.FileTemplateFormat;
 public interface ExportFormatStrategy {
 
     // S112 抑制：导出格式 SPI 刻意声明宽泛 throws Exception。
-    @SuppressWarnings("java:S112")
     String formatType();
 
     default String fileSuffix() {
@@ -51,6 +50,5 @@ public interface ExportFormatStrategy {
         return DictEnum.fromCode(FileTemplateFormat.class, formatType);
     }
 
-    @SuppressWarnings("java:S112")
     long generate(ExportFormatContext ctx) throws Exception;
 }

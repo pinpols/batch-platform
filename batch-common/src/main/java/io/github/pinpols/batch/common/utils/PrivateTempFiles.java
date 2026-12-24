@@ -46,7 +46,6 @@ public final class PrivateTempFiles {
     }
 
     /** 为不可续跑的临时副本持有进程锁，清理器不能删除仍在使用的文件。 */
-    @SuppressWarnings("java:S2093") // 锁句柄转移给返回对象，工厂返回时关闭会失去活跃文件保护。
     public static LockedTempFile createLockedTempFile(String prefix, String suffix) throws IOException {
         Path path = createTempFile(prefix, suffix);
         Path lockPath = path.resolveSibling(path.getFileName() + LOCK_SUFFIX);

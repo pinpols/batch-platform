@@ -58,7 +58,6 @@ import jakarta.annotation.PostConstruct;
  * 提前提交 offset 后只能依赖人工重放。
  */
 @Slf4j
-@SuppressWarnings("java:S2259")
 public abstract class AbstractTaskConsumer
         implements WorkerLoadProvider, WorkerConsumptionControl, ApplicationContextAware {
 

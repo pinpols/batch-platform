@@ -38,12 +38,14 @@ class JavaSuppressionRegistryTest(unittest.TestCase):
                 self.assertEqual(MODULE.main(["--unknown"]), 2)
             scan.assert_not_called()
 
-    def test_contract_path_exception_is_exact_and_cannot_grow(self) -> None:
-        path = next(iter(MODULE.SCOPED_RULES["java:S1075"]))
-        allowed = (path, 23, "java:S1075")
-        self.assertEqual(MODULE.unregistered([allowed]), [])
-        self.assertEqual(len(MODULE.unregistered([allowed, allowed])), 2)
-        self.assertEqual(len(MODULE.unregistered([("Other.java", 23, "java:S1075")])), 1)
+    def test_blocks_all_sonar_rules_in_production_sources(self) -> None:
+        """所有 Sonar java:S* 例外必须登记在 config/quality/sonar-exclusions.tsv，禁止写入源码。"""
+        for rule in ("java:S1075", "java:S112", "java:S2077", "java:S2259", "java:S2583", "java:S6218"):
+            self.assertEqual(
+                len(MODULE.unregistered([("batch-common/src/main/java/Example.java", 10, rule)])),
+                1,
+                rule,
+            )
 
     def test_default_enumeration_includes_untracked_files(self) -> None:
         """默认扫描必须覆盖尚未 git add 的新文件。
@@ -117,6 +119,33 @@ class JavaSuppressionRegistryTest(unittest.TestCase):
                 new_yaml.write_text("enabled: true\n", encoding="utf-8")
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(MODULE.main([]), 0)
+
+    def test_blocks_jetbrains_and_jakarta_nullable_and_eliminated_rules(self) -> None:
+        """禁止回潮 JetBrains 注解、jakarta.annotation.Nullable 及已清零的 PMD/IDE/S112 抑制。"""
+        cases = [
+            ("JetBrains.java", "import org.jetbrains.annotations.Contract;\nclass JetBrains {}\n", "forbidden-import:org.jetbrains.annotations"),
+            ("JakartaNull.java", "import jakarta.annotation.Nullable;\nclass JakartaNull {}\n", "forbidden-import:jakarta.annotation.Nullable"),
+            ("PmdParam.java", '@SuppressWarnings("PMD.ExcessiveParameterList")\nclass PmdParam {}\n', "PMD.ExcessiveParameterList"),
+            ("SpiS112.java", '@SuppressWarnings("java:S112")\nclass SpiS112 {}\n', "java:S112"),
+            ("IdeWire.java", '@SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")\nclass IdeWire {}\n', "SpringJavaInjectionPointsAutowiringInspection"),
+            ("IdeCfg.java", '@SuppressWarnings("ConfigurationProperties")\nclass IdeCfg {}\n', "ConfigurationProperties"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            java_dir = root / "batch-common/src/main/java"
+            java_dir.mkdir(parents=True)
+            baseline = root / "suppression-baseline.tsv"
+            baseline.write_text("# Empty reviewed baseline\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            for filename, content, expected_token in cases:
+                target = java_dir / filename
+                target.write_text(content, encoding="utf-8")
+                with patch.object(MODULE, "ROOT", root), patch.object(MODULE, "BASELINE", baseline):
+                    findings = MODULE.scan([f"batch-common/src/main/java/{filename}"])
+                    self.assertTrue(any(rule == expected_token for _, _, rule in findings), filename)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(MODULE.main([f"batch-common/src/main/java/{filename}"]), 1, filename)
+                target.unlink()
 
     def test_yaml_candidate_filter_covers_all_production_resource_configs(self) -> None:
         application = "batch-trigger/src/main/resources/application.yml"

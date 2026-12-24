@@ -5,7 +5,6 @@ import java.util.Map;
 import lombok.Builder;
 
 @Builder
-@SuppressWarnings("PMD.ExcessiveParameterList")
 public record JobDefinitionView(
         Long id,
         String tenantId,

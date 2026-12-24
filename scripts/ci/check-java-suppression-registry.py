@@ -30,40 +30,20 @@ RULE = re.compile(r'"(?P<rule>[^"\\]+)"')
 FB_WARNINGS_VALUE = re.compile(r"\bvalue\s*=\s*(?P<value>\{[^}]*\}|\"(?:\\\\.|[^\"])*\")", re.DOTALL)
 INSPECTION_COMMENT = re.compile(r"#\s*noinspection\s+(?P<rule>[A-Za-z][A-Za-z0-9_.]*)\b")
 NOSONAR_MARKER = re.compile(r"^\s*NOSONAR\b")
+FORBIDDEN_ANNOTATION_IMPORTS = (
+    (re.compile(r"^\s*import\s+org\.jetbrains\.annotations\."), "forbidden-import:org.jetbrains.annotations"),
+    (re.compile(r"^\s*import\s+jakarta\.annotation\.Nullable\s*;"), "forbidden-import:jakarta.annotation.Nullable"),
+)
 
-# 此清单采用精确匹配。新增例外必须经过评审，并在此登记及
-# docs/standards/java-suppression-registry.md 中说明原因。
+# 此清单采用精确匹配。生产源码禁止任何 java:S* / IDE / SpotBugs / NOSONAR 抑制；
+# Sonar 例外统一登记在 config/quality/sonar-exclusions.tsv，由 sonar-scan.sh 注入 multicriteria。
 KNOWN_RULES = {
     "unchecked",
     "rawtypes",
     "deprecation",
-    "ConfigurationProperties",
-    "SpringJavaInjectionPointsAutowiringInspection",
-    "SpringBootApplicationYaml",
-    "PMD.ExcessiveParameterList",
     "PMD.NcssCount",
-    "java:S112",
-    "java:S1075",
-    "java:S1181",
-    "java:S1313",
-    "java:S1452",
-    "java:S2068",
-    "java:S2077",
-    "java:S2093",
-    "java:S2259",
-    "java:S2583",
-    "java:S2589",
-    "java:S3330",
-    "java:S4502",
-    "java:S5164",
-    "java:S6218",
 }
-# 路由常量不是部署 URL；该误报只允许在已评审代理内使用一次，不能扩成全仓路径豁免。
-SCOPED_RULES = {
-    "java:S1075": {
-        "batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/ops/infrastructure/DefaultConsoleTriggerProxyService.java": 1,
-    },
-}
+SCOPED_RULES: dict[str, dict[str, int]] = {}
 GATE_CODE = "JAVA_SUPPRESSION_REGISTRY"
 GATE_NAME = "生产代码静态检查抑制项登记"
 BASELINE = ROOT / "scripts/ci/baselines/java-suppression-baseline.tsv"
@@ -212,6 +192,10 @@ def scan(candidates: list[str] | None = None) -> list[tuple[str, int, str]]:
                         rule = f"spotbugs:{rule}"
                     findings.append((relative, line, rule))
             findings.extend((relative, line, "NOSONAR") for line in nosonar_comment_lines(source))
+            for line_number, line in enumerate(source.splitlines(), start=1):
+                for pattern, token in FORBIDDEN_ANNOTATION_IMPORTS:
+                    if pattern.match(line):
+                        findings.append((relative, line_number, token))
         else:
             for line_number, line in enumerate(source.splitlines(), start=1):
                 match = INSPECTION_COMMENT.search(line)

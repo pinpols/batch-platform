@@ -42,7 +42,6 @@ import io.github.pinpols.batch.orchestrator.service.LaunchValidationService.Laun
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2259")
 public class LaunchBatchDayService {
 
     // ── duplicate literal constants ─────────────────────────────────────────

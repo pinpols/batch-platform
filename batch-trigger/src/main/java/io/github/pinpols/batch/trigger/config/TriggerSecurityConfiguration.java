@@ -49,7 +49,6 @@ public class TriggerSecurityConfiguration {
     private final TriggerApiKeyVerifier apiKeyVerifier;
 
     @Bean
-    @SuppressWarnings("java:S4502")
     public SecurityFilterChain triggerSecurityFilterChain(HttpSecurity http) throws Exception {
         // 内部密钥请求无法由浏览器伪造，因为该密钥不存储在 Cookie 中。
         // 其他请求仍须启用 CSRF，避免未来新增认证路径时无意间

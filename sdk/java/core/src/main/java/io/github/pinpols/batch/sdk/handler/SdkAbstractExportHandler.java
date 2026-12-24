@@ -19,7 +19,6 @@ import io.github.pinpols.batch.sdk.task.SdkTaskResult;
  * @param <R> 行类型
  */
 // S112 抑制：租户 SPI 刻意声明宽泛 throws Exception，收窄会破坏租户编译兼容性。
-@SuppressWarnings("java:S112")
 public abstract class SdkAbstractExportHandler<R> extends SdkAbstractTypedExportHandler<Map<String, Object>, Void, R> {
 
     /** 打开输出端(创建文件 / 开 S3 multipart / 开 writer)。 */
