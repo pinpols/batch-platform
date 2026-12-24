@@ -115,7 +115,9 @@ def render_summary_comment(
                 "<details>",
                 "<summary>变更预检计划（受影响模块与预计门禁）</summary>",
                 "",
+                "```text",
                 precheck_markdown.strip(),
+                "```",
                 "",
                 "</details>",
             ]
@@ -152,6 +154,21 @@ def ensure_labels_exist(repo: str, labels: list[str]) -> None:
         )
 
 
+def compute_target_labels(
+    current_labels: list[str],
+    size_label: str,
+    area_labels: list[str],
+) -> list[str]:
+    """移除过期的 size/* 与 area/* 自动标签，保留人工标签并追加最新分类。"""
+    target_labels = [
+        label for label in current_labels if not label.startswith(("size/", "area/"))
+    ]
+    for label in [size_label, *area_labels]:
+        if label not in target_labels:
+            target_labels.append(label)
+    return target_labels
+
+
 def sync_pr_labels(repo: str, pr_number: int, size_label: str, area_labels: list[str]) -> None:
     pr_info = gh_json(["api", f"repos/{repo}/issues/{pr_number}"])
     current_labels = [
@@ -159,10 +176,7 @@ def sync_pr_labels(repo: str, pr_number: int, size_label: str, area_labels: list
         for item in (pr_info.get("labels", []) if isinstance(pr_info, dict) else [])
         if isinstance(item, dict) and "name" in item
     ]
-    target_labels = [label for label in current_labels if not label.startswith("size/")]
-    for label in [size_label, *area_labels]:
-        if label not in target_labels:
-            target_labels.append(label)
+    target_labels = compute_target_labels(current_labels, size_label, area_labels)
 
     ensure_labels_exist(repo, [size_label, *area_labels])
     payload = json.dumps({"labels": target_labels})

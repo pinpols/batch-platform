@@ -57,6 +57,11 @@ def main() -> int:
     parser.add_argument("--frontend-root", required=True, type=Path)
     parser.add_argument("--bump", required=True, choices=("patch", "minor", "major"))
     parser.add_argument("--github-output", type=Path)
+    parser.add_argument(
+        "--changelog-manifest",
+        type=Path,
+        help="可选：将已汇总的 docs/changelog.d 碎片路径写入仓库外临时清单文件",
+    )
     args = parser.parse_args()
 
     backend_root = Path(__file__).resolve().parents[2]
@@ -84,19 +89,15 @@ def main() -> int:
             cwd=backend_root,
             check=True,
         )
-        manifest_path = backend_root / ".changelog-fragments-consumed.tmp"
-        subprocess.run(
-            [
-                sys.executable,
-                "scripts/ci/assemble-changelog-fragments.py",
-                "--version",
-                release_version,
-                "--manifest-out",
-                str(manifest_path),
-            ],
-            cwd=backend_root,
-            check=True,
-        )
+        assemble_cmd = [
+            sys.executable,
+            "scripts/ci/assemble-changelog-fragments.py",
+            "--version",
+            release_version,
+        ]
+        if args.changelog_manifest:
+            assemble_cmd.extend(["--manifest-out", str(args.changelog_manifest)])
+        subprocess.run(assemble_cmd, cwd=backend_root, check=True)
         print(f"Prepared coordinated release {backend_version} -> {release_version}")
         print(f"Backend: {backend_root}")
         print(f"Frontend: {frontend_root}")

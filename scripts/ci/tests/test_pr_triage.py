@@ -58,6 +58,15 @@ class PrTriageTest(unittest.TestCase):
         self.assertIn(MODULE.SUMMARY_MARKER, body)
         self.assertIn("拆分建议", body)
         self.assertIn("`area/console`, `area/ci`", body)
+        self.assertIn("```text\n- test precheck\n```", body)
+
+    def test_compute_target_labels_replaces_stale_size_and_area_labels(self) -> None:
+        updated = MODULE.compute_target_labels(
+            ["automerge", "size/XL", "area/db", "area/ci"],
+            "size/S",
+            ["area/ci", "area/docs"],
+        )
+        self.assertEqual(["automerge", "size/S", "area/ci", "area/docs"], updated)
 
 
 if __name__ == "__main__":
