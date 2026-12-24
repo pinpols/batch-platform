@@ -15,6 +15,7 @@ import io.github.pinpols.batch.console.application.contract.request.system.Updat
 import io.github.pinpols.batch.console.application.contract.response.FestiveConfigResponse;
 import io.github.pinpols.batch.console.domain.ops.entity.PlatformFestiveConfigEntity;
 import io.github.pinpols.batch.console.domain.ops.mapper.PlatformFestiveConfigMapper;
+import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 import io.github.pinpols.batch.console.support.cache.ConsoleQueryCacheService;
 
 /**
@@ -30,6 +31,7 @@ public class ConsoleFestiveConfigService {
 
     static final String CACHE_KEY = "system:festive-config";
     private static final Duration CACHE_TTL = Duration.ofMinutes(5);
+    private static final String DEFAULT_OPERATOR = "console-admin";
 
     private final PlatformFestiveConfigMapper mapper;
     private final ConsoleQueryCacheService cacheService;
@@ -62,9 +64,15 @@ public class ConsoleFestiveConfigService {
 
     private static String resolveOperator() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && EmptyValues.hasText(auth.getName())) {
+        if (auth == null) {
+            return DEFAULT_OPERATOR;
+        }
+        if (auth.getPrincipal() instanceof ConsolePrincipal principal && EmptyValues.hasText(principal.username())) {
+            return principal.username();
+        }
+        if (EmptyValues.hasText(auth.getName())) {
             return auth.getName();
         }
-        return "console-admin";
+        return DEFAULT_OPERATOR;
     }
 }
