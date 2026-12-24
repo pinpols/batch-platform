@@ -18,12 +18,17 @@ cd "$ROOT_DIR"
 THIRD_PARTY="target/generated-sources/license/THIRD-PARTY.txt"
 
 reuse_generated=0
-if [[ "${1:-}" == "--reuse-generated" ]]; then
-  reuse_generated=1
-elif [[ $# -gt 0 ]]; then
-  echo "用法：$0 [--reuse-generated]" >&2
-  exit 2
-fi
+check_tracked_sbom=0
+for arg in "$@"; do
+  case "$arg" in
+    --reuse-generated) reuse_generated=1 ;;
+    --check-tracked-sbom) check_tracked_sbom=1 ;;
+    *)
+      echo "用法：$0 [--reuse-generated] [--check-tracked-sbom]" >&2
+      exit 2
+      ;;
+  esac
+done
 
 # 默认始终重建，避免 target 中的旧产物掩盖 POM 漂移；调用方确认刚生成时才复用。
 if ((reuse_generated == 0)) || [[ ! -f "$THIRD_PARTY" || ! -f target/bom.json ]]; then
@@ -32,7 +37,11 @@ if ((reuse_generated == 0)) || [[ ! -f "$THIRD_PARTY" || ! -f target/bom.json ]]
     ./mvnw -q -P compliance license:aggregate-add-third-party cyclonedx:makeAggregateBom -DskipTests
 fi
 
-bash scripts/ci/check-sbom-sync.sh --reuse-generated
+# SBOM 属于构建/发布产物（见 target/bom.json），默认不再要求每个改 POM 的 PR 在 1MB docs/compliance/sbom.json 上做字节级同步；
+# 仅在发版或显式审计传入 --check-tracked-sbom 时执行入库快照比对。
+if ((check_tracked_sbom == 1)); then
+  bash scripts/ci/check-sbom-sync.sh --reuse-generated
+fi
 
 if [[ ! -f "$THIRD_PARTY" ]]; then
   echo "❌ 未生成 $THIRD_PARTY"

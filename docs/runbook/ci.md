@@ -108,7 +108,7 @@ CodeQL 的 `CodeQL Java security analysis` 只有在 `codeql.yml` 已于 main �
 - **门禁结果行统一**:本地 hook 与 CI 统一输出 `状态 | code | gate | group | mode | exit_code | action`；跳过时再输出 `reason`。单步中串行运行多个阻断检查时，每项都必须通过共享 `gate_run` 输出独立结果；具体诊断信息可保留各检查器原有内容。
 - **SDK 运行时对齐**：Full Gate 校验 SDK 与配对前端 Node 版本及镜像 digest；支持 Docker `FROM --platform=...`，其正反例在现有 CI 质量守卫测试组执行。
 - **静态门禁失败统一汇总**：PR 将 policy、supply-chain、Java quality 三路并行执行，各路在末尾汇总自身失败，再由稳定的 `static-checks` required context 聚合；Full Gate 仍在单个 `static-checks` 中汇总。checkout、构建环境安装等缺失后无法继续的基础前置仍立即失败。本地 pre-commit/pre-push 执行完所有独立检查后汇总失败；依赖前置产物的步骤在其生成失败时停止该步骤，其他门禁继续执行。
-- **SBOM 快照必须同步**：POM 或 CI 门禁变更时，PR Gate 重生成 CycloneDX SBOM 并与 `docs/compliance/sbom.json` 比较；Full Gate 的许可证检查再次复核。动态 artifact 生成成功不等于入库快照已同步。
+- **许可证与 SBOM 检查**：POM 或 CI 门禁变更时，PR Gate 与 Full Gate 运行 `check-license-compliance.sh` 从当前 `pom.xml` 动态生成最新 `target/bom.json` 并阻断强 Copyleft/未知许可证；不再强制每个改 POM 的 PR 在 1 MB 的 `docs/compliance/sbom.json` 上做字节级同步（发版或显式审计可通过 `--check-tracked-sbom` / `PRE_COMMIT_SYNC_SBOM=1` 核对）。
 - **核心术语枚举必须同步**：修改实例、工作流、节点、分片、步骤、任务状态，或调度类型、触发来源、节点类型、运行模式 enum 时，运行 `python3 scripts/ci/check-terminology-doc-sync.py --write`；PR / Full Gate 的只读检查会阻断旧值表。
 - **确定性派生产物由 hook 维护**：POM 已暂存且没有同文件未暂存改动时，pre-commit 自动重建并暂存 SBOM，同时执行许可证门禁；`@ConfigurationProperties` 增删时自动重建文档与运行时两份配置治理目录；代码量快照沿用 staged-tree 自动同步；新增或修改 `db/migration` 时自动重生成并暂存平台 fresh schema 摘要（Docker 不可用时该门禁失败并提示手工执行脚本）。CI 始终只读验证，不用机器人账号回写 PR。
 - **语义与安全例外保持人工审批**：Changelog、功能开关说明、环境变量 owner、Java 抑制项、Trivy 忽略项、SQL 例外基线和许可证风险说明不可由门禁自动放宽。CI 应给出修复命令或登记位置，但不替开发者作风险决定。
@@ -365,9 +365,22 @@ pre-commit 分组为 `hygiene`、`quality`、`docs`、`config`、`supply-chain`�
 | `check-production-capacity-governance.py` | 按域触发的全量：生产容量巡检脚本、只读 SQL、runbook 和 workflow 入口变更时运行 |
 | `check-hardcoded-runtime-config.sh` | 按域触发的全量：运行配置、脚本、容器、测试基础设施变更时运行；检查 BE 验收脚本的平台服务端口以及观测脚本的 Console/Orchestrator 地址必须来自公共环境配置 |
 | `check-test-config-sources.py` | PR、Full Gate 与本地 pre-push；确保各模块导入共享测试配置且不在 `application-test.yml` 重复定义共享项；不拦截 Java 测试的场景覆盖值 |
-| `check-changelog-sync.py --base <base>` | 按域触发的增量：发布敏感配置、契约、迁移或架构规范变更时运行 |
-| Java readability inventory 自动刷新 | Java 变更时刷新全局清单 |
-| Docker bake 配置解析与增量编译 / `*ArchTest` / `*ConventionTest` | 按受影响模块/文件域触发 |
+| `check-changelog-sync.py --base <base>` | 按域触发的增量：发布敏感配置、契约、迁移或架构规范变更时运行；支持直接更新 `CHANGELOG.md` 或新增独立碎片文件 `docs/changelog.d/<slug>.md` 避免并行 PR 冲突 |
+| LOC / Java readability 快照 | 已解耦至每日定时工作流 `refresh-repo-stats.yml` 自动刷新；本地默认跳过，显式设置 `PRE_COMMIT_INCLUDE_STATS=1` / `PRE_PUSH_INCLUDE_STATS=1` 可按需启用 |
+| Docker bake 配置解析与增量编译 / `*ArchTest` / `*ConventionTest` | 按受影响模块/文件域触发（未触及公共上游模块时按变更模块精准执行，云端仍全量兜底） |
+
+### PR 协作流与自动化治理
+
+为减少多 PR 并行开发时的合并冲突与 CI 排队浪费，仓库固化了以下协作自动化机制：
+
+1. **PR 标题规范（[pr-hygiene.yml](../../.github/workflows/pr-hygiene.yml)）**：校验 PR 标题符合 Conventional Commits（`feat|fix|perf|refactor|docs|test|build|ci|chore|revert|style|release`，可选 `(scope)` 与 `!`），保证 Squash Merge 后的主干提交历史与发版日志可读。
+2. **自动打标与单条汇总评论（[pr-triage.py](../../scripts/ci/pr-triage.py)）**：同仓 PR 自动维护唯一 `size/XS|S|M|L|XL` 规模标签与 `area/*` 模块标签，并在 PR 顶部原地更新单条可折叠汇总评论（含变更预检计划与 `size/XL` 拆分提醒，不刷屏）。
+3. **无冲突 Changelog 碎片与发版自动汇总**：发布敏感 PR 可在 `docs/changelog.d/<slug>.md` 新增独立碎片文件（`check-changelog-sync.py` 自动放行，`check-docs-structure.py` 免除集中 README 索引登记）；执行 [prepare-platform-release.yml](../../.github/workflows/prepare-platform-release.yml) 时由 [assemble-changelog-fragments.py](../../scripts/ci/assemble-changelog-fragments.py) 自动汇总进目标版本段并清理已归档碎片。
+4. **统计趋势归档与 Full CI 排队折叠**：代码量与 Java 可读性趋势报表由只读工作流 [refresh-repo-stats.yml](../../.github/workflows/refresh-repo-stats.yml) 每日 `03:00 UTC` 在 `main` 上生成并归档为 90 天 CI Artifact（不回写 Git、不进业务 PR diff）；[full-ci-gate.yml](../../.github/workflows/full-ci-gate.yml) 采用 `cancel-in-progress: false`（1 个运行中 + 最多 1 个最新排队自动折叠），防止连续合入反复中断即将跑完的全量门禁。
+5. **轻量无副作用的本地 `pre-commit`**：本地提交钩子只跑秒级静态检查；不再在 `git commit` 阶段默认启动 Docker 刷新 schema 清单（`PRE_COMMIT_REFRESH_SCHEMA=1` 可显式启用）、不再启动 Maven 重建 1 MB `sbom.json`（`PRE_COMMIT_SYNC_SBOM=1` 可显式启用）、也不再因未命中同名测试而回退跑 100 秒全量脚本测试。
+6. **同 PR 跨 commit 分片输入指纹复用（[compute-pr-shard-hash.py](../../scripts/ci/compute-pr-shard-hash.py)）**：`pr-gate.yml` 的 `Unit & IT / 01..08` 共 9 个分片均基于 `git ls-tree` 计算完整依赖闭包（含 `pom.xml`、`batch-common`、`batch-test-support`、`db/migration`、目标模块及 workflow/脚本）与 `PR号 + base_sha` 的精确 SHA-256 键；仅在 `pull_request` 事件且同 PR 精确命中时复用已通过的覆盖率与 Surefire 产物，`main` push / `merge_group` / rebase 新基线或任何上游改动自动失效重跑（严格 fail-closed，不失真差异覆盖率）。
+7. **陈旧 PR 巡检（[stale-prs.yml](../../.github/workflows/stale-prs.yml)）**：每日 `04:00 UTC` 自动巡检，超过 14 天无活动打 `stale` 标签并提醒，再过 14 天自动关闭；标注 `keep-open` / `pinned` / `release` / `automerge` 的 PR 豁免。
+8. **Merge Queue 说明**：`pr-gate.yml` 与 `sdk-contract-parity.yml` 已原生支持 `merge_group`；GitHub 原生 Merge Queue 仅对 Organization 仓库开放，个人账号仓库需迁入 Organization 后方可在 Ruleset 启用。
 
 配置治理扫描范围的回归由本地 pre-commit、PR 与 Full CI 的现有质量守护组执行。测试覆盖当前工作树中的新增源码和 Maven 依赖，并验证预推送缓存副本不会参与检查。[配置治理检查](../../scripts/ci/README.md#check-config-governancepy)
 

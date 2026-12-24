@@ -49,6 +49,21 @@ def changed_files(base: str | None) -> set[str]:
     return changed
 
 
+CHANGELOG_FRAGMENT_PREFIX = "docs/changelog.d/"
+
+
+def has_release_changelog_entry(changed: set[str]) -> bool:
+    """支持直接更新 CHANGELOG.md，或新增独立片段文件 docs/changelog.d/<slug>.md 避免并行 PR 冲突。"""
+    if "CHANGELOG.md" in changed:
+        return True
+    return any(
+        path.startswith(CHANGELOG_FRAGMENT_PREFIX)
+        and path.endswith(".md")
+        and path != f"{CHANGELOG_FRAGMENT_PREFIX}README.md"
+        for path in changed
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base")
@@ -65,8 +80,10 @@ def main() -> int:
     release_changed = any(
         path in RELEASE_FILES or path.startswith(RELEASE_PREFIXES) for path in changed
     )
-    if release_changed and "CHANGELOG.md" not in changed:
-        errors.append("release-sensitive configuration/contract changed without CHANGELOG.md")
+    if release_changed and not has_release_changelog_entry(changed):
+        errors.append(
+            "release-sensitive configuration/contract changed without CHANGELOG.md or docs/changelog.d/<slug>.md"
+        )
 
     if errors:
         print(f"❌ 不通过 | code={GATE_CODE} | gate={GATE_NAME} | exit_code=1")
