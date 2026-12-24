@@ -1,9 +1,9 @@
 # 前后端当前待办唯一总表
 
 > **唯一入口口径（2026-12-19 收口）**：`file-batch-system`（后端）与 `batch-console`（前端）**全部仍未闭环的事项统一集中在本页**，不再散落在前端 `docs/backlog/`、各期审计报告或旧台账中。
-> - **2026-12-21 复核**　前端 main `c7719fb2d`、后端 main `f6795bb1e`。见[双仓 PR 清单与复现记录](https://github.com/pinpols/batch-console/blob/main/docs/reports/2026-12-20-hidden-bug-review.md)。前端 #531、#532 和后端 #1642 已合入。历史分支验证与合入后验收分开。
+> - **2026-12-23 复核**　前端 `#535`–`#549`（1–10 治理、42 项补验、FE-UX09）与后端主链均已合入 `main` 并完成本机真实后端复核；早期 `2026-12-21` 基线（前端 `c7719fb2d` / 后端 `f6795bb1e`）及双仓 PR 复现见[隐蔽缺陷复核报告](https://github.com/pinpols/batch-console/blob/main/docs/reports/2026-12-20-hidden-bug-review.md)。历史分支验证与合入后验收分开。
 > - **此前已合入**　近期 40-PR 独立复核（#1625）、发布治理 P1（#1626）、大文件分片上传（#1627 / #514）、业务可运营性 O1–O6（#1628 / #1629 / #515 / #516 / #517）、最近 15 次 PR 复核及 AI 诊断 H01–H11 仓内代码与自动化验证均已合入 `main`。
-> - **历史归档**：2026-10 至 2026-12-17 的全部已关闭批次、过程日志与旧快照已无损归档至 [`docs/archive/plans/todo-master-history-2026-12-19.md`](../archive/plans/todo-master-history-2026-12-19.md)。
+> - **历史归档**：2026-10 至 2026-12-17 已关闭批次见 [`todo-master-history-2026-12-19.md`](../archive/plans/todo-master-history-2026-12-19.md)；前端 42 项本机清账明细见 [`todo-master-fe-42-closure-2026-12-23.md`](../archive/plans/todo-master-fe-42-closure-2026-12-23.md)。
 > - **状态口径**：`⏳ 待联验/演练`（代码已合入，缺目标环境或真机/人工验收） · `🔒 外部阻塞`（需 Staging / Ops / DBA / 业务方 / 外部凭据） · `🔧 P3 微调`（低优顺手收口） · `🟡 暂缓` / `❌ 不做`（留档防重复立项）。
 
 ---
@@ -97,70 +97,12 @@
 - P2 已合入（前端 #530）：内部站构建将指向仓库源码、脚本、e2e 或 `.docsignore` 排除资料的相对链接改写为 GitHub blob/tree 链接，已发布文档与静态资源保留站内链接；内部站 `dead-link` 标记由 1,722 降至 0，公开站保持 0，双产物体积与隔离门禁通过，文档测试 22 项通过。
 - P2 已合入[分组与权限方案](docs-role-nav-grouping-plan-2026-12-21.md)。平台入口按授权结果显示，侧栏补齐角色矩阵与运维工具，AI 使用说明与内部技术、运维资料分开发布；本机真实后端浏览器已验证平台/租户入口可见性，目标环境导航与知识访问待复核。
 
-### 前端隐蔽缺陷复核
+<a id="前端键盘交互复核"></a>
 
-来源为 [2026-12-20 两轮复核报告](https://github.com/pinpols/batch-console/blob/main/docs/reports/2026-12-20-hidden-bug-review.md)。编号 FE-H01–07 对应首轮第 1–7 项，FE-H08–18 对应第二轮 H08–H18。前端 #523 已合入主体改动；后续前端 #527 与后端 #1640 已补齐全部剩余实现与契约缺口，FE-H07、FE-V02 的双仓配合已落地。2026-12-21 复核：20 项均有实现，H02 与 H13 的新增并发场景复现失败。函数级复现与验证边界见上文链接报告末节。原报告保留当时复核快照、代码位置与验证限制。
+### 前端 42 项复核（✅ 2026-12-23 本机全部清账，明细已归档）
 
-| 编号 | 优先级 | 状态 | 问题与验收条件 |
-| --- | --- | --- | --- |
-| FE-H01 | P1 | ✅ 本机浏览器已验（留切账号真机复核） | 未切换文件名与租户一致；下载中 ta→tx 取消旧下载并提示，`downloads=[]`；账号切换共用同一 authSession 守卫，留真实多账号复核。 |
-| FE-H02 | P1 | ✅ 本机真实后端已验（#536，留真机复核） | 单笔确认在途按 `tenantId::alertId` 互斥并与批量互斥（`#536` + `MAlerts.context.test.ts`）；2026-12-23 `/m/alerts` 真实后端加载 28 节点 0 错误。 |
-| FE-H03 | P1 | ✅ 本机浏览器已验 | 路由夹具覆盖 15/16 条游标、16 条无游标页码、0 空态、31 条三页与加载更多失败重试，逐条唯一无缺重。 |
-| FE-H04 | P1 | ✅ 本机浏览器已验 | 逆序返回后保持新结果（1 行），无错误态/残留 loading/pageerror；旧请求自身仍保留一次错误 toast。 |
-| FE-H05 | P2 | ✅ 本机浏览器已验 | 状态筛选为空 → 空态重置：清空条件、回第 1 页、仅 1 次查询并恢复列表。 |
-| FE-H06 | P2 | ✅ 本机浏览器已验（账号页；其余页留验） | 账号刷新 500 仅显示失败 toast，无 pageerror。 |
-| FE-H07 | P1 | ✅ 真实 PG + API 已验（留实页复核） | 125 条真实 PG 死信：来源/关键字/trace total=125、第 7 页 5 条、sourceId=1、NEW=62、SUCCESS=0；重试字段下推与 total 由 `RetriesTab.test.ts` 覆盖。 |
-| FE-H08 | P1 | ✅ 本机真实后端已验（留真机复核） | `/m/approvals` 真实双租户 `ta`↔`tb` 切换 0 错误；单笔/批量互斥与锁释放由 `MApprovals.context.test.ts` 回归覆盖。 |
-| FE-H09 | P1 | ✅ 本机真实后端已验（留真机复核） | `/m/approvals` 真实双租户作用域切换 0 错误；撤权与目标替换取消不改投由 `MApprovals.context.test.ts` 回归覆盖。 |
-| FE-H10 | P1 | ✅ 本机真实后端已验 | `/governance/calendars` 与 `/governance/windows` 真实后端加载 0 错误；校验前互斥与快照回填由 `MiniCreateTimezone.test.ts` 覆盖。 |
-| FE-H11 | P1 | ✅ 本机真实后端已验 | 真实 `/auth/stream/ticket`（200）与 SSE `/events` 订阅在切租户时正常重建；断线重连单订阅与补拉由 `test:e2e:reliability`（14/14）覆盖。 |
-| FE-H12 | P2 | ✅ 本机真实后端已验 | 日历与窗口真实后端页加载 0 错误；写入租户缓存即时更新与隔离由定向单测覆盖。 |
-| FE-H13 | P2 | ✅ 本机真实后端已验（#536） | `/approvals?tab=general` 真实双租户 `ta`↔`tb` 隔离 0 错误；单笔令牌锁与动作隔离由 `#536` + `ActionContextRisks.test.ts` 覆盖。 |
-| FE-H14 | P2 | ✅ 本机浏览器已验 | 120 条/4 页加载后触发可见性轮询：120 唯一、101–120 存在、轮询并行页 1–4、scrollTop 31611→31611 保持。 |
-| FE-H15 | P2 | ✅ 本机真实后端已验 | `/approvals` 双租户切换审批与补跑请求均按当前租户隔离；两项徽章租户版本守卫由 `ApprovalList.counts.test.ts` 覆盖。 |
-| FE-H16 | P2 | ✅ 本机 Chromium 已验 | 前端 `#527` 落地；`e2e/uiux-phase2-closure.spec.ts` 已在 Chromium 验证切换 `requester=me` 自动关闭审批详情抽屉。 |
-| FE-H17 | P2 | ✅ 本机真实后端已验 | 四角色权限边界真实后端核验 0 错误；撤权关流与恢复取数由定向单测与 `test:e2e:reliability` 覆盖。 |
-| FE-H18 | P2 | ✅ 本机真实后端已验 | 真实双租户 SSE ticket/stream 切换无跨租户污染；旧租户迟到 403 隔离由 `#527` 定向单测覆盖。 |
-| FE-V01 | 待定 | ✅ 本机真实后端已验 | `/reports?tab=trend` 真实双租户 `ta`↔`tb` 切换 0 错误，趋势请求按当前租户隔离。 |
-| FE-V02 | 待定 | ✅ 真实实例精确搜索已验 | 第 2 页真实实例号精确查询 total=1 命中；前 4 位部分输入 total=0 不命中。 |
-
-验收分层记录组件回归、真实浏览器与服务端证据。补测真实下载、大数据量、跨标签切账号、移动确认期间刷新、物理键盘提交、断网重连。审批和建档须对照界面目标、实际请求、服务端裁决与持久化结果，模拟调用次数不能证明越权或重复落库。
-
-### 前端日期与编码复核
-
-[2026-12-20 复核与整改记录](https://github.com/pinpols/batch-console/blob/main/docs/reports/2026-12-20-datetime-code-review.md)覆盖前端及配对后端。下列优先级沿用原报告，编码展示和枚举译名分开验收。前端 #523、后端 #1636 与 #1640 已合入（#1640 补齐 Dashboard 业务时区窗口），跨时区与导出结果仍需联验。原报告的定向测试不能替代真实数据库、浏览器及 Excel 联验。
-
-| 编号 | 优先级 | 状态 | 问题与验收条件 |
-| --- | --- | --- | --- |
-| FE-D01 | P1 | ✅ 本机真实 PG + API/Excel 已验 | 4 边界样本：列表与 Excel 均含零点/中午/末微秒 3 条，排除次日零点。 |
-| FE-D02 | P1 | ✅ 本机 UTC 浏览器已验 | 2026-12-19T16:30Z 下今天 20、昨天 19、近 7 天 14..20，请求参数一致。 |
-| FE-D03 | P1 | ✅ 本机真实 PG + 导出已验 | 文件审计与操作审计 Excel 均含 `.500` 与 `.999999`，排除次日零点；非法日期阻断由单测覆盖。 |
-| FE-D04 | P1 | ✅ 本机浏览器已验 | `abc_1` 自动 jobCode/切文件名 fileName；128 位 jobCode、129 位 fileName；trace-123 traceId，请求参数逐项一致。 |
-| FE-D05 | P1 | ✅ 本机真实后端已验 | 移动作业与工作流 `/m/workflows/9007199254740993` 均精确保留大整数，无精度丢失。 |
-| FE-D06 | P2 | ✅ 本机真实后端已验 | UTC 时区浏览器访问 `/system/ai-chat` 真实后端渲染正常、0 `pageerror`。 |
-| FE-D07 | P2 | ✅ 本机真实后端已验 | `/ops/diagnostic`（含运维工具与时区/重试辅助）真实后端渲染 0 `pageerror`。 |
-| FE-D08 | P2 | ✅ 口径已决策并落地（#544，留目标环境对账） | 2026-12-23 决策保留“近 7 日趋势 + 近 8 日滚动平均耗时/SLA”口径，前端 `#544` 在 `ReportExportHub.vue` 明确展示 `trendWindowHint`（单测与 `e2e/uiux-phase2-closure.spec.ts` Chromium 均通过）；后端 `#1640` 跨日业务时区回归已通过。 |
-| FE-D09 | P2 | ✅ 本机真实后端已验 | `/config/tenant-package` 真实后端加载 0 `pageerror`；共享日期/时分格式复用已落地。 |
-| FE-D10 | P2 | ✅ 本机浏览器已验（实例列表；导出/运维面板单测） | 500ms 实际单元格显示 `500ms`；共享格式函数与其余页面由定向单测覆盖。 |
-| FE-D11 | P2 | ✅ 本机真实后端已验 | `/jobs/definitions`（15 行）真实后端加载 0 `pageerror`；编码校验规则复用由定向单测覆盖。 |
-| FE-D12 | P2 | ✅ 本机真实后端已验 | `/jobs/definitions`、`/governance/queues`（4 行）真实后端长编码可读与复制入口正常。 |
-| FE-D13 | P2 | ✅ 本机真实后端已验 | `/observability/queries?tab=retries`、`deadLetters` 与 `GET /api/console/meta/enums`（80 组/379 项）真实后端核验通过。 |
-| FE-D14 | P2 | ✅ 实测响应头 + 解析单测已验 | 实测报表/配置包均返回 ASCII `filename` 且共用 `download.ts`；filename*/换序/空格/非法转义由 `download.test.ts` 覆盖。 |
-| FE-D15 | P2 | ✅ 本机真实后端 + 单测已验 | `/files/templates` 真实后端加载 0 `pageerror`；`FileTemplateFormatFields.test.ts` + `FileTemplateList.context.test.ts` 38/38 通过。 |
-| FE-D16 | 未定级 | ✅ check:i18n + 中英文页面已验 | 无 raw key；zh/en 工具提示含运维诊断/Worker 管理/触发器；我的 Worker 受限分支由翻译键与单测覆盖。 |
-
-### 前端键盘交互复核
-
-[2026-12-20 桌面键盘复核](https://github.com/pinpols/batch-console/blob/main/docs/audits/ui-ux/keyboard-review-2026-12-20.md)记录初始风险，[快捷键规范](https://github.com/pinpols/batch-console/blob/main/docs/engineering/keyboard-shortcuts.md)记录后续实现。前端 #522 已合入基础保护，前端 #527 已统一快捷键分派并实现 K04–K06；需用业务页、真实输入法、读屏与不同浏览器验收，模拟点击未证明重复写入。
-
-| 编号 | 优先级 | 状态 | 问题与验收条件 |
-| --- | --- | --- | --- |
-| FE-K01 | P1 | ✅ 本机浏览器已验 | 租户搜索 Esc→↓→Enter 后租户保持 system，无租户写请求、无弹窗/抽屉。 |
-| FE-K02 | P1 | ✅ 本机 Chromium 已验（留真实后端与多浏览器复核） | `e2e/accessibility-motion.spec.ts`（21/21）已验证确认框打开时连续 Ctrl/⌘+Enter 底层写入数为 0、取消确认表单保留。 |
-| FE-K03 | P1 | ✅ CDP 真实浏览器 IME 已验 | 组合输入期间按 ↓/Enter 面板保持且 URL 不变；取消组合后独立 Enter 正常跳转一次。 |
-| FE-K04 | P2 | ✅ 本机 Chromium 已验（留真实后端复核） | 前端 `#527` 落地；`e2e/accessibility-motion.spec.ts` 已在 Chromium 验证表格巡航同步真实焦点、分页仅驱动当前表、文件详情抽屉键盘打开与 Esc 归还焦点。 |
-| FE-K05 | P2 | ✅ 本机 Chromium 已验（留真实输入法复核） | 前端 `#527` 落地；`e2e/accessibility-motion.spec.ts` 已在 Chromium 验证已消费事件阻断全局快捷键与长按重复不连发，单测覆盖工作流设计器 Esc 逐层退出。 |
-| FE-K06 | P3 | ✅ 本机浏览器已验 | 命令面板展示并执行主题/语言动作，语言持久化 en-US；单字符偏好持久化 0；`Alt+T` 切换暗色主题类。 |
+- 原 42 项（隐蔽缺陷 `FE-H01`–`FE-H18`/`FE-V01`–`FE-V02` 20 项、日期与编码 `FE-D01`–`FE-D16` 16 项、键盘交互 `FE-K01`–`FE-K06` 6 项）均已合入 `main` 并完成本机真实 PG/API/Chromium 逐项复核，42 行完整验收明细已按第六节“闭环即清账”规则归档至 [`todo-master-fe-42-closure-2026-12-23.md`](../archive/plans/todo-master-fe-42-closure-2026-12-23.md)。
+- 仅剩真机（iOS Safari / Android Chrome、物理输入法与多浏览器）、多账号切换与目标环境对账项，统一归入下方第二节排期签收，不再在本页重复展开。
 
 ---
 

@@ -25,7 +25,6 @@ import io.github.pinpols.batch.console.domain.rbac.support.ConsoleRoles;
  */
 @Service
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2259")
 public class SseTicketService {
 
     private static final Duration TICKET_TTL = Duration.ofMinutes(5);

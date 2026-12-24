@@ -30,7 +30,6 @@ import javax.annotation.Nullable;
  *
  * <p>Map 和集合中的敏感字段会递归脱敏；非 Map/集合值保持原样。
  */
-@SuppressWarnings("java:S2583")
 public final class SecretMasking {
 
     private static final Set<String> SENSITIVE_KEYWORDS =

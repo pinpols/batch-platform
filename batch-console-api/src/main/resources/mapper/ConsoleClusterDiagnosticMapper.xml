@@ -57,6 +57,35 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="StalePipelineResultMap" type="io.github.pinpols.batch.console.domain.ops.view.cluster.StalePipelineView">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="jobCode" javaType="java.lang.String"/>
+            <arg column="pipelineType" javaType="java.lang.String"/>
+            <arg column="startedAt" javaType="java.time.Instant"/>
+            <arg column="ageSeconds" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="ArchivePolicyCoverageResultMap" type="io.github.pinpols.batch.console.domain.ops.view.cluster.ArchivePolicyCoverageView">
+        <constructor>
+            <arg column="targetTable" javaType="java.lang.String"/>
+            <arg column="policyRows" javaType="java.lang.Long"/>
+            <arg column="archiveEnabledRows" javaType="java.lang.Long"/>
+            <arg column="cleanupEnabledRows" javaType="java.lang.Long"/>
+            <arg column="minRetentionDays" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PartitionedTableSummaryResultMap" type="io.github.pinpols.batch.console.domain.ops.view.cluster.PartitionedTableSummaryView">
+        <constructor>
+            <arg column="tableName" javaType="java.lang.String"/>
+            <arg column="partitionCount" javaType="java.lang.Long"/>
+            <arg column="latestPartitionName" javaType="java.lang.String"/>
+            <arg column="estimatedRows" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
     <resultMap id="ActiveTaskWorkerIssueResultMap" type="io.github.pinpols.batch.console.domain.ops.view.cluster.ActiveTaskWorkerIssueView">
         <constructor>
             <idArg column="taskId" javaType="java.lang.Long"/>
@@ -326,5 +355,78 @@
            and jt.job_instance_id = #{jobInstanceId}
          group by oe.publish_status
          order by oe.publish_status
+    </select>
+
+    <select id="countStaleRunningPipelines" resultType="java.lang.Long">
+        select count(1)
+          from batch.pipeline_instance
+         where tenant_id = #{tenantId}
+           and run_status = 'RUNNING'
+           and started_at is not null
+           and started_at &lt; current_timestamp - (#{maxAgeSeconds} * interval '1 second')
+    </select>
+
+    <select id="selectStaleRunningPipelines" resultMap="StalePipelineResultMap">
+        select id as "id",
+               job_code as "jobCode",
+               pipeline_type as "pipelineType",
+               started_at as "startedAt",
+               extract(epoch from (current_timestamp - started_at))::bigint as "ageSeconds"
+          from batch.pipeline_instance
+         where tenant_id = #{tenantId}
+           and run_status = 'RUNNING'
+           and started_at is not null
+           and started_at &lt; current_timestamp - (#{maxAgeSeconds} * interval '1 second')
+         order by started_at asc
+         limit #{limit}
+    </select>
+
+    <select id="countOldTerminalJobInstances" resultType="java.lang.Long">
+        select count(1)
+          from batch.job_instance
+         where tenant_id = #{tenantId}
+           and instance_status in
+           <foreach collection="terminalStatuses" item="status" open="(" separator="," close=")">
+               #{status}
+           </foreach>
+           and coalesce(finished_at, created_at) &lt; current_timestamp - (#{olderThanDays} * interval '1 day')
+    </select>
+
+    <select id="countOldPublishedOutboxEvents" resultType="java.lang.Long">
+        select count(1)
+          from batch.outbox_event
+         where tenant_id = #{tenantId}
+           and publish_status = 'PUBLISHED'
+           and created_at &lt; current_timestamp - (#{olderThanDays} * interval '1 day')
+    </select>
+
+    <select id="selectArchivePolicyCoverage" resultMap="ArchivePolicyCoverageResultMap">
+        select target_table as "targetTable",
+               count(1) as "policyRows",
+               count(*) filter (where archive_enabled) as "archiveEnabledRows",
+               count(*) filter (where cleanup_enabled) as "cleanupEnabledRows",
+               min(retention_days) as "minRetentionDays"
+          from batch.archive_policy
+         where target_table in
+         <foreach collection="targetTables" item="tbl" open="(" separator="," close=")">
+             #{tbl}
+         </foreach>
+         group by target_table
+         order by target_table
+    </select>
+
+    <select id="selectPartitionedTableSummaries" resultMap="PartitionedTableSummaryResultMap">
+        select parent.relname as "tableName",
+               count(child.oid) as "partitionCount",
+               max(child.relname) as "latestPartitionName",
+               coalesce(sum(greatest(child.reltuples, 0)), 0)::bigint as "estimatedRows"
+          from pg_inherits inh
+          join pg_class parent on parent.oid = inh.inhparent
+          join pg_namespace ns on ns.oid = parent.relnamespace
+          join pg_class child on child.oid = inh.inhrelid
+         where ns.nspname = 'batch'
+           and parent.relkind = 'p'
+         group by parent.relname
+         order by parent.relname
     </select>
 </mapper>

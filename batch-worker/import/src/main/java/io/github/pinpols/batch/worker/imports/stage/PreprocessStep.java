@@ -57,7 +57,6 @@ import io.github.pinpols.batch.worker.imports.stage.support.ImportStageSupport;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2259")
 public class PreprocessStep implements ImportStageStep {
 
     private static final String ERROR_CODE_PREPROCESS_INVALID = "IMPORT_PREPROCESS_INVALID";

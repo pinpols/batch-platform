@@ -65,8 +65,7 @@
         <!-- Keep the stable OkHttp 5 artifacts aligned; JVM classes are in okhttp-jvm. -->
         <okhttp.version>5.5.1</okhttp.version>
         <okio.version>3.18.2</okio.version>
-        <!-- org.jetbrains:annotations(@Contract/@Nullable):batch-common Guard/Texts 编译期用。
-             此前靠 minio→okhttp→kotlin-stdlib 传递带入,#401 删 minio 后改为显式直依赖。 -->
+        <!-- 仅用于对齐 okhttp/kotlin-stdlib 传递依赖版本，禁止生产源码直接 import org.jetbrains.annotations.*。 -->
         <jetbrains-annotations.version>26.1.0</jetbrains-annotations.version>
         <!-- JSR-305 @javax.annotation.Nullable:SonarJava S4449 只认声明级 @Nullable(JSpecify 的
              @Nullable 是 TYPE_USE,该规则不识别,见 utils/package-info.java 说明)。 -->
@@ -200,12 +199,12 @@
                 <artifactId>okio-jvm</artifactId>
                 <version>${okio.version}</version>
             </dependency>
-
             <dependency>
                 <groupId>org.jetbrains</groupId>
                 <artifactId>annotations</artifactId>
                 <version>${jetbrains-annotations.version}</version>
             </dependency>
+
             <dependency>
                 <groupId>com.google.code.findbugs</groupId>
                 <artifactId>jsr305</artifactId>

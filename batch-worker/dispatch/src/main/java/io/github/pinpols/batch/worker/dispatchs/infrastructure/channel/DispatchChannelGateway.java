@@ -158,7 +158,6 @@ public class DispatchChannelGateway {
     }
 
     // S2259 无法识别 matched != null 对后续解引用的保护。
-    @SuppressWarnings("java:S2259")
     private static Map<String, DispatchChannelAdapter> buildAdapterRegistry(List<DispatchChannelAdapter> adapters) {
         Map<String, DispatchChannelAdapter> registry = new LinkedHashMap<>();
         for (String channelType : DispatchChannelTypePolicy.allowedTypes()) {

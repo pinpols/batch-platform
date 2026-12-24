@@ -15,7 +15,6 @@ import io.github.pinpols.batch.worker.core.config.WorkerConfiguration;
  * batch.task.dispatch.atomic(ADR-029)。
  */
 @ConfigurationProperties(prefix = "batch.worker.atomic")
-@SuppressWarnings("ConfigurationProperties") // 与 BatchWorkerAtomicProperties 共享前缀，子键互不重叠。
 public record AtomicWorkerConfiguration(
         String workerCode,
         String workerType,

@@ -24,7 +24,6 @@ import com.fasterxml.jackson.databind.node.TextNode;
  *
  * <p>命名规则集均隐含对命名字段采用 STRICT 脱敏。
  */
-@SuppressWarnings("java:S2583")
 public final class ContentMaskingUtils {
 
     private static final int MAX_JSON_MASK_DEPTH = 64;

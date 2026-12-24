@@ -48,7 +48,6 @@ public record WorkerRegistryEntity(
     public static final int DEFAULT_MAX_CONCURRENT = 10;
 
     /** 兼容未携带运行时任务能力的注册快照。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public WorkerRegistryEntity(
             Long id,
             String tenantId,
@@ -96,7 +95,6 @@ public record WorkerRegistryEntity(
      * 兼容构造器：不带运行指纹（hostName/hostIp/processId/buildId/sdkVersion），全置 null。 缓存重建 / 选择器 /
      * 测试等不关心指纹的路径沿用此入口，避免大面积改 canonical 调用点。
      */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public WorkerRegistryEntity(
             Long id,
             String tenantId,
@@ -134,7 +132,6 @@ public record WorkerRegistryEntity(
     }
 
     /** 兼容 workerPoolCode 引入前的完整构造调用。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public WorkerRegistryEntity(
             Long id,
             String tenantId,

@@ -48,7 +48,6 @@ import io.micrometer.core.instrument.MeterRegistry;
  */
 @Slf4j
 @Service
-@SuppressWarnings("java:S2583")
 public class ConsoleQueryCacheService {
 
     private static final String PREFIX = "console:cache:";

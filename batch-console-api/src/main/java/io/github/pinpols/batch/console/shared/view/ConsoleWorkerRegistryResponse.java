@@ -8,7 +8,6 @@ import lombok.Builder;
 import io.github.pinpols.batch.common.dto.WorkerTaskCapabilityDto;
 
 @Builder
-@SuppressWarnings("PMD.ExcessiveParameterList") // 保持 Console JSON 扁平字段，避免改变既有 API 契约。
 public record ConsoleWorkerRegistryResponse(
         Long id,
         String tenantId,

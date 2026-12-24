@@ -45,7 +45,6 @@ import io.github.pinpols.batch.orchestrator.mapper.ResultVersionMapper;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2583")
 public class ResultVersionWriter {
 
     static final String PROMOTION_AUTO_LATEST = "AUTO_LATEST";

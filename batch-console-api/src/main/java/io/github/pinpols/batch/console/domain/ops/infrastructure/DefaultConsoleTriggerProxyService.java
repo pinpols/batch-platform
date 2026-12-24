@@ -25,7 +25,6 @@ public class DefaultConsoleTriggerProxyService implements ConsoleTriggerProxySer
     private static final String SVC = "trigger";
     private static final String TENANT_ID = "tenantId";
     // 固定内部路由属于 API 契约，部署地址由 TriggerInternalRestClient 的配置提供。
-    @SuppressWarnings("java:S1075")
     private static final String MANAGEMENT_PATH = "/api/triggers/management";
 
     private static final String ACTION_PATH = MANAGEMENT_PATH + "/{action}";

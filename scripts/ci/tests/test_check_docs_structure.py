@@ -71,6 +71,26 @@ class DocumentIndexCoverageTest(unittest.TestCase):
         })
         self.assertEqual([], errors)
 
+    def test_todo_master_flags_large_fully_closed_table(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            todo = root / "docs" / "plans" / "todo-master.md"
+            todo.parent.mkdir(parents=True, exist_ok=True)
+            rows = ["| ID | 状态 |", "| --- | --- |"] + [f"| ITEM-{i} | ✅ 已完成 |" for i in range(10)]
+            todo.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            errors: list[str] = []
+            with patch.object(MODULE, "ROOT", root), patch.object(MODULE, "DOCS", root / "docs"):
+                MODULE.check_todo_master_closed_tables(errors)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("closed table in todo-master.md", errors[0])
+
+            rows[-1] = "| ITEM-9 | ⏳ 待验收 |"
+            todo.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            errors = []
+            with patch.object(MODULE, "ROOT", root), patch.object(MODULE, "DOCS", root / "docs"):
+                MODULE.check_todo_master_closed_tables(errors)
+            self.assertEqual([], errors)
+
 
 if __name__ == "__main__":
     unittest.main()
