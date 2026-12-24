@@ -262,8 +262,40 @@ class DetectChangeScopeTest(unittest.TestCase):
 
         self.assertTrue(result["ci"])
         self.assertTrue(result["workflow-only"])
+        self.assertFalse(result["ci-policy"])
         self.assertFalse(result["java"])
+        self.assertFalse(result["java-main"])
         self.assertFalse(result["docs-only"])
+
+    def test_ci_script_or_contract_change_enables_ci_policy(self) -> None:
+        for path in (
+            "scripts/ci/check-java-readability.py",
+            "docs/governance/soft-gates.json",
+            ".github/actions/setup-build-env/action.yml",
+        ):
+            with self.subTest(path=path):
+                result = MODULE.classify_paths([path])
+                self.assertTrue(result["ci"])
+                self.assertTrue(result["ci-policy"])
+                self.assertFalse(result["workflow-only"])
+
+    def test_java_test_only_change_sets_java_but_not_java_main(self) -> None:
+        result = MODULE.classify_paths(["batch-trigger/src/test/java/example/TriggerTest.java"])
+        self.assertTrue(result["java"])
+        self.assertTrue(result["tests"])
+        self.assertFalse(result["java-main"])
+
+    def test_java_main_change_sets_both_java_and_java_main(self) -> None:
+        result = MODULE.classify_paths(["batch-trigger/src/main/java/example/TriggerService.java"])
+        self.assertTrue(result["java"])
+        self.assertTrue(result["java-main"])
+
+    def test_unknown_and_full_fallback_enable_java_main_and_ci_policy(self) -> None:
+        unknown = MODULE.classify_paths(["unexpected-root-file.xyz"])
+        full = MODULE.full_result()
+        for res in (unknown, full):
+            self.assertTrue(res["java-main"])
+            self.assertTrue(res["ci-policy"])
 
     def test_shared_action_change_is_not_workflow_only(self) -> None:
         result = MODULE.classify_paths(
