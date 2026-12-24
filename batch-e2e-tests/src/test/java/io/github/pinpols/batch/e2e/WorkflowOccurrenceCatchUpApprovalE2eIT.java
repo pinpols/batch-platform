@@ -3090,7 +3090,9 @@ class WorkflowOccurrenceCatchUpApprovalE2eIT extends AbstractIntegrationTest {
         String customerNo = "MANUAL_" + suffix;
         String calendarCode = "manual_e2e_" + suffix;
         ZoneId calendarZone = ZoneId.of("Asia/Tokyo");
-        LocalDate bizDate = LocalDate.of(2026, 12, 21);
+        // 显式选择相对当前日历时区未来的业务日，既验证手动触发保留显式 bizDate（区别于默认当日），
+        // 也保证 businessDayCutoffAt 恒晚于当前时刻，避免硬编码日期跨过日切时间后被路由为 CATCH_UP。
+        LocalDate bizDate = LocalDate.now(calendarZone).plusDays(2);
         Instant businessDayCutoffAt = bizDate.plusDays(1)
                 .atTime(LocalTime.of(6, 0))
                 .atZone(calendarZone)
