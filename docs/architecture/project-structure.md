@@ -1,11 +1,11 @@
-# file-batch-system 项目结构
+# batch-platform 项目结构
 
 > 2026-10-01 更新。批量任务编排控制面 + 文件 / 任务交付闭环。本文按实际仓库结构区分四件事：平台运行时固定 10 个逻辑模块、根 Maven reactor 10 个 module path、独立语言 SDK / 独立 reactor / 前端配对仓库、工程治理与示例资产。
 
 ## 顶层结构
 
 ```
-file-batch-system/
+batch-platform/
 ├── batch-common/                           基础设施 / Spring AutoConfiguration / 共享 DTO
 ├── batch-test-support/                     跨模块测试基础设施（仅 test scope）
 ├── batch-trigger/                          Quartz 调度触发 + 业务日历 → trigger_outbox_event
@@ -390,7 +390,7 @@ scripts/
 | Windows Server 原生进程 | 暂不承诺 | 当前没有 PowerShell 运维体系、Windows Service 托管脚本、Windows 原生日志 / 临时目录 / kill 语义验证，也没有 Windows runner 门禁 |
 
 WSL2 使用约束：仓库不要放在 `/mnt/c/...` 下跑 Maven、Docker bind mount、脚本或测试；建议放在
-`~/workspace/file-batch-system` 这类 WSL2 Linux 文件系统路径。Git 换行建议 `core.autocrlf=input`，
+`~/workspace/batch-platform` 这类 WSL2 Linux 文件系统路径。Git 换行建议 `core.autocrlf=input`，
 脚本仍按 Linux 入口执行，例如 `bash scripts/local/start-all.sh`、`./mvnw` 和 `docker compose ...`。
 
 Netty macOS DNS profile 边界：`netty.version` 由根 POM 统一锁定；`netty-resolver-dns-native-macos`

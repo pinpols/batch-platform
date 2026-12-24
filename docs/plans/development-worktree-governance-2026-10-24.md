@@ -7,7 +7,7 @@
 
 本台账逐项承接用户本轮清单。原清单有两个编号 3，分别记为 3a（Mapper/SQL）和 3b（Service），合计 19 个工作包；不将编号重复导致的遗漏隐藏在汇总数字中。执行优先级按最新要求先落实 16 的复合判断，再统一列出其他领域已核对、未核对及行为验证缺口。
 
-- 后端：`~/.codex/worktrees/workflow-daily-integration/file-batch-system`，分支 `feature/workflow-daily-integration`，HEAD `ee01e97515b0`。
+- 后端：`~/.codex/worktrees/workflow-daily-integration/batch-platform`，分支 `feature/workflow-daily-integration`，HEAD `ee01e97515b0`。
 - 前端：`~/.codex/worktrees/workflow-daily-integration/batch-console`，同名分支，HEAD `662d254e2f8b`。
 - 范围为现存源码及已有暂存、未暂存、未跟踪改动；修改前后均保留其他工作。不创建工作树或分支，不操作 main，不提交或暂存。
 - 用户限制为核对源码与语义，不编译、不跑项目测试、不启动服务或重建数据库。已有历史编译、数据库和验收报告不充当本轮证据。
@@ -108,7 +108,7 @@
 
 ## 2026-10-25 fix/wdi-current 规约与可读性扫描
 
-范围：本工作树（`~/.codex/worktrees/wdi-current/file-batch-system`，分支 `fix/wdi-current`）本次交付的 readiness 持久等待 Phase 1/2、Kafka 消费重试耗尽持久恢复、迁移 V348–V351 及门禁工具链，19 个生产 Java 文件 + 2 个 Mapper XML + 4 个迁移及配套测试。工作树内其它未提交 WIP（console-api/worker 等）不在本次范围，其门禁告警只作记录。
+范围：本工作树（`~/.codex/worktrees/wdi-current/batch-platform`，分支 `fix/wdi-current`）本次交付的 readiness 持久等待 Phase 1/2、Kafka 消费重试耗尽持久恢复、迁移 V348–V351 及门禁工具链，19 个生产 Java 文件 + 2 个 Mapper XML + 4 个迁移及配套测试。工作树内其它未提交 WIP（console-api/worker 等）不在本次范围，其门禁告警只作记录。
 
 ### 自动门禁（本次交付文件）
 

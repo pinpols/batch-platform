@@ -135,7 +135,7 @@ fi
 #    -v 只删除该自有容器附带的匿名数据卷，不触碰 Compose 命名卷或其它项目。
 shard_project="${COMPOSE_PROJECT_NAME:-batch-platform}"
 shards=$(docker ps -aq \
-  --filter 'label=io.github.pinpols.batch.testcontainers.owner=file-batch-system' \
+  --filter 'label=io.github.pinpols.batch.testcontainers.owner=batch-platform' \
   --filter "label=io.github.pinpols.batch.sim.project=${shard_project}" 2>/dev/null)
 if [ -n "$shards" ]; then
   n=0

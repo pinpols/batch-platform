@@ -125,7 +125,7 @@ tests:
             exp_annotations:
               summary: Prometheus 自监控目标缺失或抓取失败
               description: Prometheus 未能抓取自身指标端点。此规则不能在 Prometheus 整体停止时自行送达，必须由栈外监控检测。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 3m
         alertname: BatchPrometheusConfigReloadFailed
         exp_alerts:
@@ -138,7 +138,7 @@ tests:
             exp_annotations:
               summary: Prometheus 配置重载失败
               description: Prometheus 拒绝了最近一次配置重载，当前仍使用旧配置；检查抓取、规则文件和服务发现配置。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 3m
         alertname: BatchPrometheusRuleEvaluationFailures
         exp_alerts:
@@ -151,7 +151,7 @@ tests:
             exp_annotations:
               summary: Prometheus 告警规则计算失败
               description: 最近五分钟内发生规则计算失败；检查 Prometheus 规则日志及查询耗时，确认业务告警仍可计算。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
 
   - name: missing Prometheus and Alertmanager scrape targets are detected
     interval: 1m
@@ -167,7 +167,7 @@ tests:
             exp_annotations:
               summary: Prometheus 自监控目标缺失或抓取失败
               description: Prometheus 未能抓取自身指标端点。此规则不能在 Prometheus 整体停止时自行送达，必须由栈外监控检测。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 3m
         alertname: BatchAlertmanagerDown
         exp_alerts:
@@ -245,7 +245,7 @@ tests:
             exp_annotations:
               summary: 作业时限监控扫描长时间未成功
               description: 作业监控从未完成成功扫描，或距离上次成功扫描已超过扫描周期的五倍且至少五分钟；检查启用状态、ShedLock、扫描线程和数据库。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 2m
         alertname: BatchWorkflowMonitoringStale
         exp_alerts:
@@ -259,7 +259,7 @@ tests:
             exp_annotations:
               summary: Workflow 时限监控扫描长时间未成功
               description: Workflow 监控从未完成成功整轮扫描，或距离上次成功扫描已超过扫描周期的五倍且至少五分钟；检查启用状态、租户目录、ShedLock、扫描线程和数据库。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
 
   - name: trigger event alerts exclude expected business and rate-limit outcomes
     interval: 1m
@@ -440,7 +440,7 @@ tests:
             exp_annotations:
               summary: PostgreSQL 数据库探测失败
               description: Exporter 抓取端点可达，但 pg_up 为 0；检查数据库连通性、认证和连接配置。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 3m
         alertname: BatchRedisUnavailable
         exp_alerts:
@@ -453,7 +453,7 @@ tests:
             exp_annotations:
               summary: Redis 服务探测失败
               description: Redis exporter 报告目标不可达；检查 Redis 实例、网络和鉴权。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 3m
         alertname: BatchKafkaUnavailable
         exp_alerts:
@@ -466,7 +466,7 @@ tests:
             exp_annotations:
               summary: Kafka 未发现可用 Broker
               description: Kafka exporter 发现的 Broker 数为 0；检查集群连通性和 exporter 权限。该规则不判定部分 Broker 故障。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 3m
         alertname: BatchMinioNodesOffline
         exp_alerts:
@@ -479,7 +479,7 @@ tests:
             exp_annotations:
               summary: MinIO 集群出现离线节点或磁盘
               description: MinIO 集群指标报告节点或磁盘离线；检查集群仲裁、磁盘和对象存储读写能力。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
 
   - name: Kafka lag includes namespaced trigger and Console event consumers
     interval: 1m
@@ -504,7 +504,7 @@ tests:
             exp_annotations:
               summary: Kafka consumer lag is high for nightly.batch-console-workflow-terminal-notifications
               description: Consumer group nightly.batch-console-workflow-terminal-notifications topic batch.workflow.terminal.v1 partition 0 lag exceeds 1000 messages for 10 minutes.
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
           - exp_labels:
               consumergroup: batch-console-job-terminal-notifications
               topic: batch.job.terminal.v1
@@ -515,7 +515,7 @@ tests:
             exp_annotations:
               summary: Kafka consumer lag is high for batch-console-job-terminal-notifications
               description: Consumer group batch-console-job-terminal-notifications topic batch.job.terminal.v1 partition 0 lag exceeds 1000 messages for 10 minutes.
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
 
   - name: monitor failure state survives the first scrape and clears after success
     interval: 1m
@@ -547,7 +547,7 @@ tests:
             exp_annotations:
               summary: 作业监控查询尚未恢复：RUNNING_TOO_LONG
               description: 最近一次查询失败晚于该类别最近一次成功查询；等待完整成功扫描后自动解除，并检查数据库和 JobMonitoringScheduler 日志。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 0m
         alertname: BatchJobMonitoringEventFailures
         exp_alerts:
@@ -562,7 +562,7 @@ tests:
             exp_annotations:
               summary: 作业监控告警写入尚未恢复：NOT_STARTED
               description: 最近一次告警持久化失败晚于该类别最近一次成功处理；等待该类别完整成功处理后自动解除，并检查 alert_event 数据库写入。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 0m
         alertname: BatchWorkflowMonitoringFailures
         exp_alerts:
@@ -576,7 +576,7 @@ tests:
             exp_annotations:
               summary: Workflow 监控扫描尚未恢复：directory
               description: 最近一次完整 Workflow 监控扫描失败晚于最近一次成功扫描；修复租户目录、候选查询或告警写入后，成功完成整轮扫描会自动解除。
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
       - eval_time: 4m
         alertname: BatchJobMonitoringScanFailures
         exp_alerts: []
@@ -686,7 +686,7 @@ tests:
             exp_annotations:
               summary: "依赖监控目标缺失：kafka-exporter"
               description: "Prometheus 未发现 Docker 固定清单中的依赖指标抓取目标。检查 scrape 配置、服务发现和目标服务。"
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/observability-stack.md#5-验收
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/observability-stack.md#5-验收
       - eval_time: 3m
         alertname: BatchTelemetryBackendTargetMissing
         exp_alerts:
@@ -698,7 +698,7 @@ tests:
             exp_annotations:
               summary: "遥测后端监控目标缺失：tempo"
               description: "Prometheus 未发现 Docker 固定清单中的 Loki/Tempo 指标目标。检查服务发现、配置挂载和观测栈部署。"
-              runbook_url: https://github.com/pinpols/file-batch-system/blob/main/docs/runbook/observability-stack.md#5-验收
+              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/observability-stack.md#5-验收
 
   - name: 固定抓取目标齐全时不触发缺失告警
     interval: 1m

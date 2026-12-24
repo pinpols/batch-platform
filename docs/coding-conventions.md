@@ -1,4 +1,4 @@
-# file-batch-system 编码规约
+# batch-platform 编码规约
 
 > 本文档总结项目中实际遵循的编码规范与设计约定，供团队成员参考。
 

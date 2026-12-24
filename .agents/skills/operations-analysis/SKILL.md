@@ -1,6 +1,6 @@
 ---
 name: operations-analysis
-description: 对 file-batch-system 的运行状态、日志、部署配置、告警、容量和恢复链路做只读运维分析；不会执行运维写操作。
+description: 对 batch-platform 的运行状态、日志、部署配置、告警、容量和恢复链路做只读运维分析；不会执行运维写操作。
 ---
 
 # 运维分析总控（只读）

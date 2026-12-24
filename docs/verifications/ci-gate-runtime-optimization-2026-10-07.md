@@ -31,10 +31,10 @@ PR CodeQL 最近一次耗时构成：环境准备 44 秒、全 reactor 编译 28
 
 参考运行：
 
-- PR Gate：<https://github.com/pinpols/file-batch-system/actions/runs/37599727117>
-- PR CodeQL：<https://github.com/pinpols/file-batch-system/actions/runs/37599727109>
-- Full Gate：<https://github.com/pinpols/file-batch-system/actions/runs/37601373202>
-- main CodeQL：<https://github.com/pinpols/file-batch-system/actions/runs/37601373236>
+- PR Gate：<https://github.com/pinpols/batch-platform/actions/runs/37599727117>
+- PR CodeQL：<https://github.com/pinpols/batch-platform/actions/runs/37599727109>
+- Full Gate：<https://github.com/pinpols/batch-platform/actions/runs/37601373202>
+- main CodeQL：<https://github.com/pinpols/batch-platform/actions/runs/37601373236>
 
 ## PR 单元测试路由
 

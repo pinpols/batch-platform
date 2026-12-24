@@ -1,6 +1,6 @@
 ---
 name: cross-repo-governance-review
-description: 对 file-batch-system 与 batch-console 做周期治理、全量工程审查、规范防退化、代码腐化盘点或发布前治理复核时使用。固定覆盖前后端业务链、架构、代码、测试、CI、安全、运行时、文档及治理守卫本身；普通单 PR 审查使用各仓代码审查 skill。
+description: 对 batch-platform 与 batch-console 做周期治理、全量工程审查、规范防退化、代码腐化盘点或发布前治理复核时使用。固定覆盖前后端业务链、架构、代码、测试、CI、安全、运行时、文档及治理守卫本身；普通单 PR 审查使用各仓代码审查 skill。
 ---
 
 # 前后端周期治理总控

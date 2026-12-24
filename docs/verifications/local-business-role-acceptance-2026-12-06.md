@@ -9,7 +9,7 @@
 - 范围：已有测试账号的登录、本租户业务读、跨租户拒绝和写操作拒绝。浏览器核对了租户用户、租户管理员和审计员的菜单与页面。
 - 排除：未重置数据库，未运行 `sim-harness.sh`，未改账号口令，未创建租户或作业。本记录不是 G01–G09，也不是生产上线或目标环境签收。
 
-用户确认当前 `main` 的全量门禁已经通过。对应 GitHub Actions [file-batch-system run 47608229384](https://github.com/pinpols/file-batch-system/actions/runs/47608229384) 于 2026-12-06T04:26:31Z 成功。同日会话里的 `be-acceptance.sh` 在单测、集成测试和 E2E 步骤留下失败日志，那些日志不作为本页签收依据，也不推翻上述全量门禁。
+用户确认当前 `main` 的全量门禁已经通过。对应 GitHub Actions [batch-platform run 47608229384](https://github.com/pinpols/batch-platform/actions/runs/47608229384) 于 2026-12-06T04:26:31Z 成功。同日会话里的 `be-acceptance.sh` 在单测、集成测试和 E2E 步骤留下失败日志，那些日志不作为本页签收依据，也不推翻上述全量门禁。
 
 ## 结论
 

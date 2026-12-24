@@ -180,7 +180,7 @@ PolyForm、无 Classpath Exception 的纯 GPL 及未知许可证均阻断。
 查询 main 上最近一次实际执行并成功的 sim + strict 对应提交，与当前提交比较代码和配置；跳过的运行不作为成功基线，最近一次验证失败或找不到可用基线时重新验证。Markdown、RST、`LICENSE` 和 `NOTICE` 的变更不单独触发验证。历史查询失败时明确失败；当前提交与基线无法证明祖先关系时保守执行。手动可设 `FORCE_VALIDATION=true` 强制运行，无需查询历史；日期用于记录计划验证日。非强制本地运行需要设置 `GITHUB_REPOSITORY` 并使用已认证的 `gh`。所有人类可见的结果使用共享 `gate-result.sh` 状态、错误码和原因格式，`should_run/reason` 写入 `$GITHUB_OUTPUT` 供 workflow 路由。
 
 ```bash
-GITHUB_REPOSITORY=pinpols/file-batch-system python3 scripts/ci/daily-validation-change-gate.py
+GITHUB_REPOSITORY=pinpols/batch-platform python3 scripts/ci/daily-validation-change-gate.py
 FORCE_VALIDATION=true python3 scripts/ci/daily-validation-change-gate.py
 ```
 

@@ -50,11 +50,11 @@ usage() {
 
 示例:
   bash scripts/local/cleanup-disk.sh
-  bash scripts/local/cleanup-disk.sh --apply --confirm-root file-batch-system
-  bash scripts/local/cleanup-disk.sh --apply --confirm-root file-batch-system --batch test-residue
-  bash scripts/local/cleanup-disk.sh --apply --confirm-root file-batch-system --batch build-cache
-  bash scripts/local/cleanup-disk.sh --apply --confirm-root file-batch-system --all-build-cache
-  bash scripts/local/cleanup-disk.sh --apply --confirm-root file-batch-system --retention-days 14 --include-anonymous-volumes
+  bash scripts/local/cleanup-disk.sh --apply --confirm-root batch-platform
+  bash scripts/local/cleanup-disk.sh --apply --confirm-root batch-platform --batch test-residue
+  bash scripts/local/cleanup-disk.sh --apply --confirm-root batch-platform --batch build-cache
+  bash scripts/local/cleanup-disk.sh --apply --confirm-root batch-platform --all-build-cache
+  bash scripts/local/cleanup-disk.sh --apply --confirm-root batch-platform --retention-days 14 --include-anonymous-volumes
 EOF
 }
 
@@ -234,7 +234,7 @@ show_and_remove_containers() {
 }
 
 cleanup_test_containers() {
-  local owner_label="io.github.pinpols.batch.testcontainers.owner=file-batch-system"
+  local owner_label="io.github.pinpols.batch.testcontainers.owner=batch-platform"
   local reuse_label="io.github.pinpols.batch.testcontainers.reuse=local-opt-in"
   local test_container_ids="" reuse_container_ids="" cid running
 
@@ -270,7 +270,7 @@ cleanup_compose_init_containers() {
 }
 
 cleanup_biz_shards() {
-  local owner_label="io.github.pinpols.batch.testcontainers.owner=file-batch-system"
+  local owner_label="io.github.pinpols.batch.testcontainers.owner=batch-platform"
   local shard_container_ids
   shard_container_ids="$(docker ps -aq \
     --filter 'name=^batch-postgres-biz-shard-' \

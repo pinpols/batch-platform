@@ -1,7 +1,7 @@
 {
   "name": "@batch/worker-sdk",
   "version": "1.1.0",
-  "description": "TypeScript BYO worker SDK for the file-batch-system platform (decision core + conformance runner). Zero runtime dependencies.",
+  "description": "TypeScript BYO worker SDK for the batch-platform platform (decision core + conformance runner). Zero runtime dependencies.",
   "type": "module",
   "exports": {
     ".": {
@@ -40,7 +40,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pinpols/file-batch-system.git",
+    "url": "git+https://github.com/pinpols/batch-platform.git",
     "directory": "sdk/typescript"
   },
   "publishConfig": {

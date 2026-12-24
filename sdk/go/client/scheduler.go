@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pinpols/file-batch-system/sdk/go/protocol"
+	"github.com/pinpols/batch-platform/sdk/go/protocol"
 )
 
 // DefaultHeartbeatInterval / DefaultLeaseRenewInterval — byo-sdk-guide §5.

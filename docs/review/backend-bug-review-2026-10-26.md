@@ -8,7 +8,7 @@
 
 本轮确认 9 项代码缺陷：4 项 P1、5 项 P2，均待修复。8 项由当前源码、调用方和持久化条件确认，运行未复现；另 1 项完成 Helm 双 Release 静态渲染与选择器匹配复现，未部署到 Kubernetes。未修改业务代码、配置、SQL、测试或脚本，未提交、未编译、未运行应用测试、未访问真实数据库或发送通知。
 
-- 工作树：配对开发目录中的后端 `wdi-current/file-batch-system`，分支 `fix/wdi-current`。
+- 工作树：配对开发目录中的后端 `wdi-current/batch-platform`，分支 `fix/wdi-current`。
 - HEAD：`f3d5e400d3b5bd737124b57cf0a38e685432aab2`；比较基线：`ee01e97515b04fd167ed17977535ec5cab8572f8`，也是冻结的 `main` 与 `feature/workflow-daily-integration` 当前 HEAD。
 - 审查包含相对基线的已提交变更，以及当前暂存、未暂存和未跟踪内容。开始时相对 HEAD 有 2,177 个变更条目：暂存 1,440、未暂存 903、未跟踪 78；前两项存在交集。相对基线有 4,386 个 tracked 差异路径，另含未跟踪文件。
 - 当前可版本化 Java 源码共 4,388 个：生产 2,954、测试 1,434。清单盘点不等于逐行审查。

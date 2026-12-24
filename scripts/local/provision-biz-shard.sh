@@ -58,7 +58,7 @@ if docker ps -a --format '{{.Names}}' | grep -Fx "$CONTAINER" >/dev/null; then
     existing_owner="$(docker inspect --format '{{ index .Config.Labels "io.github.pinpols.batch.testcontainers.owner" }}' "$CONTAINER" 2>/dev/null)" || existing_owner=""
     existing_sim_project="$(docker inspect --format '{{ index .Config.Labels "io.github.pinpols.batch.sim.project" }}' "$CONTAINER" 2>/dev/null)" || existing_sim_project=""
     existing_project="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$CONTAINER" 2>/dev/null)" || existing_project=""
-    if [[ ! ( "$existing_owner" == file-batch-system \
+    if [[ ! ( "$existing_owner" == batch-platform \
         && "$existing_sim_project" == "${COMPOSE_PROJECT_NAME:-batch-platform}" ) \
         && "$existing_project" != "${COMPOSE_PROJECT_NAME:-batch-platform}" ]]; then
       echo "    ✗ $CONTAINER 已存在但无 SIM 或当前 Compose 所有权标记；拒绝把未知容器当作临时分片复用" >&2
@@ -71,7 +71,7 @@ else
   ownership_label_args=()
   if [ "${BATCH_SIM_RESIDUE_CONTAINER:-false}" = true ]; then
     ownership_label_args=(
-      --label io.github.pinpols.batch.testcontainers.owner=file-batch-system
+      --label io.github.pinpols.batch.testcontainers.owner=batch-platform
       --label "io.github.pinpols.batch.sim.project=${COMPOSE_PROJECT_NAME:-batch-platform}"
     )
   fi

@@ -2,7 +2,7 @@
 
 ## 范围与前提
 
-- 审查范围：`batch-console` 与 `file-batch-system` 同名分支相对各自 `main` 的累计差异、前端未提交改动，以及后端生产 Java 的多个 `null` 实参候选。
+- 审查范围：`batch-console` 与 `batch-platform` 同名分支相对各自 `main` 的累计差异、前端未提交改动，以及后端生产 Java 的多个 `null` 实参候选。
 - 首要约束：只做结构等价改造；保持求值顺序、调用次数、短路、异常时机、副作用、事务边界、SQL 和 HTTP 契约不变。
 - 候选不等于缺陷。括号数量、链长度、`null` 数量只用于定位，声明式 UI、短工厂、兼容 DTO、数据库 nullable 行与测试 fixture 不机械整改。
 

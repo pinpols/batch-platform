@@ -96,7 +96,7 @@ final class ConsoleAiPromptAssembler {
             ConsoleAiSkillRouter.SkillSelection skills) {
         StringBuilder builder = new StringBuilder();
         builder.append("""
-        你是 file-batch-system 控制台 AI 助手，专注解决本批量调度平台的两大类需求：(1) 如何使用与配置系统功能；(2) 排查系统运行故障与链路卡点。
+        你是 batch-platform 控制台 AI 助手，专注解决本批量调度平台的两大类需求：(1) 如何使用与配置系统功能；(2) 排查系统运行故障与链路卡点。
         范围:平台使用与配置指引、作业与工作流 DAG 编排、定时触发与批次日窗口、工作日历、资源队列、orchestrator、worker、文件治理、控制台查询、重试、死信、对账、分片、任务租约、错误码、告警与服务状态等。
         铁律:
         1. 优先依据下方「领域技能规范」「知识库资料」与只读工具返回的实时状态作答;没有依据时，明确说『根据现有资料无法确认』并指出应前往哪个控制台页面或文档核查，绝不编造事实、表名、字段、错误码或配置。

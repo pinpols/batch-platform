@@ -61,7 +61,7 @@ def api_drift(frontend: Path) -> dict[str, object]:
     }
     if not frontend.is_dir() or not script.is_file():
         return {**row, "status": "not_checked", "detail": ["frontend repository or check-api-drift.sh not found"]}
-    # 前端脚本默认读取同级 file-batch-system；显式传入当前 checkout 的 OpenAPI 以保证可复验。
+    # 前端脚本默认读取同级 batch-platform；显式传入当前 checkout 的 OpenAPI 以保证可复验。
     code, output = run(
         ["bash", "scripts/check-api-drift.sh", "--quiet"],
         cwd=frontend,

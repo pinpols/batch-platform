@@ -3,7 +3,7 @@
 ## 目标、范围与基线
 
 - 目标：修复 Daily SIM 的 Stage 22 注册超时和 Stage 24 无 PLANNED occurrence，保留实际 Quartz misfire、审批及恢复断言。
-- 基线：`e0271d4c23aa0aa1c0c4e99c5da1c138d1fbc4e8`；失败运行 [41967808774](https://github.com/pinpols/file-batch-system/actions/runs/41967808774)，上次成功 [41906951617](https://github.com/pinpols/file-batch-system/actions/runs/41906951617) 的 SHA 为 `7c5b1039c5804222ec0a6e4d15c81105abfe91f8`。
+- 基线：`e0271d4c23aa0aa1c0c4e99c5da1c138d1fbc4e8`；失败运行 [41967808774](https://github.com/pinpols/batch-platform/actions/runs/41967808774)，上次成功 [41906951617](https://github.com/pinpols/batch-platform/actions/runs/41906951617) 的 SHA 为 `7c5b1039c5804222ec0a6e4d15c81105abfe91f8`。
 - 范围：Console Excel 创建及 Workflow INSERT、Trigger 定义校验/记录隔离、SIM 静默、对应测试和只读数据审查入口。不改调度业务日规则，不批量修改已有业务数据，不合并或部署。
 
 ## 证据与决定
@@ -53,4 +53,4 @@ bash scripts/local/pre-commit-checks.sh
 
 ## 首轮远端门禁反馈
 
-精确提交 `8a20091fe464fcecb7a63fbe709d056d735e51e5` 的 [手动 PR Gate](https://github.com/pinpols/file-batch-system/actions/runs/41987844806) 检出 `TriggerReconciler.doReconcile()` 的 PMD NCSS 为 63，超过既有门槛。将孤儿 Quartz 清理等价提取为独立方法，保留执行顺序、清理条件、计数及异常边界；不修改门禁配置。拆分后本地 Trigger 两类 46 tests、PMD 7.17.0 与 Spotless 均通过，等待新提交的远端复验。补齐选测后 CI 治理自测为 172 项通过。
+精确提交 `8a20091fe464fcecb7a63fbe709d056d735e51e5` 的 [手动 PR Gate](https://github.com/pinpols/batch-platform/actions/runs/41987844806) 检出 `TriggerReconciler.doReconcile()` 的 PMD NCSS 为 63，超过既有门槛。将孤儿 Quartz 清理等价提取为独立方法，保留执行顺序、清理条件、计数及异常边界；不修改门禁配置。拆分后本地 Trigger 两类 46 tests、PMD 7.17.0 与 Spotless 均通过，等待新提交的远端复验。补齐选测后 CI 治理自测为 172 项通过。

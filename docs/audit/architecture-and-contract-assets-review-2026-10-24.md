@@ -2,7 +2,7 @@
 
 ## 1. 基线、范围与边界
 
-- 工作树：`~/.codex/worktrees/workflow-daily-integration/file-batch-system`；分支 `feature/workflow-daily-integration`，核查起点 HEAD `ee01e9751`。
+- 工作树：`~/.codex/worktrees/workflow-daily-integration/batch-platform`；分支 `feature/workflow-daily-integration`，核查起点 HEAD `ee01e9751`。
 - 与 main 已提交基线相同；实际改造包含大量暂存、未暂存及未跟踪内容，不能以提交差异为空判断没有变化。本次按工作树实际代码与五类文档核对，保留其它会话改动。
 - 范围：architecture 72、design 41、api 39、sdk 12、dict 4，共 **168 个文件**，其中 **133 份 Markdown + 35 份契约/黄金样本/辅助资产**。逐文件清单见 §5。
 - 方法：逐文件检查主题、当前/历史定位、引用与本次变更影响；对命中的模型、图、端点、字段、日期和恢复说明回查 DTO、Controller、Mapper、枚举、迁移及配对前端。未命中直接冲突的文档保留，不为增加更新数量改写。
@@ -117,11 +117,11 @@
 | [notification-and-audit-boundary.md](../architecture/notification-and-audit-boundary.md) | 通知与审计职责边界 | 更新：当前事实、图/字段或索引 |
 | [outbox-architecture.md](../architecture/outbox-architecture.md) | Outbox 子系统总览 — 主表与副表关系 | 更新：当前事实、图/字段或索引 |
 | [pipeline-vs-workflow-boundary.md](../architecture/pipeline-vs-workflow-boundary.md) | pipeline_* 与 workflow_* 职责边界 | 更新：当前事实、图/字段或索引 |
-| [project-structure.md](../architecture/project-structure.md) | file-batch-system 项目结构 | 更新：当前事实、图/字段或索引 |
+| [project-structure.md](../architecture/project-structure.md) | batch-platform 项目结构 | 更新：当前事实、图/字段或索引 |
 | [runtime-compatibility-contract.md](../architecture/runtime-compatibility-contract.md) | 前后端运行时兼容约束 | 保留：本次未发现直接模型冲突 |
 | [runtime-module-communication.md](../architecture/runtime-module-communication.md) | 运行时模块通信拓扑 | 更新：当前事实、图/字段或索引 |
 | [security-model.md](../architecture/security-model.md) | 系统安全模型 | 更新：当前事实、图/字段或索引 |
-| [system-flow-overview.md](../architecture/system-flow-overview.md) | 系统总流程 — 一眼看懂 file-batch-system 怎么运转 | 更新：当前事实、图/字段或索引 |
+| [system-flow-overview.md](../architecture/system-flow-overview.md) | 系统总流程 — 一眼看懂 batch-platform 怎么运转 | 更新：当前事实、图/字段或索引 |
 | [system-scope-boundary.md](../architecture/system-scope-boundary.md) | 系统职责范围分析 — 批量调度系统的边界守护 | 保留：本次未发现直接模型冲突 |
 | [worker-plugins.md](../architecture/worker-plugins.md) | Worker 平台 + 插件（导入 / 导出 / 分发） | 保留：本次未发现直接模型冲突 |
 | [workflow-dependency-guide.md](../architecture/workflow-dependency-guide.md) | 作业依赖与编排指南 — Workflow DAG | 更新：当前事实、图/字段或索引 |

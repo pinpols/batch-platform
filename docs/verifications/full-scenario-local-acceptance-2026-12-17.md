@@ -7,7 +7,7 @@
 
 | 项 | 实测值 | 状态 |
 |---|---|---|
-| 后端源码基线 | `file-batch-system` `main@33ad82c37`（工作区保留已有未提交文件 `scripts/local/sql/check-database-ready.sql`） | 已固定 |
+| 后端源码基线 | `batch-platform` `main@33ad82c37`（工作区保留已有未提交文件 `scripts/local/sql/check-database-ready.sql`） | 已固定 |
 | 配对前端基线 | `batch-console` `main@92f3e8891`（工作区干净） | 已固定 |
 | 运行态服务 | 8 个本地 JVM 服务（`18080`–`18087`，启动于 `2026-12-17 16:42–16:43`，`/actuator/health` 均返回 `200`）+ 前端 Vite `127.0.0.1:5173`（`200`） | PASS（本机） |
 | 基础设施 | `batch-postgres-primary`（PG 17，238 表）、`batch-postgres-biz-shard-1`、`batch-kafka`、`batch-valkey`、`batch-minio` 均健康（`health-check-infra.sh` PASS=4 FAIL=0） | PASS |

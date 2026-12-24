@@ -34,7 +34,7 @@
 
 ## 再次复核（2026-12-09）
 
-复核对象为 `40eca8b7e`。GitHub 确认 PR #1547 已 squash 合并到 `87ab6b383`。合并版 Full CI 首轮成功，31 个 job 成功，2 个条件跳过。该结果不包含本地 Git 钩子的所有工作树和格式化场景。[后端 PR](https://github.com/pinpols/file-batch-system/pull/1547) · [主干 Full CI](https://github.com/pinpols/file-batch-system/actions/runs/48222440390)
+复核对象为 `40eca8b7e`。GitHub 确认 PR #1547 已 squash 合并到 `87ab6b383`。合并版 Full CI 首轮成功，31 个 job 成功，2 个条件跳过。该结果不包含本地 Git 钩子的所有工作树和格式化场景。[后端 PR](https://github.com/pinpols/batch-platform/pull/1547) · [主干 Full CI](https://github.com/pinpols/batch-platform/actions/runs/48222440390)
 
 | 级别 | 发现 | 证据与关闭条件 |
 |---|---|---|

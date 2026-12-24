@@ -19,7 +19,7 @@
 
 | 对象 | 本次核查基线 | 结论边界 |
 |---|---|---|
-| 后端 | 远端 main `8680b3bd8`，[PR 1628](https://github.com/pinpols/file-batch-system/pull/1628) 快照 `c41d627ae`，本地 `5ce527c30` | 远端 PR 已含回执集成测试。业务日窗口及近七天耗时改动仅在所查本地提交中。取证时 PR 开放，无检查结果 |
+| 后端 | 远端 main `8680b3bd8`，[PR 1628](https://github.com/pinpols/batch-platform/pull/1628) 快照 `c41d627ae`，本地 `5ce527c30` | 远端 PR 已含回执集成测试。业务日窗口及近七天耗时改动仅在所查本地提交中。取证时 PR 开放，无检查结果 |
 | 前端 | 远端 main `e8f0e6b94` 已合入 [PR 515](https://github.com/pinpols/batch-console/pull/515)，[PR 516](https://github.com/pinpols/batch-console/pull/516) 为 `931d5820f` | 修复分支仍开放，静态检查及汇总门禁失败。不能把分支改进算作线上能力 |
 | 验证 | Git 差异、页面和路由、服务与 Mapper、历史本地测试报告、GitHub PR 快照 | 未访谈用户，未采集使用频率或生产损失。下列痛点按业务任务和失败后果推导。未重跑前后端、浏览器、数据库、压测或上线验收 |
 

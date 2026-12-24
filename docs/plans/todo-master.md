@@ -1,6 +1,6 @@
 # 前后端当前待办唯一总表
 
-> **唯一入口口径（2026-12-19 收口）**：`file-batch-system`（后端）与 `batch-console`（前端）**全部仍未闭环的事项统一集中在本页**，不再散落在前端 `docs/backlog/`、各期审计报告或旧台账中。
+> **唯一入口口径（2026-12-19 收口）**：`batch-platform`（后端）与 `batch-console`（前端）**全部仍未闭环的事项统一集中在本页**，不再散落在前端 `docs/backlog/`、各期审计报告或旧台账中。
 > - **2026-12-23 复核**　前端 `#535`–`#549`（1–10 治理、42 项补验、FE-UX09）与后端主链均已合入 `main` 并完成本机真实后端复核；早期 `2026-12-21` 基线（前端 `c7719fb2d` / 后端 `f6795bb1e`）及双仓 PR 复现见[隐蔽缺陷复核报告](https://github.com/pinpols/batch-console/blob/main/docs/reports/2026-12-20-hidden-bug-review.md)。历史分支验证与合入后验收分开。
 > - **此前已合入**　近期 40-PR 独立复核（#1625）、发布治理 P1（#1626）、大文件分片上传（#1627 / #514）、业务可运营性 O1–O6（#1628 / #1629 / #515 / #516 / #517）、最近 15 次 PR 复核及 AI 诊断 H01–H11 仓内代码与自动化验证均已合入 `main`。
 > - **历史归档**：2026-10 至 2026-12-17 已关闭批次见 [`todo-master-history-2026-12-19.md`](../archive/plans/todo-master-history-2026-12-19.md)；前端 42 项本机清账明细见 [`todo-master-fe-42-closure-2026-12-23.md`](../archive/plans/todo-master-fe-42-closure-2026-12-23.md)。

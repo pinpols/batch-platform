@@ -87,7 +87,7 @@ trap cleanup_sim_shard_secrets EXIT
 cleanup_sim_owned_biz_shard() {
   local shard_ids shard_id cleanup_failed=0
   shard_ids="$(docker ps -aq \
-    --filter 'label=io.github.pinpols.batch.testcontainers.owner=file-batch-system' \
+    --filter 'label=io.github.pinpols.batch.testcontainers.owner=batch-platform' \
     --filter "label=io.github.pinpols.batch.sim.project=${COMPOSE_PROJECT_NAME:-batch-platform}" 2>/dev/null)" || {
       c_red "无法盘点 SIM 自有 biz 分片容器，拒绝报告清理成功"
       return 1
