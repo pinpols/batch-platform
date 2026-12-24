@@ -45,6 +45,8 @@ pre-push 通过统一门禁执行器，分组为 `local-pre-push`，支持 `BATC
 > **跳过 hook**（不推荐）：`git commit --no-verify`
 >
 > **显式忽略本地 pre-push**（不推荐）：`BATCH_GATE_GROUP_MODES=local-pre-push=ignore git push`
+>
+> **职责边界**：本地 Git Hook 定位为提交前的快速反馈（Fail-Fast），不替代服务端强门禁，也不采用易伪造的本地指纹校验；绕过本地钩子推送的格式、空白或编码问题会在 `pr-gate.yml` 的 `Checks / 00b Fast Format & Hygiene`（极速门禁）几十秒内被阻断，最终合入由 GitHub Rulesets 的 Required Checks（`Gate / Static Checks` 等）强制把关。
 
 ## 脚本与配套 SQL 索引
 
