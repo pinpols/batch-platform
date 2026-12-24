@@ -86,6 +86,11 @@ def main() -> int:
         action="store_true",
         help="Frontend input is required; not_checked becomes an error",
     )
+    parser.add_argument(
+        "--include-stats",
+        action="store_true",
+        help="Also check daily-refreshed docs/stats snapshots (decoupled from feature PRs by default)",
+    )
     args = parser.parse_args()
     frontend = args.frontend_root.resolve()
 
@@ -98,29 +103,34 @@ def main() -> int:
             [sys.executable, "scripts/ci/check-config-governance.py"],
         ),
         check_row(
-            "lean-loc-snapshot",
-            "tracked 源码",
-            "docs/stats/loc-current-lean.md",
-            [sys.executable, "scripts/ci/check-loc-snapshot.py"],
-        ),
-        check_row(
-            "java-readability-inventory",
-            "生产 Java 源码",
-            "docs/stats/java-readability-inventory.md",
-            [
-                sys.executable,
-                "scripts/ci/report-java-readability-inventory.py",
-                "--check",
-                "docs/stats/java-readability-inventory.md",
-            ],
-        ),
-        check_row(
             "schema-governance-assets",
             "db/migration 与结构清单",
             "fresh schema / 结构治理资产",
             [sys.executable, "scripts/ci/check-schema-governance-assets.py"],
         ),
     ]
+    if args.include_stats:
+        rows.extend(
+            [
+                check_row(
+                    "lean-loc-snapshot",
+                    "tracked 源码",
+                    "docs/stats/loc-current-lean.md",
+                    [sys.executable, "scripts/ci/check-loc-snapshot.py"],
+                ),
+                check_row(
+                    "java-readability-inventory",
+                    "生产 Java 源码",
+                    "docs/stats/java-readability-inventory.md",
+                    [
+                        sys.executable,
+                        "scripts/ci/report-java-readability-inventory.py",
+                        "--check",
+                        "docs/stats/java-readability-inventory.md",
+                    ],
+                ),
+            ]
+        )
     # OpenAPI 字段级契约已由 PR gate 的 Java/OpenAPI 检查覆盖，这里只报告跨仓生成类型漂移。
 
     if args.require_frontend:

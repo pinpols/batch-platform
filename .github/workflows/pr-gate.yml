@@ -316,10 +316,7 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_REPOSITORY_HYGIENE "仓库卫生" -- python3 scripts/ci/check-repository-hygiene.py
 
-      - name: Verify LOC snapshot
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
-        shell: bash
-        run: bash scripts/ci/run-gate.sh PR_LOC_SNAPSHOT "代码量快照同步" -- python3 scripts/ci/check-loc-snapshot.py
+      # 代码量快照 docs/stats/loc-current-lean.md 由每日定时工作流 refresh-repo-stats.yml 自动刷新，不再阻断业务 PR。
 
       - name: Verify script governance and zero ShellCheck warnings
         if: needs.changes.outputs.scripts == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.ci == 'true'
@@ -568,10 +565,7 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_JAVA_STRUCTURED_STRING_CONCAT_TEST "Java 结构化多行字符串门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_java_structured_string_concat.py
 
-      - name: Verify Java readability inventory
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci == 'true'
-        shell: bash
-        run: bash scripts/ci/run-gate.sh PR_JAVA_READABILITY_INVENTORY "Java 可读性快照" -- python3 scripts/ci/report-java-readability-inventory.py --check docs/stats/java-readability-inventory.md
+      # Java 可读性快照 docs/stats/java-readability-inventory.md 由每日定时工作流 refresh-repo-stats.yml 自动刷新，不再阻断业务 PR。
 
       - name: Verify Console controller ↔ OpenAPI route sync
         if: needs.changes.outputs.java == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci == 'true'
@@ -1455,10 +1449,11 @@ jobs:
           retention-days: 14
 
   # ===========================================================================
-  # Job 4b: Console API 独立分片，避免与三个 Worker 串成 PR 长尾。
+  # Job 4b: Console API 拆分为 06a（单测+配置 IT）与 06b（工作流/投递 IT）并行执行，
+  # 消除单 job 串行 3 次 Maven 的 10 分钟长尾；两个报告与 07 一起由稳定的 unit-it-b2 汇总。
   # ===========================================================================
   unit-it-b2-console:
-    name: 'Unit & IT / 06 Console (Config & Delivery)'
+    name: 'Unit & IT / 06a Console (Unit & Config IT)'
     needs: changes
     if: |
       needs.changes.outputs.unit-b2-console-required == 'true' &&
@@ -1496,10 +1491,6 @@ jobs:
             -DskipITs=true -Djacoco.append=true \
             -Dspotless.check.skip=true -Dpmd.skip=true -fae -B
 
-      - name: Run selected Console integration scenarios for coverage
-        shell: bash
-        run: bash scripts/ci/run-pr-coverage-integration.sh b2-console
-
       - name: Generate Console coverage report
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-console-api -B
 
@@ -1518,6 +1509,43 @@ jobs:
           name: pr-gate-unit-it-b2-console-reports
           path: |
             **/target/surefire-reports/**
+          retention-days: 14
+
+  unit-it-b2-console-delivery:
+    name: 'Unit & IT / 06b Console (Workflow & Delivery IT)'
+    needs: changes
+    if: |
+      needs.changes.outputs.unit-b2-console-required == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build-env
+      - name: Install Console dependencies
+        run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-console-api -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
+      - name: Run selected Console integration scenarios for coverage
+        shell: bash
+        run: bash scripts/ci/run-pr-coverage-integration.sh b2-console
+      - name: Generate Console coverage report
+        run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-console-api -B
+      - name: Upload Console coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pr-console-coverage-delivery
+          path: batch-console-api/target/site/jacoco/jacoco.xml
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload Surefire Reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pr-gate-unit-it-b2-console-delivery-reports
+          path: '**/target/surefire-reports/**'
           retention-days: 14
 
   # Console 补充场景与主分片并行；两个报告由稳定的 unit-it-b2 汇总。
@@ -1607,7 +1635,7 @@ jobs:
     if: >-
       always() &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    needs: [changes, unit-it-b2-workers, unit-it-b2-console, unit-it-b2-console-extra, java-governance]
+    needs: [changes, unit-it-b2-workers, unit-it-b2-console, unit-it-b2-console-delivery, unit-it-b2-console-extra, java-governance]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1616,6 +1644,7 @@ jobs:
           SCOPE_RESULT: ${{ needs.changes.result }}
           WORKERS_RESULT: ${{ needs.unit-it-b2-workers.result }}
           CONSOLE_RESULT: ${{ needs.unit-it-b2-console.result }}
+          CONSOLE_DELIVERY_RESULT: ${{ needs.unit-it-b2-console-delivery.result }}
           CONSOLE_EXTRA_RESULT: ${{ needs.unit-it-b2-console-extra.result }}
           CONSOLE_REQUIRED: ${{ needs.changes.outputs.unit-b2-console-required }}
           GOVERNANCE_RESULT: ${{ needs.java-governance.result }}
@@ -1625,9 +1654,10 @@ jobs:
           [[ "$SCOPE_RESULT" == "success" ]]
           [[ "$WORKERS_RESULT" == "success" || "$WORKERS_RESULT" == "skipped" ]]
           [[ "$CONSOLE_RESULT" == "success" || "$CONSOLE_RESULT" == "skipped" ]]
+          [[ "$CONSOLE_DELIVERY_RESULT" == "success" || "$CONSOLE_DELIVERY_RESULT" == "skipped" ]]
           [[ "$CONSOLE_EXTRA_RESULT" == "success" || "$CONSOLE_EXTRA_RESULT" == "skipped" ]]
           if [[ "$CONSOLE_REQUIRED" == "true" ]]; then
-            [[ "$CONSOLE_RESULT" == "success" && "$CONSOLE_EXTRA_RESULT" == "success" ]] || exit 1
+            [[ "$CONSOLE_RESULT" == "success" && "$CONSOLE_DELIVERY_RESULT" == "success" && "$CONSOLE_EXTRA_RESULT" == "success" ]] || exit 1
           fi
           # 该跑却 skipped 视为漏跑；不应跑时 skipped 合法。
           if [[ "$GOVERNANCE_REQUIRED" == "true" ]]; then
@@ -1677,6 +1707,12 @@ jobs:
         with:
           name: pr-console-coverage-main
           path: batch-console-api/target/site/jacoco
+      - name: Download delivery Console coverage
+        if: needs.unit-it-b2-console.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pr-console-coverage-delivery
+          path: .coverage/console-delivery
       - name: Download extra Console coverage
         if: needs.unit-it-b2-console.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -1690,12 +1726,13 @@ jobs:
           BASE="${{ github.event.pull_request.base.sha }}"
           [[ -n "$BASE" ]] || BASE="HEAD^"
           python3 scripts/ci/check-diff-coverage.py --base "$BASE" --path batch-console-api \
+            --extra-report batch-console-api=.coverage/console-delivery/jacoco.xml \
             --extra-report batch-console-api=.coverage/console-extra/jacoco.xml
 
   pr-test-summary:
     name: 'Report / Test Summary'
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    needs: [unit-it-a-main, unit-it-a-extra, unit-it-b1, unit-it-b1-main, unit-it-b1-extra, unit-it-b2-workers, unit-it-b2-console, unit-it-b2-console-extra, java-governance]
+    needs: [unit-it-a-main, unit-it-a-extra, unit-it-b1, unit-it-b1-main, unit-it-b1-extra, unit-it-b2-workers, unit-it-b2-console, unit-it-b2-console-delivery, unit-it-b2-console-extra, java-governance]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1730,6 +1767,7 @@ jobs:
             --expect-artifact unit-it-b1-extra=pr-gate-unit-it-b1-extra-reports \
             --expect-artifact unit-it-b2-workers=pr-gate-unit-it-b2-workers-reports \
             --expect-artifact unit-it-b2-console=pr-gate-unit-it-b2-console-reports \
+            --expect-artifact unit-it-b2-console-delivery=pr-gate-unit-it-b2-console-delivery-reports \
             --expect-artifact unit-it-b2-console-extra=pr-gate-unit-it-b2-console-extra-reports \
             --expect-artifact java-governance=pr-gate-java-governance-reports \
             --markdown build/ci-quality/summary.md
