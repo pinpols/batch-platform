@@ -53,8 +53,7 @@ def check_script_languages(paths: set[Path]) -> list[str]:
             continue
         if path.suffix not in ALLOWED_BACKEND_SCRIPT_SUFFIXES:
             errors.append(
-                f'{posix}: 后端脚本禁止使用 "{path.suffix or "(无后缀)"}", '
-                "请统一使用 Python (.py) 或 Bash (.sh)"
+                f"disallowed script language '{path.suffix or '(none)'}' (use .py or .sh): {posix}"
             )
     return errors
 

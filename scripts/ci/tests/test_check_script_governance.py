@@ -174,6 +174,23 @@ class ScriptHeaderTest(unittest.TestCase):
             )
             self.assertEqual([], MODULE.check_script_comments(root, {path}))
 
+    def test_script_language_whitelist_blocks_divergent_extensions(self) -> None:
+        allowed = {
+            Path("scripts/ci/check_ok.py"),
+            Path("scripts/local/run.sh"),
+            Path("scripts/local/sql/init.sql"),
+            Path("scripts/ci/FlywayMigrate.java"),
+            Path("scripts/local/console-demo-pages.cjs"),
+            Path("scripts/archive/old.mjs"),
+        }
+        self.assertEqual([], MODULE.check_script_languages(allowed))
+        errors = MODULE.check_script_languages(
+            {Path("scripts/ci/divergent.mjs"), Path("scripts/local/divergent.rb")}
+        )
+        self.assertEqual(2, len(errors))
+        self.assertIn("disallowed script language '.mjs'", errors[0])
+        self.assertIn("disallowed script language '.rb'", errors[1])
+
 
 if __name__ == "__main__":
     unittest.main()
