@@ -199,10 +199,12 @@ SDK 纯变更由 SDK workflow 负责，`docs/api/**` 等契约路径不在忽略
 
 `.github/actions/detect-change-scope` 是 workflow 的统一入口，底层使用
 `scripts/ci/detect-change-scope.py`，是后端仓库 CI 的范围分类唯一实现。它输出
-`java`、`sql`、`database`、`scripts`、`docs`、`config`、`api`、`sdk`、`ci`、
+`java`、`java-main`、`sql`、`database`、`scripts`、`docs`、`config`、`api`、`sdk`、`ci`、`ci-policy`、
 `tests`、`docker`、`helm`、`maven`、`unknown`、`workflow-only` 及四个单元分片布尔字段，
 并在 GitHub Actions 中同时写入 Job outputs 和 Step summary。一个文件可以命中多个域，例如 Flyway SQL
-同时命中 `sql` 与 `database`，SDK 共享常量同时命中 `sdk` 与 `docs`/`api`。
+同时命中 `sql` 与 `database`，SDK 共享常量同时命中 `sdk` 与 `docs`/`api`；其中：
+- `java-main` 仅在生产 Java 源码、`config/quality/*.xml`、Maven 构建输入或未知路径变更时为 `true`（纯 `*Test.java` 与 E2E 测试为 `false`），使纯测试 PR 跳过仅面向生产代码的契约/配置守卫，同时保留编译、PMD/Spotless、单测分片与测试约定检查；
+- `ci-policy` 仅在 CI 脚本、共享 Action、治理契约或未知路径变更时为 `true`（纯 `.github/workflows/**` 改动为 `false`），使纯 workflow PR 跳过 `squawk`/`oasdiff` 安装及无关领域静态策略，同时保留 Action SHA 固定与 workflow 治理守卫。
 已登记的根目录运行时和质量工具配置归入 `config`，不会单独触发 Maven unit；未登记的新路径
 仍归入 `unknown` 并保守执行，避免新增文件静默绕过 Java 回归。
 
