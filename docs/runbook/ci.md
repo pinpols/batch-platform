@@ -215,6 +215,21 @@ required checks，也不允许用范围探测绕过跨域 secret scan 或 main f
 contexts 由 Ruleset 管理，至少包含 `pr-gate-scope`、`sdk-contract-scope`、PR 快速门禁和
 SDK 五语言契约矩阵。
 
+### Java 类粒度按需选测（TIA + 字节码倒排索引）
+
+PR 四大单测主分片（`unit-it-a-main`、`unit-it-b1-main`、`unit-it-b2-workers`、`unit-it-b2-console`）在模块级路由之上进一步启用 **安全类粒度 TIA**（`scripts/ci/select-affected-tests.py --mode pr-shard`），改单个叶模块 Java 类或 `*Test.java` 时不再把整个模块数百个无关单测全跑一遍：
+
+1. **静态依赖 + 接口/父类展开**：在 5 跳反向 `import` / 同包引用闭包基础上，自动解析变更类的 `implements` / `extends` 并展开父接口与父类（例如改 `DefaultXxxService` 自动纳入 `XxxService`），消除 Spring DI 面向接口注入的漏选盲区。
+2. **字节码倒排索引融合（离线演进）**：`full-ci-gate.yml` 在 `main` 分支全仓 `test-compile` 后调用 `scripts/ci/build-tia-reverse-index.py` 解析全部 `target/classes` 与 `target/test-classes` 常量池，生成 `build/ci-tia/reverse-index.json` 并写入 Actions Cache（`tia-reverse-index-main-<sha>`）；PR 单测分片自动恢复该缓存并与静态 TIA 融合，覆盖泛型、注解、lambda 等编译期引用。
+3. **关键测试与覆盖率不降级**：类粒度模式自动并入 `scripts/ci/shard-critical-tests.json` 中对应分片的 3~4 个核心守卫测试，保证 `check-shard-test-execution.py` 与变更行 80% 增量覆盖率（`check-diff-coverage.py`）照常生效。
+4. **严格 fail-closed 回退全模块**：命中任一以下条件立即自动回退完整模块单测，绝不静默漏测：
+   - 非 `pull_request` 事件（`push`、`merge_group`、`workflow_dispatch`）；
+   - 包含任意非纯文档的非 Java 改动（如 `pom.xml`、`db/migration/**`、`*Mapper.xml`、`application*.yml`、`scripts/**`）；
+   - 包含删除/重命名的 `.java` 文件，或触及共享核心模块（`batch-common/`、`batch-test-support/`、`batch-worker/core/`）；
+   - 变更的生产类包含 Spring 全局装配注解（`@Configuration`、`@ConfigurationProperties`、`@EnableAutoConfiguration`、`@ComponentScan`、`@Aspect`、`@Import`）；
+   - 选中 0 个分片单测，或选中占比超过分片单测总数的 50%。
+5. **主干全量兜底**：`main` push 与每周定时的 `full-ci-gate.yml` 始终执行全量单元/集成/E2E 回归，不受 PR TIA 裁减。
+
 ---
 
 ## 检查项汇总

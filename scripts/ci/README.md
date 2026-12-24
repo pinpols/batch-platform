@@ -1117,7 +1117,8 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 | [run-staging-live-smoke.sh](run-staging-live-smoke.sh) | 调用统一回归入口执行 staging 升级与回滚 smoke。 |
 | [sdk-happy-eyeballs-fixture.py](sdk-happy-eyeballs-fixture.py) | 为五语言 SDK 提供真实 loopback socket 的 Happy Eyeballs 故障矩阵。 |
 | [security-scan.sh](security-scan.sh) | 编排密钥、依赖、代码、镜像与动态安全扫描。 |
-| [select-affected-tests.py](select-affected-tests.py) | Test Impact Analysis (TIA) POC — 测试类粒度；从 Git 跟踪及未忽略的未跟踪文件枚举当前源码，按实际顶层测试类名输出，正反例 `python3 -m unittest scripts/ci/tests/test_select_affected_tests.py`。变更范围仅比较指定 Git 提交且不覆盖配置、SQL 等变更，不作为完整回归或 PR 选测门禁。 |
+| [build-tia-reverse-index.py](build-tia-reverse-index.py) | 解析编译后的 JVM `.class` 字节码常量池，在 `full-ci-gate`（`main`）产出生产类 → 测试类倒排索引缓存，供 PR 类粒度 TIA 融合选测；正反例 `python3 -m unittest scripts/ci/tests/test_build_tia_reverse_index.py`。 |
+| [select-affected-tests.py](select-affected-tests.py) | Test Impact Analysis (TIA) — 支持 5 跳反向依赖、`implements`/`extends` 接口展开、字节码倒排索引融合与 PR 四大单测分片安全类粒度选测（fail-closed 回退全模块）；正反例 `python3 -m unittest scripts/ci/tests/test_select_affected_tests.py`。 |
 | [select-affected-tests.sh](select-affected-tests.sh) | Test Impact Analysis (TIA) POC — bash 入口,封装 python 实现。 |
 | [select-pre-push-maven-modules.py](select-pre-push-maven-modules.py) | 根据 POM 的模块声明计算本地推送前编译范围。 |
 | [sql/count-sdk-worker.sql](sql/count-sdk-worker.sql) | CI 门禁及运行验证的配套 SQL；由场景入口或参数化路径选择，执行边界见所属说明。 |
