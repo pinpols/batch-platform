@@ -62,7 +62,6 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkflowDefinitionMapper;
  */
 @Slf4j
 @Component
-@SuppressWarnings("java:S2583")
 public class BundleArrivalLauncher {
 
     /**

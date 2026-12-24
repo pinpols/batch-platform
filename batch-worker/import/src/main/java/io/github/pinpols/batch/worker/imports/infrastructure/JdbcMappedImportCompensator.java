@@ -79,7 +79,6 @@ public class JdbcMappedImportCompensator implements PipelineCompensator {
     }
 
     @Override
-    @SuppressWarnings("java:S2077")
     public CompensationResult compensate(
             String tenantId, Long pipelineInstanceId, Long fileId, Map<String, Object> attributes) {
         try {

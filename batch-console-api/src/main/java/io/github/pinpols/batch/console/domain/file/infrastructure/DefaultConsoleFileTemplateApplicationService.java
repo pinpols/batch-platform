@@ -53,7 +53,6 @@ import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolve
  */
 @Service
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2259")
 public class DefaultConsoleFileTemplateApplicationService implements ConsoleFileTemplateApplicationService {
 
     /** 未指定时的 page_size，与 file_template_config.page_size 列默认值一致（V6）。 */

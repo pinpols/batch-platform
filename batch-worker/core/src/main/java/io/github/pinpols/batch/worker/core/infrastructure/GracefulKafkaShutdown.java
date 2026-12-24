@@ -54,7 +54,6 @@ import io.micrometer.core.instrument.Timer;
  */
 @Slf4j
 @Component
-@SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection") // @EnableKafka 在各 Worker 启动类注册 Registry。
 public class GracefulKafkaShutdown implements ApplicationListener<ContextClosedEvent>, ApplicationEventPublisherAware {
 
     private static final String METRIC_DURATION = "batch.worker.drain.duration_seconds";

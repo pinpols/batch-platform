@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import io.github.pinpols.batch.worker.core.config.WorkerConfiguration;
 
 @ConfigurationProperties(prefix = "batch.worker.import")
-@SuppressWarnings("ConfigurationProperties") // 与 WorkerImportPayloadProperties 共享前缀，子键互不重叠。
 public record ImportWorkerConfiguration(
         String workerCode,
         String workerType,

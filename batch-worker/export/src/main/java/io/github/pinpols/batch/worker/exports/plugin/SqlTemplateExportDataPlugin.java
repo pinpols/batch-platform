@@ -106,7 +106,6 @@ public class SqlTemplateExportDataPlugin implements ExportDataPlugin {
     }
 
     @Override
-    @SuppressWarnings("java:S2077")
     public DetailPage loadDetailPage(ExportDataContext context, Long batchId, int pageSize, Object cursor) {
         if (context == null || !EmptyValues.hasText(context.tenantId()) || !EmptyValues.hasText(context.batchNo())) {
             return DetailPage.empty();
@@ -332,7 +331,6 @@ public class SqlTemplateExportDataPlugin implements ExportDataPlugin {
         return null;
     }
 
-    @SuppressWarnings("java:S2077")
     private void runExplainCheck(String baseSql, Map<String, Object> baseParams, ExportDataContext context) {
         String explainSql = "EXPLAIN (FORMAT JSON, ANALYZE FALSE) " + baseSql;
         try {
@@ -450,7 +448,6 @@ public class SqlTemplateExportDataPlugin implements ExportDataPlugin {
     }
 
     /** 算游标列 [min,max];非数值列 → 元素 null(planner 据此退 hashtext)。复用只读 RLS tx。 */
-    @SuppressWarnings("java:S2077")
     private BigDecimal[] minMax(String baseSql, String cursorColumn, Map<String, Object> baseParams) {
         String cur = JdbcMappedSqlValidator.quotePg(cursorColumn);
         String mmSql = "SELECT min(%s) AS lo, max(%s) AS hi FROM (%s) base".formatted(cur, cur, baseSql);

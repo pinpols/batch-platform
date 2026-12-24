@@ -124,7 +124,6 @@ import io.github.pinpols.batch.console.support.web.UploadFileGuard;
  */
 @Service
 @RequiredArgsConstructor
-@SuppressWarnings({"java:S2259", "java:S2583"})
 public class DefaultTenantConfigPackageExcelService implements TenantConfigPackageExcelService {
 
     private final ConsoleTenantGuard tenantGuard;

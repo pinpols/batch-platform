@@ -18,7 +18,6 @@ import com.zaxxer.hikari.HikariDataSource;
  */
 @AutoConfiguration
 @EnableConfigurationProperties(HikariSaturationProperties.class)
-@SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
 public class BatchHealthAutoConfiguration {
 
     @Bean

@@ -32,7 +32,6 @@ public record BatchDayReplaySubmitCommand(
         String previewToken) {
 
     /** V202 前的兼容构造器。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public BatchDayReplaySubmitCommand(
             String tenantId,
             String calendarCode,

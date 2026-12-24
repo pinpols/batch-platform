@@ -23,7 +23,6 @@ public record BatchDayReplayEntryEntity(
         Instant updatedAt) {
 
     /** V202 前的兼容构造器：历史 entry 没有计划快照。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public BatchDayReplayEntryEntity(
             Long id,
             Long sessionId,

@@ -540,7 +540,6 @@ public class StoredProcTaskExecutor implements BatchTaskExecutor {
      * search_path 把过程解析到攻击者可控 schema。仅在事务中生效(SET LOCAL)；自动提交模式下调用目标使用限定名，但过程内部的
      * search_path 仍由数据库会话配置决定。非 PG / 不支持时静默忽略。
      */
-    @SuppressWarnings("java:S2077")
     private void pinSearchPath(Connection conn, String procName) {
         String schema = schemaOf(procName);
         if (schema == null) {

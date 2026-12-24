@@ -65,7 +65,6 @@ public record TaskDispatchMessage(
         /** 可选 W3C 传输上下文，用于恢复持久化异步边界；与业务 traceId 相互独立，不提升 schema 主版本。 */
         W3cTraceContext traceContext) {
 
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public TaskDispatchMessage(
             String schemaVersion,
             String tenantId,
@@ -103,7 +102,6 @@ public record TaskDispatchMessage(
                 null);
     }
 
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public TaskDispatchMessage(
             String schemaVersion,
             String tenantId,

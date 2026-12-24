@@ -26,7 +26,6 @@ import io.github.pinpols.batch.orchestrator.domain.entity.BusinessCalendarEntity
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2259")
 public class BatchDayTimePolicyResolver {
 
     public static final String DEFAULT_GAP_POLICY = "RUN_AT_NEXT_VALID_TIME";
@@ -116,7 +115,6 @@ public class BatchDayTimePolicyResolver {
         return transition.getInstant();
     }
 
-    @SuppressWarnings("java:S2259")
     private String normalize(String value, String defaultValue) {
         if (!EmptyValues.hasText(value)) {
             return defaultValue;

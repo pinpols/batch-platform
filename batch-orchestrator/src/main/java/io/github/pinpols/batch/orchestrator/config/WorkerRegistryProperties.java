@@ -12,7 +12,6 @@ import lombok.Data;
  */
 @Data
 @ConfigurationProperties(prefix = "batch.worker.registry")
-@SuppressWarnings("ConfigurationProperties") // 与 WorkerRegistryStartupProperties 共享前缀，子键互不重叠。
 public class WorkerRegistryProperties {
 
     /**

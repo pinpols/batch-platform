@@ -93,7 +93,6 @@ public class GenericJdbcMappedImportLoadPlugin implements ImportLoadPlugin {
     }
 
     @Override
-    @SuppressWarnings("java:S2077")
     public int loadChunk(ImportLoadContext context, List<Map<String, Object>> records) throws Exception {
         if (EmptyValues.isEmpty(records)) {
             return 0;
@@ -195,7 +194,6 @@ public class GenericJdbcMappedImportLoadPlugin implements ImportLoadPlugin {
         return spec.loadStrategy() == ImportLoadStrategy.PARTITION_STAGE_SWAP_COPY;
     }
 
-    @SuppressWarnings("java:S2077")
     public void preparePartitionReplace(ImportLoadContext context) {
         JdbcMappedImportSpec spec = JdbcMappedImportSpec.parse(context.templateConfig(), objectMapper);
         spec.validateIdentifiers(securityProperties.getAllowedSchemas());
@@ -225,7 +223,6 @@ public class GenericJdbcMappedImportLoadPlugin implements ImportLoadPlugin {
         });
     }
 
-    @SuppressWarnings("java:S2077")
     public void finishPartitionStageSwap(ImportLoadContext context) {
         JdbcMappedImportSpec spec = JdbcMappedImportSpec.parse(context.templateConfig(), objectMapper);
         spec.validateIdentifiers(securityProperties.getAllowedSchemas());
@@ -484,7 +481,6 @@ public class GenericJdbcMappedImportLoadPlugin implements ImportLoadPlugin {
         return copyChunk(context, spec, insertCols, records, targetTable);
     }
 
-    @SuppressWarnings("java:S2077")
     private int copyChunk(
             ImportLoadContext context,
             JdbcMappedImportSpec spec,
@@ -588,7 +584,6 @@ public class GenericJdbcMappedImportLoadPlugin implements ImportLoadPlugin {
         return "DELETE FROM " + tableName(spec) + " WHERE " + where;
     }
 
-    @SuppressWarnings("java:S2077")
     private void prepareStageSwapTable(ImportLoadContext context, JdbcMappedImportSpec spec) {
         String staging = stagingTableName(context, spec);
         String dropStagingSql = "DROP TABLE IF EXISTS " + staging;

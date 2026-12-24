@@ -367,6 +367,27 @@ if ! $COVERAGE_ENABLED; then
     "-Dsonar.coverage.jacoco.xmlReportPaths=${OUT_DIR}/coverage-not-collected.xml"
   )
 fi
+SONAR_EXCLUSION_FILE="${PROJECT_ROOT}/config/quality/sonar-exclusions.tsv"
+if [[ ! -f "$SONAR_EXCLUSION_FILE" ]]; then
+  error "Missing Sonar exclusion registry: ${SONAR_EXCLUSION_FILE}"
+  exit 1
+fi
+SONAR_EXCLUSION_ARGS=()
+SONAR_EXCLUSION_IDS=()
+while IFS=$'\t' read -r criterion_id rule_key resource_key _reason; do
+  [[ -z "$criterion_id" || "$criterion_id" == \#* ]] && continue
+  SONAR_EXCLUSION_IDS+=("$criterion_id")
+  SONAR_EXCLUSION_ARGS+=(
+    "-Dsonar.issue.ignore.multicriteria.${criterion_id}.ruleKey=${rule_key}"
+    "-Dsonar.issue.ignore.multicriteria.${criterion_id}.resourceKey=${resource_key}"
+  )
+done < "$SONAR_EXCLUSION_FILE"
+if (( ${#SONAR_EXCLUSION_IDS[@]} > 0 )); then
+  SONAR_EXCLUSION_ARGS=(
+    "-Dsonar.issue.ignore.multicriteria=$(IFS=,; printf '%s' "${SONAR_EXCLUSION_IDS[*]}")"
+    "${SONAR_EXCLUSION_ARGS[@]}"
+  )
+fi
 set +e
 SONAR_TOKEN="${SONAR_TOKEN}" "$MAVEN_WRAPPER" \
   "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_MAVEN_PLUGIN_VERSION}:sonar" \
@@ -378,6 +399,7 @@ SONAR_TOKEN="${SONAR_TOKEN}" "$MAVEN_WRAPPER" \
   -Dsonar.java.target=21 \
   -Dsonar.java.skipUnchanged=false \
   -Dsonar.analysisCache.enabled=false \
+  "${SONAR_EXCLUSION_ARGS[@]}" \
   "${SONAR_COVERAGE_ARGS[@]}" \
   >"$SONAR_LOG" 2>&1
 SONAR_STATUS=$?

@@ -37,7 +37,6 @@ import io.github.pinpols.batch.worker.exports.domain.ExportJobContext;
  * 避免某个格式静默替换字符后仍被下游当作成功文件。
  */
 // S112 抑制：导出格式 SPI 刻意声明宽泛 throws Exception（第三方格式库抛各种受检异常）。
-@SuppressWarnings("java:S112")
 public abstract class AbstractExportFormat implements ExportFormatStrategy {
 
     /** 错误信息中字段值预览的截断长度；不对应数据库列。 */
@@ -161,7 +160,6 @@ public abstract class AbstractExportFormat implements ExportFormatStrategy {
     }
 
     /** 线程级缓存的严格编码器（REPORT 而非默认 REPLACE），复用避免每字段 newEncoder。 */
-    @SuppressWarnings("java:S5164")
     private static final ThreadLocal<Map<String, CharsetEncoder>> STRICT_ENCODERS =
             ThreadLocal.withInitial(HashMap::new);
 

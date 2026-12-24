@@ -98,7 +98,6 @@ public class DispatchChannelHealthService {
 
     // Spring DI 兼容重载；此处有意保留参数数量，以兼容旧版
     // test/API constructor.
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public DispatchChannelHealthService(
             DispatchChannelHealthRepository repository,
             DispatchChannelHealthProperties properties,
@@ -121,7 +120,6 @@ public class DispatchChannelHealthService {
     }
 
     @Autowired
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public DispatchChannelHealthService(
             DispatchChannelHealthRepository repository,
             DispatchChannelHealthProperties properties,

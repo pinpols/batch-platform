@@ -55,7 +55,6 @@ public interface TenantConfigPackageExcelImportStore {
     }
 
     @Builder(toBuilder = true)
-    @SuppressWarnings("PMD.ExcessiveParameterList") // 上传会话字段与固定配置包 sheet 一一对应，避免无类型行集合。
     record PackageExcelSession(
             String fileName,
             String tenantId,

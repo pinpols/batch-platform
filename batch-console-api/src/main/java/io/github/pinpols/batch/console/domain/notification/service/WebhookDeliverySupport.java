@@ -10,7 +10,6 @@ import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.console.domain.notification.entity.WebhookSubscriptionEntity;
 
 /** 通知入口共用的渠道投递和模拟 Webhook 映射逻辑。 */
-@SuppressWarnings("java:S2583")
 public final class WebhookDeliverySupport {
 
     private static final String CHANNEL_TYPE_WEBHOOK = "WEBHOOK";
