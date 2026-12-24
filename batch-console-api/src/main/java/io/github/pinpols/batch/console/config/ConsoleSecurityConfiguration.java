@@ -168,7 +168,6 @@ public class ConsoleSecurityConfiguration {
     }
 
     @Bean
-    @SuppressWarnings({"java:S4502", "java:S3330"})
     public SecurityFilterChain consoleSecurityFilterChain(
             HttpSecurity http,
             ConsoleSecurityFilterChainComponents components,

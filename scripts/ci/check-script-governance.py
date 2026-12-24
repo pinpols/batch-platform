@@ -23,6 +23,40 @@ GATE_NAME = "脚本治理"
 DIRECT_SCRIPT_CALL = re.compile(r'^\s*"?\$ROOT/(scripts/[A-Za-z0-9_./-]+\.sh)"?(?:\s|$)')
 LINK = re.compile(r"(?<!!)\[[^\]]*]\(([^)]+)\)")
 SCRIPT_SUFFIXES = {".sh", ".ps1", ".bash", ".zsh"}
+ALLOWED_BACKEND_SCRIPT_SUFFIXES = {
+    ".py",
+    ".sh",
+    ".sql",
+    ".md",
+    ".json",
+    ".tsv",
+    ".yml",
+    ".yaml",
+    ".xml",
+    ".env",
+    ".txt",
+}
+LEGACY_BACKEND_SCRIPT_LANGUAGE_EXCEPTIONS = {
+    "scripts/ci/FlywayMigrate.java",
+    "scripts/local/console-demo-pages.cjs",
+}
+
+
+def check_script_languages(paths: set[Path]) -> list[str]:
+    """阻止在后端 scripts/ 下引入非 Python/Bash/SQL 的发散脚本语言。"""
+    errors: list[str] = []
+    for path in sorted(paths):
+        posix = path.as_posix()
+        if not posix.startswith("scripts/") or posix.startswith("scripts/archive/"):
+            continue
+        if posix in LEGACY_BACKEND_SCRIPT_LANGUAGE_EXCEPTIONS:
+            continue
+        if path.suffix not in ALLOWED_BACKEND_SCRIPT_SUFFIXES:
+            errors.append(
+                f'{posix}: 后端脚本禁止使用 "{path.suffix or "(无后缀)"}", '
+                "请统一使用 Python (.py) 或 Bash (.sh)"
+            )
+    return errors
 
 
 def is_script(path: Path) -> bool:
@@ -198,6 +232,7 @@ def main() -> int:
         + check_headers(ROOT, paths)
         + check_script_comments(ROOT, paths)
         + check_new_script_policy(ROOT, paths)
+        + check_script_languages(paths)
     )
 
     ci_index = (SCRIPTS / "ci" / "README.md").read_text(encoding="utf-8")

@@ -162,7 +162,6 @@ public class KafkaTaskConsumer implements Runnable, AutoCloseable {
     @Override
     // S1181 抑制：Error 也必须先置 crashed（K8s liveness 先感知再让进程死），属刻意契约，
     // 见 KafkaTaskConsumerCrashTest.fatalErrorIsRethrownAfterCrashStateIsRecorded。
-    @SuppressWarnings("java:S1181")
     public void run() {
         this.kafkaThread.set(Thread.currentThread());
         String subscriptionTopicPattern = config.getKafkaTopicPattern();

@@ -71,7 +71,6 @@ import io.github.pinpols.batch.worker.imports.domain.ImportPayload;
  *
  * <p>{@code bypassMode=true} 时跳过 AES 解密、摘要校验和 RSA 验签，便于测试环境无密钥运行。
  */
-@SuppressWarnings("java:S2259")
 public final class ImportPreprocessPipeline {
 
     // ── duplicate literal constants ─────────────────────────────────────────

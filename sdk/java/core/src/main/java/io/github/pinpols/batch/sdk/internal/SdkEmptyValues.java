@@ -3,9 +3,6 @@ package io.github.pinpols.batch.sdk.internal;
 import java.util.Collection;
 import java.util.Map;
 
-import org.jetbrains.annotations.Contract;
-import org.jetbrains.annotations.Nullable;
-
 /**
  * SDK 独立的空或空白值判断。
  *
@@ -16,17 +13,15 @@ public final class SdkEmptyValues {
 
     private SdkEmptyValues() {}
 
-    @Contract("null -> true")
-    public static boolean isEmpty(@Nullable CharSequence value) {
+    public static boolean isEmpty(CharSequence value) {
         return value == null || value.length() == 0;
     }
 
-    public static boolean isNotEmpty(@Nullable CharSequence value) {
+    public static boolean isNotEmpty(CharSequence value) {
         return !isEmpty(value);
     }
 
-    @Contract("null -> false")
-    public static boolean hasText(@Nullable CharSequence str) {
+    public static boolean hasText(CharSequence str) {
         if (str == null) {
             return false;
         }
@@ -42,54 +37,47 @@ public final class SdkEmptyValues {
         return false;
     }
 
-    @Contract("null -> false")
-    public static boolean hasText(@Nullable String str) {
+    public static boolean hasText(String str) {
         return hasText((CharSequence) str);
     }
 
-    @Contract("null -> true")
-    public static boolean isBlank(@Nullable CharSequence value) {
+    public static boolean isBlank(CharSequence value) {
         return !hasText(value);
     }
 
-    @Contract("null -> false")
-    public static boolean isNotBlank(@Nullable CharSequence value) {
+    public static boolean isNotBlank(CharSequence value) {
         return !isBlank(value);
     }
 
-    @Contract("null -> true")
-    public static boolean isEmpty(@Nullable Map<?, ?> value) {
+    public static boolean isEmpty(Map<?, ?> value) {
         return value == null || value.isEmpty();
     }
 
-    public static boolean isNotEmpty(@Nullable Map<?, ?> value) {
+    public static boolean isNotEmpty(Map<?, ?> value) {
         return !isEmpty(value);
     }
 
-    @Contract("null -> true")
-    public static boolean isEmpty(@Nullable Collection<?> value) {
+    public static boolean isEmpty(Collection<?> value) {
         return value == null || value.isEmpty();
     }
 
-    public static boolean isNotEmpty(@Nullable Collection<?> value) {
+    public static boolean isNotEmpty(Collection<?> value) {
         return !isEmpty(value);
     }
 
-    @Contract("null -> true")
-    public static boolean isEmpty(@Nullable byte[] value) {
+    public static boolean isEmpty(byte[] value) {
         return value == null || value.length == 0;
     }
 
-    public static boolean isNotEmpty(@Nullable byte[] value) {
+    public static boolean isNotEmpty(byte[] value) {
         return !isEmpty(value);
     }
 
-    @Contract("null -> true")
-    public static boolean isEmpty(@Nullable Object[] value) {
+    public static boolean isEmpty(Object[] value) {
         return value == null || value.length == 0;
     }
 
-    public static boolean isNotEmpty(@Nullable Object[] value) {
+    public static boolean isNotEmpty(Object[] value) {
         return !isEmpty(value);
     }
 }

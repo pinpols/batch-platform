@@ -60,7 +60,6 @@ import io.github.pinpols.batch.console.support.excel.TenantConfigPackageExcelImp
  * 发生前完成这一步，否则配置包后半段失败时，前半段已经写入的对象会在非 strict 模式下形成可见但不可运行的半套配置。校验结果保留 sheet、行号和字段，
  * 让 Console 能把错误定位回原工作簿，而不是只返回数据库约束异常。
  */
-@SuppressWarnings("java:S2583")
 public class ConfigPackageExcelValidator {
 
     private static final int MAX_JOB_DEPENDENCIES = 32;
@@ -225,7 +224,6 @@ public class ConfigPackageExcelValidator {
     }
 
     @Builder
-    @SuppressWarnings("PMD.ExcessiveParameterList") // 每个组件对应配置包固定 sheet，保持逐表校验结果的类型安全。
     public record PackageValidationResult(
             SheetResult resourceQueues,
             SheetResult businessCalendars,

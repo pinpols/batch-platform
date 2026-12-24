@@ -65,7 +65,6 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeMapper;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2583")
 public class WorkflowGraphValidator {
 
     private static final Pattern DSL_OUTPUT_KEY_REF = Pattern.compile("\\$\\.nodes\\.(\\w+)\\.output\\.(\\w+)");

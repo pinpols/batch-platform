@@ -1,0 +1,71 @@
+# 集中管理的 SonarQube 规则例外清单（由 scripts/dev/sonar-scan.sh 注入 sonar.issue.ignore.multicriteria）。
+# 生产 Java 源码禁止贴 @SuppressWarnings("java:S...")；新增例外必须经评审并在此按精确路径登记。
+# 格式：criterion_id<TAB>ruleKey<TAB>resourceKey<TAB>reason
+spi_s112	java:S112	**/io/github/pinpols/batch/common/plugin/*Plugin.java	公开插件 SPI 按契约声明 throws Exception
+sdk_s112	java:S112	**/io/github/pinpols/batch/sdk/handler/**/*Handler.java	SDK 抽象处理器模板按契约声明 throws Exception
+worker_step_s112	java:S112	**/io/github/pinpols/batch/worker/core/support/AbstractPipelineStepExecutionAdapter.java	Worker 步骤适配器按契约声明 throws Exception
+worker_export_format_s112	java:S112	**/io/github/pinpols/batch/worker/exports/stage/format/*ExportFormat*.java	Worker 导出格式 SPI 按契约声明 throws Exception
+worker_import_format_s112	java:S112	**/io/github/pinpols/batch/worker/imports/stage/format/FormatParser.java	Worker 导入解析 SPI 按契约声明 throws Exception
+utils_s2583	java:S2583	**/io/github/pinpols/batch/common/utils/*.java	@NullMarked 防御性工具包下 Sonar 数据流误报
+s1181_business_data_source_builder	java:S1181	**/io/github/pinpols/batch/common/config/BusinessDataSourceBuilder.java	边界处显式捕获 Error 做资源清理或防止消费者线程退出
+s1452_owner_only_files	java:S1452	**/io/github/pinpols/batch/common/utils/OwnerOnlyFiles.java	适配 JDK FileAttribute<?> 异构数组创建接口
+s2093_private_temp_files	java:S2093	**/io/github/pinpols/batch/common/utils/PrivateTempFiles.java	LockedTempFile 工厂转移文件锁所有权至调用方关闭
+s2259_sse_ticket_service	java:S2259	**/io/github/pinpols/batch/console/application/observability/SseTicketService.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s3330_console_security_configuration	java:S3330	**/io/github/pinpols/batch/console/config/ConsoleSecurityConfiguration.java	CSRF Token Cookie 需前端 JS 读取双提交，HttpOnly 按协议关闭
+s4502_console_security_configuration	java:S4502	**/io/github/pinpols/batch/console/config/ConsoleSecurityConfiguration.java	无状态内部链路或双提交 CSRF 保护由显式安全配置承担
+s6218_console_ai_knowledge_base	java:S6218	**/io/github/pinpols/batch/console/domain/audit/infrastructure/ai/ConsoleAiKnowledgeBase.java	Java record 包含数组字段，按传输/配置载荷契约保留
+s2259_default_console_file_template_application_service	java:S2259	**/io/github/pinpols/batch/console/domain/file/infrastructure/DefaultConsoleFileTemplateApplicationService.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2583_ding_talk_notification_sender	java:S2583	**/io/github/pinpols/batch/console/domain/notification/service/DingTalkNotificationSender.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_slack_notification_sender	java:S2583	**/io/github/pinpols/batch/console/domain/notification/service/SlackNotificationSender.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_subscription_rule_dispatch_policy	java:S2583	**/io/github/pinpols/batch/console/domain/notification/service/SubscriptionRuleDispatchPolicy.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_we_com_notification_sender	java:S2583	**/io/github/pinpols/batch/console/domain/notification/service/WeComNotificationSender.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_webhook_delivery_support	java:S2583	**/io/github/pinpols/batch/console/domain/notification/service/WebhookDeliverySupport.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_webhook_dispatcher	java:S2583	**/io/github/pinpols/batch/console/domain/notification/service/WebhookDispatcher.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s1075_default_console_trigger_proxy_service	java:S1075	**/io/github/pinpols/batch/console/domain/ops/infrastructure/DefaultConsoleTriggerProxyService.java	内部代理固定契约路由常量，实际 host/port 来自客户端配置
+s2259_console_auth_application_service	java:S2259	**/io/github/pinpols/batch/console/domain/rbac/service/ConsoleAuthApplicationService.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2068_console_default_password_guard	java:S2068	**/io/github/pinpols/batch/console/domain/rbac/support/ConsoleDefaultPasswordGuard.java	出厂默认密码常量检测守卫
+s2259_console_jwt_service	java:S2259	**/io/github/pinpols/batch/console/domain/rbac/support/ConsoleJwtService.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2589_console_jwt_service	java:S2589	**/io/github/pinpols/batch/console/domain/rbac/support/ConsoleJwtService.java	Sonar 条件冗余数据流误报
+s2583_console_auth_controller	java:S2583	**/io/github/pinpols/batch/console/domain/rbac/web/ConsoleAuthController.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2259_default_tenant_config_package_excel_service	java:S2259	**/io/github/pinpols/batch/console/infrastructure/config/DefaultTenantConfigPackageExcelService.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2583_default_tenant_config_package_excel_service	java:S2583	**/io/github/pinpols/batch/console/infrastructure/config/DefaultTenantConfigPackageExcelService.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_tenant_config_package_excel_value_support	java:S2583	**/io/github/pinpols/batch/console/infrastructure/config/TenantConfigPackageExcelValueSupport.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_config_package_excel_validator	java:S2583	**/io/github/pinpols/batch/console/infrastructure/excel/ConfigPackageExcelValidator.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_cursor_codec	java:S2583	**/io/github/pinpols/batch/console/shared/query/CursorCodec.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_console_query_cache_service	java:S2583	**/io/github/pinpols/batch/console/support/cache/ConsoleQueryCacheService.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2259_console_single_sheet_excel_import_support	java:S2259	**/io/github/pinpols/batch/console/support/excel/ConsoleSingleSheetExcelImportSupport.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s6218_dropdown_validation_spec	java:S6218	**/io/github/pinpols/batch/console/support/excel/DropdownValidationSpec.java	Java record 包含数组字段，按传输/配置载荷契约保留
+s2583_result_version_writer	java:S2583	**/io/github/pinpols/batch/orchestrator/application/service/version/ResultVersionWriter.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2583_workflow_graph_validator	java:S2583	**/io/github/pinpols/batch/orchestrator/application/service/workflow/WorkflowGraphValidator.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2259_jdbc_data_quality_sql_rule_probe	java:S2259	**/io/github/pinpols/batch/orchestrator/infrastructure/dataquality/JdbcDataQualitySqlRuleProbe.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2583_bundle_arrival_launcher	java:S2583	**/io/github/pinpols/batch/orchestrator/infrastructure/file/BundleArrivalLauncher.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s2259_kafka_outbox_publisher	java:S2259	**/io/github/pinpols/batch/orchestrator/infrastructure/mq/KafkaOutboxPublisher.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_s3_dry_run_object_storage_probe	java:S2259	**/io/github/pinpols/batch/orchestrator/infrastructure/storage/S3DryRunObjectStorageProbe.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s6218_request_signature_verifier	java:S6218	**/io/github/pinpols/batch/orchestrator/security/RequestSignatureVerifier.java	Java record 包含数组字段，按传输/配置载荷契约保留
+s2259_batch_day_gate_service	java:S2259	**/io/github/pinpols/batch/orchestrator/service/BatchDayGateService.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_batch_day_time_policy_resolver	java:S2259	**/io/github/pinpols/batch/orchestrator/service/BatchDayTimePolicyResolver.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_launch_batch_day_service	java:S2259	**/io/github/pinpols/batch/orchestrator/service/LaunchBatchDayService.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2583_launch_param_resolver	java:S2583	**/io/github/pinpols/batch/orchestrator/service/LaunchParamResolver.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
+s4502_trigger_security_configuration	java:S4502	**/io/github/pinpols/batch/trigger/config/TriggerSecurityConfiguration.java	无状态内部链路或双提交 CSRF 保护由显式安全配置承担
+s1313_http_executor_properties	java:S1313	**/io/github/pinpols/batch/worker/atomic/http/HttpExecutorProperties.java	SSRF 防护内置云元数据 IP 阻断规则
+s2077_sql_task_executor	java:S2077	**/io/github/pinpols/batch/worker/atomic/sql/SqlTaskExecutor.java	动态 SQL/存储过程经白名单与标识符校验后执行
+s2077_stored_proc_task_executor	java:S2077	**/io/github/pinpols/batch/worker/atomic/storedproc/StoredProcTaskExecutor.java	动态 SQL/存储过程经白名单与标识符校验后执行
+s2259_abstract_task_consumer	java:S2259	**/io/github/pinpols/batch/worker/core/support/AbstractTaskConsumer.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_abstract_worker_loop	java:S2259	**/io/github/pinpols/batch/worker/core/support/AbstractWorkerLoop.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_dispatch_channel_gateway	java:S2259	**/io/github/pinpols/batch/worker/dispatchs/infrastructure/channel/DispatchChannelGateway.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s6218_dispatch_manifest_support	java:S6218	**/io/github/pinpols/batch/worker/dispatchs/infrastructure/channel/DispatchManifestSupport.java	Java record 包含数组字段，按传输/配置载荷契约保留
+s2077_generic_jdbc_mapped_export_data_plugin	java:S2077	**/io/github/pinpols/batch/worker/exports/plugin/GenericJdbcMappedExportDataPlugin.java	动态 SQL/存储过程经白名单与标识符校验后执行
+s6218_generic_jdbc_mapped_export_data_plugin	java:S6218	**/io/github/pinpols/batch/worker/exports/plugin/GenericJdbcMappedExportDataPlugin.java	Java record 包含数组字段，按传输/配置载荷契约保留
+s2077_sql_template_export_data_plugin	java:S2077	**/io/github/pinpols/batch/worker/exports/plugin/SqlTemplateExportDataPlugin.java	动态 SQL/存储过程经白名单与标识符校验后执行
+s2259_prepare_step	java:S2259	**/io/github/pinpols/batch/worker/exports/stage/PrepareStep.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_register_step	java:S2259	**/io/github/pinpols/batch/worker/exports/stage/RegisterStep.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s5164_abstract_export_format	java:S5164	**/io/github/pinpols/batch/worker/exports/stage/format/AbstractExportFormat.java	导出格式字符编码器 ThreadLocal 在 AutoCloseable 作用域结束时强制 remove
+s6218_excel_style_options	java:S6218	**/io/github/pinpols/batch/worker/exports/stage/format/ExcelStyleOptions.java	Java record 包含数组字段，按传输/配置载荷契约保留
+s2077_jdbc_mapped_import_compensator	java:S2077	**/io/github/pinpols/batch/worker/imports/infrastructure/JdbcMappedImportCompensator.java	动态 SQL/存储过程经白名单与标识符校验后执行
+s2077_generic_jdbc_mapped_import_load_plugin	java:S2077	**/io/github/pinpols/batch/worker/imports/plugin/GenericJdbcMappedImportLoadPlugin.java	动态 SQL/存储过程经白名单与标识符校验后执行
+s2259_import_preprocess_pipeline	java:S2259	**/io/github/pinpols/batch/worker/imports/preprocess/ImportPreprocessPipeline.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_preprocess_step	java:S2259	**/io/github/pinpols/batch/worker/imports/stage/PreprocessStep.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_receive_step	java:S2259	**/io/github/pinpols/batch/worker/imports/stage/ReceiveStep.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s2259_excel_format_parser	java:S2259	**/io/github/pinpols/batch/worker/imports/stage/format/ExcelFormatParser.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
+s6218_format_parse_request	java:S6218	**/io/github/pinpols/batch/worker/imports/stage/format/FormatParseRequest.java	Java record 包含数组字段，按传输/配置载荷契约保留
+s1181_kafka_task_consumer	java:S1181	**/io/github/pinpols/batch/sdk/dispatcher/KafkaTaskConsumer.java	边界处显式捕获 Error 做资源清理或防止消费者线程退出

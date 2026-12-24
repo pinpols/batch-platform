@@ -23,7 +23,6 @@ import jakarta.validation.constraints.Min;
 @Data
 @Validated
 @ConfigurationProperties(prefix = "batch.worker")
-@SuppressWarnings("ConfigurationProperties") // 与 WorkerTempFileProperties 共享前缀，子键互不重叠。
 public class WorkerConcurrencyProperties {
 
     /** 单个 worker 实例允许并发执行的最大任务数。 */

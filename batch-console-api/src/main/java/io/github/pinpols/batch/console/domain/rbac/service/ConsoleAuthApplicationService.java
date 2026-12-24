@@ -100,7 +100,6 @@ public class ConsoleAuthApplicationService {
     }
 
     // S2259 无法识别 authorities(Authentication) 中 EmptyValues 提供的空值契约。
-    @SuppressWarnings("java:S2259")
     public ConsoleAuthTokenResponse issueToken(Authentication authentication) {
         String username = username(authentication);
         String tenantId = tenantId(authentication);
@@ -175,7 +174,6 @@ public class ConsoleAuthApplicationService {
     }
 
     // S2259 无法识别 EmptyValues 的空值契约及下方 instanceof 守卫。
-    @SuppressWarnings("java:S2259")
     private Set<String> authorities(Authentication authentication) {
         Set<String> resolved = new LinkedHashSet<>();
         boolean hasConsolePrincipal =

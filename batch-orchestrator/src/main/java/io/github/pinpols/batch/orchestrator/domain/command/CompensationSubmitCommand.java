@@ -6,7 +6,6 @@ import java.util.Map;
 import lombok.Builder;
 
 @Builder
-@SuppressWarnings("PMD.ExcessiveParameterList")
 public record CompensationSubmitCommand(
         String tenantId,
         String compensationType,
@@ -139,7 +138,6 @@ public record CompensationSubmitCommand(
     }
 
     /** 18 参兼容构造：已有批量日重放路径默认正式执行。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public CompensationSubmitCommand(
             String tenantId,
             String compensationType,

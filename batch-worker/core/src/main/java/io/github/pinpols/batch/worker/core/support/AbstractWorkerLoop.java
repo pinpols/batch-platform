@@ -289,7 +289,6 @@ public abstract class AbstractWorkerLoop implements EnvironmentAware {
     }
 
     // S2259 无法识别 EmptyValues.hasText(instanceId) 已在使用前排除 null。
-    @SuppressWarnings("java:S2259")
     private String buildWorkerId(String poolCode) {
         String instanceId = identityProperties == null ? null : identityProperties.getInstanceId();
         if (!EmptyValues.hasText(instanceId)) {

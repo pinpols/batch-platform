@@ -5,11 +5,14 @@ import java.util.List;
 import org.apache.ibatis.annotations.Param;
 
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ActiveTaskWorkerIssueView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.ArchivePolicyCoverageView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ClusterStatusCountView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.DeliveryStatusCountView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.JobInstanceDiagnosticView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.OutboxStatusCountView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.PartitionedTableSummaryView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ShedLockView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.StalePipelineView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.WorkerGroupCapacityView;
 
 /**
@@ -71,4 +74,20 @@ public interface ConsoleClusterDiagnosticMapper {
 
     List<OutboxStatusCountView> outboxStatusCountsForInstance(
             @Param("tenantId") String tenantId, @Param("jobInstanceId") Long jobInstanceId);
+
+    Long countStaleRunningPipelines(@Param("tenantId") String tenantId, @Param("maxAgeSeconds") long maxAgeSeconds);
+
+    List<StalePipelineView> selectStaleRunningPipelines(
+            @Param("tenantId") String tenantId, @Param("maxAgeSeconds") long maxAgeSeconds, @Param("limit") int limit);
+
+    Long countOldTerminalJobInstances(
+            @Param("tenantId") String tenantId,
+            @Param("terminalStatuses") List<String> terminalStatuses,
+            @Param("olderThanDays") int olderThanDays);
+
+    Long countOldPublishedOutboxEvents(@Param("tenantId") String tenantId, @Param("olderThanDays") int olderThanDays);
+
+    List<ArchivePolicyCoverageView> selectArchivePolicyCoverage(@Param("targetTables") List<String> targetTables);
+
+    List<PartitionedTableSummaryView> selectPartitionedTableSummaries();
 }

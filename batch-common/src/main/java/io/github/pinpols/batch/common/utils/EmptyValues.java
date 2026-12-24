@@ -5,8 +5,6 @@ import java.util.Map;
 
 import javax.annotation.Nullable;
 
-import org.jetbrains.annotations.Contract;
-
 /**
  * 空或空白值判断。
  *
@@ -22,12 +20,10 @@ import org.jetbrains.annotations.Contract;
  *
  * <p>不要为本类新增对象判空包装方法；不要为简单 null 判断抽取工具入口。
  */
-@SuppressWarnings("java:S2583")
 public final class EmptyValues {
 
     private EmptyValues() {}
 
-    @Contract("null -> true")
     public static boolean isEmpty(@Nullable CharSequence value) {
         return value == null || value.isEmpty();
     }
@@ -36,7 +32,6 @@ public final class EmptyValues {
         return !isEmpty(value);
     }
 
-    @Contract("null -> false")
     public static boolean hasText(@Nullable CharSequence str) {
         if (str == null) {
             return false;
@@ -54,22 +49,18 @@ public final class EmptyValues {
     }
 
     /** String 重载，避免调用方因 {@code null} 字面量歧义触发 {@code CharSequence} 路径的 NPE。 */
-    @Contract("null -> false")
     public static boolean hasText(@Nullable String str) {
         return hasText((CharSequence) str);
     }
 
-    @Contract("null -> true")
     public static boolean isBlank(@Nullable CharSequence value) {
         return !hasText(value);
     }
 
-    @Contract("null -> false")
     public static boolean isNotBlank(@Nullable CharSequence value) {
         return !isBlank(value);
     }
 
-    @Contract("null -> true")
     public static boolean isEmpty(@Nullable Collection<?> value) {
         return value == null || value.isEmpty();
     }
@@ -78,7 +69,6 @@ public final class EmptyValues {
         return !isEmpty(value);
     }
 
-    @Contract("null -> true")
     public static boolean isEmpty(@Nullable Map<?, ?> value) {
         return value == null || value.isEmpty();
     }
@@ -87,12 +77,10 @@ public final class EmptyValues {
         return !isEmpty(value);
     }
 
-    @Contract("null -> true")
     public static boolean isEmpty(@Nullable Object[] value) {
         return value == null || value.length == 0;
     }
 
-    @Contract("null -> true")
     public static boolean isEmpty(@Nullable byte[] value) {
         return value == null || value.length == 0;
     }

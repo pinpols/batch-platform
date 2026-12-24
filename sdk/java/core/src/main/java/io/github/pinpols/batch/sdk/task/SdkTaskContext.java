@@ -179,7 +179,6 @@ public record SdkTaskContext(
     }
 
     /** 11 参兼容构造器 —— ADR-037 前完整调用方式继续可用。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public SdkTaskContext(
             String tenantId,
             String jobCode,
@@ -208,7 +207,6 @@ public record SdkTaskContext(
     }
 
     /** 10 参兼容构造器 —— ADR-037 前的构造方式继续可用,commit 走默认协调器。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public SdkTaskContext(
             String tenantId,
             String jobCode,
@@ -235,7 +233,6 @@ public record SdkTaskContext(
     }
 
     /** 9 参兼容构造器 —— SDK-P4-1 的构造方式继续可用,progress 走空槽。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public SdkTaskContext(
             String tenantId,
             String jobCode,
@@ -261,7 +258,6 @@ public record SdkTaskContext(
     }
 
     /** 8 参兼容构造器 —— Phase 4 前的构造方式继续可用,cancellation / progress 走空。 */
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public SdkTaskContext(
             String tenantId,
             String jobCode,

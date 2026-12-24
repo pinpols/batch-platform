@@ -174,12 +174,53 @@ def check_residual_files(errors: list[str]) -> None:
             errors.append(f"tracked generated acceptance report: {path.relative_to(ROOT)}")
 
 
+TODO_MASTER_MAX_CLOSED_TABLE_ROWS = 10
+
+
+def check_todo_master_closed_tables(errors: list[str]) -> None:
+    """防止 todo-master.md 中出现整表全部 ✅ 的大规模已闭环明细未按规则归档。"""
+    todo_master = DOCS / "plans" / "todo-master.md"
+    if not todo_master.is_file():
+        return
+    table_start = 0
+    data_rows: list[str] = []
+    in_table = False
+
+    def flush() -> None:
+        if len(data_rows) >= TODO_MASTER_MAX_CLOSED_TABLE_ROWS and all("✅" in row for row in data_rows):
+            errors.append(
+                f"closed table in todo-master.md should be archived: "
+                f"docs/plans/todo-master.md:{table_start} ({len(data_rows)} closed rows)"
+            )
+
+    for line_number, line in enumerate(todo_master.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.strip()
+        if stripped.startswith("|") and stripped.endswith("|"):
+            if not in_table:
+                in_table = True
+                table_start = line_number
+                data_rows = []
+                continue
+            # 跳过表头分隔行 | --- | --- |
+            cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+            if all(re.fullmatch(r":?-{2,}:?", cell) for cell in cells):
+                continue
+            data_rows.append(stripped)
+        elif in_table:
+            flush()
+            in_table = False
+            data_rows = []
+    if in_table:
+        flush()
+
+
 def main() -> int:
     errors: list[str] = []
     check_layered_directory_indexes(errors, versionable_paths())
     check_governance_entrypoints(errors)
     check_internal_links(errors)
     check_residual_files(errors)
+    check_todo_master_closed_tables(errors)
     if errors:
         print(f"❌ 不通过 | code={GATE_CODE} | gate={GATE_NAME} | exit_code=1", file=sys.stderr)
         for error in errors:

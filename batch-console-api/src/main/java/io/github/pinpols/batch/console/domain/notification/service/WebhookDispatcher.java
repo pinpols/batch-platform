@@ -63,7 +63,6 @@ import okhttp3.ResponseBody;
  */
 @Slf4j
 @Service
-@SuppressWarnings("java:S2583")
 public class WebhookDispatcher {
 
     /** 失败响应摘要长度上限，对应 webhook_delivery_log.response_body VARCHAR(2048)（V45）。 */

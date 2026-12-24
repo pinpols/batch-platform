@@ -15,6 +15,8 @@ import io.github.pinpols.batch.console.domain.ops.application.contract.response.
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleInstanceDiagnosisResponse;
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleOutboxHealthResponse;
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleShedLockStatusResponse;
+import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleStalePipelinesResponse;
+import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleStorageRetentionResponse;
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleTerminalChildrenHealthResponse;
 import io.github.pinpols.batch.console.domain.ops.application.contract.response.ConsoleWorkerConsistencyResponse;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSecurityExpressions;
@@ -55,6 +57,18 @@ public class ConsoleClusterDiagnosticController {
     public CommonResponse<ConsoleTerminalChildrenHealthResponse> terminalChildrenHealth(
             @RequestParam("tenantId") String tenantId) {
         return responseFactory.success(diagnosticService.terminalChildrenHealth(tenantId));
+    }
+
+    @GetMapping("/stale-pipelines")
+    public CommonResponse<ConsoleStalePipelinesResponse> stalePipelines(
+            @RequestParam("tenantId") String tenantId,
+            @RequestParam(value = "maxAgeSeconds", required = false) Long maxAgeSeconds) {
+        return responseFactory.success(diagnosticService.stalePipelines(tenantId, maxAgeSeconds));
+    }
+
+    @GetMapping("/storage-retention")
+    public CommonResponse<ConsoleStorageRetentionResponse> storageRetention(@RequestParam("tenantId") String tenantId) {
+        return responseFactory.success(diagnosticService.storageRetention(tenantId));
     }
 
     @GetMapping("/instances/{id}")

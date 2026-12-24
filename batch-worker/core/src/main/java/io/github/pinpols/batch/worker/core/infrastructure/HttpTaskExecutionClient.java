@@ -78,7 +78,6 @@ public class HttpTaskExecutionClient implements TaskExecutionClient, Orchestrato
     // PMD ExcessiveParameterList 抑制:Spring DI 构造器(docs/agent-baseline.md §Java #2 对 Spring DI
     // 构造器豁免参数上限),
     // 8 个均为注入依赖;ruleset 本身将该 @SuppressWarnings 列为既定逃生门。
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     public HttpTaskExecutionClient(
             OrchestratorTaskClientProperties properties,
             BatchSecurityProperties securityProperties,

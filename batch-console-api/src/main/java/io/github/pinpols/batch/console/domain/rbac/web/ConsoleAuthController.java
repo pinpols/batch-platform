@@ -47,7 +47,6 @@ import jakarta.validation.Valid;
 @Validated
 @RequestMapping("/api/console/auth")
 @RequiredArgsConstructor
-@SuppressWarnings("java:S2583")
 public class ConsoleAuthController {
 
     private final ConsoleAuthApplicationService authApplicationService;

@@ -24,11 +24,14 @@ import io.github.pinpols.batch.console.application.ops.ConsoleClusterDiagnosticS
 import io.github.pinpols.batch.console.domain.ops.mapper.ConsoleClusterDiagnosticMapper;
 import io.github.pinpols.batch.console.domain.ops.mapper.WorkerRegistryMapper;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ActiveTaskWorkerIssueView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.ArchivePolicyCoverageView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ClusterStatusCountView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.DeliveryStatusCountView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.JobInstanceDiagnosticView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.OutboxStatusCountView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.PartitionedTableSummaryView;
 import io.github.pinpols.batch.console.domain.ops.view.cluster.ShedLockView;
+import io.github.pinpols.batch.console.domain.ops.view.cluster.StalePipelineView;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 import io.github.pinpols.batch.console.support.cache.ConsoleQueryCacheService;
 
@@ -273,6 +276,46 @@ class ConsoleClusterDiagnosticServiceTest {
                     .extracting(finding -> finding.reasonCode())
                     .doesNotContain("NO_ONLINE_WORKER_FOR_GROUP");
         }
+    }
+
+    @Test
+    @DisplayName("滞留 Pipeline 巡检:超出默认阈值存在运行中实例时判定不健康，并钳制非法阈值边界")
+    void shouldDetectStalePipelinesAndClampThreshold() {
+        when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
+        Instant started = Instant.now().minusSeconds(100_000L);
+        when(diagnosticMapper.countStaleRunningPipelines("tenant-a", 60L)).thenReturn(1L);
+        when(diagnosticMapper.selectStaleRunningPipelines("tenant-a", 60L, 20))
+                .thenReturn(List.of(new StalePipelineView(11L, "EXPORT_DAILY", "EXPORT", started, 100_000L)));
+
+        var result = service.stalePipelines("tenant-a", 5L);
+
+        assertThat(result.maxAgeSeconds()).isEqualTo(60L);
+        assertThat(result.staleCount()).isEqualTo(1L);
+        assertThat(result.healthy()).isFalse();
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.items().get(0).jobCode()).isEqualTo("EXPORT_DAILY");
+    }
+
+    @Test
+    @DisplayName("存储保留与分区健康巡检:存在缺失归档策略表时判定不健康并列出缺口")
+    void shouldReportMissingArchivePoliciesAndPartitionSummary() {
+        when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
+        when(diagnosticMapper.countOldTerminalJobInstances(anyString(), any(), any(Integer.class)))
+                .thenReturn(15L);
+        when(diagnosticMapper.countOldPublishedOutboxEvents("tenant-a", 7)).thenReturn(20L);
+        when(diagnosticMapper.selectArchivePolicyCoverage(any()))
+                .thenReturn(List.of(new ArchivePolicyCoverageView("job_instance", 1L, 1L, 1L, 90)));
+        when(diagnosticMapper.selectPartitionedTableSummaries())
+                .thenReturn(
+                        List.of(new PartitionedTableSummaryView("job_instance", 12L, "job_instance_2026_12", 5000L)));
+
+        var result = service.storageRetention("tenant-a");
+
+        assertThat(result.oldTerminalJobInstances()).isEqualTo(15L);
+        assertThat(result.oldPublishedOutboxEvents()).isEqualTo(20L);
+        assertThat(result.missingPolicyTables()).contains("outbox_event", "workflow_run");
+        assertThat(result.partitionedTables()).hasSize(1);
+        assertThat(result.healthy()).isFalse();
     }
 
     private static DeliveryStatusCountView deliveryView(String status, long cnt) {
