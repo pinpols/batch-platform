@@ -245,17 +245,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Rust core MSRV
-        run: rustup toolchain install 1.75.0 --profile minimal --no-self-update
-      - name: Test the dependency-free core on Rust 1.75
+        run: rustup toolchain install 1.85.0 --profile minimal --no-self-update
+      - name: Test the dependency-free core on Rust 1.85
         working-directory: sdk/rust
-        # Cargo 1.75 understands lockfile v3, while the current stable toolchain
-        # writes v4. Test against the identical locked package graph, restoring
-        # the checked-in lockfile before the stable feature-gated tests below.
-        run: |
-          cp Cargo.lock /tmp/sdk-rust-Cargo.lock
-          trap 'cp /tmp/sdk-rust-Cargo.lock Cargo.lock' EXIT
-          sed -i 's/^version = 4$/version = 3/' Cargo.lock
-          bash "$GITHUB_WORKSPACE/scripts/ci/capture-sdk-test.sh" rust-msrv -- cargo +1.75.0 test --locked
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/capture-sdk-test.sh" rust-msrv -- cargo +1.85.0 test --locked
       - name: Set up Rust (locked baseline)
         run: rustup show active-toolchain
       - name: Check Rust formatting
