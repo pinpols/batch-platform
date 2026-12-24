@@ -91,8 +91,151 @@ class SelectAffectedTestsTest(unittest.TestCase):
                 contextlib.redirect_stdout(output),
                 contextlib.redirect_stderr(io.StringIO()),
             ):
-                self.assertEqual(MODULE.main(), 0)
+                self.assertEqual(MODULE.main([]), 0)
             self.assertEqual(output.getvalue().splitlines(), ["PluginIT", "SliceIT"])
+
+    def test_supertype_expansion_covers_spring_di_interface_callers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            main_root = root / "batch-console-api/src/main/java/io/github/pinpols/batch/svc"
+            test_root = root / "batch-console-api/src/test/java/io/github/pinpols/batch/svc"
+            main_root.mkdir(parents=True)
+            test_root.mkdir(parents=True)
+
+            iface = main_root / "FooService.java"
+            iface.write_text("package io.github.pinpols.batch.svc;\npublic interface FooService {}\n", encoding="utf-8")
+            impl = main_root / "DefaultFooService.java"
+            impl.write_text(
+                "package io.github.pinpols.batch.svc;\npublic class DefaultFooService implements FooService {}\n",
+                encoding="utf-8",
+            )
+            caller_test = test_root / "FooControllerTest.java"
+            caller_test.write_text(
+                "package io.github.pinpols.batch.svc;\nclass FooControllerTest { FooService svc; }\n",
+                encoding="utf-8",
+            )
+            unrelated = test_root / "OtherTest.java"
+            unrelated.write_text("package io.github.pinpols.batch.svc;\nclass OtherTest {}\n", encoding="utf-8")
+
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", root),
+                mock.patch.object(MODULE, "all_main_files", return_value=[iface, impl]),
+                mock.patch.object(MODULE, "all_test_files", return_value=[caller_test, unrelated]),
+            ):
+                impacted, selected, _ = MODULE.compute_impacted_and_selected([impl])
+            self.assertIn("io.github.pinpols.batch.svc.FooService", impacted)
+            self.assertEqual(selected, {"FooControllerTest"})
+
+    def test_coverage_index_fusion_adds_indirect_tests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            main_root = root / "batch-console-api/src/main/java/example"
+            test_root = root / "batch-console-api/src/test/java/example"
+            main_root.mkdir(parents=True)
+            test_root.mkdir(parents=True)
+            svc = main_root / "HiddenService.java"
+            svc.write_text("package example;\nclass HiddenService {}\n", encoding="utf-8")
+            indirect = test_root / "IndirectBehaviorTest.java"
+            indirect.write_text("package example;\nclass IndirectBehaviorTest {}\n", encoding="utf-8")
+
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", root),
+                mock.patch.object(MODULE, "all_main_files", return_value=[svc]),
+                mock.patch.object(MODULE, "all_test_files", return_value=[indirect]),
+            ):
+                _, selected, _ = MODULE.compute_impacted_and_selected(
+                    [svc],
+                    coverage_index={"example.HiddenService": ["IndirectBehaviorTest", "DeletedGhostTest"]},
+                )
+            self.assertEqual(selected, {"IndirectBehaviorTest"})
+
+    def test_pr_shard_pure_test_change_narrows_and_includes_critical_tests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            test_root = root / "batch-console-api/src/test/java/example"
+            test_root.mkdir(parents=True)
+            t1 = test_root / "ChangedUnitTest.java"
+            t1.write_text("package example;\nclass ChangedUnitTest {}\n", encoding="utf-8")
+            t2 = test_root / "CriticalUnitTest.java"
+            t2.write_text("package example;\nclass CriticalUnitTest {}\n", encoding="utf-8")
+            extras = []
+            for i in range(6):
+                p = test_root / f"Unrelated{i}Test.java"
+                p.write_text(f"package example;\nclass Unrelated{i}Test {{}}\n", encoding="utf-8")
+                extras.append(p)
+            crit = root / "critical.json"
+            crit.write_text(
+                '{"unit-it-b2-console": [{"class": "example.CriticalUnitTest", "reason": "core"}]}',
+                encoding="utf-8",
+            )
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", root),
+                mock.patch.object(MODULE, "changed_all_files", return_value=["batch-console-api/src/test/java/example/ChangedUnitTest.java"]),
+                mock.patch.object(MODULE, "deleted_or_renamed_java_files", return_value=[]),
+                mock.patch.object(MODULE, "all_main_files", return_value=[]),
+                mock.patch.object(MODULE, "all_test_files", return_value=[t1, t2, *extras]),
+            ):
+                plan = MODULE.plan_pr_shard(
+                    event_name="pull_request",
+                    base="aaa",
+                    head="bbb",
+                    shard="unit-it-b2-console",
+                    modules=["batch-console-api"],
+                    critical_file=crit,
+                    coverage_index={},
+                )
+            self.assertEqual(plan["tia_mode"], "tia")
+            self.assertEqual(plan["mvn_test_filter"], "ChangedUnitTest,CriticalUnitTest")
+
+    def test_pr_shard_fails_closed_on_unsafe_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cfg = root / "batch-console-api/src/main/java/example/AppConfig.java"
+            cfg.parent.mkdir(parents=True)
+            cfg.write_text("package example;\n@Configuration\nclass AppConfig {}\n", encoding="utf-8")
+
+            # 非 PR 事件回退
+            res = MODULE.plan_pr_shard(
+                event_name="push", base="a", head="b", shard="s", modules=["m"],
+                critical_file=None, coverage_index={},
+            )
+            self.assertEqual(res["tia_mode"], "full")
+
+            # 非 Java 配置/SQL 变更回退
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", root),
+                mock.patch.object(MODULE, "changed_all_files", return_value=["db/migration/V99__x.sql"]),
+                mock.patch.object(MODULE, "deleted_or_renamed_java_files", return_value=[]),
+            ):
+                res = MODULE.plan_pr_shard(
+                    event_name="pull_request", base="a", head="b", shard="s", modules=["m"],
+                    critical_file=None, coverage_index={},
+                )
+            self.assertEqual(res["tia_mode"], "full")
+
+            # 共享模块 batch-common 变更回退
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", root),
+                mock.patch.object(MODULE, "changed_all_files", return_value=["batch-common/src/main/java/x/A.java"]),
+                mock.patch.object(MODULE, "deleted_or_renamed_java_files", return_value=[]),
+            ):
+                res = MODULE.plan_pr_shard(
+                    event_name="pull_request", base="a", head="b", shard="s", modules=["batch-console-api"],
+                    critical_file=None, coverage_index={},
+                )
+            self.assertEqual(res["tia_mode"], "full")
+
+            # @Configuration 类变更回退
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", root),
+                mock.patch.object(MODULE, "changed_all_files", return_value=["batch-console-api/src/main/java/example/AppConfig.java"]),
+                mock.patch.object(MODULE, "deleted_or_renamed_java_files", return_value=[]),
+            ):
+                res = MODULE.plan_pr_shard(
+                    event_name="pull_request", base="a", head="b", shard="s", modules=["batch-console-api"],
+                    critical_file=None, coverage_index={},
+                )
+            self.assertEqual(res["tia_mode"], "full")
 
 
 if __name__ == "__main__":
