@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 用途：PR 创建前自动盘点开放 PR 文件重叠，并支持自动 rebase 到最新目标分支及重生成快照冲突。
-# 用法：bash scripts/local/pr-preflight-sync.sh [--base origin/main] [--rebase] [--no-fetch] [--help]
+# 用法：bash scripts/local/pr-preflight-sync.sh [--base origin/main] [--rebase] [--check-frontend] [--no-fetch] [--help]
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"
@@ -12,17 +12,21 @@ batch_require_python
 BASE_REF="origin/main"
 DO_FETCH=1
 DO_REBASE=0
+CHECK_FRONTEND=0
+FRONTEND_REPO="${FRONTEND_REPO:-pinpols/batch-console}"
 
 usage() {
   cat <<'EOF'
 用法：bash scripts/local/pr-preflight-sync.sh [选项]
 
 选项：
-  --base <ref>   目标基线引用（默认：origin/main）
-  --rebase       拉取后自动将当前分支 rebase 到目标基线；仅对自动生成快照冲突尝试自动重生成，
-                 源码语义冲突会安全中止并列出冲突文件
-  --no-fetch     跳过 git fetch
-  -h, --help     显示帮助信息
+  --base <ref>       目标基线引用（默认：origin/main）
+  --rebase           拉取后自动将当前分支 rebase 到目标基线；仅对自动生成快照冲突尝试自动重生成，
+                     源码语义冲突会安全中止并列出冲突文件
+  --check-frontend   同步扫描配对前端仓库（默认 pinpols/batch-console）开放 PR，
+                     提示涉及 api.generated.ts / src/api/ 的跨仓契约重叠风险
+  --no-fetch         跳过 git fetch
+  -h, --help         显示帮助信息
 EOF
 }
 
@@ -34,6 +38,10 @@ while (($# > 0)); do
       ;;
     --rebase)
       DO_REBASE=1
+      shift
+      ;;
+    --check-frontend)
+      CHECK_FRONTEND=1
       shift
       ;;
     --no-fetch)
@@ -120,6 +128,40 @@ if not overlap_found:
 PY
 else
   echo "⚠️ 未安装 gh CLI，跳过开放 PR 盘点。" >&2
+fi
+
+if ((CHECK_FRONTEND == 1)); then
+  if command -v gh >/dev/null 2>&1; then
+    FRONTEND_PRS_JSON="$(gh pr list --repo "$FRONTEND_REPO" --state open --limit 50 --json number,title,headRefName,files,mergeable,url 2>/dev/null || echo '[]')"
+    "$PYTHON_BIN" - "$FRONTEND_REPO" "$FRONTEND_PRS_JSON" "$CHANGED_FILES" <<'PY'
+import json, sys
+
+fe_repo = sys.argv[1]
+fe_prs = json.loads(sys.argv[2] or "[]")
+be_files = {line.strip() for line in sys.argv[3].splitlines() if line.strip()}
+be_touches_contract = any(
+    p.startswith(("batch-console-api/", "docs/api/console-api.openapi.yaml"))
+    for p in be_files
+)
+
+if not fe_prs:
+    print(f"✅ 配对前端仓库 {fe_repo} 当前无开放 PR，无跨仓契约冲突风险。")
+    sys.exit(0)
+
+print(f"🔎 跨仓盘点 {fe_repo} 开放 PR 共 {len(fe_prs)} 个（后端触及 Console 契约={be_touches_contract}）：")
+for pr in fe_prs:
+    paths = [f["path"] for f in pr.get("files", []) if "path" in f]
+    api_paths = [p for p in paths if p == "src/types/api.generated.ts" or p.startswith("src/api/")]
+    if api_paths and be_touches_contract:
+        print(f"  - #{pr['number']} ({pr['headRefName']}, {pr.get('mergeable', 'UNKNOWN')}): ⚠️ 涉及前端 API 契约文件，建议后端先行合入后再刷新前端生成类型")
+        for path in api_paths[:5]:
+            print(f"      [前端契约] {path}")
+    else:
+        print(f"  - #{pr['number']} ({pr['headRefName']}, {pr.get('mergeable', 'UNKNOWN')}): 无跨仓契约冲突")
+PY
+  else
+    echo "⚠️ 未安装 gh CLI，跳过配对前端开放 PR 盘点。" >&2
+  fi
 fi
 
 # 2. 按需自动 rebase 到最新目标基线

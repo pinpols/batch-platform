@@ -51,13 +51,14 @@ class ChangePrecheckPlanTest(unittest.TestCase):
         self.assertIn("PRE_COMMIT_ACTION_PINNING", gates)
         self.assertIn("ci", MODULE.STRUCTURE.area_for(".github/workflows/pr-gate.yml"))
 
-    def test_java_change_requests_generated_inventory_and_loc(self) -> None:
+    def test_java_change_does_not_require_daily_stats_snapshots(self) -> None:
         result = MODULE.plan(
             ["batch-common/src/main/java/io/github/pinpols/batch/common/utils/EmptyValues.java"]
         )
         artifacts = gate_ids(result["generated_artifacts"])
-        self.assertIn("docs/stats/loc-current-lean.md", artifacts)
-        self.assertIn("docs/stats/java-readability-inventory.md", artifacts)
+        self.assertNotIn("docs/stats/loc-current-lean.md", artifacts)
+        self.assertNotIn("docs/stats/java-readability-inventory.md", artifacts)
+        self.assertIn("docs/runbook/config-governance-registry.yml", artifacts)
         self.assertIn("PRE_COMMIT_SPOTLESS", gate_ids(result["commit_gates"]))
 
     def test_unknown_path_preserves_conservative_marker(self) -> None:
@@ -75,7 +76,7 @@ class ChangePrecheckPlanTest(unittest.TestCase):
     def test_new_module_change_routes_dependency_and_maven_gates(self) -> None:
         result = MODULE.plan(["new-module/pom.xml"])
         self.assertIn("PRE_COMMIT_DEPENDENCY_BOUNDARIES", gate_ids(result["commit_gates"]))
-        self.assertIn("docs/stats/loc-current-lean.md", gate_ids(result["generated_artifacts"]))
+        self.assertNotIn("docs/compliance/sbom.json", gate_ids(result["generated_artifacts"]))
 
     def test_rename_keeps_java_gates_for_added_path(self) -> None:
         result = MODULE.plan(

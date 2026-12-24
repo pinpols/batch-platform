@@ -43,7 +43,10 @@ PR 的 import/export/atomic Worker 分片试用 [Google Cloud Central 镜像](..
 | [compose-cd.yml](compose-cd.yml) | 仅手动，执行限制到 main | 固定双仓 SHA、构建并组装 digest manifest；deploy_staging=true 才连接配置的 Docker 主机部署，并执行 smoke/E2E/Lighthouse 与失败回滚 |
 | [compose-cd-production.yml](compose-cd-production.yml) | 仅手动，执行限制到 main | 校验已通过 staging 全套验收的 compose-cd.yml run 与不可变 manifest（禁止重构建），经 production Environment 审批后晋级同一组 digest，执行生产只读 smoke 并在失败时自动回滚 |
 | [compose-cd-rollback.yml](compose-cd-rollback.yml) | 仅手动，执行限制到 main | 对 staging 或 production 执行受控一键回滚至上一稳定 manifest（需二次确认短语并勾选 Flyway 不可逆声明），回滚后校验健康与版本接口 |
-| [prepare-platform-release.yml](prepare-platform-release.yml) | 手动选择 patch/minor/major | 使用 GitHub App 准备双仓统一版本的 Release PR；创建 PR，不自动合并或发布 |
+| [prepare-platform-release.yml](prepare-platform-release.yml) | 手动选择 patch/minor/major | 使用 GitHub App 准备双仓统一版本的 Release PR；自动汇总并清理 `docs/changelog.d/*.md` 碎片；创建 PR，不自动合并或发布 |
+| [refresh-repo-stats.yml](refresh-repo-stats.yml) | 每天 03:00 UTC、手动 | 只读生成代码量与 Java 可读性趋势报表并写入 Step Summary、归档为 90 天 CI Artifact；不回写 Git、不污染 PR 历史 |
+| [pr-hygiene.yml](pr-hygiene.yml) | PR opened/edited/reopened/synchronize/ready_for_review | 校验 PR 标题符合 Conventional Commits；对同仓 PR 自动打 `size/*` 与 `area/*` 标签并维护单条可折叠汇总评论（含超大 PR 拆分提示） |
+| [stale-prs.yml](stale-prs.yml) | 每天 04:00 UTC、手动（默认 dry-run） | 对 14 天无活动的开放 PR 打 `stale` 标签提醒，再过 14 天自动关闭；`keep-open` / `pinned` / `release` / `automerge` 标签豁免 |
 | [label-automerge.yml](label-automerge.yml) | PR labeled/synchronize/reopened/ready_for_review | 仅对同仓非草稿且带 automerge 标签的 PR 登记 GitHub 原生 squash auto-merge；等待平台 required checks，具有合并写入能力 |
 
 ## 供应链治理报告
