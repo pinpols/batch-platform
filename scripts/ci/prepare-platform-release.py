@@ -84,6 +84,19 @@ def main() -> int:
             cwd=backend_root,
             check=True,
         )
+        manifest_path = backend_root / ".changelog-fragments-consumed.tmp"
+        subprocess.run(
+            [
+                sys.executable,
+                "scripts/ci/assemble-changelog-fragments.py",
+                "--version",
+                release_version,
+                "--manifest-out",
+                str(manifest_path),
+            ],
+            cwd=backend_root,
+            check=True,
+        )
         print(f"Prepared coordinated release {backend_version} -> {release_version}")
         print(f"Backend: {backend_root}")
         print(f"Frontend: {frontend_root}")

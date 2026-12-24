@@ -181,8 +181,6 @@ def generated_artifacts(files: list[str]) -> list[dict[str, str]]:
         artifacts.append(
             gate("../batch-console/src/types/api.generated.ts", "后端 OpenAPI 变化需同步配对前端生成类型", "cd ../batch-console && npm run gen:api")
         )
-    if any(path == "pom.xml" or path.endswith("/pom.xml") for path in files):
-        artifacts.append(gate("docs/compliance/sbom.json", "POM/依赖变化后重建 SBOM", "bash scripts/local/pre-commit-checks.sh"))
     return artifacts
 
 

@@ -461,39 +461,6 @@ if ((scripts_changed == 1)); then
     done
     selected_script_tests+=("$candidate")
   }
-  fallback_script_tests=(
-    scripts/ci/tests/test_validate_flyway_schema.py
-    scripts/ci/tests/test_check_migration_safety.py
-    scripts/ci/tests/test_check_github_action_pinning.py
-    scripts/ci/tests/test_check_script_governance.py
-    scripts/ci/tests/test_config_governance.py
-    scripts/ci/tests/test_check_docs_structure.py
-    scripts/ci/tests/test_document_naming_policy.py
-    scripts/ci/tests/test_sql_config_boundaries.py
-    scripts/ci/tests/test_detect_change_scope.py
-    scripts/ci/tests/test_check_flaky_test_governance.py
-    scripts/ci/tests/test_check_soft_gate_governance.py
-    scripts/ci/tests/test_check_shell_portability.py
-    scripts/ci/tests/test_check_diff_coverage.py
-    scripts/ci/tests/test_check_java_governance_test_coverage.py
-    scripts/ci/tests/test_check_java_control_flow.py
-    scripts/ci/tests/test_daily_validation_workflow.py
-    scripts/ci/tests/test_console_api_readiness.py
-    scripts/ci/tests/test_pre_push_module_selection.py
-    scripts/ci/tests/test_pre_push_environment.py
-    scripts/ci/tests/test_pr_coverage_integration.py
-    scripts/ci/tests/test_report_ci_quality_trends.py
-    scripts/ci/tests/test_trim_codeql_sarif_related_locations.py
-    scripts/ci/tests/test_install_upstream_modules.py
-    scripts/ci/tests/test_run_maven_with_resolution_retry.py
-    scripts/ci/tests/test_capture_sdk_test.py
-    scripts/ci/tests/test_report_sdk_test_summary.py
-    scripts/ci/tests/test_sdk_orchestrator_e2e_scripts.py
-    scripts/ci/tests/test_control_plane_benchmark_cleanup.py
-    scripts/ci/tests/test_control_plane_mixed_pressure.py
-    scripts/ci/tests/test_dr_drill_rls_rebuild.py
-    scripts/ci/tests/test_git_hooks.py
-  )
   fallback_all_script_tests=0
   for file in "${staged_files[@]}"; do
     case "$file" in
@@ -534,11 +501,9 @@ if ((scripts_changed == 1)); then
     fi
   done
   if ((fallback_all_script_tests == 1)); then
-    # 无法可靠建立配对关系时保守执行脚本与 CI 门禁自测清单，避免漏检且不扩大到业务契约测试。
-    echo "未找到部分变更脚本的自测配对，回退执行脚本/CI 门禁自测清单" >&2
-    for candidate_test in "${fallback_script_tests[@]}"; do
-      add_script_test "$candidate_test"
-    done
+    # pre-commit 保持秒级轻量：未命中同名测试时只跑核心钩子与可移植性冒烟，全量脚本测试由 CI 兜底。
+    add_script_test "scripts/ci/tests/test_check_shell_portability.py"
+    add_script_test "scripts/ci/tests/test_git_hooks.py"
   fi
   gate_run PRE_COMMIT_SCRIPT_GOVERNANCE "脚本治理" \
     "$PYTHON_BIN" scripts/ci/check-script-governance.py
@@ -589,8 +554,9 @@ if ((maven_descriptor_changed == 1 || env_file_changed == 1 || helm_changed == 1
   gate_run PRE_COMMIT_VERSION_ALIGNMENT "应用与基础设施版本对齐" \
     bash scripts/ci/check-version-alignment.sh
 fi
-if ((migration_changed == 1)); then
-  # fresh schema 清单是确定性派生产物：迁移变更时由 hook 重生成并暂存，CI 仍只读校验。
+if ((migration_changed == 1)) && [[ "${PRE_COMMIT_REFRESH_SCHEMA:-0}" == "1" ]]; then
+  # 避免在 git commit 阶段默认启动 Docker/PostgreSQL 容器；需自动刷新时显式设置 PRE_COMMIT_REFRESH_SCHEMA=1，
+  # 或直接运行 scripts/local/refresh-fresh-schema-manifest.sh。
   refresh_fresh_schema_manifest() {
     if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
       echo "Docker 不可用，跳过 fresh schema 清单刷新；请在具备 Docker 的环境执行 scripts/local/refresh-fresh-schema-manifest.sh" >&2
@@ -642,28 +608,32 @@ if ((env_governance_changed == 1)); then
     "$PYTHON_BIN" scripts/ci/check-env-variable-governance.py
 fi
 if ((maven_descriptor_changed == 1)); then
-  sync_maven_compliance_snapshot() {
-    if ! git diff --quiet -- '**/pom.xml' 'pom.xml'; then
-      echo "POM 还有未暂存改动，拒绝自动生成 SBOM" >&2
-      return 1
-    fi
-    if [[ -n "$(git ls-files --others --exclude-standard -- '**/pom.xml' 'pom.xml')" ]]; then
-      echo "存在未暂存的新 POM，拒绝自动生成 SBOM" >&2
-      return 1
-    fi
-    if ! ./mvnw -q -P compliance license:aggregate-add-third-party \
-      cyclonedx:makeAggregateBom -DskipTests; then
-      return 1
-    fi
-    if ! cp target/bom.json docs/compliance/sbom.json; then
-      return 1
-    fi
-    if ! git add -- docs/compliance/sbom.json; then
-      return 1
-    fi
-    bash scripts/ci/check-license-compliance.sh --reuse-generated
-  }
-  gate_run PRE_COMMIT_SBOM_SYNC "SBOM 与许可证自动同步" sync_maven_compliance_snapshot
+  # 1MB SBOM 属于 CI/发布构建产物，不再在每次 git commit 时启动 Maven 重建并改写 docs/compliance/sbom.json；
+  # 需手动同步时显式设置 PRE_COMMIT_SYNC_SBOM=1。
+  if [[ "${PRE_COMMIT_SYNC_SBOM:-0}" == "1" ]]; then
+    sync_maven_compliance_snapshot() {
+      if ! git diff --quiet -- '**/pom.xml' 'pom.xml'; then
+        echo "POM 还有未暂存改动，拒绝自动生成 SBOM" >&2
+        return 1
+      fi
+      if [[ -n "$(git ls-files --others --exclude-standard -- '**/pom.xml' 'pom.xml')" ]]; then
+        echo "存在未暂存的新 POM，拒绝自动生成 SBOM" >&2
+        return 1
+      fi
+      if ! ./mvnw -q -P compliance license:aggregate-add-third-party \
+        cyclonedx:makeAggregateBom -DskipTests; then
+        return 1
+      fi
+      if ! cp target/bom.json docs/compliance/sbom.json; then
+        return 1
+      fi
+      if ! git add -- docs/compliance/sbom.json; then
+        return 1
+      fi
+      bash scripts/ci/check-license-compliance.sh --reuse-generated --check-tracked-sbom
+    }
+    gate_run PRE_COMMIT_SBOM_SYNC "SBOM 与许可证自动同步" sync_maven_compliance_snapshot
+  fi
   gate_run PRE_COMMIT_DEPENDENCY_BOUNDARIES "Maven 模块依赖边界" \
     "$PYTHON_BIN" scripts/ci/check-dependency-boundaries.py
 fi

@@ -76,7 +76,7 @@ class ChangePrecheckPlanTest(unittest.TestCase):
     def test_new_module_change_routes_dependency_and_maven_gates(self) -> None:
         result = MODULE.plan(["new-module/pom.xml"])
         self.assertIn("PRE_COMMIT_DEPENDENCY_BOUNDARIES", gate_ids(result["commit_gates"]))
-        self.assertIn("docs/compliance/sbom.json", gate_ids(result["generated_artifacts"]))
+        self.assertNotIn("docs/compliance/sbom.json", gate_ids(result["generated_artifacts"]))
 
     def test_rename_keeps_java_gates_for_added_path(self) -> None:
         result = MODULE.plan(
