@@ -62,6 +62,8 @@ jobs:
     outputs:
       docs-only: ${{ steps.scope.outputs.docs-only }}
       workflow-only: ${{ steps.scope.outputs.workflow-only }}
+      java-main: ${{ steps.scope.outputs.java-main }}
+      ci-policy: ${{ steps.scope.outputs.ci-policy }}
       unit-required: ${{ steps.scope.outputs.unit-required }}
       unit-a-required: ${{ steps.scope.outputs.unit-a-required }}
       unit-b1-required: ${{ steps.scope.outputs.unit-b1-required }}
@@ -290,12 +292,12 @@ jobs:
         run: bash scripts/ci/run-gate.sh PR_GATE_COLLECTION_TEST "门禁失败汇总自测" -- bash scripts/ci/tests/test-gate-result-collection.sh
 
       - name: Verify runtime UTF-8 configuration
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.sdk == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.sdk == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_INFRASTRUCTURE_UTF8 "基础设施 UTF-8 配置" -- python3 scripts/ci/check-infrastructure-utf8.py
 
       - name: Install squawk + oasdiff (迁移/契约守护工具)
-        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: |
           npm ci --prefix .github/ci-tools --ignore-scripts --no-audit --no-fund
@@ -315,35 +317,35 @@ jobs:
           echo "GUARD_BASE=origin/${BASE}" >> "$GITHUB_ENV"
 
       - name: Validate KAFKA_TOPICS sync (.env.example ↔ BatchTopics.java)
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # CI 没有 .env.prod / .env.local（均 gitignored），使用版本化的
         # .env.example 作为权威模板；本地也默认校验该文件。
         run: bash scripts/ci/run-gate.sh PR_KAFKA_TOPICS "Kafka topic 配置同步" -- bash scripts/ci/validate-kafka-topics.sh .env.example
 
       - name: Validate Flyway schema (parse + checksum drift detection)
-        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_FLYWAY_SCHEMA "Flyway 迁移静态校验" -- bash scripts/ci/validate-flyway-schema.sh
 
       - name: Verify generated dicts in sync
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_ERROR_CODE_DICTIONARY "错误码字典同步" -- python3 scripts/codegen/gen-error-codes-dict.py --check
 
       - name: Verify yml ↔ docker-compose default sync
-        if: needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_CONFIG_DEFAULTS_SYNC "配置默认值同步" -- python3 scripts/ci/check-config-defaults-sync.py --check
 
       - name: Verify tracked env files are shell-safe
-        if: needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # .env.example 会被 CI 复制成 .env.local 并由本地脚本 source;含空格的值必须加引号。
         run: bash scripts/ci/run-gate.sh PR_ENV_FILE_SHELL_SAFETY "环境文件 Shell 安全" -- python3 scripts/ci/check-env-file-shell-safety.py
 
       - name: Verify hardcoded runtime configuration boundaries
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_RUNTIME_CONFIG_BOUNDARIES "运行时配置集中管理" -- bash scripts/ci/check-hardcoded-runtime-config.sh
 
@@ -494,32 +496,32 @@ jobs:
         run: bash scripts/ci/run-gate.sh PR_DOC_TIMESTAMP_POLICY "文档日期命名策略" -- python3 scripts/ci/check-doc-timestamp-policy.py
 
       - name: Validate feature switch registry
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_FEATURE_SWITCH_REGISTRY "功能开关注册表" -- python3 scripts/ci/check-feature-switch-registry.py
 
       - name: Verify environment variable governance
-        if: needs.changes.outputs.config == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.config == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_ENV_VARIABLE_GOVERNANCE "环境变量治理" -- python3 scripts/ci/check-env-variable-governance.py
 
       - name: Verify configuration governance registry
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_CONFIG_GOVERNANCE "配置治理注册表" -- python3 scripts/ci/check-config-governance.py
 
       - name: Verify platform DB grant manifests
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_PLATFORM_WORKER_GRANTS "平台库授权清单同步" -- python3 scripts/db/generate-platform-worker-grants.py
 
       - name: Verify platform DB credentials rendering
-        if: needs.changes.outputs.helm == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.helm == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_HELM_WORKER_DB_CREDENTIALS "平台库独立凭据渲染" -- python3 -m unittest scripts/ci/tests/test_helm_worker_platform_db_credentials.py scripts/ci/tests/test_helm_control_plane_platform_db_credentials.py
 
       - name: Enforce no new direct config key access (baseline)
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 阶段 1（CFGKEY-3）：只拦截新增高风险 PROJECT_CONFIG / SECRET_CONFIG 直接读取；
         # 历史存量走 docs/governance/direct-config-key-access-baseline.txt，不因已有命中阻断无关 PR。
@@ -527,22 +529,22 @@ jobs:
         run: bash scripts/ci/run-gate.sh PR_DIRECT_CONFIG_KEY_BASELINE "直接配置 Key 增量拦截" -- python3 scripts/ci/check-direct-config-key-access.py --check-baseline docs/governance/direct-config-key-access-baseline.txt
 
       - name: Verify Helm env switch sync
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_HELM_ENV_SYNC "Helm 环境变量同步" -- python3 scripts/ci/check-helm-env-sync.py
 
       - name: Verify production Helm overlay safety
-        if: needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_PRODUCTION_HELM_OVERLAY "生产 Helm overlay 安全" -- python3 scripts/ci/check-production-overlay-safety.py
 
       - name: Verify production capacity governance automation
-        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_PRODUCTION_CAPACITY_GOVERNANCE "生产容量治理自动化" -- python3 scripts/ci/check-production-capacity-governance.py
 
       - name: Verify application governance contract
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_APPLICATION_GOVERNANCE "应用治理契约" -- python3 scripts/ci/check-application-governance.py
 
@@ -616,56 +618,56 @@ jobs:
       # Java 可读性快照 docs/stats/java-readability-inventory.md 由每日定时工作流 refresh-repo-stats.yml 自动刷新，不再阻断业务 PR。
 
       - name: Verify Console controller ↔ OpenAPI route sync
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 拦 BE 加 controller 端点但漏更 docs/api/console-api.openapi.yaml 的漂移。
         run: bash scripts/ci/run-gate.sh PR_CONSOLE_OPENAPI_PATHS "Console controller 与 OpenAPI 路由同步" -- python3 scripts/ci/check-console-openapi-paths.py
 
       - name: Verify API field naming
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh --group contract PR_API_FIELD_NAMING "API 字段 camelCase 命名" -- python3 scripts/ci/check-api-field-naming.py
 
       - name: Test API field naming checker
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh --group contract PR_API_FIELD_NAMING_TEST "API 字段命名门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_api_field_naming.py
 
       - name: Verify key literal boundaries
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh --group contract PR_KEY_LITERALS "Redis/MDC/Header/Map 字面量边界" -- python3 scripts/ci/check-key-literals.py
 
       - name: Test key literal boundary checker
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh --group contract PR_KEY_LITERALS_TEST "Key 字面量边界门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_key_literals.py
 
       - name: Verify SQL/config placement boundaries
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_SQL_CONFIG_BOUNDARIES "SQL 与配置边界" -- bash scripts/ci/check-sql-config-boundaries.sh
 
       - name: No positional INSERT...SELECT * in mappers
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 拦「insert into archive.x_archive select *」位置式归档复制:列顺序漂移会静默错位
         # (ArchiveSchemaDriftCheck 只比对列名集合不比顺序)。必须用显式列名。
         run: bash scripts/ci/run-gate.sh PR_NO_POSITIONAL_INSERT_SELECT_STAR "禁止位置式 INSERT SELECT *" -- python3 scripts/ci/check-no-positional-insert-select-star.py
 
       - name: Limit MyBatis generated keys to the id column
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_MYBATIS_GENERATED_KEYS "MyBatis generated key 列限制" -- python3 scripts/ci/check-mybatis-generated-key-columns.py
 
       - name: No JDK preview flags in prod build/run config
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 拦 JDK preview 启用标记进入生产构建/运行(load-tests benchmark 豁免)。脚本内有详细说明。
         run: bash scripts/ci/run-gate.sh PR_NO_ENABLE_PREVIEW "禁止生产启用 JDK preview" -- bash scripts/ci/check-no-enable-preview.sh
 
       - name: No Map/List/Set.of swallowing nullable getMessage()
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 拦不可变工厂 Map.of/List.of/Set.of 直接吞裸 e.getMessage()(契约可 null)——
         # 值为 null 时 NPE 把干净 4xx 掩盖成 500(实锤 #752 / 388e43e39)。脚本内含自测,
@@ -673,7 +675,7 @@ jobs:
         run: bash scripts/ci/run-gate.sh PR_MAPOF_NULL_VALUES "不可变集合空值风险" -- python3 scripts/ci/check-mapof-null-values.py
 
       - name: Verify pipeline summary key contract
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 拦两类「编译通过、CI 全绿、运行时静默」的键漂移:
         #   1) skippedStageCarryForwardKeys() 的回灌键不在 buildOutputSummary() 写入键内
@@ -684,7 +686,7 @@ jobs:
         run: bash scripts/ci/run-gate.sh PR_PIPELINE_SUMMARY_KEYS "Pipeline 摘要键契约" -- python3 scripts/ci/check-pipeline-summary-keys.py
 
       - name: Test pipeline summary key contract checker
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_PIPELINE_SUMMARY_KEYS_TEST "Pipeline 摘要键契约门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_pipeline_summary_keys.py
 
@@ -700,7 +702,7 @@ jobs:
         run: bash scripts/ci/run-gate.sh PR_TEST_CONVENTIONS_TEST "测试代码约定门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_test_conventions.py
 
       - name: Enforce centralized empty checks
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 只检查本 PR 新增的生产 Java 行，历史遗留由专项迁移逐步收口；从此禁止新增
         # == null / != null / isEmpty / isBlank 等零散判断，统一使用 EmptyChecks。
@@ -742,34 +744,34 @@ jobs:
         run: bash scripts/ci/run-gate.sh PR_INTEGRATION_TEST_COVERAGE "集成测试覆盖" -- python3 scripts/ci/check-integration-test-coverage.py
 
       - name: Migration safety lint (squawk, diff-only)
-        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 只扫本 PR 新增/改动的 db/migration,拦危险 DDL(DROP COLUMN / 改类型 / 加 UNIQUE 长锁等)。
         run: bash scripts/ci/run-gate.sh PR_MIGRATION_SAFETY "数据库迁移安全" -- bash scripts/ci/check-migration-safety.sh "$GUARD_BASE"
 
       - name: Database comment coverage (diff-only)
-        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 新建业务表及状态/策略/载荷/幂等等关键字段必须在同一迁移声明注释；历史基线见审计文档。
         run: bash scripts/ci/run-gate.sh PR_DB_COMMENT_COVERAGE "数据库注释覆盖" -- bash scripts/ci/check-db-comment-coverage.sh "$GUARD_BASE"
 
       - name: New table schema documentation (diff-only)
-        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_NEW_TABLE_DOC_COVERAGE "新增数据库表文档登记" -- python3 scripts/ci/check-new-table-doc-coverage.py --base "$GUARD_BASE"
 
       - name: Test new table documentation guard
-        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_NEW_TABLE_DOC_COVERAGE_TEST "新增数据库表文档守卫测试" -- python3 -m unittest scripts/ci/tests/test_check_new_table_doc_coverage.py
 
       - name: Required Java architecture documentation
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_REQUIRED_JAVA_DOCS "Java 架构文档完整性" -- bash scripts/ci/check-required-java-docs.sh
 
       - name: Database destructive SQL safety
-        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         # 检查 db / sim / local / load-tests SQL 的 DROP、TRUNCATE、DELETE 和约束变更风险声明。
         run: bash scripts/ci/run-gate.sh PR_DB_SCRIPTS_SAFETY "数据库脚本安全" -- bash scripts/ci/check-db-scripts-safety.sh

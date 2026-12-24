@@ -21,6 +21,12 @@ outputs:
   workflow-only:
     description: Whether every changed file is a GitHub Actions workflow definition
     value: ${{ steps.scope.outputs.workflow-only }}
+  java-main:
+    description: Whether production Java sources, quality rules, or Maven build inputs changed
+    value: ${{ steps.scope.outputs.java-main }}
+  ci-policy:
+    description: Whether CI scripts, shared actions, or governance contracts changed (excludes workflow-only)
+    value: ${{ steps.scope.outputs.ci-policy }}
   unit-required:
     description: Whether the Maven unit reactor is required
     value: ${{ steps.scope.outputs.unit-required }}
