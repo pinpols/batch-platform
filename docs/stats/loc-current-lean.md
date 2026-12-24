@@ -1,21 +1,21 @@
 # 精简代码量统计 — 当前快照
 
-> 口径：git 跟踪文件；排除 `docs/`、构建产物、生成物、依赖目录和 Flyway migration；主指标为 **Lean logical LOC**，用语句/块/配置项计数削弱格式化换行带来的膨胀。生成来源：HEAD `f85a5862f`。
+> 口径：git 跟踪文件；排除 `docs/`、构建产物、生成物、依赖目录和 Flyway migration；主指标为 **Lean logical LOC**，用语句/块/配置项计数削弱格式化换行带来的膨胀。生成来源：HEAD `5acba104b`。
 
 ## 总览
 
 | Files | Physical LOC | Lean logical LOC | Lean/Physical |
 |---:|---:|---:|---:|
-| 6,707 | 889,612 | 471,193 | 53.0% |
+| 6,707 | 889,616 | 471,194 | 53.0% |
 
 ## 按用途
 
 | Group | Files | Physical LOC | Lean logical LOC | Lean/Physical |
 |---|---:|---:|---:|---:|
-| test | 2,067 | 441,140 | 242,148 | 54.9% |
+| test | 2,067 | 441,142 | 242,148 | 54.9% |
 | prod | 3,698 | 352,976 | 169,559 | 48.0% |
 | script | 762 | 75,929 | 46,731 | 61.5% |
-| config | 68 | 10,607 | 7,941 | 74.9% |
+| config | 68 | 10,609 | 7,942 | 74.9% |
 | infra-config | 35 | 6,296 | 4,575 | 72.7% |
 | sql | 77 | 2,664 | 239 | 9.0% |
 
@@ -23,11 +23,11 @@
 
 | Language | Files | Physical LOC | Lean logical LOC | Lean/Physical |
 |---|---:|---:|---:|---:|
-| Java | 5,090 | 689,533 | 369,493 | 53.6% |
+| Java | 5,090 | 689,535 | 369,493 | 53.6% |
 | Python | 386 | 61,402 | 33,915 | 55.2% |
 | Shell | 222 | 37,979 | 30,232 | 79.6% |
 | YAML | 111 | 16,005 | 12,489 | 78.0% |
-| XML | 227 | 32,992 | 9,752 | 29.6% |
+| XML | 227 | 32,994 | 9,753 | 29.6% |
 | TypeScript | 42 | 8,942 | 4,743 | 53.0% |
 | Rust | 24 | 10,096 | 3,621 | 35.9% |
 | Properties | 5 | 3,211 | 2,671 | 83.2% |
@@ -39,7 +39,7 @@
 
 | File | Group | Language | Physical LOC | Lean logical LOC |
 |---|---|---|---:|---:|
-| `batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkflowOccurrenceCatchUpApprovalE2eIT.java` | test | Java | 7,470 | 3,288 |
+| `batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkflowOccurrenceCatchUpApprovalE2eIT.java` | test | Java | 7,472 | 3,288 |
 | `batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/integration/JobNodeDispatchIntegrationTest.java` | test | Java | 6,259 | 2,816 |
 | `batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkerReportLostAfterBusinessCommitE2eIT.java` | test | Java | 4,851 | 2,614 |
 | `batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/integration/BatchDayMetricsMapperIntegrationTest.java` | test | Java | 3,611 | 1,790 |
