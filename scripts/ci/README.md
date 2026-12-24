@@ -1074,7 +1074,7 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 | [check-required-java-docs.sh](check-required-java-docs.sh) | Java 架构文档完整性。 |
 | [check-sbom-sync.sh](check-sbom-sync.sh) | SBOM 依赖快照同步。 |
 | [check-schema-governance-assets.py](check-schema-governance-assets.py) | 校验数据库结构治理巡检入口、SQL 资产和文档索引的一致性。 |
-| [check-script-governance.py](check-script-governance.py) | 检查脚本头注释、脚本索引与 CI 工作流索引。 |
+| [check-script-governance.py](check-script-governance.py) | 检查脚本头注释、脚本索引、CI 工作流索引与脚本语言白名单（仅允许 `.py`/`.sh`/`.sql` 及数据后缀与存量例外）。 |
 | [check-sdk-config-env-parity.py](check-sdk-config-env-parity.py) | SDK 配置环境一致性。 |
 | [check-sdk-runtime-alignment.py](check-sdk-runtime-alignment.py) | SDK 与前端运行时版本对齐。 |
 | [check-shell-portability.py](check-shell-portability.py) | Shell Bash 3.2 / Linux 可移植性（合并检查）。 |
