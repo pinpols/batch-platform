@@ -1,0 +1,54 @@
+name: Platform / Refresh repo stats snapshots
+
+on:
+  schedule:
+    # 每日 03:00 UTC 在 main 上生成代码量与 Java 可读性趋势报表并归档为 CI Artifact，
+    # 不回写 Git、不开机器人 PR，彻底避免热点统计文件争抢与 Git 历史膨胀。
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-repo-stats
+  cancel-in-progress: false
+
+jobs:
+  refresh-stats:
+    name: Platform / Repo stats report
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up pinned Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+
+      - name: Generate LOC and Java readability reports
+        shell: bash
+        run: |
+          set -euo pipefail
+          out_dir="${RUNNER_TEMP}/repo-stats"
+          mkdir -p "$out_dir"
+          python3 scripts/dev/lean-loc-report.py --write "${out_dir}/loc-current-lean.md"
+          python3 scripts/ci/report-java-readability-inventory.py --output "${out_dir}/java-readability-inventory.md"
+          {
+            echo "## 每日代码量与 Java 可读性趋势报表"
+            echo ""
+            cat "${out_dir}/loc-current-lean.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload repo stats artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: repo-stats-${{ github.run_id }}
+          path: ${{ runner.temp }}/repo-stats/*.md
+          retention-days: 90

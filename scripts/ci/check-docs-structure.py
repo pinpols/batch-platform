@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 LINK = re.compile(r"!?\[[^\]]*]\(([^)]+)\)")
 SKIP_SCHEMES = ("http://", "https://", "mailto:", "codex:", "#")
-INDEX_EXEMPT_PARTS: set[str] = set()
+# docs/changelog.d/ 存放每 PR 独立的变更日志片段，免于集中登记到目录 README 以消除跨 PR 冲突热点。
+INDEX_EXEMPT_PARTS: set[str] = {"changelog.d"}
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*$")
 ROOT_README_REQUIRED_REFERENCES = (
     "docs/README.md",

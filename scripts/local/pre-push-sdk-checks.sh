@@ -296,8 +296,10 @@ if [[ -n "$CHANGED_RELEASE_SENSITIVE" ]] && decision PRE_PUSH_CHANGELOG_SYNC "Ch
   fi
 fi
 
+# Java 可读性清单 docs/stats/java-readability-inventory.md 已解耦至每日定时工作流 refresh-repo-stats.yml 自动刷新；
+# 本地默认跳过，避免并行 Java 分支在统计清单上互相冲突（显式设置 PRE_PUSH_INCLUDE_STATS=1 可启用）。
 READABILITY_INVENTORY="docs/stats/java-readability-inventory.md"
-if [[ -n "$CHANGED_JAVA" || "$CHANGED_FILES" == *"$READABILITY_INVENTORY"* ]] && decision PRE_PUSH_READABILITY_INVENTORY "Java 可读性清单同步"; then
+if [[ "${PRE_PUSH_INCLUDE_STATS:-0}" == "1" ]] && [[ -n "$CHANGED_JAVA" || "$CHANGED_FILES" == *"$READABILITY_INVENTORY"* ]] && decision PRE_PUSH_READABILITY_INVENTORY "Java 可读性清单同步"; then
   if [[ -f "scripts/ci/report-java-readability-inventory.py" && -f "$READABILITY_INVENTORY" ]]; then
     readability_start=$SECONDS
     # 仅在当前工作树检出待推提交且清单无本地修改时回写。
@@ -684,7 +686,8 @@ run_maven_checks() {
   if [[ -n "$CHANGED_JAVA_GOVERNANCE" ]]; then
     local gov_start=$SECONDS
     if (cd "$worktree" && BATCH_GOVERNANCE_BASE_SHA="$BASE_REF" BATCH_GOVERNANCE_INCREMENTAL="${governance_incremental}" \
-        BATCH_GOVERNANCE_LOCAL=1 bash scripts/ci/run-java-governance-tests.sh); then
+        BATCH_GOVERNANCE_LOCAL=1 BATCH_GOVERNANCE_CHANGED_FILES="$CHANGED_FILES" \
+        bash scripts/ci/run-java-governance-tests.sh); then
       governance_passed=1
       gate_record_stat PASS PRE_PUSH_JAVA_GOVERNANCE "Java 架构与约定守卫" governance enforce 0 "$((SECONDS - gov_start))"
       gate_result PASS PRE_PUSH_JAVA_GOVERNANCE "Java 架构与约定守卫" 0 governance enforce

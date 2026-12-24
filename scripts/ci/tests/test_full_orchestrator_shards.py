@@ -11,8 +11,14 @@ ROOT = Path(__file__).resolve().parents[3]
 class FullOrchestratorShardsTest(unittest.TestCase):
     def test_long_classes_exist_once_and_are_used_for_both_selections(self):
         names = (ROOT / 'scripts/ci/test-shards/full-orchestrator-heavy.txt').read_text().splitlines()
+        names_a = (ROOT / 'scripts/ci/test-shards/full-orchestrator-heavy-a.txt').read_text().splitlines()
+        names_b = (ROOT / 'scripts/ci/test-shards/full-orchestrator-heavy-b.txt').read_text().splitlines()
         self.assertTrue(names)
+        self.assertTrue(names_a)
+        self.assertTrue(names_b)
         self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(set(), set(names_a) & set(names_b))
+        self.assertEqual(set(names), set(names_a) | set(names_b))
         sources = [source for module in ('batch-orchestrator', 'batch-worker/core', 'sdk/java/core',
                                         'sdk/java/spring', 'sdk/java/testkit')
                    for source in (ROOT / module / 'src/test/java').rglob('*.java')]
@@ -22,22 +28,29 @@ class FullOrchestratorShardsTest(unittest.TestCase):
                                                    f.read_text(encoding='utf-8'))) for f in sources), name)
         workflow = (ROOT / '.github/workflows/full-ci-gate.yml').read_text(encoding='utf-8')
         main = workflow.split('  unit-it-a-main:\n', 1)[1].split('  unit-it-a-heavy:\n', 1)[0]
-        heavy = workflow.split('  unit-it-a-heavy:\n', 1)[1].split('  unit-it-a:\n', 1)[0]
+        heavy_a = workflow.split('  unit-it-a-heavy:\n', 1)[1].split('  unit-it-a-heavy-b:\n', 1)[0]
+        heavy_b = workflow.split('  unit-it-a-heavy-b:\n', 1)[1].split('  unit-it-a:\n', 1)[0]
         self.assertIn("sed 's/^/!/' scripts/ci/test-shards/full-orchestrator-heavy.txt", main)
-        self.assertIn('paste -sd, scripts/ci/test-shards/full-orchestrator-heavy.txt', heavy)
-        self.assertIn('-Dsurefire.failIfNoSpecifiedTests=true', heavy)
+        self.assertIn('paste -sd, scripts/ci/test-shards/full-orchestrator-heavy-a.txt', heavy_a)
+        self.assertIn('paste -sd, scripts/ci/test-shards/full-orchestrator-heavy-b.txt', heavy_b)
+        self.assertIn('-Dsurefire.failIfNoSpecifiedTests=true', heavy_a)
+        self.assertIn('-Dsurefire.failIfNoSpecifiedTests=true', heavy_b)
 
     def test_join_rejects_incomplete_shards_and_requires_both_coverage_files(self):
         workflow = (ROOT / '.github/workflows/full-ci-gate.yml').read_text(encoding='utf-8')
         join = workflow.split('  unit-it-a:\n', 1)[1].split('  # ===', 1)[0]
-        self.assertIn('needs: [unit-it-a-main, unit-it-a-heavy]', join)
-        guard = '[[ "$MAIN_RESULT" == "success" && "$HEAVY_RESULT" == "success" ]]'
+        self.assertIn('needs: [unit-it-a-main, unit-it-a-heavy, unit-it-a-heavy-b]', join)
+        guard = '[[ "$MAIN_RESULT" == "success" && "$HEAVY_RESULT" == "success" && "$HEAVY_B_RESULT" == "success" ]]'
         self.assertIn(guard, join)
         for main in ('success', 'failure', 'skipped', 'cancelled'):
             for heavy in ('success', 'failure', 'skipped', 'cancelled'):
-                result = subprocess.run(['bash', '-c', guard], env={'MAIN_RESULT': main, 'HEAVY_RESULT': heavy})
-                self.assertEqual(main == heavy == 'success', result.returncode == 0)
-        for name in ('main', 'heavy'):
+                for heavy_b in ('success', 'failure'):
+                    result = subprocess.run(
+                        ['bash', '-c', guard],
+                        env={'MAIN_RESULT': main, 'HEAVY_RESULT': heavy, 'HEAVY_B_RESULT': heavy_b},
+                    )
+                    self.assertEqual(main == heavy == heavy_b == 'success', result.returncode == 0)
+        for name in ('main', 'heavy', 'heavy-b'):
             self.assertIn(f'ci-jacoco-shards/{name}/jacoco.exec', join)
         self.assertIn('jacoco:merge@merge-ci-shards', join)
         self.assertIn('jacoco:check@check jacoco:report', join)

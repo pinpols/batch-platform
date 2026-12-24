@@ -1,0 +1,48 @@
+name: Platform / Stale PR cleanup
+
+on:
+  schedule:
+    # 每日 04:00 UTC 巡检长期无活动的陈旧 PR（14 天打标提醒，再过 14 天自动关闭）。
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '仅打印将执行的动作，不实际打标或关闭 PR（手动触发默认开启预演）'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stale-prs
+  cancel-in-progress: false
+
+jobs:
+  stale-prs:
+    name: Platform / Manage stale PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: |
+            scripts/ci/manage-stale-prs.py
+          persist-credentials: false
+
+      - name: Run stale PR triage
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY" --stale-days 14 --close-days 14)
+          if [[ "$DRY_RUN" == "true" ]]; then
+            args+=(--dry-run)
+          fi
+          python3 scripts/ci/manage-stale-prs.py "${args[@]}"
