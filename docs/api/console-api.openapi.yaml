@@ -2,10 +2,8 @@ openapi: 3.1.0
 info:
   title: Batch Platform Console API
   version: 0.1.0
-  x-last-updated: "2026-12-24"
+  x-last-updated: "2026-12-03"
   x-changelog:
-    - date: "2026-12-24"
-      summary: "ConsoleAtomicTaskConfigController、ConsoleAuthController#login 与 ConsoleReportExcelController 其余 3 个 @ModelAttribute 导出入口补齐 @Valid / @Size 基础边界校验；HTTP 路径与请求/响应 schema 不变。"
     - date: "2026-12-03"
       summary: "修正 Console 认证文档，声明 HttpOnly JWT Cookie、写请求 CSRF 和 EventSource 一次性票据。"
     - date: "2026-11-29"
@@ -898,6 +896,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommonResponseConsoleOpsSummaryResponse'
+  /api/console/ops/platform-overview:
+    get:
+      tags: [Ops]
+      summary: Get platform-wide multi-tenant overview (ROLE_ADMIN / ROLE_AUDITOR only)
+      operationId: getConsolePlatformOverview
+      responses:
+        '200':
+          description: Platform multi-tenant overview payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseConsolePlatformOverviewResponse'
+        '403':
+          description: Forbidden for tenant-scoped roles
   /api/console/ops/atomic-runtime-status:
     get:
       tags: [Ops]
@@ -15437,6 +15449,13 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/ConsoleOpsSummaryResponse'
+    CommonResponseConsolePlatformOverviewResponse:
+      allOf:
+        - $ref: '#/components/schemas/CommonResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ConsolePlatformOverviewResponse'
     CommonResponseConsoleWorkerRegistryResponse:
       allOf:
         - $ref: '#/components/schemas/CommonResponseBase'
@@ -20468,6 +20487,152 @@ components:
         - traceId
         - changeSummaryJson
         - createdAt
+    ConsolePlatformOverviewTenantItem:
+      type: object
+      required:
+        - tenantId
+        - tenantName
+        - status
+        - healthLevel
+        - bizDateTotalJobs
+        - completedJobs
+        - runningJobs
+        - waitingJobs
+        - notStartedJobs
+        - failedJobs
+        - slaBreaches
+        - completionRate
+        - openAlerts
+        - criticalAlerts
+        - pendingApprovals
+        - outboxDeliveryFailures
+      properties:
+        tenantId:
+          type: string
+        tenantName:
+          type: string
+        status:
+          type: string
+        healthLevel:
+          type: string
+          enum: [CRITICAL, WARNING, HEALTHY, INACTIVE]
+        activeBizDate:
+          type: string
+          format: date
+          nullable: true
+        bizDateTotalJobs:
+          type: integer
+          format: int64
+        completedJobs:
+          type: integer
+          format: int64
+        runningJobs:
+          type: integer
+          format: int64
+        waitingJobs:
+          type: integer
+          format: int64
+        notStartedJobs:
+          type: integer
+          format: int64
+        failedJobs:
+          type: integer
+          format: int64
+        slaBreaches:
+          type: integer
+          format: int64
+        completionRate:
+          type: integer
+          format: int32
+        openAlerts:
+          type: integer
+          format: int64
+        criticalAlerts:
+          type: integer
+          format: int64
+        pendingApprovals:
+          type: integer
+          format: int64
+        outboxDeliveryFailures:
+          type: integer
+          format: int64
+    ConsolePlatformOverviewResponse:
+      type: object
+      required:
+        - generatedAt
+        - totalTenants
+        - activeTenants
+        - criticalTenants
+        - warningTenants
+        - healthyTenants
+        - totalJobsToday
+        - completedJobsToday
+        - runningJobs
+        - failedJobs
+        - slaBreaches
+        - openAlerts
+        - criticalAlerts
+        - pendingApprovals
+        - onlineWorkers
+        - drainingWorkers
+        - offlineWorkers
+        - tenants
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        totalTenants:
+          type: integer
+          format: int32
+        activeTenants:
+          type: integer
+          format: int32
+        criticalTenants:
+          type: integer
+          format: int32
+        warningTenants:
+          type: integer
+          format: int32
+        healthyTenants:
+          type: integer
+          format: int32
+        totalJobsToday:
+          type: integer
+          format: int64
+        completedJobsToday:
+          type: integer
+          format: int64
+        runningJobs:
+          type: integer
+          format: int64
+        failedJobs:
+          type: integer
+          format: int64
+        slaBreaches:
+          type: integer
+          format: int64
+        openAlerts:
+          type: integer
+          format: int64
+        criticalAlerts:
+          type: integer
+          format: int64
+        pendingApprovals:
+          type: integer
+          format: int64
+        onlineWorkers:
+          type: integer
+          format: int64
+        drainingWorkers:
+          type: integer
+          format: int64
+        offlineWorkers:
+          type: integer
+          format: int64
+        tenants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsolePlatformOverviewTenantItem'
     ConsoleOpsSummaryResponse:
       type: object
       properties:
