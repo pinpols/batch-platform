@@ -17,7 +17,7 @@
 | 前端包管理 | npm lockfile | `../batch-console/package-lock.json` | CI 使用 `npm ci`，禁止混用 yarn/pnpm lockfile |
 | Python SDK | Python 3.12+ | `sdk/python/pyproject.toml`、`uv.lock`、CI | CI 覆盖最低版本 3.12 和当前稳定版 3.14；async-only |
 | Go SDK | Go 1.26+ | `sdk/go/go.mod`、CI | CI 覆盖 1.26 和 1.27；core 与 Kafka nested module 分离 |
-| Rust SDK 核心 | Rust 1.75+ | `sdk/rust/Cargo.toml` | edition 2021；默认 feature、零运行时依赖 |
+| Rust SDK 核心 | Rust 1.85+ | `sdk/rust/Cargo.toml` | edition 2021；默认 feature、零运行时依赖 |
 | Rust SDK HTTP/Kafka 适配器 | Rust 1.88+ | 锁定依赖树、CI stable | `http`/`kafka` 为可选 feature；真链路使用此档 |
 | TypeScript SDK | Node 22.x 和 24.x | `sdk/typescript/package.json`、CI | `engines.node` 为 `^22 || ^24`；CI 覆盖最低和当前 LTS 线 |
 | PostgreSQL | 本地/Compose 17；发布兼容下限需按 migration gate 证明 | `.env.example`、Compose、发布 runbook | 新能力以 PG 17 验证；不能把“理论兼容下限”当作当前实测基线 |

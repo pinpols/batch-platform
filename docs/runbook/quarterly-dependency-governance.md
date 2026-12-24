@@ -18,7 +18,7 @@
 2. 阅读对应 workflow run 的 Actions Summary 和 artifact，按“可利用安全漏洞 → 运行时 patch → 构建/测试工具 patch → minor → major”排序。
 3. 一次只形成一张人工 PR。语义跨度过大的 major、JDK/Spring Boot 基线或数据库主版本升级另立决策，不强行捆绑。
 4. Maven、Actions、Python、Node、Rust 和 Docker 必须使用各自锁定机制；Docker 使用可读 tag 加不可变 digest，外部 Action 使用 40 位提交 SHA，Node 包由 `package-lock.json` 的 integrity 锁定，Python CI 工具由 `uv.lock` 的哈希锁定，Rust crate 由 `Cargo.lock` 和 crates.io checksum 锁定。
-5. Node/Rust 需区分兼容范围与执行基线：兼容矩阵继续覆盖 Node 22/24 和 Rust core MSRV 1.75，日常发布基线分别由 `.node-version`/`.nvmrc` 与 `rust-toolchain.toml` 固定到精确 patch，季度治理时统一提升。
+5. Node/Rust 需区分兼容范围与执行基线：兼容矩阵继续覆盖 Node 22/24 和 Rust core MSRV 1.85，日常发布基线分别由 `.node-version`/`.nvmrc` 与 `rust-toolchain.toml` 固定到精确 patch，季度治理时统一提升。
 6. Maven 依赖变化后重新生成 `docs/compliance/sbom.json`，运行许可证、漏洞、Action pin、workflow lint 和适用模块测试。
 7. PR Gate 全绿后人工评审；合入后跟踪 Full Gate、CodeQL 和 Scorecard。只有后续完整扫描不再报告旧项，GitHub 才会自动将告警标为 fixed。
 
