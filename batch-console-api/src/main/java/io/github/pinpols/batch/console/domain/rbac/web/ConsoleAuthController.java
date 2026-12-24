@@ -40,6 +40,7 @@ import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
 /** 控制台认证 REST：签发 JWT、查询当前登录主体信息。 */
 @RestController
@@ -71,7 +72,7 @@ public class ConsoleAuthController {
     @PostMapping("/login")
     @AuditAction(action = "auth.login", aggregateType = "auth", aggregateId = "#request.username", recordParams = false)
     public CommonResponse<ConsoleAuthTokenResponse> login(
-            @RequestBody ConsoleLoginRequest request, HttpServletResponse response) {
+            @Valid @RequestBody ConsoleLoginRequest request, HttpServletResponse response) {
         ConsoleAuthTokenResponse body = authApplicationService.login(request);
         tokenCookieWriter.write(body, response);
         return responseFactory.success(body.withoutToken());

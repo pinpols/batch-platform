@@ -2,8 +2,10 @@ openapi: 3.1.0
 info:
   title: Batch Platform Console API
   version: 0.1.0
-  x-last-updated: "2026-12-03"
+  x-last-updated: "2026-12-24"
   x-changelog:
+    - date: "2026-12-24"
+      summary: "ConsoleAtomicTaskConfigController、ConsoleAuthController#login 与 ConsoleReportExcelController 其余 3 个 @ModelAttribute 导出入口补齐 @Valid / @Size 基础边界校验；HTTP 路径与请求/响应 schema 不变。"
     - date: "2026-12-03"
       summary: "修正 Console 认证文档，声明 HttpOnly JWT Cookie、写请求 CSRF 和 EventSource 一次性票据。"
     - date: "2026-11-29"
