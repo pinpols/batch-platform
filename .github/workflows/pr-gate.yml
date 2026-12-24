@@ -1045,10 +1045,30 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Compute shard input hash (a-main)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard a-main --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ci-coverage/a-main
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
 
       - name: Run unit tests (orchestrator + worker-core + sdk×3)
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         # 先安装依赖闭包但不运行上游测试,再只测当前分片;避免 batch-common /
         # batch-test-support 的守卫与 Testcontainers 用例被多分片重复执行。
@@ -1062,10 +1082,12 @@ jobs:
             -fae -B
 
       - name: Run selected integration scenarios for coverage
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: bash scripts/ci/run-pr-coverage-integration.sh a
 
       - name: Generate coverage reports
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: |
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-orchestrator,batch-worker/core,sdk/java/core,sdk/java/spring,sdk/java/testkit -B
@@ -1077,6 +1099,19 @@ jobs:
             fi
           done
           test -f ci-coverage/a-main/batch-orchestrator/target/site/jacoco/jacoco.xml
+
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ci-coverage/a-main
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 01 覆盖率与测试报告。"
 
       - name: Upload primary coverage reports
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -1108,14 +1143,45 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Compute shard input hash (a-extra)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard a-extra --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            batch-orchestrator/target/site/jacoco/jacoco.xml
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
       - name: Install orchestrator dependencies
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-orchestrator -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
       - name: Run remaining orchestrator integration scenarios
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-pr-coverage-integration.sh a-extra
       - name: Generate orchestrator coverage report
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-orchestrator -B
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            batch-orchestrator/target/site/jacoco/jacoco.xml
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 02 覆盖率与测试报告。"
       - name: Upload orchestrator coverage report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1221,10 +1287,30 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Compute shard input hash (b1-main)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard b1-main --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ci-coverage/b1-main
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
 
       - name: Run unit tests (common + test-support + trigger + worker-process + worker-dispatch)
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: |
           MODULES="batch-common,batch-test-support,batch-trigger,batch-worker/process,batch-worker/dispatch"
@@ -1236,6 +1322,7 @@ jobs:
             -fae -B
 
       - name: Generate primary coverage reports
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: |
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-common,batch-trigger,batch-worker/process,batch-worker/dispatch -B
@@ -1245,6 +1332,20 @@ jobs:
             mkdir -p "ci-coverage/b1-main/$(dirname "$report")"
             cp "$report" "ci-coverage/b1-main/$report"
           done
+
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ci-coverage/b1-main
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 03 覆盖率与测试报告。"
+
       - name: Upload primary coverage reports
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1276,13 +1377,33 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Compute shard input hash (b1-extra)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard b1-extra --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ci-coverage/b1-extra
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
       - name: Install integration dependencies
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-common,batch-test-support,batch-trigger,batch-worker/process,batch-worker/dispatch -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
       - name: Run selected integration scenarios for coverage
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-pr-coverage-integration.sh b1
       - name: Generate integration coverage reports
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: |
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-common,batch-trigger,batch-worker/process,batch-worker/dispatch -B
@@ -1292,6 +1413,17 @@ jobs:
             mkdir -p "ci-coverage/b1-extra/$(dirname "$report")"
             cp "$report" "ci-coverage/b1-extra/$report"
           done
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ci-coverage/b1-extra
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 04 覆盖率与测试报告。"
       - name: Upload integration coverage reports
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1401,7 +1533,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Compute shard input hash (b2-workers)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard b2-workers --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            .ci-reuse-stamps/b2-workers.ok
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
         with:
           maven-cache-dependency-path: |
@@ -1411,6 +1562,7 @@ jobs:
             ${{ vars.CI_PR_WORKER_CENTRAL_MIRROR != 'false' && '.github/ci-maven-settings.xml' || '' }}
 
       - name: Run unit tests (worker-import + worker-export + worker-atomic)
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: |
           MODULES="batch-worker/import,batch-worker/export,batch-worker/atomic"
@@ -1426,10 +1578,12 @@ jobs:
             -fae -B
 
       - name: Run selected integration scenarios for coverage
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: bash scripts/ci/run-pr-coverage-integration.sh b2-workers
 
       - name: Verify changed-line coverage
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: |
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-worker/import,batch-worker/export,batch-worker/atomic -B
@@ -1438,6 +1592,25 @@ jobs:
           python3 scripts/ci/check-diff-coverage.py --base "$BASE" \
             --path batch-worker/import --path batch-worker/export \
             --path batch-worker/atomic
+
+      - name: Write verified shard stamp
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .ci-reuse-stamps
+          printf '%s\n' "${{ steps.shard-hash.outputs.hash }}" > .ci-reuse-stamps/b2-workers.ok
+
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            .ci-reuse-stamps/b2-workers.ok
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 05 测试与覆盖率结论。"
 
       - name: Upload Surefire Reports
         if: always()
@@ -1467,10 +1640,30 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Compute shard input hash (b2-console)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard b2-console --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            batch-console-api/target/site/jacoco/jacoco.xml
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
 
       - name: Run unit tests (console-api)
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: |
           MODULES="batch-console-api"
@@ -1482,6 +1675,7 @@ jobs:
             -fae -B
 
       - name: Run config and definition integration tests for coverage
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         # Console API 的高风险配置写入路径由真实 PostgreSQL/Testcontainers 集成测试覆盖；
         # 将其 JaCoCo 数据追加到单测结果，保持变更行 80% 门槛而不把整个慢速 IT 套件塞进 PR。
@@ -1492,7 +1686,21 @@ jobs:
             -Dspotless.check.skip=true -Dpmd.skip=true -fae -B
 
       - name: Generate Console coverage report
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-console-api -B
+
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            batch-console-api/target/site/jacoco/jacoco.xml
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 06a 覆盖率与测试报告。"
 
       - name: Upload Console coverage report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -1524,15 +1732,46 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Compute shard input hash (b2-console-delivery)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard b2-console-delivery --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            batch-console-api/target/site/jacoco/jacoco.xml
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
       - name: Install Console dependencies
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-console-api -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
       - name: Run selected Console integration scenarios for coverage
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: bash scripts/ci/run-pr-coverage-integration.sh b2-console
       - name: Generate Console coverage report
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-console-api -B
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            batch-console-api/target/site/jacoco/jacoco.xml
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 06b 覆盖率与测试报告。"
       - name: Upload Console coverage report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1562,14 +1801,45 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Compute shard input hash (b2-console-extra)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard b2-console-extra --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            batch-console-api/target/site/jacoco/jacoco.xml
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
       - name: Install Console dependencies
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-console-api -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
       - name: Run remaining Console integration scenarios
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-pr-coverage-integration.sh b2-console-extra
       - name: Generate Console coverage report
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw jacoco:report -pl batch-console-api -B
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            batch-console-api/target/site/jacoco/jacoco.xml
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 07 覆盖率与测试报告。"
       - name: Upload Console coverage report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1605,18 +1875,58 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Compute shard input hash (java-governance)
+        id: shard-hash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/compute-pr-shard-hash.py --shard java-governance --event-name "$EVENT_NAME" --pr-number "$PR_NUMBER" --base-sha "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+
+      - name: Restore verified shard cache (same PR & exact input hash)
+        id: shard-reuse
+        if: steps.shard-hash.outputs.eligible == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            .ci-reuse-stamps/java-governance.ok
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
       - name: Setup build environment
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-build-env
         with:
           cache-testcontainers: 'false'
 
       - name: Verify governance test inventory
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh --group governance PR_JAVA_GOVERNANCE_INVENTORY "Java 治理测试清单" -- python3 scripts/ci/check-java-governance-test-coverage.py
 
       - name: Run Java architecture and convention guards
+        if: steps.shard-reuse.outputs.cache-hit != 'true'
         shell: bash
         run: bash scripts/ci/run-java-governance-tests.sh
+
+      - name: Write verified shard stamp
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .ci-reuse-stamps
+          printf '%s\n' "${{ steps.shard-hash.outputs.hash }}" > .ci-reuse-stamps/java-governance.ok
+
+      - name: Save verified shard cache
+        if: steps.shard-hash.outputs.eligible == 'true' && steps.shard-reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            .ci-reuse-stamps/java-governance.ok
+            **/target/surefire-reports/**
+          key: ${{ steps.shard-hash.outputs.key }}
+
+      - name: Report reused shard
+        if: steps.shard-reuse.outputs.cache-hit == 'true'
+        run: echo "✅ 命中同 PR 精确输入指纹（${{ steps.shard-hash.outputs.hash }}），复用已通过的 Unit & IT / 08 Java 架构与约定守卫。"
 
       - name: Upload Java governance reports
         if: always()
