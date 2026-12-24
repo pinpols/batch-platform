@@ -40,20 +40,22 @@ public class ConsoleReportExcelController {
 
     /** 导出配置发布单 Excel。 */
     @GetMapping("/config-releases")
-    public ResponseEntity<StreamingResponseBody> configReleases(@ModelAttribute ConfigReleaseQueryRequest request) {
+    public ResponseEntity<StreamingResponseBody> configReleases(
+            @Valid @ModelAttribute ConfigReleaseQueryRequest request) {
         return ConsoleExcelDownloadResponse.from(applicationService.exportConfigReleases(request));
     }
 
     /** 导出密钥版本 Excel。 */
     @GetMapping("/secrets")
     @PreAuthorize(ConsoleSecurityExpressions.ADMIN_OR_TENANT_ADMIN_OR_AUDITOR)
-    public ResponseEntity<StreamingResponseBody> secrets(@ModelAttribute SecretVersionQueryRequest request) {
+    public ResponseEntity<StreamingResponseBody> secrets(@Valid @ModelAttribute SecretVersionQueryRequest request) {
         return ConsoleExcelDownloadResponse.from(applicationService.exportSecretVersions(request));
     }
 
     /** 导出配置变更日志 Excel。 */
     @GetMapping("/change-logs")
-    public ResponseEntity<StreamingResponseBody> configChangeLogs(@ModelAttribute ConfigChangeLogQueryRequest request) {
+    public ResponseEntity<StreamingResponseBody> configChangeLogs(
+            @Valid @ModelAttribute ConfigChangeLogQueryRequest request) {
         return ConsoleExcelDownloadResponse.from(applicationService.exportConfigChangeLogs(request));
     }
 
