@@ -90,6 +90,9 @@ class ComposeImportScannerChannelBindingsTest(unittest.TestCase):
             env = service.get("environment", {})
             if name == "worker-import":
                 self.assertEqual(json.loads(env["SPRING_APPLICATION_JSON"]), sample)
+            elif name == "orchestrator":
+                # orchestrator 有独立的 ORCHESTRATOR_SPRING_APPLICATION_JSON，不得被 import 变量污染
+                self.assertEqual(env.get("SPRING_APPLICATION_JSON", ""), "")
             else:
                 self.assertNotIn("SPRING_APPLICATION_JSON", env, name)
         defaults = self.render_compose(None)
