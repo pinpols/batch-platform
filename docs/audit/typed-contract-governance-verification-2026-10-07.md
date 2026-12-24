@@ -1,7 +1,7 @@
 # 固定契约与协议值治理本地验收记录
 
 > 日期：2026-10-07
-> 状态核查（2026-10-08）：[后端 PR #1160](https://github.com/pinpols/file-batch-system/pull/1160) 与 [前端 PR #284](https://github.com/pinpols/batch-console/pull/284) 已于 2026-10-07 合并。PR 检查均已完成；Full CI Gate [run 37736284461](https://github.com/pinpols/file-batch-system/actions/runs/37736284461) 与 SIM/strict [run 37752043644](https://github.com/pinpols/file-batch-system/actions/runs/37752043644) 在 main SHA `b5e5cbdf3e4700b87a5af35f73b5e683e569501f` 均成功。后者包含 nightly image build。该证据不代表生产环境验收或容量/灾备验证完成。
+> 状态核查（2026-10-08）：[后端 PR #1160](https://github.com/pinpols/batch-platform/pull/1160) 与 [前端 PR #284](https://github.com/pinpols/batch-console/pull/284) 已于 2026-10-07 合并。PR 检查均已完成；Full CI Gate [run 37736284461](https://github.com/pinpols/batch-platform/actions/runs/37736284461) 与 SIM/strict [run 37752043644](https://github.com/pinpols/batch-platform/actions/runs/37752043644) 在 main SHA `b5e5cbdf3e4700b87a5af35f73b5e683e569501f` 均成功。后者包含 nightly image build。该证据不代表生产环境验收或容量/灾备验证完成。
 > 计划：[固定契约、有限域与常量治理计划](../plans/typed-contract-enum-constant-governance-plan-2026-10-07.md)。
 
 ## 范围与基线
@@ -51,7 +51,7 @@ Sonar S1075 对固定 Trigger API 路由的误报只允许该代理文件一次 
 | 提交预检入口 | 使用独立临时 Git index 执行 `bash scripts/local/pre-commit-checks.sh` | 所有适用项通过；真实暂存区为空。测试约定守卫自测的 1 个历史基线用例按既有条件跳过，不计入后端 345 tests |
 | 生成快照 | 独立 index 的 Lean LOC 与 Java 可读性清单生成及一致性检查 | 两者通过；包含新文件，不遗漏未跟踪的 DTO 和测试 |
 | Sonar 首轮 | `reports/sonar/2026-10-07_14-52-03/` 增量报告 | 2 个 MINOR、0 hotspot；已修月份写法并按精确例外处理契约路由 |
-| Sonar 末轮 | 独立项目 `file-batch-system-contract-governance-20261007`，`reports/sonar/2026-10-07_15-21-00/`，服务端 task `37daa7f7-24dc-4c9d-8ffa-d53556a79155` 完成 | 74 个 Java 变更文件的新增/修改行：0 OPEN issue、0 待审 hotspot；静态模式未采集覆盖率 |
+| Sonar 末轮 | 独立项目 `batch-platform-contract-governance-20261007`，`reports/sonar/2026-10-07_15-21-00/`，服务端 task `37daa7f7-24dc-4c9d-8ffa-d53556a79155` 完成 | 74 个 Java 变更文件的新增/修改行：0 OPEN issue、0 待审 hotspot；静态模式未采集覆盖率 |
 | 交付合并复核 | 合并 suppression 精确例外与数量棘轮后，自测与全量扫描；许可证精确豁免测试；E2E shard 清单 | 7 个 suppression 自测通过，全量 243 条已登记；许可证测试通过，28 个 E2eIT 清单无漂移 |
 | 新 E2E 注解测试 | `./mvnw -pl batch-e2e-tests -am -Dtest=E2eTestAnnotationTest -Dsurefire.failIfNoSpecifiedTests=false test -B` | 最新主线与依赖升级后的 16 个 reactor 模块编译通过，1 个注解契约测试通过；不是 28 个真实 E2E 的执行证据 |
 | 前端提交预检复核 | `npm run preflight:changed`，显式检查本次全部变更路径 | 编码、注释、lint、类型、i18n、契约漂移、架构、维护性和 changelog 通过 |

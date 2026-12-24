@@ -1,6 +1,6 @@
 # CI 变更触发与定时运行治理
 
-本文是 `file-batch-system` 与配对前端 `batch-console` 的 CI 定时策略权威记录。具体 job 内容和 required 状态仍以各仓库 workflow、Ruleset 及 [CI Runbook](./ci.md) 为准。
+本文是 `batch-platform` 与配对前端 `batch-console` 的 CI 定时策略权威记录。具体 job 内容和 required 状态仍以各仓库 workflow、Ruleset 及 [CI Runbook](./ci.md) 为准。
 
 ## 后端可选 CI 开关
 

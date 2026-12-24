@@ -1,6 +1,6 @@
 # 后端全仓代码规约复核 · 2026-12-09
 
-本轮按 `project-engineering-review` 覆盖 `file-batch-system` 仓库。开始时工作树干净，本地分支提交为 `90bf9c0e6`。其 Git 树 `b6caecf8b97ac1e656c31270c5bc1decef3ddedd` 与远端 `main@0d2b621d8` 的合并提交相同。范围包含 Java 生产和测试源码、Mapper、Flyway、脚本、配置、CI 与仓内五语言 SDK。Console 对外契约纳入后端核对，配对前端是独立仓库。[编码规约](../coding-conventions.md) · [工程基线](../agent-baseline.md) · [25 个工作包](../../.agents/skills/project-engineering-review/references/backend-convention-coverage.md)
+本轮按 `project-engineering-review` 覆盖 `batch-platform` 仓库。开始时工作树干净，本地分支提交为 `90bf9c0e6`。其 Git 树 `b6caecf8b97ac1e656c31270c5bc1decef3ddedd` 与远端 `main@0d2b621d8` 的合并提交相同。范围包含 Java 生产和测试源码、Mapper、Flyway、脚本、配置、CI 与仓内五语言 SDK。Console 对外契约纳入后端核对，配对前端是独立仓库。[编码规约](../coding-conventions.md) · [工程基线](../agent-baseline.md) · [25 个工作包](../../.agents/skills/project-engineering-review/references/backend-convention-coverage.md)
 
 ## 初审发现与关闭条件
 

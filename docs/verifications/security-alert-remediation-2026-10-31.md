@@ -2,10 +2,10 @@
 
 ## 范围与基线
 
-- 仓库：`pinpols/file-batch-system`（后端）；配对前端 `pinpols/batch-console` 的 4 条 shell 注入告警由独立 PR #347 处理，本记录不覆盖。
+- 仓库：`pinpols/batch-platform`（后端）；配对前端 `pinpols/batch-console` 的 4 条 shell 注入告警由独立 PR #347 处理，本记录不覆盖。
 - 扫描基线：`main` 提交 `28a69b9d57c567535b44a95607f244f3295d4ef8`（CodeQL 2.27.3，2026-10-31 04:56Z 分析，19 条结果）。
-- 处置分支：`fix/security-quality-alerts`（本机工作树 `~/.codex/worktrees/security-quality/file-batch-system`）；提交 `aca410856`，PR [#1271](https://github.com/pinpols/file-batch-system/pull/1271)，后续状态以 PR 与 CI 实时结果为准。
-- 告警来源：`gh api repos/pinpols/file-batch-system/code-scanning/alerts?state=open`、`.../dependabot/alerts?state=open`。
+- 处置分支：`fix/security-quality-alerts`（本机工作树 `~/.codex/worktrees/security-quality/batch-platform`）；提交 `aca410856`，PR [#1271](https://github.com/pinpols/batch-platform/pull/1271)，后续状态以 PR 与 CI 实时结果为准。
+- 告警来源：`gh api repos/pinpols/batch-platform/code-scanning/alerts?state=open`、`.../dependabot/alerts?state=open`。
 
 ## 告警清点
 
@@ -96,7 +96,7 @@
 | 示例工程检查 | `cd examples/self-hosted-sdk/sample-tenant-worker-rust && cargo check` | ✅ `Finished dev profile`，03:00 |
 | Python 锁文件 | `cd sdk/python && uv lock --check` | ✅ 通过，aiohttp 3.14.4 |
 | 文档/LOC 门禁 | `check-docs-structure.py`、`check-doc-timestamp-policy.py`、`check-changelog-sync.py`、`check-loc-snapshot.py`、`check-script-governance.py` | ✅ 5/5；LOC 快照（`docs/stats/loc-current-lean.md`）已按门禁重新生成 |
-| 13 条误报关闭 | `gh api -X PATCH repos/pinpols/file-batch-system/code-scanning/alerts/<编号> -f state=dismissed -f dismissed_reason="false positive" -f dismissed_comment=...` | ✅ 13/13 dismissed（#300–#308、#313–#316，2026-10-31 05:33–05:34Z，关闭评论含逐条依据） |
+| 13 条误报关闭 | `gh api -X PATCH repos/pinpols/batch-platform/code-scanning/alerts/<编号> -f state=dismissed -f dismissed_reason="false positive" -f dismissed_comment=...` | ✅ 13/13 dismissed（#300–#308、#313–#316，2026-10-31 05:33–05:34Z，关闭评论含逐条依据） |
 | PR 与 CI | PR #1271（squash 合并提交 `98bb81f5f`） | ✅ 已合入 main；35 项检查全部通过，合入后 CodeQL main 扫描将 #309–#312 标记为 `fixed` |
 | CodeQL 复扫 | 由 PR #1271 触发 CodeQL（本机未安装 CodeQL CLI，未本地复现） | 未验证，等待 CI |
 | Scorecard/Dependabot 关闭 | 需修复合入 `main` 后由平台下一次扫描刷新 | 未验证（不得提前宣称关闭） |
@@ -128,7 +128,7 @@
 
 ## 十、关闭状态复核（2026-11-04）
 
-- 来源：`gh api repos/pinpols/file-batch-system/code-scanning/alerts`、`.../dependabot/alerts?state=open`、`.../code-scanning/analyses?ref=refs/heads/main`，只读查询，未关闭或修改任何告警。
+- 来源：`gh api repos/pinpols/batch-platform/code-scanning/alerts`、`.../dependabot/alerts?state=open`、`.../code-scanning/analyses?ref=refs/heads/main`，只读查询，未关闭或修改任何告警。
 - **10-31 处置项已全部关闭**：#309–#312 日志注入 `fixed`（2026-10-31 06:54Z）；#296 Scorecard `Vulnerabilities` `fixed`（2026-11-03 22:39Z，RUSTSEC-2026-0382 跟进已生效）；Dependabot open 为 0（aiohttp 8 条已刷新关闭）；#300–#308、#313–#316 保持 `dismissed`。
 - **新问题：CodeQL CSRF 告警按位置展开**：当前 open 的 1144 条全部是 `java/csrf-unprotected-request-type`，均创建于 2026-11-01，分布在第五节已判误报的同 8 个 Controller（9 个 GET 端点，如 `BatchDayCatchupPreviewController` 254 条、其余各 127 条）。原因是第九节的候选修复已随 #1300 进入 `main`（`.github/workflows/codeql.yml` 的 `CODEQL_ACTION_EXTRA_OPTIONS` `--no-group-results`），每个相关位置单独成为一条结果、生成新指纹，原 #300–#308 的误报处置不再覆盖。最近一次 `main` 分析（`ef5d2183e`，2026-11-04 09:10Z）上传 1159 条结果。第九节要求的“不产生重复告警”未满足。
 - 处置（维护者选择撤回）：#1317 从 `codeql.yml` 移除 `--no-group-results`，恢复默认聚合；状态页截断警告会回来，只影响展示。合入 `main` 后的下一次 CodeQL 分析应把这 1144 条标记为 `fixed`，聚合结果重新匹配 #300–#308 的误报处置。**未验证**：须以合入后 `main` 分析的结果数与 open 告警数确认，若出现新编号的聚合告警，需按第五节依据重新核对后处置。在确认前不得把 open 数量当作新增漏洞，也不得宣称 CodeQL 告警已清零。
@@ -142,7 +142,7 @@
 
 ## 十二、2026-11-18 CodeQL 日志注入 #1462 与 RUSTSEC-2026-0544（#296）
 
-- 只读查询 `gh api repos/pinpols/file-batch-system/code-scanning/alerts?state=open`：open 两条。
+- 只读查询 `gh api repos/pinpols/batch-platform/code-scanning/alerts?state=open`：open 两条。
 - **#1462 `java/log-injection`**：`DefaultWorkerRegistryService` 在注册 CAS 被并发 drain 挡下时的 WARN 直接拼接 `tenantId` / `workerCode` / `expectedStatus`（均来自注册请求）。三个字段改用 `LogSanitizer.value(...)`（`\R` 替换为 `_`，见 `batch-common` 的日志净化入口），日志内容与告警条件不变。
 - **#296 Scorecard `Vulnerabilities`**：[RUSTSEC-2026-0544](https://osv.dev/vulnerability/RUSTSEC-2026-0544) 影响 `libz-sys 1.1.25..<1.1.33`（zlib `gz_vacate()` 堆缓冲区溢出），固定版本 1.1.33。仓库有**两个** Rust 锁文件：`sdk/rust/Cargo.lock` 与 `examples/self-hosted-sdk/sample-tenant-worker-rust/Cargo.lock`；两者都从 1.1.31 升到 1.1.33，`cargo check --all-targets` 与 `cargo test` 通过。首次只改了 SDK 锁文件，#296 在下一次 Scorecard 扫描后仍为 open，补上示例锁文件后等待下一轮扫描关闭。
 - **关闭条件**：#1462 待下一次 `main` CodeQL 分析标记 `fixed`；#296 待下一次 Scorecard 扫描。两者都未提前宣称关闭。

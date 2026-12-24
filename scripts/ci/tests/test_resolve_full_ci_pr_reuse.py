@@ -59,7 +59,7 @@ class ResolveFullCiPrReuseTest(unittest.TestCase):
             event_name="push",
             head_sha="merge222",
             before_sha="base111",
-            repo="pinpols/file-batch-system",
+            repo="pinpols/batch-platform",
             now_utc=self.now,
             api_fetcher=self._mock_fetcher(),
         )
@@ -70,7 +70,7 @@ class ResolveFullCiPrReuseTest(unittest.TestCase):
             event_name="push",
             head_sha="merge222",
             before_sha="base111",
-            repo="pinpols/file-batch-system",
+            repo="pinpols/batch-platform",
             now_utc=self.now,
             api_fetcher=self._mock_fetcher(gov_conclusion="skipped"),
         )
@@ -81,7 +81,7 @@ class ResolveFullCiPrReuseTest(unittest.TestCase):
             event_name="push",
             head_sha="merge222",
             before_sha="other999",
-            repo="pinpols/file-batch-system",
+            repo="pinpols/batch-platform",
             now_utc=self.now,
             api_fetcher=self._mock_fetcher(base_sha="base111"),
         )
@@ -93,7 +93,7 @@ class ResolveFullCiPrReuseTest(unittest.TestCase):
             event_name="schedule",
             head_sha="merge222",
             before_sha="base111",
-            repo="pinpols/file-batch-system",
+            repo="pinpols/batch-platform",
             now_utc=self.now,
             api_fetcher=self._mock_fetcher(),
         )
@@ -108,7 +108,7 @@ class ResolveFullCiPrReuseTest(unittest.TestCase):
             event_name="push",
             head_sha="merge222",
             before_sha="base111",
-            repo="pinpols/file-batch-system",
+            repo="pinpols/batch-platform",
             now_utc=self.now,
             api_fetcher=boom,
         )

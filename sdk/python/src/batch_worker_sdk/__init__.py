@@ -1,4 +1,4 @@
-"""batch-worker-sdk:file-batch-system worker 协议的 Python SDK。
+"""batch-worker-sdk:batch-platform worker 协议的 Python SDK。
 
 包结构严格对齐 Java SDK(``io.github.pinpols.batch.sdk.*``):
 

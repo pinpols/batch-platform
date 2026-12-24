@@ -1,4 +1,4 @@
-# 系统总流程 — 一眼看懂 file-batch-system 怎么运转
+# 系统总流程 — 一眼看懂 batch-platform 怎么运转
 
 > 面向第一次接触本项目的人，**端到端业务视角**说清楚：触发 → 调度 → worker 执行 → 落地。
 > 与 [`runtime-module-communication.md`](./runtime-module-communication.md) 互补：那份偏"模块间协议"，本份偏"一条任务的生命周期"。

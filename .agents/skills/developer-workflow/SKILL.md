@@ -1,6 +1,6 @@
 ---
 name: developer-workflow
-description: 处理 file-batch-system 的开发环境、本地构建、Docker/Compose 开发部署与联调；按需路由配置、脚本、CI 和验收专项 Skill。
+description: 处理 batch-platform 的开发环境、本地构建、Docker/Compose 开发部署与联调；按需路由配置、脚本、CI 和验收专项 Skill。
 ---
 
 # 开发工作流总控

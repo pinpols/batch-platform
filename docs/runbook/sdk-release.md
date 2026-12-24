@@ -77,7 +77,7 @@ publish-* 各 job `environment: release-publish` → 真发布前必经人工 Ap
 | **GPG 签名**(Central 强制) | `MAVEN_GPG_PRIVATE_KEY` / `MAVEN_GPG_PASSPHRASE` | 生成 GPG key、`gpg --send-keys` 发 keyserver、`gpg --export-secret-keys --armor` 导出私钥 |
 | **npm**(`@batch/worker-sdk`) | `NPM_TOKEN` | npm 建 **Automation token**(publish 权限)。注:workflow 用 `npm publish --provenance`,provenance 走 OIDC sigstore,但**鉴权仍需 `NPM_TOKEN`** |
 | **crates.io**(Rust) | `CARGO_REGISTRY_TOKEN` | crates.io 建 API token |
-| **PyPI**(Python) | 无 secret(OIDC) | 在 pypi.org 配 **[Trusted Publisher](https://docs.pypi.org/trusted-publishers/)**:repo `pinpols/file-batch-system`、workflow `sdk-release-validation.yml`、environment `release-publish` |
+| **PyPI**(Python) | 无 secret(OIDC) | 在 pypi.org 配 **[Trusted Publisher](https://docs.pypi.org/trusted-publishers/)**:repo `pinpols/batch-platform`、workflow `sdk-release-validation.yml`、environment `release-publish` |
 | **Go** | 无 | tag-based,go proxy 自动,无 registry 推送 |
 
 配置命令(值自填):
@@ -115,7 +115,7 @@ Actions → `sdk-release-validation` → **Run workflow**(`workflow_dispatch`),`
 | TypeScript | `sdk/typescript/package.json` `version`(`1.1.0`) | `npm run build && npm pack` | `exports`/`main`/`types` → `dist/`;`prepack` 自动 tsc 编译;`publishConfig.access=restricted` |
 | Python | `sdk/python/src/batch_worker_sdk/_version.py`(`0.5.0a0`,hatch 读) | `python -m build` | sdist + wheel;依赖 httpx/pydantic/aiokafka |
 | Rust | `sdk/rust/Cargo.toml` `version`(`1.1.0`) | `cargo package` | 默认 zero-dep;补了 `repository`/`readme`/`keywords`/`categories` |
-| Go | git tag | (无) | module `github.com/pinpols/file-batch-system/batch-worker-sdk-go` |
+| Go | git tag | (无) | module `github.com/pinpols/batch-platform/batch-worker-sdk-go` |
 | Java | 根 pom `${revision}`(`1.1.0`) | `mvn -pl sdk/java/core -am -Prelease deploy` | groupId `io.github.pinpols.batch`、artifactId `batch-worker-sdk`;**`release` profile 已就绪**(ossrh flatten + sources + javadoc + gpg 签名 + central-publishing-plugin,`autoPublish=false`) |
 
 > 发布前版本号对齐:各语言版本号目前**各自独立**,非强制与根 pom `${revision}` 同步(SDK 是松耦合的租户产物)。发版时按各语言自身的 SemVer 推进。

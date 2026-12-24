@@ -37,7 +37,7 @@ trap cleanup EXIT
 
 docker run -d \
   --name "$CONTAINER" \
-  --label "com.file-batch-system.poc=rustfs" \
+  --label "com.batch-platform.poc=rustfs" \
   --publish 127.0.0.1::9000 \
   --publish 127.0.0.1::9001 \
   --volume "$VOLUME:/data" \

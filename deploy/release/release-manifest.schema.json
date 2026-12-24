@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/pinpols/file-batch-system/deploy/release/release-manifest.schema.json",
+  "$id": "https://github.com/pinpols/batch-platform/deploy/release/release-manifest.schema.json",
   "title": "Batch Platform Release Manifest",
   "type": "object",
   "additionalProperties": false,

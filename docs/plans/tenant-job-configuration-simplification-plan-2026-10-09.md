@@ -164,7 +164,7 @@ Excel SQL 注释/字符串关键字误判已作为旁支完成 AST 校验实现�
 - 前端 `npm run preflight:changed:all` 通过；包含编码、注释、ESLint、TypeScript、i18n、OpenAPI drift、架构、可维护性、测试 fixture 来源和 changelog 检查。`npx vitest run src/api/tenantPackageExcel.test.ts` 此前通过（4 项），本轮未重跑该 Vitest 命令。Playwright Chromium 已可用，本轮场景模板浏览器定向用例通过。
 - 验证未覆盖完整 Sim、前后端联测或生产同构环境；Sonar 未运行（按本轮范围约定）。
 
-- 阶段 0 只读盘点时的主干基线：后端 `file-batch-system/main` `f22bd50fe946a0643ddaf270149fdb8f917ca59d`；前端 `batch-console/main` `fb3f603d7c969a9ce5ed095df42a71ec33265d9a`。这是改造前历史快照，不代表当前主干或特性分支 HEAD；当前分支关系见上方快照。
+- 阶段 0 只读盘点时的主干基线：后端 `batch-platform/main` `f22bd50fe946a0643ddaf270149fdb8f917ca59d`；前端 `batch-console/main` `fb3f603d7c969a9ce5ed095df42a71ec33265d9a`。这是改造前历史快照，不代表当前主干或特性分支 HEAD；当前分支关系见上方快照。
 - 已确认配置包实际为 12 个数据 Sheet、170 列；当前场景示例只改变样例行，未按场景减少 Sheet 或列；41 列文件模板的表头在当前解析器中必须全部出现。
 - 改造前基线确认：租户管理员可上传和预览配置包，但 apply 端点为平台管理员专属；前端未隐藏 apply 操作。作业定义 CRUD 则允许平台管理员与租户管理员，且请求仍包含队列/Worker 路由字段。上述权限状态已由本轮实施变更，不能作为当前行为描述。
 - 继续追到运行时：模板/Pipeline/通道与监控策略存在按当前配置读取的执行路径；作业参数快照并未冻结完整执行依赖。配置包通用指南把留空描述为“不覆盖”，但作业/模板/通道更新实际会用空值覆盖，Pipeline steps 和日历 holidays 另有集合替换语义。`config_json` 还允许包含凭据 JSON，导出未发现脱敏，必须收紧 Secret 引用契约。

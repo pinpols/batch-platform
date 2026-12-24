@@ -4,7 +4,7 @@
 
 | 顺序 | 范围与责任 | 验收结果 | 状态 |
 |---|---|---|---|
-| 1 · P1 | Export Worker 修复两种内置插件的分页，Console 配置入口同步校验 | 合法模板逐条对账；静态可判定的坏配置在写入前被拒绝，数据相关错误在发布前被拦截 | Worker 已完成真库验证，Console 配置入口随 [#1481](https://github.com/pinpols/file-batch-system/pull/1481)、[#1491](https://github.com/pinpols/file-batch-system/pull/1491) 合入 |
+| 1 · P1 | Export Worker 修复两种内置插件的分页，Console 配置入口同步校验 | 合法模板逐条对账；静态可判定的坏配置在写入前被拒绝，数据相关错误在发布前被拦截 | Worker 已完成真库验证，Console 配置入口随 [#1481](https://github.com/pinpols/batch-platform/pull/1481)、[#1491](https://github.com/pinpols/batch-platform/pull/1491) 合入 |
 | 2 · P2 | Orchestrator 修复增量启动水位，Process Worker 验证业务发布和回报 | 空批、并发完成和归档之后延续有效水位；补跑与正式增量互不污染 | 已完成 Mapper 级真库验证和 Process HTTP 端到端回归，证据见 [PR6](#pr6-完整-http-e2e-与复合游标崩溃续跑2026-11-22) |
 | 3 · 恢复专项 | Worker Core 和 Orchestrator 复用现有租约、回报与重放合同，各插件负责人提供业务证据 | 已确认的动作补交原结果，能安全重试的动作按幂等合同恢复，结果未知的动作有人工核对入口 | 仓库默认场景已盘点；目标环境开关与外部证据待补 |
 
@@ -35,7 +35,7 @@
 
 ### Export 生成中进度
 
-Export GENERATE 的生成行数和持久化检查点已随后端 [#1522](https://github.com/pinpols/file-batch-system/pull/1522) 和前端 [#426](https://github.com/pinpols/batch-console/pull/426) 接入进度展示。[#1525](https://github.com/pinpols/file-batch-system/pull/1525) 已补齐从头重建时的检查点重置，[#1527](https://github.com/pinpols/file-batch-system/pull/1527) 已补齐跨副本共享进度和并行分片聚合。目标环境仍需复核实际运行、续跑、从头重建和采集开销。见[阶段进度验收](../design/pipeline-stage-progress-display.md#2026-12-02-五类-worker-进度细化)。
+Export GENERATE 的生成行数和持久化检查点已随后端 [#1522](https://github.com/pinpols/batch-platform/pull/1522) 和前端 [#426](https://github.com/pinpols/batch-console/pull/426) 接入进度展示。[#1525](https://github.com/pinpols/batch-platform/pull/1525) 已补齐从头重建时的检查点重置，[#1527](https://github.com/pinpols/batch-platform/pull/1527) 已补齐跨副本共享进度和并行分片聚合。目标环境仍需复核实际运行、续跑、从头重建和采集开销。见[阶段进度验收](../design/pipeline-stage-progress-display.md#2026-12-02-五类-worker-进度细化)。
 
 ## 2. Process 增量水位
 

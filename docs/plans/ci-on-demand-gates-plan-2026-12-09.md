@@ -11,7 +11,7 @@
 | PR Gate | 统一分类器输出变更域与四个测试分片。Console 源码只选 Console 分片；共享模块、迁移和未知路径保守选全部；纯 workflow 文件跳过 Java 静态分析。 | Java 架构和规约 job 使用 `unit-required || ci`，因此纯 workflow 或普通 CI 检查脚本变更也会触发 Maven；Java 静态分析命中时运行全 reactor。治理 job 由 `unit-it-b2` 汇总，当前汇总允许治理 job 为 `skipped`，没有独立的预期运行标志可据以区别条件跳过和漏跑。 |
 | Full / Staging | Full 主干 push 排除列明的路径，一旦触发执行全量；每周与手动执行保留完整覆盖。Staging 手动执行治理与全量 E2E。 | 保留作为 PR 选测的回归校验层。E2E 分片要维持长耗时、故障恢复隔离与重试预算，需要实测后调整。 |
 
-自动发现治理模块和按需触发是两件事。PR #1547 通过 Git 源码生成 Maven 治理模块列表；命中入口后仍会执行当前全部治理测试。核查时 PR 为草稿，GitHub 的 `pr-gate-scope` 成功，`static-checks` 跳过。主干尚未包含该 PR。当前主干有 8 个必需检查，包括后端范围探测、`static-checks`、`security-scan`、3 个 unit 聚合检查及 2 个 SDK 检查。见 [PR #1547](https://github.com/pinpols/file-batch-system/pull/1547) 和 [该提交的 PR Gate](https://github.com/pinpols/file-batch-system/actions/runs/48198734191)。
+自动发现治理模块和按需触发是两件事。PR #1547 通过 Git 源码生成 Maven 治理模块列表；命中入口后仍会执行当前全部治理测试。核查时 PR 为草稿，GitHub 的 `pr-gate-scope` 成功，`static-checks` 跳过。主干尚未包含该 PR。当前主干有 8 个必需检查，包括后端范围探测、`static-checks`、`security-scan`、3 个 unit 聚合检查及 2 个 SDK 检查。见 [PR #1547](https://github.com/pinpols/batch-platform/pull/1547) 和 [该提交的 PR Gate](https://github.com/pinpols/batch-platform/actions/runs/48198734191)。
 
 ## 实施顺序与验收
 
@@ -29,7 +29,7 @@
 - `python3 -m unittest scripts/ci/tests/test_detect_change_scope.py` 通过 30 例。额外输入 11 种代表路径核对分片与变更域，其中纯文档和纯 workflow 均不选 unit 分片，Console Java 只选 Console，Dispatch Mapper XML 选择 B1，`batch-test-support`、迁移、POM 和未知文件选择全部分片。
 - 临时 Git 仓库用真实 `.githooks/pre-push` 和记录入参的替身验证，传入未检出分支的待推 SHA 时，后级仍读取当前 `HEAD`。临时索引使用现行 `git add` 循环，验证部分暂存 Java 的后续未暂存修改被纳入索引。没有在业务仓库执行提交或推送复现。
 - #1547 第二次提交钩子日志记录同一 `PRE_COMMIT_ACTION_PINNING` 实际执行两次。该 PR 推送前的隔离 Java 治理构建耗时 3 分 06 秒，属于该提交的一次构建样本。尚未取得纯文档推送或同条件的优化后耗时样本。
-- 用 `gh api repos/pinpols/file-batch-system/rules/branches/main` 核对必需检查，使用 `gh pr view 1547` 核对草稿状态及实际检查结果。
+- 用 `gh api repos/pinpols/batch-platform/rules/branches/main` 核对必需检查，使用 `gh pr view 1547` 核对草稿状态及实际检查结果。
 
 执行和维护入口见 [CI 运行手册](../runbook/ci.md)、[CI 脚本说明](../../scripts/ci/README.md) 与 [已有 CI 耗时优化记录](../verifications/ci-gate-runtime-optimization-2026-10-07.md)。
 
@@ -48,7 +48,7 @@
 
 ## Maven Central 429 后续方案（2026-12-09）
 
-PR #1547 的 Worker import/export/atomic 分片在首轮解析 `maven-install-plugin:3.2.0` 的 POM 时，三次收到 Central HTTP 429。两次外层等待为 30、60 秒。该 runner 已还原约 444 MB Maven 仓库缓存和约 9 MB Wrapper 缓存，同一 PR head 第二轮通过。日志证明了 Central 限流和插件解析阶段，未记录足以定位限流维度的服务端数据。共享出口 IP 和冷缺件并发仍是待验证的解释。[首轮日志](https://github.com/pinpols/file-batch-system/actions/runs/48219919221/attempts/1) · [同提交通过的分片](https://github.com/pinpols/file-batch-system/actions/runs/48219919221/job/148022130741)
+PR #1547 的 Worker import/export/atomic 分片在首轮解析 `maven-install-plugin:3.2.0` 的 POM 时，三次收到 Central HTTP 429。两次外层等待为 30、60 秒。该 runner 已还原约 444 MB Maven 仓库缓存和约 9 MB Wrapper 缓存，同一 PR head 第二轮通过。日志证明了 Central 限流和插件解析阶段，未记录足以定位限流维度的服务端数据。共享出口 IP 和冷缺件并发仍是待验证的解释。[首轮日志](https://github.com/pinpols/batch-platform/actions/runs/48219919221/attempts/1) · [同提交通过的分片](https://github.com/pinpols/batch-platform/actions/runs/48219919221/job/148022130741)
 
 | 优先级 | 落地判断与验收 |
 |---|---|

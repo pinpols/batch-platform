@@ -8,8 +8,8 @@ rust-version = "1.85"
 description = "BYO worker SDK decision core + conformance runner (Rust reference impl)"
 license = "Apache-2.0"
 readme = "README.md"
-repository = "https://github.com/pinpols/file-batch-system"
-homepage = "https://github.com/pinpols/file-batch-system/tree/main/sdk/rust"
+repository = "https://github.com/pinpols/batch-platform"
+homepage = "https://github.com/pinpols/batch-platform/tree/main/sdk/rust"
 keywords = ["batch", "worker", "sdk", "kafka", "conformance"]
 categories = ["api-bindings"]
 # Keep the publishable crate lean: tests/ are conformance harnesses that read

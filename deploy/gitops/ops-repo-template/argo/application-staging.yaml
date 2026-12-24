@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: https://github.com/pinpols/file-batch-system.git
+    - repoURL: https://github.com/pinpols/batch-platform.git
       # 仅用于首次引导；每次晋级都必须固定到 release.backendCommit。
       targetRevision: main
       path: helm/batch-platform
@@ -14,7 +14,7 @@ spec:
         valueFiles:
           - $values/environments/staging/values.yaml
           - $values/environments/staging/release-images.yaml
-    - repoURL: https://github.com/pinpols/file-batch-system-ops.git
+    - repoURL: https://github.com/pinpols/batch-platform-ops.git
       targetRevision: main
       ref: values
   destination:

@@ -97,7 +97,7 @@
 
 ## 整改进度（2026-11-03）
 
-分支 `fix/arch-20261103-state-ownership`：ARCH-02 见 `9823a4aa1`，ARCH-03/CONV-01 见 `6591ae43f`；已随 [#1307](https://github.com/pinpols/file-batch-system/pull/1307) 合并。ARCH-01 Worker 范围随 [#1309](https://github.com/pinpols/file-batch-system/pull/1309) 合并。
+分支 `fix/arch-20261103-state-ownership`：ARCH-02 见 `9823a4aa1`，ARCH-03/CONV-01 见 `6591ae43f`；已随 [#1307](https://github.com/pinpols/batch-platform/pull/1307) 合并。ARCH-01 Worker 范围随 [#1309](https://github.com/pinpols/batch-platform/pull/1309) 合并。
 
 | ID | 状态 | 变更 | 验证 |
 |---|---|---|---|

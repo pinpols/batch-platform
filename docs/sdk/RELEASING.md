@@ -16,7 +16,7 @@
 | Python | `batch-worker-sdk`(可能已可用) | 在 PyPI 查重名,必要时 `yourorg-batch-worker-sdk` | `sdk/python/pyproject.toml` `[project].name` |
 | TypeScript | `@batch/worker-sdk` | `@yourorg/batch-worker-sdk` | `sdk/typescript/package.json` `name` |
 | Rust | `batch-worker-sdk` | 在 crates.io 查重名 | `sdk/rust/Cargo.toml` `[package].name` |
-| Go | `github.com/pinpols/file-batch-system/batch-worker-sdk-go` | 你的仓库实际路径 | `sdk/go/go.mod` module 路径 |
+| Go | `github.com/pinpols/batch-platform/batch-worker-sdk-go` | 你的仓库实际路径 | `sdk/go/go.mod` module 路径 |
 
 同时把 `sdk/java/core/pom.xml` 里发布元数据占位(`<url>` / `<scm>` / `<developers>` 的 `your-org`)改成真实值——**Maven Central 强制校验**这些字段。
 

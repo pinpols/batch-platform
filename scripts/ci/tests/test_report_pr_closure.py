@@ -69,7 +69,7 @@ class ReportPrClosureTest(unittest.TestCase):
         self.assertIn("无法查询远端分支", problems)
 
     def test_cli_blocks_cleanup_when_live_evidence_is_missing(self) -> None:
-        repo = "pinpols/file-batch-system"
+        repo = "pinpols/batch-platform"
         for failure in ("fetch", "worktree", "fork"):
             with self.subTest(failure=failure):
                 pr = {
@@ -78,7 +78,7 @@ class ReportPrClosureTest(unittest.TestCase):
                     "headRefName": BRANCH,
                     "headRefOid": HEAD,
                     "headRepositoryOwner": {"login": "fork" if failure == "fork" else "pinpols"},
-                    "headRepository": {"name": "file-batch-system"},
+                    "headRepository": {"name": "batch-platform"},
                     "mergeCommit": {"oid": NEW},
                 }
                 responses = {
@@ -106,13 +106,13 @@ class ReportPrClosureTest(unittest.TestCase):
                 self.assertEqual([], json.loads(out.getvalue())["cleanup_candidates"])
 
     def test_origin_identity_rejects_repository_suffix_and_other_host(self) -> None:
-        self.assertEqual("pinpols/file-batch-system", MODULE.github_repository(
-            "https://github.com/pinpols/file-batch-system.git"
+        self.assertEqual("pinpols/batch-platform", MODULE.github_repository(
+            "https://github.com/pinpols/batch-platform.git"
         ))
-        self.assertNotEqual("pinpols/file-batch-system", MODULE.github_repository(
-            "https://github.com/pinpols/file-batch-system-fork.git"
+        self.assertNotEqual("pinpols/batch-platform", MODULE.github_repository(
+            "https://github.com/pinpols/batch-platform-fork.git"
         ))
-        self.assertIsNone(MODULE.github_repository("https://git.example.org/pinpols/file-batch-system.git"))
+        self.assertIsNone(MODULE.github_repository("https://git.example.org/pinpols/batch-platform.git"))
 
 
 if __name__ == "__main__":

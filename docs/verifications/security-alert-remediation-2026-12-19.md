@@ -1,6 +1,6 @@
 # GitHub Security and quality 日志注入告警处置（2026-12-19）
 
-2026-12-19 查询 `pinpols/file-batch-system` 开放告警：Code Scanning 4 条、Dependabot 0 条、Secret Scanning 0 条。4 条均为 CodeQL `java/log-injection`（medium），扫描基线为 `main` 提交 `366267475`。处置流程见[安全扫描手册](../runbook/security-scan.md)。
+2026-12-19 查询 `pinpols/batch-platform` 开放告警：Code Scanning 4 条、Dependabot 0 条、Secret Scanning 0 条。4 条均为 CodeQL `java/log-injection`（medium），扫描基线为 `main` 提交 `366267475`。处置流程见[安全扫描手册](../runbook/security-scan.md)。
 
 ## 告警与修复
 

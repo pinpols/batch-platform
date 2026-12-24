@@ -3,7 +3,7 @@
 # 长参数方法治理清单（参数封装建议）
 
 日期：2026-03-31 &nbsp;|&nbsp; 最后更新：2026-04-01（≥7 参数业务方法全部完成，6 参数不作要求）  
-范围：`file-batch-system`（以 `batch-console-api` 为主，补充扫描 mapper 目录）
+范围：`batch-platform`（以 `batch-console-api` 为主，补充扫描 mapper 目录）
 
 ---
 

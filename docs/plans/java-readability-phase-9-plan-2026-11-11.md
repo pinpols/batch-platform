@@ -12,7 +12,7 @@
 
 **2026-11-29 状态快照。**执行方式为子代理驱动，已授权提交、推送、开草稿 PR 和合并 PR 链。文档 PR #1353（9b9f2d8c1）、PR-1 #1354（Task 1–3，51673b1e1）、PR-2 #1355（Task 4–8、13，a2b08f094）、PR-3 #1356（Task 9，c5cd538c2）、PR-4 #1357（Task 10–12、14，9346767fe）和 PR-5 #1358（Task 15–17，3ff888db3）、PR-6 #1362（Task 19、21、22、24，78fc033b2）和状态枚举与无引用常量复核 #1360（da24538cd）已合入 main；Task 20（PR-7）#1370（80614b669）已合入 main；R26 非长度与长度类余项分别由 #1385、#1386 完成；Task 18（R4 空值判断按 §1.8 统一）已随 #1474（acc3f46a4）、#1475（046ea3126）与 #1479（93df79527）合入 main；剩余 Task 23，#1495 已完成两个候选入口的重构；R13（Task 12）已撤销。
 
-**当前状态（2026-12-04）。** Task 23 已随 [#1529](https://github.com/pinpols/file-batch-system/pull/1529) 合入 `main`（`3da085445`），阶段 9 计划内事项已处理完毕。328 个候选逐项裁定，实施 277 项，其余 51 项见[实施记录](#2026-12-03-实施记录)。R11 继续暂缓。
+**当前状态（2026-12-04）。** Task 23 已随 [#1529](https://github.com/pinpols/batch-platform/pull/1529) 合入 `main`（`3da085445`），阶段 9 计划内事项已处理完毕。328 个候选逐项裁定，实施 277 项，其余 51 项见[实施记录](#2026-12-03-实施记录)。R11 继续暂缓。
 
 **裁定（见[复评决策记录](../audit/java-readability-reassessment-2026-11-11.md#决策记录2026-11-11)）：** R4 按语义区分写法，放在最后的 Task 18；次要候选纳入本轮，作为 Task 15–17。
 
@@ -41,7 +41,7 @@
 
 ## 准备
 
-- [ ] 在 worktree `../file-batch-system-readability` 的 `chore/java-readability-phase-9` 分支（基于 `origin/main`）上工作。
+- [ ] 在 worktree `../batch-platform-readability` 的 `chore/java-readability-phase-9` 分支（基于 `origin/main`）上工作。
 - [ ] 基线编译：`./mvnw -o -ntp -DskipTests install -pl batch-common,batch-orchestrator,batch-console-api,batch-trigger -am`，预期 `BUILD SUCCESS`。
 
 PR 划分：Task 1–3 合成 PR-1（低风险）；PR-1 合入后，Task 4–8 和 Task 13 合成 PR-2；Task 9 单独作为 PR-3；Task 10–12、14 合成 PR-4（去掉多余防御和啰嗦写法）；Task 15–17 合成 PR-5（次要候选）；Task 19、21、22 合成 PR-6（转发和冗余写法）；Task 20 单独作为 PR-7（涉及出站安全代码）；Task 23 先按核心流程 L1–L6 分层、再按支撑功能分包、最后 Controller，每批一个 PR；Task 24 合入 PR-6；Task 18 在以上全部合入后最后执行，拆成 2–3 个 PR（如 common+sdk+trigger / orchestrator / console-api+workers），不再每个模块一个 PR。逐处候选清单在 [`java-readability-reassessment-2026-11-11-candidates.csv`](../audit/java-readability-reassessment-2026-11-11-candidates.csv)，执行时把每行的结论（删除 / 保留及原因）填进 `decision` 列。提交、推送和合并按 `git-pr-workflow` 执行，每次都要有当次授权。
@@ -491,7 +491,7 @@ L2–L5 是主链路，测试要求最高：每层除了单测，还要跑覆盖
 
 每条候选的变更或保留理由已写入[原候选清单](../audit/java-readability-reassessment-2026-11-11-candidates.csv)。另处理逐层表点名的批量认领与回报、日历依赖复核、Worker 消费及部分短路命名，不计入初始候选数字。保留逐项事务、结果计数、异常隔离等同一职责的连续流程，避免为了行数把它拆成薄壳。
 
-[#1527](https://github.com/pinpols/file-batch-system/pull/1527) 已合入 `cd6ceb34a`。本轮工作树同步到包含它和 #1528 的 `8253e5295`，同步无冲突。`ConsoleFileQueryService` 的重叠编辑通过三方合并检查。进度缓存候选由 #1527 的实现承接，`PipelineStageProgressCache.java` 相对该基线无差异。本轮为 Task 23 整体交付，PR 说明按原阶段列出审查范围。
+[#1527](https://github.com/pinpols/batch-platform/pull/1527) 已合入 `cd6ceb34a`。本轮工作树同步到包含它和 #1528 的 `8253e5295`，同步无冲突。`ConsoleFileQueryService` 的重叠编辑通过三方合并检查。进度缓存候选由 #1527 的实现承接，`PipelineStageProgressCache.java` 相对该基线无差异。本轮为 Task 23 整体交付，PR 说明按原阶段列出审查范围。
 
 #### 本地验证
 
@@ -504,7 +504,7 @@ L2–L5 是主链路，测试要求最高：每层除了单测，还要跑覆盖
 - 对照 Surefire 结果核验 #1527 的 8 个测试类和 #1528 的 1 个测试类，共 44 项通过，覆盖 Redis 键与共享快照、并行分片进度、批量读和 Console 进度桥接。44 项中有 43 项已计入上面的 reactor 定向结果。
 - `./mvnw -o -ntp -f security-scan/pom.xml '-DspotlessFiles=.*SecurityScanOrchestrator\.java' -Dtest=SecurityScanOrchestratorTest test spotless:check pmd:check` 通过 7 项测试、变更生产文件的 Spotless 和模块 PMD。独立模块的全量 Spotless 仍命中基线已有的 `SecurityScanOrchestratorTest.java` 格式问题，已在未改动的副本中复现。
 
-该工作树共通过 3,646 项定向测试，真实依赖集成用例使用本机 Testcontainers。交付时 [#1529](https://github.com/pinpols/file-batch-system/pull/1529) 的必需检查通过。合并后的主干 `63de3a982` 已通过 [Full CI](https://github.com/pinpols/file-batch-system/actions/runs/47149064429)。部署环境验收见[当前后端待办](todo-master.md#后端执行顺序)。
+该工作树共通过 3,646 项定向测试，真实依赖集成用例使用本机 Testcontainers。交付时 [#1529](https://github.com/pinpols/batch-platform/pull/1529) 的必需检查通过。合并后的主干 `63de3a982` 已通过 [Full CI](https://github.com/pinpols/batch-platform/actions/runs/47149064429)。部署环境验收见[当前后端待办](todo-master.md#后端执行顺序)。
 
 交付检查补充：同步了[资产分区 Readiness](../design/asset-partition-readiness.md#等待探测与恢复)的内部执行路径，并拆开四处嵌套调用。`./mvnw -o -ntp -pl batch-orchestrator,batch-console-api -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=PositionalArgsConventionTest,DispatchChannelSnapshotServiceTest,DefaultConsoleJobApprovalServiceWorkflowTest,AlertmanagerAlertRendererTest,RedisQuotaRuntimeStateServiceTest test` 回归通过 68 项，含架构守护与受影响路径。
 

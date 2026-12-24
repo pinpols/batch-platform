@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/file-batch-system/sdk-contract-fixtures/fixture-schema.json",
+  "$id": "https://example.com/batch-platform/sdk-contract-fixtures/fixture-schema.json",
   "title": "SDK Contract Fixture",
   "description": "Schema for language-agnostic SDK contract fixtures consumed by Java JsonFixtureContractTest and Python contract runner. Lane P (drift guard).",
   "type": "object",

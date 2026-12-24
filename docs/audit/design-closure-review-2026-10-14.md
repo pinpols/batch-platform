@@ -90,7 +90,7 @@ SQL
 
 ## 前端补充审查（2026-10-14）
 
-本节补充前文未完整覆盖的前端。基线为前端 `workflow-unification-plan/batch-console` 的 `662d254 + WIP`，配对后端为 `workflow-daily-integration/file-batch-system` 的 `e39270b6c + WIP`。检查实际工作树源码、调用方、Controller/Service/SQL 和现有测试；没有以远端分支已同步推断两端契约一致。
+本节补充前文未完整覆盖的前端。基线为前端 `workflow-unification-plan/batch-console` 的 `662d254 + WIP`，配对后端为 `workflow-daily-integration/batch-platform` 的 `e39270b6c + WIP`。检查实际工作树源码、调用方、Controller/Service/SQL 和现有测试；没有以远端分支已同步推断两端契约一致。
 
 本轮确认 9 项独立问题。FE-1、FE-2、FE-4、FE-5、FE-7、FE-9 运行了当前源码的本地逻辑复现，网络、部分 UI/Vue 状态或服务响应使用替身；这些结果证明前端错误状态、请求或提示，不等同真实浏览器、真实后端、数据库落地或生产事故复现。FE-3、FE-6、FE-8 为静态闭合。没有重复计入原 SEAM-3 的补跑配置版本选择问题，也没有把已区分 CANCEL_REQUESTED 的界面误报为“取消请求即完成”。
 
@@ -186,7 +186,7 @@ SQL
 | 实际命令 | 结果 | 证明范围 |
 | --- | --- | --- |
 | `npm run typecheck` | 退出 0 | 当前已安装工具链下 TypeScript/Vue 类型检查通过 |
-| `BE_OPENAPI_PATH=../file-batch-system/docs/api/console-api.openapi.yaml bash scripts/check-api-drift.sh` | 退出 1，DRIFT DETECTED | 配对整合后端与前端生成类型尚不一致，首段差异含 batch-day catch-up preview/control/historical-gap 接口 |
+| `BE_OPENAPI_PATH=../batch-platform/docs/api/console-api.openapi.yaml bash scripts/check-api-drift.sh` | 退出 1，DRIFT DETECTED | 配对整合后端与前端生成类型尚不一致，首段差异含 batch-day catch-up preview/control/historical-gap 接口 |
 | `node /tmp/frontend-tenant-design-probe.cjs` | 退出 0，复现 FE-1/FE-4 | 执行 SFC script setup，UI/Vue/API 替身，捕获错误修改目标 |
 | `node /tmp/frontend-recovery-contract-review-2026-10-14.cjs` | 退出 0，复现 FE-2/FE-7 的前端行为 | 真实 Vue composable、原 submit/predicate；API 替身，后端 skip 条件另做静态核对 |
 | `node /tmp/frontend-bundle-result-repro.js` | 退出 0，复现 FE-5 | 原 submit 函数，模拟合法业务失败结果，观察成功提示/跳转 |

@@ -17,7 +17,7 @@
 | E2E 键盘与调度导航 | `node scripts/run-playwright.mjs test e2e/keyboard-flow.spec.ts e2e/console-navigation-run-filters.spec.ts --project=chromium --workers=1 --retries=0` | PASS：8/8 |
 | E2E 分片列表返回 | `node scripts/run-playwright.mjs test e2e/cross-navigation.spec.ts --project=chromium --workers=1 --retries=0 --grep "Job Step 分片列表"` | PASS：1/1 |
 | 文档发布测试 | `npm run test:docs-publication` | PASS：22/22（分卷、静态服务、导航数据） |
-| 双产物文档构建 | `BACKEND_DOCS_ROOT=../file-batch-system/docs npm run docs:build` | PASS：公开站死链 0；内部站死链 `1722 → 0`；`DOCS_BUNDLE_SIZE`、`DOCS_ARTIFACT_ISOLATION` 通过 |
+| 双产物文档构建 | `BACKEND_DOCS_ROOT=../batch-platform/docs npm run docs:build` | PASS：公开站死链 0；内部站死链 `1722 → 0`；`DOCS_BUNDLE_SIZE`、`DOCS_ARTIFACT_ISOLATION` 通过 |
 | 文档站 Nginx 权限 | 临时 Nginx `auth_request` + 真实后端会话；curl 矩阵 + Chromium 浏览器验证 | PASS：未登录 401；平台管理员/审计员公开指南与内部站/资源/`internal-nav.json` 200，浏览器显示 8 分组平台入口；租户管理员/租户用户公开指南 200，内部站/资源/`internal-nav.json` 403，浏览器不显示平台入口 |
 | 后端定向测试 | `./mvnw -pl batch-console-api,batch-orchestrator,batch-trigger -am -Dtest=QuotaResetPolicyTest,ConsoleDashboardQueryServiceTest,ConsoleOpsQueryServiceTest,DocsAccessPolicyTest,ConsoleAiKnowledgeBaseTest -Dsurefire.failIfNoSpecifiedTests=false test` | PASS：12 / 5 / 7 / 5 / 12 |
 | 测试数据清理修复 | `AdminTestDataCleanupRepositoryTest`、`AdminTestDataCleanupMapperXmlTest`、`AdminTestDataCleanupControllerIntegrationTest` | PASS：8 / 4 / 9；重启 orchestrator `0ea882b3e` 后 E2E `global-teardown` 正常清理，不再出现 HTTP 500 |
@@ -81,5 +81,5 @@
 - 文档站死链清理：`pinpols/batch-console#530`
 - E2E 测试漂移修复：`pinpols/batch-console#531`
 - 前端 AI 排查按钮属性透传修复：`pinpols/batch-console#532`（`122a9ddd6`）
-- 待办与验收总表更新：`pinpols/file-batch-system#1641`
-- 后端测试数据清理依赖顺序修复：`pinpols/file-batch-system#1642`（`0ea882b3e`）
+- 待办与验收总表更新：`pinpols/batch-platform#1641`
+- 后端测试数据清理依赖顺序修复：`pinpols/batch-platform#1642`（`0ea882b3e`）

@@ -1,12 +1,12 @@
-# File Batch System
+# Batch Platform
 
 **English** | [中文](README.md)
 
 A reliable, multi-tenant distributed batch scheduling and orchestration platform. By decoupling the control plane from execution, BFS focuses on state machines, DAG orchestration, transactional dispatch, and observability—scaling business execution through tenant self-hosted SDK workers while offering built-in workers for standard file pipelines.
 
-[![PR Gate](https://github.com/pinpols/file-batch-system/actions/workflows/pr-gate.yml/badge.svg?event=pull_request)](https://github.com/pinpols/file-batch-system/actions/workflows/pr-gate.yml?query=event%3Apull_request)
-[![Full CI](https://github.com/pinpols/file-batch-system/actions/workflows/full-ci-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/file-batch-system/actions/workflows/full-ci-gate.yml?query=branch%3Amain)
-[![Daily Strict](https://github.com/pinpols/file-batch-system/actions/workflows/daily-sim-strict-validation.yml/badge.svg?branch=main)](https://github.com/pinpols/file-batch-system/actions/workflows/daily-sim-strict-validation.yml?query=branch%3Amain)
+[![PR Gate](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml/badge.svg?event=pull_request)](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml?query=event%3Apull_request)
+[![Full CI](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml?query=branch%3Amain)
+[![Daily Strict](https://github.com/pinpols/batch-platform/actions/workflows/daily-sim-strict-validation.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/daily-sim-strict-validation.yml?query=branch%3Amain)
 
 [Quick start](#quick-start) · [Architecture](#architecture--execution-model) · [Tenant SDK](#tenant-hosted-sdk) · [Documentation](#documentation) · [Frontend Console](https://github.com/pinpols/batch-console)
 

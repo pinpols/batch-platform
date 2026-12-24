@@ -55,4 +55,4 @@
 
 ### V389 结构清单跟进
 
-[#1445 合入后的 Full CI](https://github.com/pinpols/file-batch-system/actions/runs/44983932569)执行了 V389。PostgreSQL 实测新增可空列 `batch.alert_escalation_notification_outbox.claim_token`，但提交中的全新库结构清单仍是 5,085 列，造成 `LocalFlywayPlatformMigrationsIntegrationTest` 失败。使用 `bash scripts/local/refresh-fresh-schema-manifest.sh` 在 PostgreSQL 17.11 重生成后，只有 `COLUMN` 类别更新至 5,086 列，约束、索引及迁移种子清单一致。普通校验模式下 `LocalFlywayPlatformMigrationsIntegrationTest` 11 项通过。
+[#1445 合入后的 Full CI](https://github.com/pinpols/batch-platform/actions/runs/44983932569)执行了 V389。PostgreSQL 实测新增可空列 `batch.alert_escalation_notification_outbox.claim_token`，但提交中的全新库结构清单仍是 5,085 列，造成 `LocalFlywayPlatformMigrationsIntegrationTest` 失败。使用 `bash scripts/local/refresh-fresh-schema-manifest.sh` 在 PostgreSQL 17.11 重生成后，只有 `COLUMN` 类别更新至 5,086 列，约束、索引及迁移种子清单一致。普通校验模式下 `LocalFlywayPlatformMigrationsIntegrationTest` 11 项通过。

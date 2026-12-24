@@ -2,7 +2,7 @@
 
 # 后端依赖与基础环境升级评估 — 2026-05-23
 
-> 评估范围:`file-batch-system` 仓库的 Maven 依赖、构建插件、基础设施容器镜像。
+> 评估范围:`batch-platform` 仓库的 Maven 依赖、构建插件、基础设施容器镜像。
 >
 > 评估原则:**协议风险优先,无业务驱动不升 major**,patch/minor 在同 major 内升级安全。
 

@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/pinpols/file-batch-system/sdk/go/protocol"
+	"github.com/pinpols/batch-platform/sdk/go/protocol"
 )
 
 // Config is the worker's static configuration.

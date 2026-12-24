@@ -41,7 +41,7 @@ issue.
 
 Use GitHub's private vulnerability reporting entry for this repository:
 
-- [Report a vulnerability privately](https://github.com/pinpols/file-batch-system/security/advisories/new)
+- [Report a vulnerability privately](https://github.com/pinpols/batch-platform/security/advisories/new)
 
 Do not include credentials, production data, tenant data, or active exploit
 material in a public issue, discussion, pull request, or CI log. If the GitHub

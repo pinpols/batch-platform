@@ -40,8 +40,8 @@ batch:
   openlineage:
     enabled: false                       # 总开关,默认关
     endpoint: ""                         # 如 http://marquez:5000/api/v1/lineage
-    namespace: file-batch-system
-    producer: https://github.com/pinpols/file-batch-system
+    namespace: batch-platform
+    producer: https://github.com/pinpols/batch-platform
     connect-timeout-ms: 2000
     request-timeout-ms: 3000
     consumer-group-id: batch-openlineage-emitter

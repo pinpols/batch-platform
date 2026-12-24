@@ -262,8 +262,7 @@ public class OpenLineageEmitter {
         Map<String, Object> facet = new LinkedHashMap<>();
         facet.put("_producer", props.getProducer());
         facet.put(
-                "_schemaURL",
-                "https://github.com/pinpols/file-batch-system/openlineage/facets/BfsFileDatasetFacet.json");
+                "_schemaURL", "https://github.com/pinpols/batch-platform/openlineage/facets/BfsFileDatasetFacet.json");
         facet.put("fileId", row.fileId());
         facet.put("tenantId", row.tenantId());
         facet.put("fileCategory", row.fileCategory());
@@ -282,7 +281,7 @@ public class OpenLineageEmitter {
     }
 
     static String deterministicRunId(Long workflowRunId) {
-        String runIdSeed = "file-batch-system:workflow-run:" + workflowRunId;
+        String runIdSeed = "batch-platform:workflow-run:" + workflowRunId;
         byte[] runIdSeedBytes = runIdSeed.getBytes(StandardCharsets.UTF_8);
         UUID deterministicRunId = UUID.nameUUIDFromBytes(runIdSeedBytes);
         return deterministicRunId.toString();

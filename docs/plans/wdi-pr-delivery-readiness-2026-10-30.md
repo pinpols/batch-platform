@@ -6,7 +6,7 @@
 
 ## 本地未跟踪文件刷新（2026-10-30）
 
-较早盘点时后端 `fix/wdi-current` / `f3d5e400d` 有 73 个未跟踪文件：按路径初分为测试 38、迁移 5、文档 2、其他 28；前端当时 `fix/wdi-current` / `662d254` 有 10 个：测试 8、本地产物 1、其他 1。该历史分类不代表其应当全部交付；逐文件 SHA-256 和路径分别保存在忽略目录 `logs/verification/pr-readiness-20261030/file-batch-system-untracked-current.tsv`、`batch-console-untracked-current.tsv`。
+较早盘点时后端 `fix/wdi-current` / `f3d5e400d` 有 73 个未跟踪文件：按路径初分为测试 38、迁移 5、文档 2、其他 28；前端当时 `fix/wdi-current` / `662d254` 有 10 个：测试 8、本地产物 1、其他 1。该历史分类不代表其应当全部交付；逐文件 SHA-256 和路径分别保存在忽略目录 `logs/verification/pr-readiness-20261030/batch-platform-untracked-current.tsv`、`batch-console-untracked-current.tsv`。
 
 同日最新只读快照：后端有 1,737 个路径含暂存变化、1,626 个含未暂存变化、3 个未跟踪文件；前端分别为 485、601、0，暂存与未暂存路径可能重叠。后端未跟踪的三个文件是 `AbstractWorkerKafkaNamespaceIsolationSupport.java`、`test_e2e_shard_coverage.py`、`test_e2e_method_completeness.py`。原抽象基类显示 `MD`（暂存有修改、工作树已删除），四个继承类、PR/Full/Staging 工作流与两个 E2E 守卫也存在未暂存变化。仅提交现有暂存区将遗漏这些后续修改；整理提交时需按完整工作树审查，不在此自动更改暂存区。V367–V371、导出分片回归及扫描资源现已进入暂存区，但部分文件仍有未暂存变化，不能只凭路径状态认定最终内容完整。
 
@@ -20,7 +20,7 @@ PR 与 Full CI 的测试组依赖 Flyway、迁移安全、导出内容及选测�
 
 | 仓库 | 工作树与分支 | HEAD / 本地 origin/main | 工作区状态 |
 |---|---|---|---|
-| 后端 | `.codex/worktrees/wdi-current/file-batch-system`，`fix/wdi-current` | `f3d5e400d3b5bd737124b57cf0a38e685432aab2` / `ee01e97515b04fd167ed17977535ec5cab8572f8` | 1,662 个路径含暂存变化，1,591 个路径含未暂存变化，65 个未跟踪文件；两类可能重叠 |
+| 后端 | `.codex/worktrees/wdi-current/batch-platform`，`fix/wdi-current` | `f3d5e400d3b5bd737124b57cf0a38e685432aab2` / `ee01e97515b04fd167ed17977535ec5cab8572f8` | 1,662 个路径含暂存变化，1,591 个路径含未暂存变化，65 个未跟踪文件；两类可能重叠 |
 | 前端 | `.codex/worktrees/wdi-current/batch-console`，`fix/wdi-current` | `662d254e2f8b97f93021de548815470d2291c997` / 同 HEAD | 475 个路径含暂存变化，600 个路径含未暂存变化，10 个未跟踪文件；两类可能重叠 |
 
 2026-10-30 本次只读查询远端 `main`，两仓远端均与各自本地 `origin/main` 一致；后续交付前需重新核对。后端 HEAD 是 `wip-baseline-snapshot` 双父节点快照：第一父节点是上述 main，第二父节点是 `6221f01a73bbac0c0a94ed2973fbfa1ba40f43d5`（快照的 index 提交）。它不是普通功能提交；直接推送当前历史会同时带上这两笔快照历史，须先审查历史和目标 PR diff。不得通过重置当前工作树来整理。
@@ -136,7 +136,7 @@ SDK 的分发、HTTP/SQL Atomic 和 testkit 命中使用 SDK 自有 `EmptyChecks
 
 ## 2026-10-31 PR 检查与合并跟踪
 
-后端 [PR #1265](https://github.com/pinpols/file-batch-system/pull/1265) 与前端 [PR #345](https://github.com/pinpols/batch-console/pull/345) 已创建并标为待审，用户已要求跟踪并合并；拟先合后端，再合依赖其 API 契约的前端。前端最新提交 `6f2eb754` 的适用 PR 检查和 CodeQL 通过，PR 阶段 Docker/Trivy 与 Lighthouse 按工作流配置跳过，不代表发布验收通过。
+后端 [PR #1265](https://github.com/pinpols/batch-platform/pull/1265) 与前端 [PR #345](https://github.com/pinpols/batch-console/pull/345) 已创建并标为待审，用户已要求跟踪并合并；拟先合后端，再合依赖其 API 契约的前端。前端最新提交 `6f2eb754` 的适用 PR 检查和 CodeQL 通过，PR 阶段 Docker/Trivy 与 Lighthouse 按工作流配置跳过，不代表发布验收通过。
 
 后端 `d47501b47` 的远端检查：Java 治理、安全扫描、CodeQL、Java/Go/Python SDK 契约通过；Rust 与 TypeScript SDK 格式失败已在本地 `9f27ab79c` 修正并通过各自格式检查。为避免对已知失败的版本重复触发 CI，该格式提交的推送在本地预检期间主动终止，尚未到达远端。静态策略还报告 ShellCheck、预览参数注释误报、两条约束替换的高风险操作登记、OpenAPI 破坏性差异；前三项已修正或按空库部署范围完成审查，后者的兼容性取舍尚待确认。
 

@@ -1,13 +1,13 @@
 # 全量门禁历史失败修复与验证
 
 核对日期为 2026-11-25，修复基线为主干 `6c83ff833`。核对最近 16 次 Full CI 运行，其中三次失败。
-[#1459](https://github.com/pinpols/file-batch-system/actions/runs/45407710536) 和
-[#1460](https://github.com/pinpols/file-batch-system/actions/runs/45424417368) 均通过。
+[#1459](https://github.com/pinpols/batch-platform/actions/runs/45407710536) 和
+[#1460](https://github.com/pinpols/batch-platform/actions/runs/45424417368) 均通过。
 
 | 失败证据 | 根因 | 修复 |
 |---|---|---|
-| [#1458](https://github.com/pinpols/file-batch-system/actions/runs/45183204098) 的 E2E 5、[#1462](https://github.com/pinpols/file-batch-system/actions/runs/45505227247) 的 E2E 12、15、19 | Maven Central 对安装插件返回 HTTP 429，两个插件版本均出现。#1462 的三个分片在四次尝试后仍无法进入测试步骤 | Full Gate 和手动 Staging Gate 共用一个 Maven 准备任务，分片下载同次工作流的 Maven Wrapper、依赖和已安装上游模块。准备失败由汇总和主干归责记录 |
-| [#1461](https://github.com/pinpols/file-batch-system/actions/runs/45501148810) 的 E2E 启动、#1462 的 E2E 2、8、10 | Spring AI 2.1 默认装配 OpenAI 决策模型，缺凭据时阻塞启动。#1462 已覆盖为 E2E 定义的启动类，真实 Console 应用仍缺该排除 | 在 `BatchConsoleApiApplication` 集中排除未使用的模型，应用内和独立 JVM 都使用该入口。新增启动入口约定断言 |
+| [#1458](https://github.com/pinpols/batch-platform/actions/runs/45183204098) 的 E2E 5、[#1462](https://github.com/pinpols/batch-platform/actions/runs/45505227247) 的 E2E 12、15、19 | Maven Central 对安装插件返回 HTTP 429，两个插件版本均出现。#1462 的三个分片在四次尝试后仍无法进入测试步骤 | Full Gate 和手动 Staging Gate 共用一个 Maven 准备任务，分片下载同次工作流的 Maven Wrapper、依赖和已安装上游模块。准备失败由汇总和主干归责记录 |
+| [#1461](https://github.com/pinpols/batch-platform/actions/runs/45501148810) 的 E2E 启动、#1462 的 E2E 2、8、10 | Spring AI 2.1 默认装配 OpenAI 决策模型，缺凭据时阻塞启动。#1462 已覆盖为 E2E 定义的启动类，真实 Console 应用仍缺该排除 | 在 `BatchConsoleApiApplication` 集中排除未使用的模型，应用内和独立 JVM 都使用该入口。新增启动入口约定断言 |
 | #1461、#1462 的编排测试及其汇总 | RLS 测试复用其他方法的租户，查询到同租户的多条合法等待记录 | 使用独立租户，断言唯一可见等待项就是本次请求，继续检查上游生效和跨租户不可见 |
 | #1462 的 E2E 8 | Quartz 超期用例在共享日历上检查空日结算。同一测试类还有其他日历义务 | 复用独立日历夹具，保留超期、拒绝、跳过、结算及未开跑的断言 |
 
@@ -27,7 +27,7 @@
 
 ## #1463 合入后复核
 
-[Full CI 45514356520](https://github.com/pinpols/file-batch-system/actions/runs/45514356520) 在主干 `0ec523dc9` 运行。
+[Full CI 45514356520](https://github.com/pinpols/batch-platform/actions/runs/45514356520) 在主干 `0ec523dc9` 运行。
 Maven 准备成功，原来失败的 E2E 2、8、10、12、13、15、19 均通过。最终 19 个 E2E 分片通过，E2E 17 和编排重型分片失败。编排汇总 `unit-it-a` 随重型分片失败。
 
 - 编排重型分片的 `JobNodeDispatchIntegrationTest#jobPreparation_shouldRecheckOriginalAfterReadinessGate` 一次读取根状态为 `RUNNING`，预期 `FAILED`。同一用例日志显示后台对账调用共享 spy 时收到 null。用 Mockito 5.24.0 通过两个线程控制调用顺序，复现后台调用抢占配置窗口、启动故障没有注入。见 [Mockito 并发说明](https://github.com/mockito/mockito/wiki/FAQ#is-mockito-thread-safe)。测试用固定拦截器，在当前发起线程的就绪检查成功返回后注入故障，并断言只改动目标请求。对账器和数据库事务照常运行。
@@ -42,7 +42,7 @@ Maven 准备成功，原来失败的 E2E 2、8、10、12、13、15、19 均通�
 
 ## #1464 合入后复核
 
-[Full CI 45554701986](https://github.com/pinpols/file-batch-system/actions/runs/45554701986) 在主干 `a7404bf5d` 运行。编排重型分片和 E2E 17 已通过。唯一失败任务是 `unit-it-b2`，Console 报告有 1 个失败、2 个跳过。
+[Full CI 45554701986](https://github.com/pinpols/batch-platform/actions/runs/45554701986) 在主干 `a7404bf5d` 运行。编排重型分片和 E2E 17 已通过。唯一失败任务是 `unit-it-b2`，Console 报告有 1 个失败、2 个跳过。
 
 - `ConfigCacheInvalidationOutboxIntegrationTest#shouldRequireTableGrantsAndPolicy_whenDeliveryRoleClaims` 给投递角色添加策略后，首次领取返回空。同一轮测试记录显示多个 Console 上下文仍轮询 同一测试 JVM 内共享的队列。单个上下文停止转发器不能隔离其他上下文，清理其他租户行也不能阻止再次领取。测试改用独立 PostgreSQL 容器，保留真实 Flyway、RLS、事务、领取和确认断言，清理仅限本测试租户和角色。
 - Full CI 与手动 Staging Gate 统一按失败分片归档 `logs/verification/**/*.log*`。规则同时匹配批日 Console 子进程、Worker 及消费组诊断，产物保留 14 天。静态检查确认 E2E 矩阵与 Surefire 报告步骤保持原配置。
