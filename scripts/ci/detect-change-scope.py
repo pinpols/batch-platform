@@ -246,21 +246,49 @@ def is_workflow_path(path: str) -> bool:
     return under(path.removeprefix("./"), ".github/workflows")
 
 
+def is_java_main_path(path: str) -> bool:
+    """判断路径是否可能影响 Java 生产代码、质量规则或构建输入（纯 *Test.java 与 E2E 测试不计入）。"""
+    normalized = path.removeprefix("./")
+    if under(normalized, "config/quality") and normalized.endswith(".xml"):
+        return True
+    if (
+        normalized == "pom.xml"
+        or normalized.endswith("/pom.xml")
+        or under(normalized, ".mvn")
+        or normalized.startswith("mvnw")
+    ):
+        return True
+    if normalized.endswith(".java"):
+        if "/src/test/" in f"/{normalized}/" or under(normalized, "batch-e2e-tests"):
+            return False
+        return True
+    return False
+
+
 def classify_paths(paths: list[str]) -> dict[str, object]:
     scopes: set[str] = set()
     unit_shards: set[str] = set()
+    java_main = False
     for path in paths:
         scopes.update(classify_path(path))
         unit_shards.update(required_unit_shards(path))
+        if is_java_main_path(path):
+            java_main = True
     code_changed = bool(scopes & CODE_SCOPES)
     if "unknown" in scopes:
         unit_shards.update(ALL_UNIT_SHARDS)
+        java_main = True
+    workflow_only = bool(paths) and all(is_workflow_path(path) for path in paths)
     return {
         "changed_files": len(paths),
         "scopes": sorted(scopes),
         "docs-only": bool(paths) and not code_changed and "unknown" not in scopes,
         # 仅当全部改动都落在 workflow 定义文件时才收窄，任何混合或未知路径都回退重检查。
-        "workflow-only": bool(paths) and all(is_workflow_path(path) for path in paths),
+        "workflow-only": workflow_only,
+        # 仅生产 Java / 质量规则 / Maven 构建输入（或未知路径）变更时为 true；纯测试 Java 改动为 false。
+        "java-main": java_main,
+        # 仅当 CI 治理脚本/共享 Action/契约文件变更（非纯 workflow 定义）时为 true。
+        "ci-policy": ("ci" in scopes and not workflow_only) or "unknown" in scopes,
         "unit-required": bool(unit_shards),
         **{shard: shard in unit_shards for shard in UNIT_SHARD_NAMES},
         **{scope: scope in scopes for scope in SCOPE_NAMES},
@@ -273,6 +301,8 @@ def full_result() -> dict[str, object]:
         "scopes": ["full"],
         "docs-only": False,
         "workflow-only": False,
+        "java-main": True,
+        "ci-policy": True,
         "unit-required": True,
         **{shard: True for shard in UNIT_SHARD_NAMES},
         **{scope: scope != "unknown" for scope in SCOPE_NAMES},
