@@ -1,0 +1,1 @@
+- feat(console-api): 新增 `GET /api/console/ops/platform-overview` 全平台多租户总览聚合接口与 OpenAPI 契约（仅 `ROLE_ADMIN`/`ROLE_AUDITOR` 可访问，按风险分级排序并支持 10s Redis 缓存）。
