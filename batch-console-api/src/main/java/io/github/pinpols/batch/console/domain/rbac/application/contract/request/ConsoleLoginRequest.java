@@ -4,6 +4,8 @@ import lombok.Data;
 
 import io.github.pinpols.batch.common.utils.EmptyValues;
 
+import jakarta.validation.constraints.Size;
+
 /**
  * 控制台登录请求。两种 body 形态:
  *
@@ -23,18 +25,27 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
 public class ConsoleLoginRequest {
 
     // 明文字段（路径 1）
+    @Size(max = 128)
     private String username;
+
+    @Size(max = 256)
     private String password;
 
     // 加密字段（路径 2）
+    @Size(max = 2048)
     private String encryptedKey;
+
+    @Size(max = 128)
     private String iv;
+
+    @Size(max = 8192)
     private String ciphertext;
 
     /**
      * 验证码凭据(risk-based,非必填)。失败计数达阈值后登录需带此字段。<b>非机密</b>,始终走 body 顶层明文(不进加密块);加密路径下应用服务
      * 会从外层请求把它带到解密后的请求上。形态由已配置的第三方 provider 决定。
      */
+    @Size(max = 4096)
     private String captchaToken;
 
     /** 当前 body 是否为加密形态。 */

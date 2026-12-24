@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,6 +24,11 @@ import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadata;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
 /**
  * R3-5 / Round-1 TOP-8 — atomic 节点配置写库端点(FE 2-B 工作流编辑器侧后续接入,FE 留 follow-up)。
  *
@@ -32,6 +38,7 @@ import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolve
  * <p>与 {@link ConsoleAtomicTaskTypeController}(静态 schema 目录)区分:本控制器面向"已保存的配置",带租户维度。
  */
 @RestController
+@Validated
 @RequestMapping("/api/console/ops/atomic-task-configs")
 @PreAuthorize(ConsoleSecurityExpressions.ADMIN_OR_TENANT_ADMIN)
 @RequiredArgsConstructor
@@ -45,8 +52,8 @@ public class ConsoleAtomicTaskConfigController {
     /** GET /api/console/ops/atomic-task-configs?taskType=sql — 列本租户 + taskType 下已保存的配置。 */
     @GetMapping
     public CommonResponse<List<AtomicTaskConfigResponse>> list(
-            @RequestParam("taskType") String taskType,
-            @RequestParam(value = "tenantId", required = false) String tenantId) {
+            @RequestParam("taskType") @NotBlank @Size(max = 64) String taskType,
+            @RequestParam(value = "tenantId", required = false) @Size(max = 64) String tenantId) {
         String resolved = tenantGuard.resolveTenant(tenantId);
         List<AtomicTaskConfigEntity> taskConfigs = configService.listByTaskType(resolved, taskType);
         List<AtomicTaskConfigResponse> responses =
@@ -61,7 +68,7 @@ public class ConsoleAtomicTaskConfigController {
      * operatorId 自动填充,不接受外部传入。
      */
     @PostMapping
-    public CommonResponse<AtomicTaskConfigResponse> create(@RequestBody CreateRequest request) {
+    public CommonResponse<AtomicTaskConfigResponse> create(@Valid @RequestBody CreateRequest request) {
         String resolved = tenantGuard.resolveTenant(request.tenantId());
         String operator = resolveOperator();
         AtomicTaskConfigEntity created =
@@ -82,5 +89,9 @@ public class ConsoleAtomicTaskConfigController {
      * @param name 同租户同 taskType 内唯一的配置名
      * @param parameters 节点参数;key 必须落 schema,凭据字段被拒入
      */
-    public record CreateRequest(String tenantId, String taskType, String name, Map<String, Object> parameters) {}
+    public record CreateRequest(
+            @Size(max = 64) String tenantId,
+            @NotBlank @Size(max = 64) String taskType,
+            @NotBlank @Size(max = 128) String name,
+            @NotNull Map<String, Object> parameters) {}
 }
