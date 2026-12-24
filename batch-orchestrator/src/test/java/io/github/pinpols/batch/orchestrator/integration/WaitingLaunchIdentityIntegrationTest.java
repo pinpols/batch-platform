@@ -25,6 +25,7 @@ import javax.sql.DataSource;
 
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -70,12 +72,20 @@ import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 /**
  * 从实际 Service/Mapper 验证身份、行锁与事务回滚，测试数据只用于建立原请求。
  *
- * <p>本类直接驱动等待记录的 defer/reject/resume，所以把两个等待对账器的周期扫描调到 1 小时，避免后台抢先认领或拒绝同一行。
+ * <p>本类直接驱动等待记录的 defer/reject/resume，并对 {@code TriggerRequestMapper}/{@code JobDependencyWaitingLaunchMapper}
+ * 使用 {@code @MockitoSpyBean}；因此调长对账间隔并在测试前停掉本上下文的全部 {@code @Scheduled} 后台任务，
+ * 避免后台调度线程并发调用 Mockito spy 导致打桩竞态（Mockito stubbing 非线程安全）。
  */
 @TestPropertySource(
         properties = {
             "batch.workflow.launch-wait.poll-interval-millis=3600000",
-            "batch.job-dependency-wait.reconcile-interval-millis=3600000"
+            "batch.job-dependency-wait.reconcile-interval-millis=3600000",
+            "batch.trigger.launch.reconcile.poll-interval-millis=3600000",
+            "batch.trigger.launch.created-recovery.poll-interval-millis=3600000",
+            "batch.trigger.launch-recovery.poll-interval-millis=3600000",
+            "batch.metrics.job-dependency-wait.poll-interval-millis=3600000",
+            "batch.batch-day.waiting-release-scan-interval-millis=3600000",
+            "batch.startup-self-check.enabled=false"
         })
 @SpringBootTest(classes = BatchOrchestratorApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @DisplayName("Job 与 Workflow 等待记录绑定原请求的 PostgreSQL 契约")
@@ -138,6 +148,13 @@ class WaitingLaunchIdentityIntegrationTest extends AbstractIntegrationTest {
         this.secretPayloadProtector = secretPayloadProtector;
         this.reconciler = reconciler;
         this.jobReconciler = jobReconciler;
+    }
+
+    @BeforeAll
+    static void stopBackgroundSchedulers(
+            @Autowired ScheduledAnnotationBeanPostProcessor scheduledAnnotationBeanPostProcessor) {
+        // 取消本测试上下文中所有后台 @Scheduled 任务，避免其并发调用 @MockitoSpyBean 触发打桩竞态。
+        scheduledAnnotationBeanPostProcessor.destroy();
     }
 
     @BeforeEach
