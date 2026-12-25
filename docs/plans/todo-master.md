@@ -131,6 +131,7 @@
 | **OIDC 企业单点登录** | 双仓 | 🔒 随启用范围 | 本地账号绑定已完成；真实企业 IdP 回跳、账号映射与生产启用见 [OIDC 方案](console-oidc-sso-integration-plan-2026-10-09.md) 与 [前端能力矩阵 G08](https://github.com/pinpols/batch-console/blob/main/docs/engineering/backend-capability-alignment-plan-2026-10-25.md#关闭矩阵)。 |
 | **托管云基础设施切换（C6）** | 后端 | 🔒 随启用范围 | 端口收敛 B0–B3 与 C1–C5（S3/Kafka SASL-TLS/Redis 驱逐自检/PG 分区 owner 脚本）已落地；上托管云前按 [端口收敛方案 §12](infra-client-port-consolidation-2026-12-12.md#12-切换前检查清单) 完成目标环境验证（C4 Redis Cluster Bucket4j 仅在启用 Cluster 时实施）。 |
 | **IPv6 Staging 与 SDK SLSA 证明** | 后端 | 🔒 随发布接入 | IPv6 见 [IPv6 渐进路线](ipv6-happy-eyeballs-rollout-2026-09-24.md)；npm 已启用 provenance，统一 GitHub SLSA 证明随正式 SDK 发布接入（[SDK 发布手册](../runbook/sdk-release.md#sdk-制品来源证明)）。 |
+| **PEER-OBS-01..07 · 同行成熟调度系统故障模式防御关注点** | 后端 | 🟡 后续关注 | 对标 Airflow / Temporal / DolphinScheduler / Dagster / Prefect / XXL-JOB / PowerJob 沉淀的 7 项中长期后端深水坑（整点全局 advisory lock 压测、PG 高频 MVCC 表/索引膨胀与 autovacuum、五语言 SDK 混沌槽位与双写边界、大规模 `CATCH_UP` 补跑配额隔离、滚动混版与 SDK 版本漂移、超大回调 Payload 上限、DST 晚到文件边界），按放量与接入阶段触发立项。详见 [同行故障模式深度对标](../audit/peer-scheduler-failure-modes-benchmark-2026-12-24.md)。 |
 
 ---
 
