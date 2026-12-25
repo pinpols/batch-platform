@@ -3,6 +3,7 @@
 
 UPDATE batch.trigger_outbox_event
 SET publish_status = 'FAILED',
+    publish_claim_token = null,
     publish_attempt = greatest(publish_attempt, 1),
     last_error = 'sim-stage6d forced retry',
     next_publish_at = CURRENT_TIMESTAMP,

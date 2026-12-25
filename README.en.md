@@ -1,8 +1,8 @@
-# <img src="assets/mascot-otter.png" alt="OtterFlow Platform" width="32" height="32" align="absmiddle" /> OtterFlow Platform (`batch-platform`)
+# <picture><source media="(prefers-color-scheme: dark)" srcset="helm/batch-platform/files/batch-platform-icon-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="helm/batch-platform/files/batch-platform-icon.svg" /><img src="helm/batch-platform/files/batch-platform-icon.svg" alt="OtterFlow Platform" width="32" height="32" align="absmiddle" /></picture> OtterFlow Platform (`batch-platform`)
 
 **English** | [中文](README.md)
 
-**OtterFlow Platform** (repository `batch-platform`, formerly `file-batch-system`) is a reliable, multi-tenant distributed batch scheduling and orchestration platform (mascot: **Otto**). By decoupling the control plane from execution, OtterFlow Platform focuses on state machines, DAG orchestration, transactional dispatch, and observability—scaling business execution through tenant self-hosted SDK workers while offering built-in workers for standard file pipelines and controlled atomic tasks.
+**OtterFlow Platform** (repository `batch-platform`, formerly `file-batch-system`) is a reliable, multi-tenant distributed batch scheduling and orchestration platform. By decoupling the control plane from execution, OtterFlow Platform focuses on state machines, DAG orchestration, transactional dispatch, and observability—scaling business execution through tenant self-hosted SDK workers while offering built-in workers for standard file pipelines and controlled atomic tasks.
 
 [![PR Gate](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml/badge.svg?event=pull_request)](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml?query=event%3Apull_request)
 [![Full CI](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml?query=branch%3Amain)
