@@ -186,7 +186,7 @@ public class DefaultConsoleNotificationApplicationService implements ConsoleNoti
         Preconditions.requireText(request.getChannelName(), "channelName is required");
         String channelType = request.getChannelType();
         requireKnownChannelType(channelType);
-        validateWebhookChannelUrl(channelType, request.getConfigJson());
+        validateChannelConfig(channelType, request.getConfigJson());
         if (channelMapper.selectByCode(resolved, channelCode) != null) {
             throw BizException.of(ResultCode.CONFLICT, "error.file_channel.code_already_exists", channelCode);
         }
@@ -220,7 +220,7 @@ public class DefaultConsoleNotificationApplicationService implements ConsoleNoti
         String configJson = request.getConfigJson() != null
                 ? preserveMaskedChannelConfig(request.getConfigJson(), existing.configJson())
                 : null;
-        validateWebhookChannelUrl(request.getChannelType(), configJson);
+        validateChannelConfig(request.getChannelType(), configJson);
         String operator = metadataResolver.current().operatorId();
         String sanitizedChannelName = ConsoleTextSanitizer.safeInput(request.getChannelName(), CHANNEL_NAME_MAX_LENGTH);
         String channelType = request.getChannelType();
@@ -253,6 +253,19 @@ public class DefaultConsoleNotificationApplicationService implements ConsoleNoti
     }
 
     /**
+     * 存前统一委托对应 {@link NotificationSender#validateConfig(String)} 校验配置合法性（如 EMAIL 收件人、SMS
+     * 手机号、WEBHOOK URL 的 SSRF 防护）；若单测使用未注册 WEBHOOK sender 的 mock 注册表，则回退校验 URL。
+     */
+    private void validateChannelConfig(String channelType, String configJson) {
+        NotificationSender sender = senderRegistry == null ? null : senderRegistry.resolve(channelType);
+        if (sender != null) {
+            sender.validateConfig(configJson);
+            return;
+        }
+        validateWebhookChannelUrl(channelType, configJson);
+    }
+
+    /**
      * WEBHOOK 渠道:对 config_json 里的 url 做存前 SSRF 校验(与 webhook 订阅同一把 {@link CallbackUrlValidator})。
      * 拦字面量内网/元数据 IP —— 这是字面量 IP SSRF 的主修(OkHttp Dns pin 对字面量 IP 短路不生效)。url 缺失则跳过(由投递期"missing
      * url"处理)。
@@ -268,13 +281,17 @@ public class DefaultConsoleNotificationApplicationService implements ConsoleNoti
         }
     }
 
-    private static void requireKnownChannelType(String channelType) {
-        if (!CHANNEL_TYPES.contains(channelType)) {
-            throw BizException.of(
-                    ResultCode.INVALID_ARGUMENT,
-                    ResultCode.INVALID_ARGUMENT.detailKey(),
-                    "channelType must be one of " + CHANNEL_TYPES);
+    /** 允许已注册任意 {@link NotificationSender} SPI 实现的渠道类型，兼顾既有内置枚举集合。 */
+    private void requireKnownChannelType(String channelType) {
+        if (EmptyValues.isNotBlank(channelType)
+                && (CHANNEL_TYPES.contains(channelType)
+                        || (senderRegistry != null && senderRegistry.resolve(channelType) != null))) {
+            return;
         }
+        throw BizException.of(
+                ResultCode.INVALID_ARGUMENT,
+                ResultCode.INVALID_ARGUMENT.detailKey(),
+                "channelType must be a registered NotificationSender or one of " + CHANNEL_TYPES);
     }
 
     private static Boolean enabledOrDefault(Boolean enabled) {

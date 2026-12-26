@@ -35,7 +35,17 @@ public final class WebhookDeliverySupport {
         if (EmptyValues.isBlank(channelType)) {
             return WebhookDeliveryResult.failure(null, "channel has no channel_type");
         }
-        if (CHANNEL_TYPE_WEBHOOK.equalsIgnoreCase(channelType)) {
+        NotificationSender sender = context.senderRegistry() == null
+                ? null
+                : context.senderRegistry().resolve(channelType);
+        if (sender != null) {
+            WebhookEventPayload payload = context.payload();
+            String payloadJson = context.payloadJson();
+            NotificationMessage message =
+                    new NotificationMessage(tenantId, channelCode, channelType, configJson, payload, payloadJson);
+            return sender.send(message);
+        }
+        if (CHANNEL_TYPE_WEBHOOK.equalsIgnoreCase(channelType) && context.webhookDispatcher() != null) {
             WebhookSubscriptionEntity subscription =
                     syntheticSubscription(tenantId, channelCode, configJson, context.logOwner());
             if (subscription == null) {
@@ -43,15 +53,7 @@ public final class WebhookDeliverySupport {
             }
             return context.webhookDispatcher().attemptDelivery(subscription, context.payload(), context.payloadJson());
         }
-        NotificationSender sender = context.senderRegistry().resolve(channelType);
-        if (sender == null) {
-            return WebhookDeliveryResult.failure(null, "no sender registered for channel type: " + channelType);
-        }
-        WebhookEventPayload payload = context.payload();
-        String payloadJson = context.payloadJson();
-        NotificationMessage message =
-                new NotificationMessage(tenantId, channelCode, channelType, configJson, payload, payloadJson);
-        return sender.send(message);
+        return WebhookDeliveryResult.failure(null, "no sender registered for channel type: " + channelType);
     }
 
     private static WebhookSubscriptionEntity syntheticSubscription(

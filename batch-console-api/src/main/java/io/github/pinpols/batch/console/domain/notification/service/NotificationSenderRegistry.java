@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
@@ -38,6 +39,11 @@ public class NotificationSenderRegistry {
     public NotificationSender resolve(String channelType) {
         String normalized = normalize(channelType);
         return normalized == null ? null : sendersByType.get(normalized);
+    }
+
+    /** 返回当前已注册的全部渠道类型键（只读）。 */
+    public Set<String> supportedChannelTypes() {
+        return sendersByType.keySet();
     }
 
     private static String normalize(String value) {
