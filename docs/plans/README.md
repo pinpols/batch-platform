@@ -41,7 +41,8 @@
 | [租户作业配置与资源边界收敛计划](./tenant-job-configuration-simplification-plan-2026-10-09.md) | 精简 41 列文件模板和作业配置入口；将队列容量、配额与 Worker 路由收归平台，定义默认值、兼容迁移及验收门槛 |
 | [静态分析工程化治理实施计划](./static-analysis-governance-plan-2026-10-12.md) | 集中 Sonar/CodeQL/SpotBugs/PMD/IDE 检查边界、suppressions 守护、全量扫描证据和存量复核阶段 |
 | [每日连续性来源方案](./daily-job-continuity-closure-2026-10-14.md) | 日切、依赖、输入预期的来源记录；按整合计划统一 Workflow 归属及新库部署 |
-| [Console OIDC SSO 接入方案](./console-oidc-sso-integration-plan-2026-10-09.md) | 企业身份提供方 OIDC 登录边界、账号映射与验收；后端最小闭环及前端 pilot 入口已实现，真实 IdP 试点联测和生产启用仍待完成 |
+| [Console 登录认证开发设计方案](./console-auth-development-design-2026-12-26.md) | 登录、会话与因子管理流程图，双仓契约、OttoK、验收及历次复核统一入口。 |
+| [Console OIDC SSO 接入方案](./console-oidc-sso-integration-plan-2026-10-09.md) | 企业身份提供方 OIDC 登录边界、账号映射与验收；后端最小闭环及前端 pilot 入口已实现，真实 IdP 试点联测和生产启用仍待完成。 |
 | [java-design-expression-improvement-plan-2026-10-08.md](./java-design-expression-improvement-plan-2026-10-08.md) | 注释归属、测试装配、固定载荷、任务结果不变量与协作者内聚的后续改进方案；不重复已有可读性/契约治理 |
 | [typed-contract-enum-constant-governance-plan-2026-10-07.md](./typed-contract-enum-constant-governance-plan-2026-10-07.md) | 固定 Map/Object 契约、有限域裸字符串、重复常量与精准增量门禁的分批治理计划 |
 | [java-readability-phase-9-plan-2026-11-11.md](./java-readability-phase-9-plan-2026-11-11.md) | Java 可读性阶段 9 的范围、行为保持约束与验收。待推进 Task 23，随后执行 Task 18（R4）。 |

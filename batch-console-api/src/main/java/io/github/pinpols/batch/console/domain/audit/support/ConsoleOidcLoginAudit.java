@@ -1,6 +1,8 @@
 package io.github.pinpols.batch.console.domain.audit.support;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -9,8 +11,11 @@ import io.github.pinpols.batch.common.logging.LogSanitizer;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.Hashes;
 import io.github.pinpols.batch.console.domain.audit.mapper.OperationAuditMapper;
+import io.github.pinpols.batch.console.support.web.ConsoleClientDeviceSupport;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadata;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /** 记录 OIDC 登录结果；审计只含平台账号与请求摘要，不写 subject、claims、code 或令牌。 */
 @Slf4j
@@ -36,6 +41,9 @@ public class ConsoleOidcLoginAudit {
         String requestId = metadata.requestId();
         String clientIp = metadata.clientIp();
         String clientIpHash = Hashes.sha256Short(clientIp);
+        String userAgent = currentUserAgent();
+        String uaHash = Hashes.sha256Short(userAgent);
+        String clientMetaJson = ConsoleClientDeviceSupport.buildLoginClientMetadataJson(clientIp, userAgent);
         OperationAuditEvent event = OperationAuditEvent.builder()
                 .tenantId(tenantId)
                 .aggregateType("auth")
@@ -46,9 +54,11 @@ public class ConsoleOidcLoginAudit {
                 .result(result)
                 .errorCode(errorCode)
                 .errorMessage(errorDescription)
+                .paramsJson(clientMetaJson)
                 .traceId(traceId)
                 .requestId(requestId)
                 .ipHash(clientIpHash)
+                .uaHash(uaHash)
                 .eventVersion(1)
                 .createdAt(BatchDateTimeSupport.utcNow())
                 .build();
@@ -58,6 +68,19 @@ public class ConsoleOidcLoginAudit {
             String sanitizedTenantId = LogSanitizer.value(tenantId);
             String sanitizedResult = LogSanitizer.value(result);
             log.warn("OIDC login audit insert failed tenant={} result={}", sanitizedTenantId, sanitizedResult);
+        }
+    }
+
+    private static String currentUserAgent() {
+        try {
+            ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+            if (attrs == null) {
+                return null;
+            }
+            HttpServletRequest req = attrs.getRequest();
+            return req.getHeader("User-Agent");
+        } catch (RuntimeException ignored) {
+            return null;
         }
     }
 }

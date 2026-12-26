@@ -19,6 +19,7 @@
 
 | 文件 | 范围 | 一句话 |
 |---|---|---|
+| [Console 登录认证历次复核](../plans/console-auth-development-design-2026-12-26.md#history) | 双仓与 OttoK | 2026-12-26 阶段 A 与三轮因子复核原始证据，当前进度见设计正文 |
 | [SIM 批次隔离二次复核](sim-batch-recheck-2026-12-26.md) | 6c/6d | 上轮三项定向通过，6c 等待仍会混批 |
 | [Trigger Outbox 与 SIM 修复复核](backend-quality-recheck-2026-12-26.md) | BUG-1226-01 至 04 | Java 两项通过，SIM 仍有三条失败路径 |
 | [后端代码与工程质量复核](backend-quality-2026-12-26.md) | Trigger Outbox、SIM 6c/6d | 领取退避、异常载荷、批次隔离与重跑证据 |

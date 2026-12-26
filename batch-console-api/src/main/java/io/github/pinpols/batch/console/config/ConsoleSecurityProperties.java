@@ -110,6 +110,30 @@ public class ConsoleSecurityProperties implements EnvironmentAware {
      */
     private LoginEncryption loginEncryption = new LoginEncryption();
 
+    /** 统一认证能力特性开关（默认仅启用密码登录；Passkey / TOTP / 可信设备 / GitHub OAuth 按阶段灰度开启）。 */
+    private AuthCapabilities authCapabilities = new AuthCapabilities();
+
+    @Data
+    public static class AuthCapabilities {
+        private boolean passkeyEnabled = false;
+        private boolean totpEnabled = false;
+        private boolean trustedDeviceEnabled = false;
+        /** WebAuthn Relying Party ID（生产必须配置为受信任 HTTPS 域名，本地默认 localhost）。 */
+        private String passkeyRpId = "localhost";
+
+        private String passkeyRpName = "OtterFlow";
+        /** 允许发起 Passkey 注册/登录的 Origin 白名单；空列表仅用于本地开发，生产应显式配置。 */
+        private List<String> passkeyAllowedOrigins = new ArrayList<>();
+        /** 可信设备绝对有效期（天，1..90）。 */
+        private int trustedDeviceTtlDays = 30;
+        /** 可信设备空闲超时（天，1..ttlDays）。 */
+        private int trustedDeviceIdleDays = 7;
+        /** 单账号最多同时保留的活跃可信设备数量（1..50）。 */
+        private int trustedDeviceMaxPerAccount = 10;
+        /** 是否允许高权限管理员（ROLE_ADMIN / ROLE_TENANT_ADMIN）使用可信设备免重复 MFA，默认关闭。 */
+        private boolean trustedDeviceAllowAdmin = false;
+    }
+
     @Data
     public static class LoginEncryption {
         /** 总开关。false = /auth/public-key endpoint 不暴露,仅明文路径。 */

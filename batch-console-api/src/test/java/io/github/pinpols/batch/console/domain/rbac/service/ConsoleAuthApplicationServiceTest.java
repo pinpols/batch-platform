@@ -3,8 +3,8 @@ package io.github.pinpols.batch.console.domain.rbac.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -145,11 +145,16 @@ class ConsoleAuthApplicationServiceTest {
         UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
                 principal, "creds", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         when(sessionRegistry.nextSessionVersion("alice", "t1")).thenReturn(1L);
-        when(jwtService.issueToken(anyString(), anyString(), any(), anyLong())).thenReturn(stubTokenResponse());
+        when(jwtService.issueToken(any(ConsoleJwtService.TokenIssueSpec.class))).thenReturn(stubTokenResponse());
 
         service.issueToken(auth);
 
-        verify(jwtService).issueToken("alice", "t1", Set.of("ROLE_ADMIN"), 1L);
+        verify(jwtService)
+                .issueToken(argThat((ConsoleJwtService.TokenIssueSpec spec) -> spec != null
+                        && "alice".equals(spec.username())
+                        && "t1".equals(spec.tenantId())
+                        && Set.of("ROLE_ADMIN").equals(spec.authorities())
+                        && spec.sessionVersion() == 1L));
     }
 
     @Test
@@ -161,13 +166,19 @@ class ConsoleAuthApplicationServiceTest {
                 .thenReturn(Optional.of(new ConsoleUserAccount(
                         "t1", "alice", "Alice", "hash", Set.of("ROLE_TENANT_USER"), true, true)));
         when(sessionRegistry.nextSessionVersion("alice", "t1")).thenReturn(9L);
-        when(jwtService.issueToken("alice", "t1", Set.of("ROLE_TENANT_USER"), 9L))
-                .thenReturn(issued);
+        when(jwtService.issueToken(any(ConsoleJwtService.TokenIssueSpec.class))).thenReturn(issued);
 
         ConsoleAuthTokenResponse response = service.issueToken(principal);
 
         assertThat(response.accessToken()).isEqualTo(issued.accessToken());
         assertThat(response.mustChangePassword()).isTrue();
+        verify(jwtService)
+                .issueToken(argThat((ConsoleJwtService.TokenIssueSpec spec) -> spec != null
+                        && "alice".equals(spec.username())
+                        && "t1".equals(spec.tenantId())
+                        && Set.of("ROLE_TENANT_USER").equals(spec.authorities())
+                        && spec.sessionVersion() == 9L
+                        && Set.of("oidc").equals(spec.authMethods())));
     }
 
     @Test

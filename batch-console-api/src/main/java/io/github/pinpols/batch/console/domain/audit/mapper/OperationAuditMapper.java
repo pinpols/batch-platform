@@ -34,6 +34,10 @@ public interface OperationAuditMapper {
 
     long count(OperationAuditCountQuery parameters);
 
+    /** 查询指定租户内某用户最近的登录认证活动（个人中心近 10 次登录记录）。 */
+    List<AuditRow> findRecentLoginEvents(
+            @Param("tenantId") String tenantId, @Param("operatorId") String operatorId, @Param("limit") int limit);
+
     /**
      * 查询行,DTO 直接对应表结构。这里**不**复用 OperationAuditEvent,因为:
      *

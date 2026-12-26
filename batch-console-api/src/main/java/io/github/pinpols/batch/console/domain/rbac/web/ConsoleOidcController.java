@@ -18,7 +18,9 @@ import lombok.RequiredArgsConstructor;
 
 import io.github.pinpols.batch.common.dto.CommonResponse;
 import io.github.pinpols.batch.console.config.ConsoleOidcProperties;
+import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleOidcIdentityBatchBindRequest;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleOidcIdentityRequest;
+import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleOidcIdentityBatchBindResultResponse;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleOidcIdentityResponse;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleOidcProviderResponse;
 import io.github.pinpols.batch.console.domain.rbac.service.ConsoleOidcIdentityService;
@@ -49,6 +51,14 @@ public class ConsoleOidcController {
         return responseFactory.success(response);
     }
 
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    public CommonResponse<List<ConsoleOidcIdentityResponse>> listMine(Authentication authentication) {
+        String username = resolveUsername(authentication);
+        List<ConsoleOidcIdentityResponse> identities = identityService.listForUser(username);
+        return responseFactory.success(identities);
+    }
+
     @GetMapping("/identities")
     @PreAuthorize(ConsoleSecurityExpressions.ADMIN_ONLY)
     public CommonResponse<List<ConsoleOidcIdentityResponse>> list(@RequestParam String tenantId) {
@@ -69,6 +79,22 @@ public class ConsoleOidcController {
         String username = resolveUsername(authentication);
         ConsoleOidcIdentityResponse identity = identityService.bind(tenantId, request, username);
         return responseFactory.success(identity);
+    }
+
+    @PostMapping("/identities/batch")
+    @PreAuthorize(ConsoleSecurityExpressions.ADMIN_ONLY)
+    @AuditAction(
+            action = "auth.oidc.identity.batch_bind",
+            aggregateType = "oidc_identity",
+            targetTenantParam = "#tenantId",
+            recordParams = false)
+    public CommonResponse<ConsoleOidcIdentityBatchBindResultResponse> batchBind(
+            @RequestParam String tenantId,
+            @Valid @RequestBody ConsoleOidcIdentityBatchBindRequest request,
+            Authentication authentication) {
+        String username = resolveUsername(authentication);
+        ConsoleOidcIdentityBatchBindResultResponse result = identityService.batchBind(tenantId, request, username);
+        return responseFactory.success(result);
     }
 
     @DeleteMapping("/identities/{id}")

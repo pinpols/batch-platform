@@ -230,8 +230,12 @@ public class ConsoleAuthenticationFilter extends OncePerRequestFilter {
      */
     private static final Set<String> PUBLIC_AUTH_PATHS = Set.of(
             "/api/console/auth/login",
+            "/api/console/auth/mfa/verify",
+            "/api/console/auth/passkeys/login/options",
+            "/api/console/auth/passkeys/login/verify",
             "/api/console/auth/logout",
             "/api/console/auth/public-key",
+            "/api/console/auth/capabilities",
             "/api/console/auth/oidc/provider");
 
     private boolean isPublicAuthPath(HttpServletRequest request) {

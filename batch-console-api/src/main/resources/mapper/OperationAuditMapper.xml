@@ -102,4 +102,19 @@
         <include refid="queryWhere"/>
     </select>
 
+    <select id="findRecentLoginEvents" resultMap="AuditRowMap">
+        SELECT id, tenant_id, aggregate_type, aggregate_id, action,
+               operator_id, operator_role,
+               result, error_code, error_message,
+               params::text AS params,
+               trace_id, request_id, ip_hash, ua_hash,
+               event_version, created_at
+        FROM batch.console_operation_audit
+        WHERE tenant_id = #{tenantId}
+          AND operator_id = #{operatorId}
+          AND action IN ('auth.login', 'auth.login.mfa_challenge', 'auth.mfa.verify', 'auth.passkey.login', 'auth.oidc.login')
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
 </mapper>
