@@ -39,7 +39,6 @@ cleanup_trigger_fixtures() {
       -o /dev/null 2>/dev/null || true
   done
 }
-trap cleanup_trigger_fixtures EXIT
 
 restart_trigger_for_fixture() {
   if [[ "${SIM_TRIGGER_RESTART_MODE:-restart}" == "screen" ]]; then
@@ -62,6 +61,24 @@ restart_trigger_for_fixture() {
     bash scripts/local/restart.sh trigger
   )
 }
+
+echo "==> preflight check batch_no uniqueness (read-only)"
+stage6c_expected_request_ids="$("$PYTHON_BIN" - <<'PY'
+import os
+batch = os.environ["BATCH_NO"]
+storm_count = int(os.environ["STORM_COUNT"])
+print(",".join(f"{batch}-storm-{i:03d}" for i in range(storm_count)))
+PY
+)"
+existing_batch_rows="$(docker exec -i "$PG_CONTAINER" psql -X -q -U "$POSTGRES_USER" -d "$PLATFORM_DB" \
+  -v ON_ERROR_STOP=1 -v request_ids="$stage6c_expected_request_ids" -tA \
+  -f /dev/stdin < "$SIM_SQL_DIR/count-trigger-stage6d-existing-batch.sql" | tr -d '[:space:]')"
+if [[ "${existing_batch_rows:-0}" -gt 0 ]]; then
+  echo "❌ 批次 ${BATCH_NO} 在 ta 租户下已存在 ${existing_batch_rows} 条历史记录，请更换新的 BATCH_NO 后重试（未停止 trigger，未写入任何数据）" >&2
+  exit 1
+fi
+
+trap cleanup_trigger_fixtures EXIT
 
 # Fixture 会直接重置 Quartz 的测试 job/trigger。必须先停 Trigger，再清理 fixture，最后
 # 启动 Trigger；仅调用 drain 或“重启后立即清理”都可能让新进程的 reconciler 与 psql 争抢
@@ -287,21 +304,22 @@ for i in range(STORM_COUNT):
     launch(rid, f"{BATCH}-storm-{i:03d}", storm_biz_date)
 print("  [storm launch] all accepted", flush=True)
 
+storm_ids_csv = ",".join(storm_ids)
 deadline = time.time() + 240
 while time.time() < deadline:
-    out = psql_file("count-trigger-stage6c-storm-terminal.sql", {"tenant_id": "ta", "batch_prefix": BATCH}, tuples=True)
+    out = psql_file("count-trigger-stage6c-storm-terminal.sql", {"tenant_id": "ta", "request_ids": storm_ids_csv}, tuples=True)
     done = int((out.stdout or "0").strip() or "0")
     if done >= STORM_COUNT:
         break
     time.sleep(3)
 
 print("\n-- trigger_stage6c_status --", flush=True)
-report_vars = {"tenant_id": "ta", "batch_prefix": BATCH, "start_ts": START_TS}
+report_vars = {"tenant_id": "ta", "request_ids": storm_ids_csv, "start_ts": START_TS}
 print(psql_file("select-trigger-stage6c-status.sql", report_vars).stdout, end="")
 
-storm_success = int((psql_file("count-trigger-stage6c-storm-success.sql", {"tenant_id": "ta", "batch_prefix": BATCH}, tuples=True).stdout or "0").strip() or "0")
+storm_success = int((psql_file("count-trigger-stage6c-storm-success.sql", {"tenant_id": "ta", "request_ids": storm_ids_csv}, tuples=True).stdout or "0").strip() or "0")
 outcomes = psql_file("select-stage6b-workflow-outcomes.sql", {
-    "tenant_id": "ta", "request_ids": ",".join(storm_ids),
+    "tenant_id": "ta", "request_ids": storm_ids_csv,
 }, tuples=True).stdout or ""
 outcome_rows = [line.split("|") for line in outcomes.splitlines()]
 actual_outcomes = {row[0]: tuple(row[1:]) for row in outcome_rows if len(row) == 5}

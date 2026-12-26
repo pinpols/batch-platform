@@ -46,26 +46,24 @@
         )
     </insert>
 
-    <select id="selectPending" resultMap="TriggerOutboxEventResultMap">
-        SELECT *
-          FROM batch.trigger_outbox_event
-         WHERE publish_status IN (#{pendingStatus1}, #{pendingStatus2})
-           AND next_publish_at &lt;= #{now}
-         ORDER BY next_publish_at ASC, created_at ASC, id ASC
-         LIMIT #{limit}
-         FOR UPDATE SKIP LOCKED
-    </select>
-
-    <select id="markPublishingBatch" affectData="true" flushCache="true" useCache="false"
-            resultType="java.lang.Long">
-        UPDATE batch.trigger_outbox_event
-           SET publish_status = #{publishingStatus},
+    <select id="claimPendingBatch" affectData="true" flushCache="true" useCache="false"
+            resultMap="TriggerOutboxEventResultMap">
+        WITH candidates AS (
+            SELECT id
+              FROM batch.trigger_outbox_event
+             WHERE publish_status IN (#{pendingStatus1}, #{pendingStatus2})
+               AND next_publish_at &lt;= #{now}
+             ORDER BY next_publish_at ASC, created_at ASC, id ASC
+             LIMIT #{limit}
+             FOR UPDATE SKIP LOCKED
+        )
+        UPDATE batch.trigger_outbox_event target
+           SET publish_status      = #{publishingStatus},
                publish_claim_token = #{claimToken}::uuid,
-               updated_at     = CURRENT_TIMESTAMP
-         WHERE id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-           AND publish_status IN (#{pendingStatus1}, #{pendingStatus2})
-        RETURNING id
+               updated_at          = CURRENT_TIMESTAMP
+          FROM candidates
+         WHERE target.id = candidates.id
+        RETURNING target.*
     </select>
 
     <update id="markPublishedBatch">

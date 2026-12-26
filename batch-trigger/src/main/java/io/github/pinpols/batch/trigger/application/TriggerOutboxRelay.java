@@ -3,9 +3,7 @@ package io.github.pinpols.batch.trigger.application;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledFuture;
@@ -32,8 +30,8 @@ import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.trigger.config.TriggerOutboxRelayProperties;
+import io.github.pinpols.batch.trigger.domain.param.TriggerOutboxEventClaimPendingBatchParam;
 import io.github.pinpols.batch.trigger.domain.param.TriggerOutboxEventMarkFailedParam;
-import io.github.pinpols.batch.trigger.domain.param.TriggerOutboxEventMarkPublishingBatchParam;
 import io.github.pinpols.batch.trigger.mapper.TriggerOutboxEventMapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -48,8 +46,7 @@ import net.javacrumbs.shedlock.core.LockingTaskExecutor;
  * <p>循环步骤(通常由 ShedLock 串行；锁过期后旧实例与新实例仍可能重叠):
  *
  * <ol>
- *   <li>{@code selectPending} 读取一批 NEW/FAILED 候选行
- *   <li>一条 {@code markPublishingBatch ... RETURNING} 批量 CAS 抢占并写入领取 token
+ *   <li>一条 {@code claimPendingBatch ... RETURNING} 原子选取到期 NEW/FAILED 行、抢占并写入领取 token，同时返回最新记录快照
  *   <li>反序列化 payload → {@link TriggerEventPublisher#publishAsync} 发起整批 Kafka 投递
  *   <li>等齐 ACK 后一条 {@code markPublishedBatch} 回写成功；失败事件按原退避规则单独更新
  * </ol>
@@ -286,13 +283,21 @@ public class TriggerOutboxRelay {
             }
             return;
         }
-        List<TriggerOutboxEventEntity> batch = mapper.selectPending(
-                now, permittedBatchSize, OutboxPublishStatus.NEW.code(), OutboxPublishStatus.FAILED.code());
-        if (EmptyValues.isEmpty(batch)) {
+        String claimToken = UUID.randomUUID().toString();
+        TriggerOutboxEventClaimPendingBatchParam claim = TriggerOutboxEventClaimPendingBatchParam.builder()
+                .now(now)
+                .limit(permittedBatchSize)
+                .publishingStatus(OutboxPublishStatus.PUBLISHING.code())
+                .pendingStatus1(OutboxPublishStatus.NEW.code())
+                .pendingStatus2(OutboxPublishStatus.FAILED.code())
+                .claimToken(claimToken)
+                .build();
+        List<TriggerOutboxEventEntity> claimed = mapper.claimPendingBatch(claim);
+        if (EmptyValues.isEmpty(claimed)) {
             return;
         }
-        log.debug("TriggerOutboxRelay loaded {} pending events", batch.size());
-        publishBatch(batch);
+        log.debug("TriggerOutboxRelay claimed {} pending events", claimed.size());
+        publishBatch(claimed, claimToken);
     }
 
     /** 已抢占且已发起 Kafka send 的事件；future 完成即表示 broker ACK 或明确失败。 */
@@ -308,28 +313,9 @@ public class TriggerOutboxRelay {
      * relay 线程只在所有 ACK 完成后做一次成功回写；Kafka 成功但 JVM 在回写前崩溃仍会重投，维持 outbox 的至少一次语义。
      * ShedLock 过期后旧线程仍可能返回；每批领取 token 同时约束 ACK 和失败回写，阻止旧线程覆盖超时回收后的新领取。
      */
-    private void publishBatch(List<TriggerOutboxEventEntity> batch) {
-        List<Long> pendingIds =
-                batch.stream().map(TriggerOutboxEventEntity::getId).toList();
-        String claimToken = UUID.randomUUID().toString();
-        TriggerOutboxEventMarkPublishingBatchParam claim = TriggerOutboxEventMarkPublishingBatchParam.builder()
-                .ids(pendingIds)
-                .publishingStatus(OutboxPublishStatus.PUBLISHING.code())
-                .pendingStatus1(OutboxPublishStatus.NEW.code())
-                .pendingStatus2(OutboxPublishStatus.FAILED.code())
-                .claimToken(claimToken)
-                .build();
-        List<Long> claimed = mapper.markPublishingBatch(claim);
-        if (EmptyValues.isEmpty(claimed)) {
-            return;
-        }
-        Set<Long> claimedIds = new HashSet<>(claimed);
-
-        List<InFlight> inFlight = new ArrayList<>(claimedIds.size());
-        for (TriggerOutboxEventEntity event : batch) {
-            if (!claimedIds.contains(event.getId())) {
-                continue;
-            }
+    private void publishBatch(List<TriggerOutboxEventEntity> claimed, String claimToken) {
+        List<InFlight> inFlight = new ArrayList<>(claimed.size());
+        for (TriggerOutboxEventEntity event : claimed) {
             long startedNanos = System.nanoTime();
             LaunchEnvelope envelope = deserializeOrGiveUp(event, claimToken, startedNanos);
             if (envelope == null) {
@@ -367,6 +353,9 @@ public class TriggerOutboxRelay {
         try {
             String payloadJson = event.getPayload();
             LaunchEnvelope envelope = JsonUtils.fromJson(payloadJson, LaunchEnvelope.class);
+            if (envelope == null) {
+                throw new IllegalArgumentException("payload deserialized to null");
+            }
             return envelope;
         } catch (IllegalArgumentException ex) {
             log.error(
