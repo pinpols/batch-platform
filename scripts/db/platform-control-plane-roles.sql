@@ -312,6 +312,30 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.console_user_batch_operation'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
+    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.console_user_passkey TO %I', :'console_role') \gexec
+    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')
+      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.console_user_passkey', attname) AS sequence_name
+              FROM pg_attribute
+             WHERE attrelid = 'batch.console_user_passkey'::regclass AND attnum > 0 AND NOT attisdropped) sequences
+     WHERE sequence_name IS NOT NULL \gexec
+    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.console_user_recovery_code TO %I', :'console_role') \gexec
+    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')
+      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.console_user_recovery_code', attname) AS sequence_name
+              FROM pg_attribute
+             WHERE attrelid = 'batch.console_user_recovery_code'::regclass AND attnum > 0 AND NOT attisdropped) sequences
+     WHERE sequence_name IS NOT NULL \gexec
+    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.console_user_totp TO %I', :'console_role') \gexec
+    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')
+      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.console_user_totp', attname) AS sequence_name
+              FROM pg_attribute
+             WHERE attrelid = 'batch.console_user_totp'::regclass AND attnum > 0 AND NOT attisdropped) sequences
+     WHERE sequence_name IS NOT NULL \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.console_user_trusted_device TO %I', :'console_role') \gexec
+    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')
+      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.console_user_trusted_device', attname) AS sequence_name
+              FROM pg_attribute
+             WHERE attrelid = 'batch.console_user_trusted_device'::regclass AND attnum > 0 AND NOT attisdropped) sequences
+     WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT SELECT ON batch.custom_task_type_registry TO %I', :'console_role') \gexec
     SELECT format('GRANT SELECT ON batch.dead_letter_task TO %I', :'console_role') \gexec
     SELECT format('GRANT SELECT ON batch.event_delivery_log TO %I', :'console_role') \gexec

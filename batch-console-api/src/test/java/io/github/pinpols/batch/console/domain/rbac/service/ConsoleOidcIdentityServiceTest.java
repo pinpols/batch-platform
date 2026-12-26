@@ -19,6 +19,7 @@ import org.springframework.dao.DuplicateKeyException;
 
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.console.config.ConsoleOidcProperties;
+import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleOidcIdentityBatchBindRequest;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleOidcIdentityRequest;
 import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserAccountEntity;
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleOidcIdentityMapper;
@@ -158,6 +159,47 @@ class ConsoleOidcIdentityServiceTest {
         properties.setEnabled(true);
         when(identityMapper.deleteByIdAndTenant(7L, TENANT_ID)).thenReturn(0);
         assertThatThrownBy(() -> service.unbind(TENANT_ID, 7L)).isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("批量绑定与单条绑定一致：保留 subject 首尾空格原值，按原值写入与判重")
+    void shouldPreserveSubjectWhitespaceConsistentlyBetweenSingleAndBatchBind() {
+        String rawSubject = " team,42 ";
+        ConsoleUserAccountEntity alice = account(42L, TENANT_ID, "alice", true);
+        ConsoleUserAccountEntity bob = account(43L, TENANT_ID, "bob", true);
+        when(userAccountMapper.findByUsernameIgnoreCase("alice")).thenReturn(Optional.of(alice));
+        when(userAccountMapper.findByUsernameIgnoreCase("bob")).thenReturn(Optional.of(bob));
+        when(identityMapper.findByAccountAndTenant(42L, TENANT_ID))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(identity(11L, 42L, "alice", rawSubject)));
+        when(identityMapper.findByAccountAndTenant(43L, TENANT_ID))
+                .thenReturn(Optional.of(identity(12L, 43L, "bob", rawSubject)));
+
+        var batchResult = service.batchBind(
+                TENANT_ID,
+                new ConsoleOidcIdentityBatchBindRequest(List.of(
+                        new ConsoleOidcIdentityRequest(" alice ", rawSubject),
+                        new ConsoleOidcIdentityRequest("bob", rawSubject))),
+                "admin");
+
+        assertThat(batchResult.total()).isEqualTo(2);
+        assertThat(batchResult.succeeded()).isEqualTo(1);
+        assertThat(batchResult.skipped()).isEqualTo(1);
+        assertThat(batchResult.failed()).isEqualTo(0);
+        assertThat(batchResult.results().get(0).subject()).isEqualTo(rawSubject);
+        assertThat(batchResult.results().get(1).status()).isEqualTo("SKIPPED");
+        verify(identityMapper)
+                .insert(ConsoleOidcIdentityInsertParam.builder()
+                        .tenantId(TENANT_ID)
+                        .accountId(42L)
+                        .issuer(ISSUER)
+                        .subject(rawSubject)
+                        .linkedBy("admin")
+                        .build());
+
+        // 单条绑定同样按原值写入，且与批量写入读回结果一致
+        var singleResponse = service.bind(TENANT_ID, new ConsoleOidcIdentityRequest("alice", rawSubject), "admin");
+        assertThat(singleResponse.subject()).isEqualTo(rawSubject);
     }
 
     private ConsoleOidcIdentityView identity(long id, long accountId, String username, String subject) {

@@ -48,12 +48,25 @@ class ConsoleIdempotencyCoverageContractTest {
      * </ul>
      */
     private static final Set<String> EXEMPT_MUTATING_METHODS = Set.of(
-            // 认证与会话生命周期
+            // 认证与会话生命周期（含 MFA / Passkey / TOTP / 可信设备因子生命周期，由一次性挑战、行锁或天然幂等撤销保障）
             "ConsoleAuthController#changePassword",
             "ConsoleAuthController#login",
             "ConsoleAuthController#logout",
             "ConsoleAuthController#streamTicket",
             "ConsoleAuthController#token",
+            "ConsoleAuthController#verifyMfa",
+            "ConsolePasskeyController#delete",
+            "ConsolePasskeyController#loginOptions",
+            "ConsolePasskeyController#loginVerify",
+            "ConsolePasskeyController#registerOptions",
+            "ConsolePasskeyController#registerVerify",
+            "ConsolePasskeyController#rename",
+            "ConsoleTotpController#confirm",
+            "ConsoleTotpController#disable",
+            "ConsoleTotpController#regenerateRecovery",
+            "ConsoleTotpController#setup",
+            "ConsoleTrustedDeviceController#revokeAll",
+            "ConsoleTrustedDeviceController#revokeOne",
             // 只读预览 / 演练 / 草案校验
             "ConsoleBatchDayReplayController#preview",
             "ConsoleBatchDayReplayController#previewDateRange",
@@ -76,6 +89,7 @@ class ConsoleIdempotencyCoverageContractTest {
             "ConsoleAssetFreshnessPolicyController#setEnabled",
             "ConsoleAssetFreshnessPolicyController#update",
             "ConsoleAtomicTaskConfigController#create",
+            "ConsoleOidcController#batchBind",
             "ConsoleOidcController#bind",
             "ConsoleOidcController#unbind");
 

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleTrustedDeviceMapper">
+
+    <resultMap id="TrustedDeviceEntityMap"
+               type="io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserTrustedDeviceEntity">
+        <id property="id" column="id"/>
+        <result property="tenantId" column="tenant_id"/>
+        <result property="accountId" column="account_id"/>
+        <result property="deviceTokenHash" column="device_token_hash"/>
+        <result property="deviceName" column="device_name"/>
+        <result property="userAgent" column="user_agent"/>
+        <result property="lastIp" column="last_ip"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="lastUsedAt" column="last_used_at"/>
+        <result property="expiresAt" column="expires_at"/>
+        <result property="revokedAt" column="revoked_at"/>
+    </resultMap>
+
+    <select id="lockAccountForDeviceQuota" resultType="long">
+        SELECT id
+        FROM batch.console_user_account
+        WHERE tenant_id = #{tenantId}
+          AND id = #{accountId}
+        FOR UPDATE
+    </select>
+
+    <select id="listActiveByAccount" resultMap="TrustedDeviceEntityMap">
+        SELECT id, tenant_id, account_id, device_token_hash, device_name, user_agent, last_ip,
+               created_at, last_used_at, expires_at, revoked_at
+        FROM batch.console_user_trusted_device
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+          AND revoked_at IS NULL
+          AND expires_at &gt; #{now}
+          AND last_used_at &gt;= #{idleCutoff}
+        ORDER BY last_used_at DESC, id DESC
+    </select>
+
+    <select id="findByIdAndAccount" resultMap="TrustedDeviceEntityMap">
+        SELECT id, tenant_id, account_id, device_token_hash, device_name, user_agent, last_ip,
+               created_at, last_used_at, expires_at, revoked_at
+        FROM batch.console_user_trusted_device
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+    </select>
+
+    <select id="findActiveByTokenHash" resultMap="TrustedDeviceEntityMap">
+        SELECT id, tenant_id, account_id, device_token_hash, device_name, user_agent, last_ip,
+               created_at, last_used_at, expires_at, revoked_at
+        FROM batch.console_user_trusted_device
+        WHERE device_token_hash = #{tokenHash}
+          AND tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+          AND revoked_at IS NULL
+          AND expires_at &gt; #{now}
+          AND last_used_at &gt;= #{idleCutoff}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO batch.console_user_trusted_device
+            (tenant_id, account_id, device_token_hash, device_name, user_agent, last_ip,
+             created_at, last_used_at, expires_at)
+        VALUES
+            (#{tenantId}, #{accountId}, #{deviceTokenHash}, #{deviceName}, #{userAgent}, #{lastIp},
+             #{createdAt}, #{lastUsedAt}, #{expiresAt})
+    </insert>
+
+    <update id="touchLastUsed">
+        UPDATE batch.console_user_trusted_device
+        SET last_used_at = #{now},
+            last_ip = #{lastIp},
+            user_agent = #{userAgent}
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+          AND revoked_at IS NULL
+          AND expires_at &gt; #{now}
+          AND last_used_at &gt;= #{idleCutoff}
+    </update>
+
+    <update id="revokeOne">
+        UPDATE batch.console_user_trusted_device
+        SET revoked_at = #{now}
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+          AND revoked_at IS NULL
+    </update>
+
+    <update id="revokeAllByAccount">
+        UPDATE batch.console_user_trusted_device
+        SET revoked_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+          AND revoked_at IS NULL
+    </update>
+
+    <update id="revokeOldestOverflow">
+        UPDATE batch.console_user_trusted_device
+        SET revoked_at = #{now}
+        WHERE id IN (
+            SELECT id
+            FROM batch.console_user_trusted_device
+            WHERE tenant_id = #{tenantId}
+              AND account_id = #{accountId}
+              AND revoked_at IS NULL
+              AND expires_at &gt; #{now}
+              AND last_used_at &gt;= #{idleCutoff}
+            ORDER BY last_used_at DESC, id DESC
+            OFFSET #{keepCount}
+        )
+          AND revoked_at IS NULL
+    </update>
+
+</mapper>
