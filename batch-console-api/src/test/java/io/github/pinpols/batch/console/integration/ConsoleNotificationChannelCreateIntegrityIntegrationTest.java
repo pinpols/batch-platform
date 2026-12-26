@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -228,6 +229,100 @@ class ConsoleNotificationChannelCreateIntegrityIntegrationTest extends AbstractM
                 .expectStatus()
                 .isNotFound();
         assertThat(readChannel(tenant, "typed_channel")).isEqualTo(after);
+    }
+
+    @Test
+    @DisplayName("契约渠道大小写规范化可真实创建/更新/回读/试发，扩展或未注册渠道类型在服务层返回 400")
+    void shouldNormalizeContractTypesAndRejectUnsupportedTypesEndToEnd() {
+        String tenant = freshTenant();
+        // 1) 超出数据库与 OpenAPI 契约的 SLACK（已注册 SPI）与 FEISHU（未注册）均被服务层返回 400，不落库
+        for (String unsupported : List.of("SLACK", "FEISHU")) {
+            client.post()
+                    .uri(builder -> builder.path("/api/console/notifications/channels")
+                            .queryParam("tenantId", tenant)
+                            .build())
+                    .header(
+                            CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER,
+                            "channel-reject-" + unsupported + "-" + tenant)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Map.of(
+                            "channelCode",
+                            "bad_" + unsupported.toLowerCase(Locale.ROOT),
+                            "channelName",
+                            "拒绝渠道",
+                            "channelType",
+                            unsupported,
+                            "configJson",
+                            "{}",
+                            "enabled",
+                            true))
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest();
+        }
+        Integer rejectedCount = jdbcTemplate.queryForObject(
+                "select count(*) from batch.notification_channel where tenant_id = ?", Integer.class, tenant);
+        assertThat(rejectedCount).isZero();
+
+        // 2) 小写 sms 规范化为 SMS 落库并可回读
+        client.post()
+                .uri(builder -> builder.path("/api/console/notifications/channels")
+                        .queryParam("tenantId", tenant)
+                        .build())
+                .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, "channel-sms-" + tenant)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "channelCode",
+                        "norm_channel",
+                        "channelName",
+                        "规范化渠道",
+                        "channelType",
+                        " sms ",
+                        "configJson",
+                        "{\"phoneNumbers\":\"+8613800138000\"}",
+                        "enabled",
+                        true))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        assertThat(readChannel(tenant, "norm_channel")).containsEntry("channel_type", "SMS");
+
+        // 3) 更新为小写 webhook 规范化为 WEBHOOK，并验证回读与试发入口（空 URL 走缺失 URL 降级，不外发真实请求）
+        client.put()
+                .uri(builder -> builder.path("/api/console/notifications/channels/norm_channel")
+                        .queryParam("tenantId", tenant)
+                        .build())
+                .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, "channel-webhook-" + tenant)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(
+                        Map.of("channelName", "规范化回调", "channelType", " webhook ", "configJson", "{}", "enabled", true))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        assertThat(readChannel(tenant, "norm_channel")).containsEntry("channel_type", "WEBHOOK");
+
+        client.get()
+                .uri(builder -> builder.path("/api/console/notifications/channels/norm_channel")
+                        .queryParam("tenantId", tenant)
+                        .build())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.data.channelType")
+                .isEqualTo("WEBHOOK");
+
+        client.post()
+                .uri(builder -> builder.path("/api/console/notifications/channels/norm_channel/test")
+                        .queryParam("tenantId", tenant)
+                        .build())
+                .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, "channel-test-" + tenant)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.data.channelCode")
+                .isEqualTo("norm_channel");
     }
 
     private EntityExchangeResult<String> create(String tenant, String code, String name) {

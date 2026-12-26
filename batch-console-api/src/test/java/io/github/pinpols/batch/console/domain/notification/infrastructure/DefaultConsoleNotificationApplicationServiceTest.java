@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -558,10 +559,56 @@ class DefaultConsoleNotificationApplicationServiceTest {
                 .attemptDelivery(subCaptor.capture(), any(WebhookEventPayload.class), any(String.class));
         assertThat(subCaptor.getValue().getCallbackUrl()).isEqualTo("https://example.com/hook");
         assertThat(subCaptor.getValue().getSecret()).isEqualTo("s3cr3t");
-        // WEBHOOK 不经 sender 注册表
-        verify(senderRegistry, never()).resolve(any());
+        // 先经 sender 注册表解析（统一 SPI），mock 注册表未装配 WEBHOOK sender 时兼容回退到 webhookDispatcher
+        verify(senderRegistry).resolve("WEBHOOK");
         assertThat(result.success()).isTrue();
         assertThat(result.status()).isEqualTo("OK");
+    }
+
+    @Test
+    @DisplayName("超出契约与数据库约束的渠道类型（即使已注册 SPI）在服务层显式拒绝，不得落库")
+    void shouldRejectUnsupportedChannelTypeEvenWhenRegisteredInSpi() {
+        NotificationSender slackSender = mock(NotificationSender.class);
+        when(senderRegistry.resolve("SLACK")).thenReturn(slackSender);
+        when(senderRegistry.resolve("FEISHU")).thenReturn(null);
+
+        for (String unsupportedType : List.of("SLACK", "FEISHU")) {
+            NotificationChannelUpsertRequest req = new NotificationChannelUpsertRequest();
+            req.setChannelCode("ext-" + unsupportedType.toLowerCase(Locale.ROOT));
+            req.setChannelName("扩展渠道");
+            req.setChannelType(unsupportedType);
+            req.setConfigJson("{\"webhookUrl\":\"https://hooks.example.com/abc\"}");
+            req.setEnabled(true);
+
+            assertThatThrownBy(() -> service.createChannel("tenant-a", req))
+                    .isInstanceOf(BizException.class)
+                    .satisfies(ex -> assertThat(((BizException) ex).getCode()).isEqualTo(ResultCode.INVALID_ARGUMENT));
+        }
+
+        verify(channelMapper, never()).insert(any(NotificationChannelInsertParam.class));
+    }
+
+    @Test
+    @DisplayName("契约内渠道类型支持大小写规范化后校验并按规范大写落库")
+    void shouldNormalizeContractChannelTypeAndInvokeValidateConfig() {
+        NotificationSender smsSender = mock(NotificationSender.class);
+        when(senderRegistry.resolve("SMS")).thenReturn(smsSender);
+        when(channelMapper.selectByCode("tenant-a", "sms-ops")).thenReturn(null);
+        when(channelMapper.insert(any(NotificationChannelInsertParam.class))).thenReturn(1);
+
+        NotificationChannelUpsertRequest req = new NotificationChannelUpsertRequest();
+        req.setChannelCode("sms-ops");
+        req.setChannelName("短信值班");
+        req.setChannelType(" sms ");
+        req.setConfigJson("{\"phoneNumbers\":[\"+8613800138000\"]}");
+        req.setEnabled(true);
+
+        service.createChannel("tenant-a", req);
+
+        verify(smsSender).validateConfig(req.getConfigJson());
+        ArgumentCaptor<NotificationChannelInsertParam> captor = ArgumentCaptor.captor();
+        verify(channelMapper).insert(captor.capture());
+        assertThat(captor.getValue().channelType()).isEqualTo("SMS");
     }
 
     @Test
