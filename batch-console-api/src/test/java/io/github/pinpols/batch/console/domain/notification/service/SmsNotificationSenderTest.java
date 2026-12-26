@@ -105,4 +105,20 @@ class SmsNotificationSenderTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("duplicate SmsProvider providerCode: aliyun");
     }
+
+    @Test
+    @DisplayName("存前校验拦截拼错字段名、非法手机号与畸形 JSON, 放行合法号码")
+    void shouldValidateConfigForPhoneNumbersAndJsonFormat() {
+        SmsNotificationSender sender = newSender("aliyun");
+        sender.validateConfig(null);
+        sender.validateConfig("{}");
+        sender.validateConfig("{\"phoneNumbers\":\"+8613800000000,13900000001\"}");
+
+        assertThatThrownBy(() -> sender.validateConfig("{bad"))
+                .isInstanceOf(io.github.pinpols.batch.common.exception.BizException.class);
+        assertThatThrownBy(() -> sender.validateConfig("{\"phones\":\"13800000000\"}"))
+                .isInstanceOf(io.github.pinpols.batch.common.exception.BizException.class);
+        assertThatThrownBy(() -> sender.validateConfig("{\"phoneNumbers\":\"abc-invalid\"}"))
+                .isInstanceOf(io.github.pinpols.batch.common.exception.BizException.class);
+    }
 }
