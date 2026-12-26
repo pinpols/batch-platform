@@ -3,7 +3,6 @@ package io.github.pinpols.batch.console.domain.rbac.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,6 +28,9 @@ import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserAccountEnti
 import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserTrustedDeviceEntity;
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleTrustedDeviceMapper;
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleUserAccountMapper;
+import io.github.pinpols.batch.console.domain.rbac.param.ConsoleTrustedDeviceOverflowRevokeParam;
+import io.github.pinpols.batch.console.domain.rbac.param.ConsoleTrustedDeviceTokenLookupParam;
+import io.github.pinpols.batch.console.domain.rbac.param.ConsoleTrustedDeviceTouchParam;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleRoles;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleUserAccount;
 
@@ -115,8 +117,12 @@ class ConsoleTrustedDeviceServiceTest {
         assertThat(saved.getDeviceTokenHash()).isNotEqualTo(issued.get().rawToken());
         assertThat(saved.getDeviceName()).isEqualTo("macOS · Chrome");
 
-        verify(trustedDeviceMapper)
-                .revokeOldestOverflow(eq("t-1"), eq(10L), eq(10), any(OffsetDateTime.class), any(OffsetDateTime.class));
+        ArgumentCaptor<ConsoleTrustedDeviceOverflowRevokeParam> overflowCaptor =
+                ArgumentCaptor.forClass(ConsoleTrustedDeviceOverflowRevokeParam.class);
+        verify(trustedDeviceMapper).revokeOldestOverflow(overflowCaptor.capture());
+        assertThat(overflowCaptor.getValue().tenantId()).isEqualTo("t-1");
+        assertThat(overflowCaptor.getValue().accountId()).isEqualTo(10L);
+        assertThat(overflowCaptor.getValue().keepCount()).isEqualTo(10);
     }
 
     @Test
@@ -126,7 +132,7 @@ class ConsoleTrustedDeviceServiceTest {
         boolean verified = service.verifyAndTouchTrustedDevice(admin, "raw-token", "10.0.0.1", "Safari");
 
         assertThat(verified).isFalse();
-        verify(trustedDeviceMapper, never()).findActiveByTokenHash(anyString(), anyString(), anyLong(), any(), any());
+        verify(trustedDeviceMapper, never()).findActiveByTokenHash(any(ConsoleTrustedDeviceTokenLookupParam.class));
     }
 
     @Test
@@ -142,14 +148,27 @@ class ConsoleTrustedDeviceServiceTest {
 
         when(userAccountMapper.findByUsernameIgnoreCase("alice"))
                 .thenReturn(Optional.of(accountEntity(ConsoleRoles.TENANT_USER)));
-        when(trustedDeviceMapper.findActiveByTokenHash(
-                        eq(ConsoleTrustedDeviceService.hashToken(raw)), eq("t-1"), eq(10L), any(), any()))
+        when(trustedDeviceMapper.findActiveByTokenHash(any(ConsoleTrustedDeviceTokenLookupParam.class)))
                 .thenReturn(Optional.of(row));
-        when(trustedDeviceMapper.touchLastUsed(eq(42L), eq("t-1"), eq(10L), eq("10.0.0.2"), eq("UA"), any(), any()))
+        when(trustedDeviceMapper.touchLastUsed(any(ConsoleTrustedDeviceTouchParam.class)))
                 .thenReturn(1);
 
         assertThat(service.verifyAndTouchTrustedDevice(user, raw, "10.0.0.2", "UA"))
                 .isTrue();
+
+        ArgumentCaptor<ConsoleTrustedDeviceTokenLookupParam> lookupCaptor =
+                ArgumentCaptor.forClass(ConsoleTrustedDeviceTokenLookupParam.class);
+        verify(trustedDeviceMapper).findActiveByTokenHash(lookupCaptor.capture());
+        assertThat(lookupCaptor.getValue().tokenHash()).isEqualTo(ConsoleTrustedDeviceService.hashToken(raw));
+        assertThat(lookupCaptor.getValue().tenantId()).isEqualTo("t-1");
+        assertThat(lookupCaptor.getValue().accountId()).isEqualTo(10L);
+
+        ArgumentCaptor<ConsoleTrustedDeviceTouchParam> touchCaptor =
+                ArgumentCaptor.forClass(ConsoleTrustedDeviceTouchParam.class);
+        verify(trustedDeviceMapper).touchLastUsed(touchCaptor.capture());
+        assertThat(touchCaptor.getValue().id()).isEqualTo(42L);
+        assertThat(touchCaptor.getValue().lastIp()).isEqualTo("10.0.0.2");
+        assertThat(touchCaptor.getValue().userAgent()).isEqualTo("UA");
     }
 
     @Test

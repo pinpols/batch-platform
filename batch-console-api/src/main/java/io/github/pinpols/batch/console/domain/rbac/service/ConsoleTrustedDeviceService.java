@@ -29,6 +29,9 @@ import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserAccountEnti
 import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserTrustedDeviceEntity;
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleTrustedDeviceMapper;
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleUserAccountMapper;
+import io.github.pinpols.batch.console.domain.rbac.param.ConsoleTrustedDeviceOverflowRevokeParam;
+import io.github.pinpols.batch.console.domain.rbac.param.ConsoleTrustedDeviceTokenLookupParam;
+import io.github.pinpols.batch.console.domain.rbac.param.ConsoleTrustedDeviceTouchParam;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleRoles;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleUserAccount;
 import io.github.pinpols.batch.console.support.web.ConsoleClientDeviceSupport;
@@ -104,19 +107,27 @@ public class ConsoleTrustedDeviceService {
         String tokenHash = hashToken(rawToken);
         OffsetDateTime now = utcNowOffset();
         OffsetDateTime idleCutoff = now.minusDays(effectiveIdleDays());
-        Optional<ConsoleUserTrustedDeviceEntity> found = trustedDeviceMapper.findActiveByTokenHash(
-                tokenHash, accountEntity.getTenantId(), accountEntity.getId(), now, idleCutoff);
+        ConsoleTrustedDeviceTokenLookupParam lookupParam = ConsoleTrustedDeviceTokenLookupParam.builder()
+                .tokenHash(tokenHash)
+                .tenantId(accountEntity.getTenantId())
+                .accountId(accountEntity.getId())
+                .now(now)
+                .idleCutoff(idleCutoff)
+                .build();
+        Optional<ConsoleUserTrustedDeviceEntity> found = trustedDeviceMapper.findActiveByTokenHash(lookupParam);
         if (found.isEmpty()) { // empty-check: allow - Optional 判空
             return false;
         }
-        int updated = trustedDeviceMapper.touchLastUsed(
-                found.get().getId(),
-                accountEntity.getTenantId(),
-                accountEntity.getId(),
-                truncate(clientIp, MAX_IP_LEN),
-                truncate(userAgent, MAX_USER_AGENT_LEN),
-                now,
-                idleCutoff);
+        ConsoleTrustedDeviceTouchParam touchParam = ConsoleTrustedDeviceTouchParam.builder()
+                .id(found.get().getId())
+                .tenantId(accountEntity.getTenantId())
+                .accountId(accountEntity.getId())
+                .lastIp(truncate(clientIp, MAX_IP_LEN))
+                .userAgent(truncate(userAgent, MAX_USER_AGENT_LEN))
+                .now(now)
+                .idleCutoff(idleCutoff)
+                .build();
+        int updated = trustedDeviceMapper.touchLastUsed(touchParam);
         return updated == 1;
     }
 
@@ -156,8 +167,14 @@ public class ConsoleTrustedDeviceService {
         entity.setExpiresAt(expiresAt);
         trustedDeviceMapper.insert(entity);
 
-        trustedDeviceMapper.revokeOldestOverflow(
-                accountEntity.getTenantId(), accountEntity.getId(), effectiveMaxDevices(), now, idleCutoff);
+        ConsoleTrustedDeviceOverflowRevokeParam overflowParam = ConsoleTrustedDeviceOverflowRevokeParam.builder()
+                .tenantId(accountEntity.getTenantId())
+                .accountId(accountEntity.getId())
+                .keepCount(effectiveMaxDevices())
+                .now(now)
+                .idleCutoff(idleCutoff)
+                .build();
+        trustedDeviceMapper.revokeOldestOverflow(overflowParam);
         long id = entity.getId() == null ? 0L : entity.getId();
         Duration ttl = Duration.ofDays(ttlDays);
         Instant expiresInstant = expiresAt.toInstant();

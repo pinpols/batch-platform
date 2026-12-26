@@ -28,6 +28,7 @@ import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserAccountEnti
 import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserPasskeyEntity;
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsolePasskeyMapper;
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleUserAccountMapper;
+import io.github.pinpols.batch.console.domain.rbac.param.ConsolePasskeyUsageUpdateParam;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleAuthChallengeStore;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSessionCompletionService;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleUserAccount;
@@ -193,12 +194,14 @@ public class ConsolePasskeyService {
                 && !challenge.username().equalsIgnoreCase(accountEntity.getUsername())) {
             throw BizException.of(ResultCode.UNAUTHORIZED, "error.auth.passkey_invalid");
         }
-        passkeyMapper.updateUsage(
-                passkey.getId(),
-                passkey.getTenantId(),
-                passkey.getAccountId(),
-                authData.signCount(),
-                authData.backupState());
+        ConsolePasskeyUsageUpdateParam usageParam = ConsolePasskeyUsageUpdateParam.builder()
+                .id(passkey.getId())
+                .tenantId(passkey.getTenantId())
+                .accountId(passkey.getAccountId())
+                .signCount(authData.signCount())
+                .backupState(authData.backupState())
+                .build();
+        passkeyMapper.updateUsage(usageParam);
 
         ConsoleUserAccount account = toDomainAccount(accountEntity);
         Set<String> authMethods = Set.of(ConsoleAuthMethod.PASSKEY.amr());

@@ -6,6 +6,7 @@ import java.util.Optional;
 import org.apache.ibatis.annotations.Param;
 
 import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserPasskeyEntity;
+import io.github.pinpols.batch.console.domain.rbac.param.ConsolePasskeyUsageUpdateParam;
 
 /** WebAuthn Passkey 多凭证读写。 */
 public interface ConsolePasskeyMapper {
@@ -17,12 +18,7 @@ public interface ConsolePasskeyMapper {
 
     int insert(ConsoleUserPasskeyEntity entity);
 
-    int updateUsage(
-            @Param("id") long id,
-            @Param("tenantId") String tenantId,
-            @Param("accountId") long accountId,
-            @Param("signCount") long signCount,
-            @Param("backupState") boolean backupState);
+    int updateUsage(ConsolePasskeyUsageUpdateParam param);
 
     int rename(
             @Param("id") long id,

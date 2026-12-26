@@ -10,4 +10,4 @@ public record ConsoleLoginHistoryItemResponse(
         String errorCode,
         String clientIp,
         String deviceLabel,
-        Instant createdAt) {}
+        Instant occurredAt) {}

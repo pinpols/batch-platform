@@ -89,7 +89,7 @@ public class ConsolePasskeyController {
 
     @PostMapping("/login/options")
     public CommonResponse<ConsolePasskeyResponses.LoginOptions> loginOptions(
-            @RequestBody(required = false) ConsolePasskeyRequests.LoginOptions request) {
+            @Valid @RequestBody(required = false) ConsolePasskeyRequests.LoginOptions request) {
         String username = request == null ? null : request.username();
         return responseFactory.success(passkeyService.beginLogin(username));
     }
