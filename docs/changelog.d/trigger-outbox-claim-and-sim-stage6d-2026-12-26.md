@@ -1,0 +1,1 @@
+- fix(trigger): 将 `TriggerOutboxRelay` 领取改为单条 CTE `claimPendingBatch`（`FOR UPDATE SKIP LOCKED` + `RETURNING target.*`），杜绝退避期旧候选提前重领与陈旧 `publish_attempt` 判断；显式将 JSON 字面量 `null` 载荷置为 `GIVE_UP`；并修复 Stage 6d SIM 精确批次匹配、启动前只读冲突预检及 V297 外键清理顺序。
