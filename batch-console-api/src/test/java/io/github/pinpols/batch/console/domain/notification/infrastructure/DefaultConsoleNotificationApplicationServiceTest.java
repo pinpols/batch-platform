@@ -558,10 +558,31 @@ class DefaultConsoleNotificationApplicationServiceTest {
                 .attemptDelivery(subCaptor.capture(), any(WebhookEventPayload.class), any(String.class));
         assertThat(subCaptor.getValue().getCallbackUrl()).isEqualTo("https://example.com/hook");
         assertThat(subCaptor.getValue().getSecret()).isEqualTo("s3cr3t");
-        // WEBHOOK 不经 sender 注册表
-        verify(senderRegistry, never()).resolve(any());
+        // 先经 sender 注册表解析（统一 SPI），mock 注册表未装配 WEBHOOK sender 时兼容回退到 webhookDispatcher
+        verify(senderRegistry).resolve("WEBHOOK");
         assertThat(result.success()).isTrue();
         assertThat(result.status()).isEqualTo("OK");
+    }
+
+    @Test
+    @DisplayName("动态注册的新 SPI 渠道无需修改白名单即可创建，并在存前委托 validateConfig 校验")
+    void shouldAcceptRegisteredSpiChannelAndInvokeValidateConfig() {
+        NotificationSender feishuSender = mock(NotificationSender.class);
+        when(senderRegistry.resolve("FEISHU")).thenReturn(feishuSender);
+        when(channelMapper.selectByCode("tenant-a", "feishu-ops")).thenReturn(null);
+        when(channelMapper.insert(any(NotificationChannelInsertParam.class))).thenReturn(1);
+
+        NotificationChannelUpsertRequest req = new NotificationChannelUpsertRequest();
+        req.setChannelCode("feishu-ops");
+        req.setChannelName("飞书值班群");
+        req.setChannelType("FEISHU");
+        req.setConfigJson("{\"webhookUrl\":\"https://open.feishu.cn/open-apis/bot/v2/hook/abc\"}");
+        req.setEnabled(true);
+
+        service.createChannel("tenant-a", req);
+
+        verify(feishuSender).validateConfig(req.getConfigJson());
+        verify(channelMapper).insert(any(NotificationChannelInsertParam.class));
     }
 
     @Test

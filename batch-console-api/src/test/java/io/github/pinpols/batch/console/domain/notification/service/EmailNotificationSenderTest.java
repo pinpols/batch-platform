@@ -144,4 +144,20 @@ class EmailNotificationSenderTest {
         assertThat(result.success()).isFalse();
         assertThat(result.errorSummary()).isEqualTo("MailSendException");
     }
+
+    @Test
+    @DisplayName("存前校验拦截拼错字段名、非法邮箱与畸形 JSON, 放行合法收件人")
+    void shouldValidateConfigForEmailRecipientsAndJsonFormat() {
+        sender.validateConfig(null);
+        sender.validateConfig("{}");
+        sender.validateConfig("{\"to\":\"ops@example.com, oncall@example.com\",\"from\":\"noreply@example.com\"}");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sender.validateConfig("{bad"))
+                .isInstanceOf(io.github.pinpols.batch.common.exception.BizException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> sender.validateConfig("{\"email\":\"ops@example.com\"}"))
+                .isInstanceOf(io.github.pinpols.batch.common.exception.BizException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sender.validateConfig("{\"to\":\"not-an-email\"}"))
+                .isInstanceOf(io.github.pinpols.batch.common.exception.BizException.class);
+    }
 }

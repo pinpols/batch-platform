@@ -483,6 +483,6 @@ class AlertmanagerNotifyServiceTest {
 
         assertThat(outcome.delivered()).isTrue();
         verify(webhookDispatcher).attemptDelivery(any(), any(), anyString());
-        verify(senderRegistry, never()).resolve("WEBHOOK");
+        verify(senderRegistry).resolve("WEBHOOK");
     }
 }

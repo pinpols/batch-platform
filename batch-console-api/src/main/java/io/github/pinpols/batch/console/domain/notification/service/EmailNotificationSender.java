@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.MailException;
@@ -17,6 +18,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.logging.LogSanitizer;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.console.config.NotificationProperties;
@@ -47,6 +50,10 @@ public class EmailNotificationSender implements NotificationSender {
     /** 邮件正文最大字符数，超出截断（payloadJson 可能很大，避免超长正文）。 */
     private static final int MAX_BODY_LENGTH = 8192;
 
+    /** 基础邮箱地址格式校验（拒绝空白、换行头注入及明显非法地址）。 */
+    private static final Pattern BASIC_EMAIL_PATTERN =
+            Pattern.compile("^[^@\\s\\r\\n]+@[^@\\s\\r\\n]+\\.[^@\\s\\r\\n]+$");
+
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final ObjectMapper objectMapper;
     private final NotificationProperties notificationProperties;
@@ -63,6 +70,60 @@ public class EmailNotificationSender implements NotificationSender {
     @Override
     public String channelType() {
         return CHANNEL_TYPE_EMAIL;
+    }
+
+    @Override
+    public void validateConfig(String configJson) {
+        if (EmptyValues.isBlank(configJson)) {
+            return;
+        }
+        Map<String, Object> config;
+        try {
+            config = objectMapper.readValue(configJson, new TypeReference<>() {});
+        } catch (JsonProcessingException ex) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "email config_json must be a valid JSON object");
+        }
+        if (EmptyValues.isEmpty(config)) {
+            return;
+        }
+        if (!config.containsKey(CONFIG_KEY_TO)) {
+            if (config.containsKey("email")
+                    || config.containsKey("emails")
+                    || config.containsKey("recipient")
+                    || config.containsKey("recipients")) {
+                throw BizException.of(
+                        ResultCode.INVALID_ARGUMENT,
+                        ResultCode.INVALID_ARGUMENT.detailKey(),
+                        "email channel config must use 'to' for recipients");
+            }
+        } else {
+            String[] recipients = parseRecipients(str(config, CONFIG_KEY_TO));
+            if (EmptyValues.isEmpty(recipients)) {
+                throw BizException.of(
+                        ResultCode.INVALID_ARGUMENT,
+                        ResultCode.INVALID_ARGUMENT.detailKey(),
+                        "email channel config requires non-blank 'to' recipients");
+            }
+            for (String addr : recipients) {
+                if (!BASIC_EMAIL_PATTERN.matcher(addr).matches()) {
+                    throw BizException.of(
+                            ResultCode.INVALID_ARGUMENT,
+                            ResultCode.INVALID_ARGUMENT.detailKey(),
+                            "email channel 'to' contains an invalid address format");
+                }
+            }
+        }
+        String from = str(config, CONFIG_KEY_FROM);
+        if (EmptyValues.isNotBlank(from)
+                && !BASIC_EMAIL_PATTERN.matcher(from.trim()).matches()) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "email channel 'from' has an invalid address format");
+        }
     }
 
     @Override
