@@ -248,8 +248,6 @@ WHERE pending.tenant_id = 'ta'
   AND workflow.workflow_code IN
       ('WF-TA_TRIGGER_STAGE6C_SCHEDULED', 'WF-TA_TRIGGER_STAGE6C_MISFIRE');
 
-DELETE FROM batch.trigger_request
-WHERE tenant_id = 'ta'
-  AND request_id LIKE :'batch_no' || '%';
-
+-- 历史批次请求与 outbox 由 22-trigger-stage6c.sh / 24-trigger-stage6d.sh 启动前只读预检拦截，
+-- 夹具不再按前缀删除 trigger_request / trigger_outbox_event，避免误删旁批或触发外键部分删除。
 -- 对应的单作业 Workflow 负责；Pipeline 阶段按 Job 类型解析。

@@ -1,2 +1,4 @@
 SELECT count(*) FROM batch.trigger_outbox_event
-WHERE tenant_id = :'tenant_id' AND request_id LIKE :'request_prefix' || '%' AND publish_status = 'PUBLISHED';
+WHERE tenant_id = :'tenant_id'
+  AND request_id = ANY(string_to_array(:'request_ids', ','))
+  AND publish_status = 'PUBLISHED';

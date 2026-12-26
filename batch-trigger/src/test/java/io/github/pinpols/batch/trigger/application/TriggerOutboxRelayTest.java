@@ -2,7 +2,6 @@ package io.github.pinpols.batch.trigger.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -47,8 +46,8 @@ import io.github.pinpols.batch.common.persistence.entity.TriggerOutboxEventEntit
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.trigger.config.TriggerOutboxRelayProperties;
+import io.github.pinpols.batch.trigger.domain.param.TriggerOutboxEventClaimPendingBatchParam;
 import io.github.pinpols.batch.trigger.domain.param.TriggerOutboxEventMarkFailedParam;
-import io.github.pinpols.batch.trigger.domain.param.TriggerOutboxEventMarkPublishingBatchParam;
 import io.github.pinpols.batch.trigger.mapper.TriggerOutboxEventMapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -101,11 +100,8 @@ class TriggerOutboxRelayTest {
                 .thenReturn(0);
         when(mapper.countByStatuses(any())).thenReturn(0L);
         when(mapper.countStalePublishing(anyString(), anyLong())).thenReturn(0L);
-        when(mapper.markPublishingBatch(any(TriggerOutboxEventMarkPublishingBatchParam.class)))
-                .thenAnswer(invocation -> {
-                    TriggerOutboxEventMarkPublishingBatchParam claim = invocation.getArgument(0);
-                    return claim.ids();
-                });
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of());
         when(mapper.markPublishedBatch(anyList(), anyString(), anyString(), anyString()))
                 .thenAnswer(invocation -> ((List<?>) invocation.getArgument(0)).size());
         when(mapper.markFailed(ArgumentMatchers.argThat(parameters -> parameters != null
@@ -132,15 +128,16 @@ class TriggerOutboxRelayTest {
     }
 
     @Test
-    @DisplayName("本轮无待发事件时只重置超时 PUBLISHING,不发起投递或抢占")
+    @DisplayName("本轮无待发事件时只重置超时 PUBLISHING,不发起投递")
     void poll_emptyBatch_doesNothing() throws Throwable {
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of());
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of());
 
         relay.poll();
 
         verify(mapper).resetStalePublishing(anyString(), anyString(), anyString(), anyLong());
         verify(publisher, never()).publishAsync(any(), any(), any(), any());
-        verify(mapper, never()).markPublishingBatch(any(TriggerOutboxEventMarkPublishingBatchParam.class));
+        verify(mapper, never()).markPublishedBatch(anyList(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -148,18 +145,23 @@ class TriggerOutboxRelayTest {
     void poll_spreadsPerSecondReleaseBudgetAcrossPollingIntervals() {
         relayProperties.setMaxPublishEventsPerSecond(40);
         relayProperties.setPollIntervalMillis(200);
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of());
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of());
 
         relay.poll();
 
-        verify(mapper).selectPending(any(), eq(8), anyString(), anyString());
+        ArgumentCaptor<TriggerOutboxEventClaimPendingBatchParam> claim =
+                ArgumentCaptor.forClass(TriggerOutboxEventClaimPendingBatchParam.class);
+        verify(mapper).claimPendingBatch(claim.capture());
+        assertThat(claim.getValue().limit()).isEqualTo(8);
     }
 
     @Test
     @DisplayName("分布式锁持有时长须覆盖发布超时并留 10 秒缓冲:120 秒超时对应 130 秒")
     void poll_lockAtMostCoversPublishingTimeoutPlusBuffer() throws Throwable {
         relayProperties.setPublishingTimeoutSeconds(120);
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of());
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of());
         ArgumentCaptor<LockConfiguration> lockConfig = ArgumentCaptor.forClass(LockConfiguration.class);
 
         relay.poll();
@@ -173,7 +175,8 @@ class TriggerOutboxRelayTest {
     void poll_lockAtLeastIsClampedWhenPollIntervalExceedsLockAtMost() throws Throwable {
         relayProperties.setPublishingTimeoutSeconds(1);
         relayProperties.setPollIntervalMillis(30_000);
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of());
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of());
         ArgumentCaptor<LockConfiguration> lockConfig = ArgumentCaptor.forClass(LockConfiguration.class);
 
         relay.poll();
@@ -214,7 +217,8 @@ class TriggerOutboxRelayTest {
     void poll_resetsStalePublishingBeforeSelectingPending() {
         when(mapper.resetStalePublishing(anyString(), anyString(), anyString(), anyLong()))
                 .thenReturn(2);
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of());
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of());
 
         relay.poll();
 
@@ -230,7 +234,8 @@ class TriggerOutboxRelayTest {
     @DisplayName("投递成功的事件按主题与幂等键发出,并批量从 PUBLISHING 置为 PUBLISHED")
     void poll_successPath_marksPublished() {
         TriggerOutboxEventEntity event = buildPendingEvent(101L, validEnvelopePayload());
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
         when(publisher.publishAsync(any(), any(), any(), any()))
                 .thenReturn(CompletableFuture.completedFuture(TriggerEventPublisher.PublishResult.ok()));
 
@@ -242,11 +247,12 @@ class TriggerOutboxRelayTest {
                         eq("tenant-a:req-1"),
                         any(LaunchEnvelope.class),
                         eq("trace-1"));
-        ArgumentCaptor<TriggerOutboxEventMarkPublishingBatchParam> claim =
-                ArgumentCaptor.forClass(TriggerOutboxEventMarkPublishingBatchParam.class);
-        verify(mapper).markPublishingBatch(claim.capture());
-        assertThat(claim.getValue().ids()).containsExactly(101L);
+        ArgumentCaptor<TriggerOutboxEventClaimPendingBatchParam> claim =
+                ArgumentCaptor.forClass(TriggerOutboxEventClaimPendingBatchParam.class);
+        verify(mapper).claimPendingBatch(claim.capture());
         assertThat(claim.getValue().publishingStatus()).isEqualTo(OutboxPublishStatus.PUBLISHING.code());
+        assertThat(claim.getValue().pendingStatus1()).isEqualTo(OutboxPublishStatus.NEW.code());
+        assertThat(claim.getValue().pendingStatus2()).isEqualTo(OutboxPublishStatus.FAILED.code());
         verify(mapper)
                 .markPublishedBatch(
                         eq(List.of(101L)),
@@ -265,7 +271,8 @@ class TriggerOutboxRelayTest {
     void poll_publisherFailure_marksFailedWithBackoff() {
         TriggerOutboxEventEntity event = buildPendingEvent(102L, validEnvelopePayload());
         event.setPublishAttempt(2);
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
         when(publisher.publishAsync(any(), any(), any(), any()))
                 .thenReturn(CompletableFuture.completedFuture(
                         TriggerEventPublisher.PublishResult.fail("kafka broker not reachable")));
@@ -288,7 +295,8 @@ class TriggerOutboxRelayTest {
         TriggerOutboxEventEntity event = buildPendingEvent(108L, validEnvelopePayload());
         CompletableFuture<TriggerEventPublisher.PublishResult> failed = new CompletableFuture<>();
         failed.completeExceptionally(new IllegalStateException("broker connection reset"));
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
         when(publisher.publishAsync(any(), any(), any(), any())).thenReturn(failed);
 
         relay.poll();
@@ -309,7 +317,8 @@ class TriggerOutboxRelayTest {
     void poll_hungPublishFuture_isBoundedByPublishingTimeout() {
         relayProperties.setPublishingTimeoutSeconds(1);
         TriggerOutboxEventEntity event = buildPendingEvent(109L, validEnvelopePayload());
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
         when(publisher.publishAsync(any(), any(), any(), any())).thenReturn(new CompletableFuture<>());
 
         relay.poll();
@@ -331,7 +340,8 @@ class TriggerOutboxRelayTest {
         relayProperties.setMaxPublishAttempts(3);
         TriggerOutboxEventEntity event = buildPendingEvent(107L, validEnvelopePayload());
         event.setPublishAttempt(2);
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
         when(publisher.publishAsync(any(), any(), any(), any()))
                 .thenReturn(CompletableFuture.completedFuture(
                         TriggerEventPublisher.PublishResult.fail("kafka still down")));
@@ -352,7 +362,8 @@ class TriggerOutboxRelayTest {
     @DisplayName("payload 反序列化失败属不可重试错误,直接置 GIVE_UP 且不发起投递")
     void poll_payloadDeserializeError_marksGiveUp() {
         TriggerOutboxEventEntity event = buildPendingEvent(103L, "{not-json}");
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
 
         relay.poll();
 
@@ -368,11 +379,45 @@ class TriggerOutboxRelayTest {
     }
 
     @Test
+    @DisplayName("payload 为 JSON 字面量 null 时直接置 GIVE_UP,且不阻断同批有效消息投递")
+    void poll_jsonNullPayload_marksGiveUpAndPublishesValidSibling() {
+        TriggerOutboxEventEntity nullEvent = buildPendingEvent(115L, "null");
+        TriggerOutboxEventEntity validEvent = buildPendingEvent(116L, validEnvelopePayload());
+        validEvent.setRequestId("req-valid");
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(nullEvent, validEvent));
+        when(publisher.publishAsync(any(), any(), any(), any()))
+                .thenReturn(CompletableFuture.completedFuture(TriggerEventPublisher.PublishResult.ok()));
+
+        relay.poll();
+
+        ArgumentCaptor<TriggerOutboxEventClaimPendingBatchParam> claim =
+                ArgumentCaptor.forClass(TriggerOutboxEventClaimPendingBatchParam.class);
+        verify(mapper).claimPendingBatch(claim.capture());
+        String expectedToken = claim.getValue().claimToken();
+
+        verify(mapper)
+                .markFailed(ArgumentMatchers.argThat(parameters -> parameters != null
+                        && Objects.equals(parameters.id(), 115L)
+                        && Objects.equals(parameters.status(), OutboxPublishStatus.GIVE_UP.code())
+                        && parameters.lastError() != null
+                        && parameters.lastError().contains("payload deserialize")
+                        && Objects.equals(parameters.publishingStatus(), OutboxPublishStatus.PUBLISHING.code())
+                        && Objects.equals(parameters.claimToken(), expectedToken)));
+        verify(publisher, times(1))
+                .publishAsync(eq(BatchTopics.TRIGGER_LAUNCH_V1), eq("tenant-a:req-valid"), any(), eq("trace-1"));
+        verify(mapper)
+                .markPublishedBatch(
+                        eq(List.of(116L)),
+                        eq(OutboxPublishStatus.PUBLISHED.code()),
+                        eq(OutboxPublishStatus.PUBLISHING.code()),
+                        eq(expectedToken));
+    }
+
+    @Test
     @DisplayName("事件已被其它实例抢占时本轮静默跳过,不重复投递也不回写状态")
     void poll_alreadyClaimedByOtherInstance_skipsSilently() {
-        TriggerOutboxEventEntity event = buildPendingEvent(104L, validEnvelopePayload());
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
-        when(mapper.markPublishingBatch(any(TriggerOutboxEventMarkPublishingBatchParam.class)))
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
                 .thenReturn(List.of());
 
         relay.poll();
@@ -391,7 +436,8 @@ class TriggerOutboxRelayTest {
     void poll_singleItemException_doesNotBlockRestOfBatch() {
         TriggerOutboxEventEntity bad = buildPendingEvent(105L, validEnvelopePayload());
         TriggerOutboxEventEntity good = buildPendingEvent(106L, validEnvelopePayload());
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(bad, good));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(bad, good));
         good.setRequestId("req-2");
         // bad: Kafka send 发起阶段抛异常，不能阻断同批其它事件。
         when(publisher.publishAsync(eq(BatchTopics.TRIGGER_LAUNCH_V1), eq("tenant-a:req-1"), any(), any()))
@@ -415,7 +461,8 @@ class TriggerOutboxRelayTest {
     void shouldMaskPublisherInitializationFailureInLogAndLastError() {
         relayProperties.setMaxPublishAttempts(1);
         TriggerOutboxEventEntity event = buildPendingEvent(110L, validEnvelopePayload());
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
         when(publisher.publishAsync(any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("token=probe-secret"));
         Logger logger = (Logger) LoggerFactory.getLogger(TriggerOutboxRelay.class);
@@ -445,7 +492,8 @@ class TriggerOutboxRelayTest {
     void shouldMaskAsyncPublisherFailureInRetryLastError() {
         relayProperties.setMaxPublishAttempts(2);
         TriggerOutboxEventEntity event = buildPendingEvent(111L, validEnvelopePayload());
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
         TriggerEventPublisher.PublishResult failedResult =
                 TriggerEventPublisher.PublishResult.fail("password=probe-secret");
         when(publisher.publishAsync(any(), any(), any(), any()))
@@ -467,7 +515,7 @@ class TriggerOutboxRelayTest {
         startRelayWithoutScheduledPoll();
         TriggerOutboxEventEntity staleClaim = buildPendingEvent(112L, "{invalid-json");
         TriggerOutboxEventEntity currentClaim = buildPendingEvent(113L, "{invalid-json");
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString()))
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
                 .thenReturn(List.of(staleClaim, currentClaim));
         when(mapper.markFailed(any(TriggerOutboxEventMarkFailedParam.class))).thenReturn(0, 1);
 
@@ -487,7 +535,8 @@ class TriggerOutboxRelayTest {
         startRelayWithoutScheduledPoll();
         relayProperties.setMaxPublishAttempts(1);
         TriggerOutboxEventEntity event = buildPendingEvent(114L, validEnvelopePayload());
-        when(mapper.selectPending(any(), anyInt(), anyString(), anyString())).thenReturn(List.of(event));
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of(event));
         TriggerEventPublisher.PublishResult failedResult =
                 TriggerEventPublisher.PublishResult.fail("broker unavailable");
         when(publisher.publishAsync(any(), any(), any(), any()))
