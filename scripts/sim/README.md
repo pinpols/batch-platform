@@ -314,6 +314,7 @@ docker exec -it batch-postgres-primary psql -U batch_user -d batch_platform -c \
 | [sql/count-trigger-stage6c-storm-terminal.sql](sql/count-trigger-stage6c-storm-terminal.sql) | 供 [22-trigger-stage6c.sh](22-trigger-stage6c.sh) 使用的配套 SQL。 |
 | [sql/count-trigger-stage6d-dedup-instances.sql](sql/count-trigger-stage6d-dedup-instances.sql) | 供 [24-trigger-stage6d.sh](24-trigger-stage6d.sh) 使用的配套 SQL。 |
 | [sql/count-trigger-stage6d-dedup-rows.sql](sql/count-trigger-stage6d-dedup-rows.sql) | 供 [24-trigger-stage6d.sh](24-trigger-stage6d.sh) 使用的配套 SQL。 |
+| [sql/count-trigger-stage6d-existing-batch.sql](sql/count-trigger-stage6d-existing-batch.sql) | 供 [22-trigger-stage6c.sh](22-trigger-stage6c.sh) 与 [24-trigger-stage6d.sh](24-trigger-stage6d.sh) 启动前按精确 `request_ids` 只读检查历史冲突的配套 SQL。 |
 | [sql/count-trigger-stage6d-non-terminal.sql](sql/count-trigger-stage6d-non-terminal.sql) | 供 [24-trigger-stage6d.sh](24-trigger-stage6d.sh) 使用的配套 SQL。 |
 | [sql/count-trigger-stage6d-outbox-instances.sql](sql/count-trigger-stage6d-outbox-instances.sql) | 供 [24-trigger-stage6d.sh](24-trigger-stage6d.sh) 使用的配套 SQL。 |
 | [sql/count-trigger-stage6d-outbox-published.sql](sql/count-trigger-stage6d-outbox-published.sql) | 供 [24-trigger-stage6d.sh](24-trigger-stage6d.sh) 使用的配套 SQL。 |

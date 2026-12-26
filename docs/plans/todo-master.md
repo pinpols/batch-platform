@@ -13,6 +13,27 @@
 
 ## 一、近期专项（待修复、联合验收、校准与演练）
 
+### 后端代码与工程质量复核（2026-12-26，已落地修复）
+
+[定位、复现与验收条件](../review/backend-quality-2026-12-26.md) · 以下为本机可处理项，前端清账结论不覆盖本组。
+
+- [x] P2 · BUG-1226-01 · 已改用单条 CTE `claimPendingBatch ... FOR UPDATE SKIP LOCKED ... RETURNING target.*` 原子领取并返回最新 `publish_attempt`，`TriggerOutboxClaimFenceMapperIntegrationTest`（3/3，Testcontainers PG 双连接并发+退避期零重领+最新次数回写）与 `TriggerOutboxRelayTest`（23/23）通过。
+- [x] P2 · BUG-1226-02 · 6d 的 outbox 注入、等待、`storm` 终态、最终 `pending_outbox`/`non_terminal` 与状态诊断 SQL 已全部改为精确 `request_id = ANY(string_to_array(:'request_ids', ','))`，消除 LIKE 通配符与旁批混入（静态与 PGlite 17.5 定向验证通过，原生 PG 17.11 待补跑）。
+- [x] P2 · BUG-1226-03 · `sim-stage6c/6d-trigger-fixtures.sql` 已移除按前缀删除 `trigger_request`/`trigger_outbox_event` 的危险语句；`22-trigger-stage6c.sh` 与 `24-trigger-stage6d.sh` 统一在注册 `EXIT` trap 和停 Trigger 前按精确 `request_ids` 集合执行只读预检，Bash 替身 6/6（conflict/query_fail 零副作用，pass 正常清理）通过。
+- [x] P3 · BUG-1226-04 · `TriggerOutboxRelay.deserializeOrGiveUp` 显式拦截反序列化 `null` 并带 `claimToken` 置 `GIVE_UP`，`TriggerOutboxRelayTest`（含同批有效消息正常投递）与 `TriggerOutboxClaimFenceMapperIntegrationTest`（JSONB `"null"` 置 `GIVE_UP` 后超时回收不再重领）通过。
+- [x] P2 · BUG-1226-05 · `count-trigger-stage6c-storm-terminal.sql`、`count-trigger-stage6c-storm-success.sql`、`select-trigger-stage6c-status.sql` 与 `22-trigger-stage6c.sh` 已全部改为精确 `request_id = ANY(string_to_array(:'request_ids', ','))`，消除旁批提前结束等待风险。见[二次复核](../review/sim-batch-recheck-2026-12-26.md)。
+
+### 前端代码与工程复核（2026-12-26，P1/P2 已落地，余 P3 客户端联验）
+
+[阶段报告与验收条件](https://github.com/pinpols/batch-console/blob/main/docs/reports/2026-12-26-code-engineering-review.md) · 基线 `a6256c5be`。
+
+- ~~P1 Q1/Q2~~：✅ 已完成（2026-12-26）——分片续传引入 v2 完整绑定快照与旧断点拒绝，PR 分片缓存补齐构建/可靠性真实输入并启用缺失路径 fail-closed 校验，补全临时仓库缓存失效单测。
+- ~~P2 Q3/Q4~~：✅ 已完成（2026-12-26）——仅在 `transferring` 阶段开放暂停并抽离 `useManualFileUpload.ts`（`FileList.vue` 降至 ~880 行）；修正 `e2e/fixtures/runtime-progress/**/*.test.ts` 的 PR 分类与单测缓存。
+- ~~P1 R1a / P2 R1b~~：✅ 已完成（2026-12-26）——`useManualFileUpload.ts` 在 `confirmFileArrival` 与 `fileApi.list` 前补齐 `isCurrentRun()` 与 `canMutateConfig` 守卫，`useChunkedFileUploadState.ts` 引入 `transferSequence` 隔离旧分片中止回调进度回写（`useManualFileUpload.test.ts` 7/7、定向 Vitest 92/92 通过）。
+- R1 回读场景及 R2（2026-12-26 已通过）——`useManualFileUpload.ts` 引入 `tenantSessionEpoch`/`runFingerprint` 隔离在途切租户与 A→B→A 迟到响应，补齐确认前目标互斥锁与确认后 `canMutateConfig`/绑定快照复核（`useManualFileUpload.test.ts` 5/5 通过）。
+- ~~P2 R3/R4~~：✅ 已完成（2026-12-26）——原分片缓存 3 项隔离/基线测试迁入 `scripts/tests/compute-pr-shard-hash.test.mjs` 并删除旧文件；`scripts/lib/gate-result.sh` 纳入 7 分片指纹与三类门禁分类（`verify-governance.sh` 165/165 脚本自测全绿）。
+- P3 Q5（待客户端联验）：在桌面客户端 `batch-toolkit` 联验 OttoK 模板定位，核实目标版本能否接收并选中当前模板。
+
 ### 前端 1–10 治理、移动端复核、体验对标与 FE-UX09（✅ 2026-12-23 本机真实后端全量收口，剩余仅真机与目标环境）
 
 > **闭环清账（2026-12-23）**：前端 `#535`–`#549` 已完成全部 1–10 工作树治理（桌面响应式 `R0–R5`、移动 `MR1–MR3`、数据响应式 `D0–D5`/`MD1–MD5`、公共抽取 `A0–A5`/`MA1–MA7`、交互可靠性 `H02/H13/H08–H10/H15/EX01`、视觉回归基线、无障碍动效 `EX02/K02/K04/K05`、组件展示入口、性能可观测性与发布兼容、本机个性化底座）、全部 10 项待决策项及首页图表范围拍板、长期规范与 Agent Skill 沉淀、FE-UX09 体验缺陷与 UI 精修（慢网骨架 `1px/2px`、顶栏面包屑与命中区 `≥24px`、移动复制热区 `32px`、暗色图表对比度与嵌套卡片降噪）。

@@ -64,7 +64,6 @@ cleanup_trigger_fixtures() {
   fi
   exit "$original_status"
 }
-trap cleanup_trigger_fixtures EXIT
 
 restart_trigger_for_fixture() {
   if [[ "${SIM_TRIGGER_RESTART_MODE:-restart}" == "screen" ]]; then
@@ -88,6 +87,30 @@ restart_trigger_for_fixture() {
   )
 }
 export -f restart_trigger_for_fixture
+
+echo "==> preflight check batch_no uniqueness (read-only)"
+stage6d_expected_request_ids="$("$PYTHON_BIN" - <<'PY'
+import os
+batch = os.environ["BATCH_NO"]
+outbox_count = int(os.environ["OUTBOX_COUNT"])
+storm_count = int(os.environ["STORM_COUNT"])
+ids = [
+    f"{batch}-dedup",
+    *(f"{batch}-outbox-{i:03d}" for i in range(outbox_count)),
+    *(f"{batch}-storm-{i:03d}" for i in range(storm_count)),
+]
+print(",".join(ids))
+PY
+)"
+existing_batch_rows="$(docker exec -i "$PG_CONTAINER" psql -X -q -U "$POSTGRES_USER" -d "$PLATFORM_DB" \
+  -v ON_ERROR_STOP=1 -v request_ids="$stage6d_expected_request_ids" -tA \
+  -f /dev/stdin < "$SIM_SQL_DIR/count-trigger-stage6d-existing-batch.sql" | tr -d '[:space:]')"
+if [[ "${existing_batch_rows:-0}" -gt 0 ]]; then
+  echo "❌ 批次 ${BATCH_NO} 在 ta 租户下已存在 ${existing_batch_rows} 条历史记录，请更换新的 BATCH_NO 后重试（未停止 trigger，未写入任何数据）" >&2
+  exit 1
+fi
+
+trap cleanup_trigger_fixtures EXIT
 
 echo "==> seed trigger stage6d fixtures"
 runtime_status=0
@@ -168,13 +191,15 @@ def query_file(sql_file, variables=None, tuples=False):
         result.check_returncode()
     return result
 
-def psql_file(path, *vars):
-    args = ["docker", "exec", "-i", os.environ["PG_CONTAINER"], "psql", "-U", os.environ["POSTGRES_USER"], "-d", os.environ["PLATFORM_DB"], "-v", "ON_ERROR_STOP=1"]
+def psql_file(path, *vars, tuples=False):
+    args = ["docker", "exec", "-i", os.environ["PG_CONTAINER"], "psql", "-X", "-U", os.environ["POSTGRES_USER"], "-d", os.environ["PLATFORM_DB"], "-v", "ON_ERROR_STOP=1"]
+    if tuples:
+        args += ["-q", "-t", "-A"]
     for key, value in vars:
         args += ["-v", f"{key}={value}"]
     args += ["-f", "/dev/stdin"]
     with open(path, "rb") as fh:
-        return subprocess.run(args, check=True, stdin=fh)
+        return subprocess.run(args, check=True, stdin=fh, capture_output=tuples, text=tuples)
 
 def scalar(sql_file, variables=None):
     out = query_file(sql_file, variables, tuples=True)
@@ -438,28 +463,39 @@ if dedup_rows != 1 or dedup_summary != 1:
 
 print(f"==> trigger outbox retry injection {OUTBOX_COUNT}", flush=True)
 outbox_base_date = date.fromisoformat(BIZ) + timedelta(days=1)
-for i in range(OUTBOX_COUNT):
+outbox_request_ids = [f"{BATCH}-outbox-{i:03d}" for i in range(OUTBOX_COUNT)]
+outbox_request_ids_csv = ",".join(outbox_request_ids)
+for i, req_id in enumerate(outbox_request_ids):
     outbox_biz_date = (outbox_base_date + timedelta(days=i)).isoformat()
-    launch(f"{BATCH}-outbox-{i:03d}", f"{BATCH}-outbox-{i:03d}", outbox_biz_date)
+    launch(req_id, req_id, outbox_biz_date)
 wait_int(
     "outbox-created",
     "count-trigger-stage6d-outbox.sql",
-    {"tenant_id": "ta", "request_prefix": BATCH + "-outbox-"},
+    {"tenant_id": "ta", "request_ids": outbox_request_ids_csv},
     lambda v: v >= OUTBOX_COUNT,
     timeout=90,
 )
-psql_file("test-data/sim/sim-stage6d-trigger-outbox-retry.sql", ("request_prefix", BATCH + "-outbox-"))
+retry_res = psql_file(
+    "test-data/sim/sim-stage6d-trigger-outbox-retry.sql",
+    ("request_ids", outbox_request_ids_csv),
+    tuples=True,
+)
+retried_ids = [line.strip() for line in (retry_res.stdout or "").splitlines() if line.strip()]
+if set(retried_ids) != set(outbox_request_ids) or len(retried_ids) != len(outbox_request_ids):
+    raise RuntimeError(
+        f"outbox retry affected unexpected request set: expected={len(outbox_request_ids)} actual={len(retried_ids)} diff={set(retried_ids) ^ set(outbox_request_ids)}"
+    )
 outbox_published = wait_int(
     "outbox-published",
     "count-trigger-stage6d-outbox-published.sql",
-    {"tenant_id": "ta", "request_prefix": BATCH + "-outbox-"},
+    {"tenant_id": "ta", "request_ids": outbox_request_ids_csv},
     lambda v: v >= OUTBOX_COUNT,
     timeout=180,
 )
 outbox_instances = wait_int(
     "outbox-launched",
     "count-trigger-stage6d-outbox-instances.sql",
-    {"tenant_id": "ta", "request_prefix": BATCH + "-outbox-"},
+    {"tenant_id": "ta", "request_ids": outbox_request_ids_csv},
     lambda v: v >= OUTBOX_COUNT,
     timeout=180,
 )
@@ -468,22 +504,23 @@ if outbox_instances != OUTBOX_COUNT:
 
 print(f"==> API storm {STORM_COUNT}", flush=True)
 storm_base_date = date.fromisoformat(BIZ) + timedelta(days=OUTBOX_COUNT + 1)
-for i in range(STORM_COUNT):
+storm_request_ids = [f"{BATCH}-storm-{i:03d}" for i in range(STORM_COUNT)]
+storm_request_ids_csv = ",".join(storm_request_ids)
+for i, req_id in enumerate(storm_request_ids):
     storm_biz_date = (storm_base_date + timedelta(days=i)).isoformat()
-    launch(f"{BATCH}-storm-{i:03d}", f"{BATCH}-storm-{i:03d}", storm_biz_date)
+    launch(req_id, req_id, storm_biz_date)
 terminal_count = wait_int(
     "storm-terminal",
     "count-trigger-stage6d-storm-terminal.sql",
-    {"tenant_id": "ta", "request_prefix": BATCH + "-storm-"},
+    {"tenant_id": "ta", "request_ids": storm_request_ids_csv},
     lambda v: v >= STORM_COUNT,
     timeout=240,
 )
 
-expected_api_requests = [dedup_id,
-    *(f"{BATCH}-outbox-{i:03d}" for i in range(OUTBOX_COUNT)),
-    *(f"{BATCH}-storm-{i:03d}" for i in range(STORM_COUNT))]
+expected_api_requests = [dedup_id, *outbox_request_ids, *storm_request_ids]
+expected_api_requests_csv = ",".join(expected_api_requests)
 outcomes = query_file("select-stage6b-workflow-outcomes.sql", {
-    "tenant_id": "ta", "request_ids": ",".join(expected_api_requests),
+    "tenant_id": "ta", "request_ids": expected_api_requests_csv,
 }, tuples=True).stdout or ""
 outcome_rows = [line.split("|") for line in outcomes.splitlines()]
 actual_outcomes = {row[0]: tuple(row[1:]) for row in outcome_rows if len(row) == 5}
@@ -493,7 +530,7 @@ if bad_outcomes:
     raise RuntimeError(f"API/outbox requests did not reach Workflow/Job success: {bad_outcomes}")
 print(f"  [api-workflow-job-success] {len(expected_api_requests)}/{len(expected_api_requests)}", flush=True)
 
-batch_vars = {"tenant_id": "ta", "request_prefix": BATCH}
+batch_vars = {"tenant_id": "ta", "request_ids": expected_api_requests_csv}
 pending_outbox = int(scalar("count-trigger-stage6d-pending-outbox.sql", batch_vars) or "0")
 non_terminal = int(scalar("count-trigger-stage6d-non-terminal.sql", batch_vars) or "0")
 

@@ -13,13 +13,8 @@ WHERE tenant_id = 'ta'
         AND workflow_code IN ('WF-TA_TRIGGER_STAGE6C_SCHEDULED', 'WF-TA_TRIGGER_STAGE6C_MISFIRE')
   );
 
-DELETE FROM batch.trigger_request
-WHERE tenant_id = 'ta'
-  AND request_id LIKE :'batch_no' || '%';
-
-DELETE FROM batch.trigger_outbox_event
-WHERE tenant_id = 'ta'
-  AND request_id LIKE :'batch_no' || '%';
+-- 历史批次请求与 outbox 由 24-trigger-stage6d.sh 启动前只读预检拦截，
+-- 夹具不再按前缀删除 trigger_request / trigger_outbox_event，避免误删旁批或触发外键部分删除。
 
 UPDATE batch.workflow_definition
 SET schedule_expr = '0/2 * * * * ?',
