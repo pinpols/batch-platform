@@ -35,6 +35,7 @@ import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleUserAccountMapp
 import io.github.pinpols.batch.console.domain.rbac.support.ConsolePasswordHasher;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSessionRegistry;
 import io.github.pinpols.batch.console.domain.rbac.support.TotpCodec;
+import io.github.pinpols.batch.console.shared.security.ConsoleAuthMethod;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TOTP 认证因子服务：绑定并发、关闭与恢复码重生成")
@@ -220,5 +221,45 @@ class ConsoleTotpServiceTest {
         serviceWithDevices.disable("alice", "secret-pwd", code);
 
         verify(trustedDeviceMapper).revokeAllByAccount(eq("t-1"), eq(10L), any());
+    }
+
+    @Test
+    @DisplayName("应正常查询 TOTP 状态、发起绑定、激活确认并校验动态码与恢复码")
+    void shouldHandleStatusEnrollmentConfirmAndLoginCodeVerification() {
+        ConsoleUserAccountEntity acc = enabledAccount();
+        when(userAccountMapper.findByUsernameIgnoreCase("alice")).thenReturn(Optional.of(acc));
+        when(totpMapper.findByAccount("t-1", 10L)).thenReturn(Optional.empty());
+        assertThat(service.status("alice").enabled()).isFalse();
+
+        when(secretPayloadProtector.protect(anyString())).thenReturn("enc-new");
+        when(totpMapper.upsertPendingSecret("t-1", 10L, "enc-new")).thenReturn(1);
+        ConsoleTotpResponses.Setup setup = service.beginEnrollment("alice");
+        assertThat(setup.secret()).isNotBlank();
+        assertThat(setup.otpauthUri()).contains("otpauth://totp/");
+
+        String code = TotpCodec.generateCodeAt(setup.secret(), Instant.now());
+        ConsoleUserTotpEntity pending = new ConsoleUserTotpEntity();
+        pending.setAccountId(10L);
+        pending.setTenantId("t-1");
+        pending.setSecretEncrypted("enc-new");
+        pending.setEnabled(false);
+        when(totpMapper.findByAccount("t-1", 10L)).thenReturn(Optional.of(pending));
+        when(secretPayloadProtector.reveal("enc-new")).thenReturn(setup.secret());
+        when(totpMapper.activateTotp(eq("t-1"), eq(10L), eq("enc-new"), anyLong()))
+                .thenReturn(1);
+
+        ConsoleTotpResponses.RecoveryCodes codes = service.confirmEnrollment("alice", code);
+        assertThat(codes.enabled()).isTrue();
+        assertThat(codes.recoveryCodes()).hasSize(10);
+
+        pending.setEnabled(true);
+        when(totpMapper.countUnusedRecoveryCodes("t-1", 10L)).thenReturn(10);
+        assertThat(service.status("alice").remainingRecoveryCodes()).isEqualTo(10);
+
+        when(totpMapper.updateLastUsedStep(eq("t-1"), eq(10L), anyLong())).thenReturn(1);
+        assertThat(service.verifyFactorForLogin("alice", code)).isEqualTo(ConsoleAuthMethod.TOTP);
+
+        when(totpMapper.consumeRecoveryCode(eq("t-1"), eq(10L), anyString())).thenReturn(1);
+        assertThat(service.verifyFactorForLogin("alice", "ABCD-1234")).isEqualTo(ConsoleAuthMethod.RECOVERY_CODE);
     }
 }
