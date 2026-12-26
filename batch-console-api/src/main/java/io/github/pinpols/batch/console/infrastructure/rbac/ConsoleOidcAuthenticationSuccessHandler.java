@@ -1,10 +1,12 @@
 package io.github.pinpols.batch.console.infrastructure.rbac;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.security.core.Authentication;
@@ -21,6 +23,7 @@ import io.github.pinpols.batch.console.domain.audit.support.ConsoleOidcLoginAudi
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleOidcIdentityMapper;
 import io.github.pinpols.batch.console.domain.rbac.service.ConsoleAuthApplicationService;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTokenCookieWriter;
+import io.github.pinpols.batch.console.shared.security.ConsoleAuthMethod;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 
 import jakarta.servlet.ServletException;
@@ -58,8 +61,11 @@ public class ConsoleOidcAuthenticationSuccessHandler implements AuthenticationSu
         ConsolePrincipal principal = identityMapper
                 .findEnabledAccount(properties.getTenantId(), properties.getIssuerUri(), oidcUser.getSubject())
                 .filter(account -> properties.getTenantId().equals(account.getTenantId()))
-                .map(account ->
-                        localPrincipal(account.getUsername(), account.getTenantId(), account.getAuthoritiesCsv()))
+                .map(account -> localPrincipal(
+                        account.getUsername(),
+                        account.getTenantId(),
+                        account.getAuthoritiesCsv(),
+                        oidcUser.getAuthenticatedAt()))
                 .orElse(null);
         if (principal == null) {
             loginAudit.failed(properties.getTenantId(), "OIDC_IDENTITY_UNBOUND");
@@ -98,7 +104,8 @@ public class ConsoleOidcAuthenticationSuccessHandler implements AuthenticationSu
         return Optional.of(oidcUser);
     }
 
-    private ConsolePrincipal localPrincipal(String username, String tenantId, String authoritiesCsv) {
+    private ConsolePrincipal localPrincipal(
+            String username, String tenantId, String authoritiesCsv, Instant oidcAuthTime) {
         if (username == null || tenantId == null || authoritiesCsv == null) {
             return null;
         }
@@ -107,7 +114,8 @@ public class ConsoleOidcAuthenticationSuccessHandler implements AuthenticationSu
                 .filter(EmptyValues::isNotEmpty)
                 .map(value -> value.toUpperCase(Locale.ROOT))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        return new ConsolePrincipal(username, tenantId, authorities);
+        Set<String> authMethods = Set.of(ConsoleAuthMethod.OIDC.amr());
+        return new ConsolePrincipal(username, tenantId, authorities, oidcAuthTime, authMethods);
     }
 
     private static boolean isAscii(String value) {

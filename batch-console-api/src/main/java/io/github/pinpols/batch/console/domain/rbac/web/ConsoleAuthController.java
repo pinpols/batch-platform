@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.console.domain.rbac.web;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -14,8 +15,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import lombok.RequiredArgsConstructor;
-
 import io.github.pinpols.batch.common.dto.CommonResponse;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
@@ -24,6 +23,8 @@ import io.github.pinpols.batch.console.application.observability.SseTicketServic
 import io.github.pinpols.batch.console.config.ConsoleSecurityProperties;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ChangeOwnPasswordRequest;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleLoginRequest;
+import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleTotpRequests;
+import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthCapabilitiesResponse;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthProfileResponse;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthTokenResponse;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleLoginPublicKeyResponse;
@@ -31,7 +32,9 @@ import io.github.pinpols.batch.console.domain.rbac.application.contract.response
 import io.github.pinpols.batch.console.domain.rbac.service.ConsoleAuthApplicationService;
 import io.github.pinpols.batch.console.domain.rbac.service.ConsoleUserAccountService;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleJwtService;
+import io.github.pinpols.batch.console.domain.rbac.support.ConsoleLoginService;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTokenCookieWriter;
+import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTrustedDeviceCookieSupport;
 import io.github.pinpols.batch.console.domain.rbac.support.DocsAccessPolicy;
 import io.github.pinpols.batch.console.shared.audit.AuditAction;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
@@ -46,7 +49,6 @@ import jakarta.validation.Valid;
 @RestController
 @Validated
 @RequestMapping("/api/console/auth")
-@RequiredArgsConstructor
 public class ConsoleAuthController {
 
     private final ConsoleAuthApplicationService authApplicationService;
@@ -56,6 +58,47 @@ public class ConsoleAuthController {
     private final ConsoleJwtService jwtService;
     private final ConsoleUserAccountService userAccountService;
     private final ConsoleTokenCookieWriter tokenCookieWriter;
+    private final ConsoleTrustedDeviceCookieSupport trustedDeviceCookieSupport;
+
+    @Autowired
+    public ConsoleAuthController(
+            ConsoleAuthApplicationService authApplicationService,
+            ConsoleResponseFactory responseFactory,
+            SseTicketService sseTicketService,
+            ConsoleSecurityProperties securityProperties,
+            ConsoleJwtService jwtService,
+            ConsoleUserAccountService userAccountService,
+            ConsoleTokenCookieWriter tokenCookieWriter,
+            ConsoleTrustedDeviceCookieSupport trustedDeviceCookieSupport) {
+        this.authApplicationService = authApplicationService;
+        this.responseFactory = responseFactory;
+        this.sseTicketService = sseTicketService;
+        this.securityProperties = securityProperties;
+        this.jwtService = jwtService;
+        this.userAccountService = userAccountService;
+        this.tokenCookieWriter = tokenCookieWriter;
+        this.trustedDeviceCookieSupport = trustedDeviceCookieSupport;
+    }
+
+    /** 兼容既有 7 参数单测构造器。 */
+    public ConsoleAuthController(
+            ConsoleAuthApplicationService authApplicationService,
+            ConsoleResponseFactory responseFactory,
+            SseTicketService sseTicketService,
+            ConsoleSecurityProperties securityProperties,
+            ConsoleJwtService jwtService,
+            ConsoleUserAccountService userAccountService,
+            ConsoleTokenCookieWriter tokenCookieWriter) {
+        this(
+                authApplicationService,
+                responseFactory,
+                sseTicketService,
+                securityProperties,
+                jwtService,
+                userAccountService,
+                tokenCookieWriter,
+                new ConsoleTrustedDeviceCookieSupport(securityProperties));
+    }
 
     private static final String CONSOLE_TOKEN_COOKIE = ConsoleTokenCookieWriter.COOKIE_NAME;
 
@@ -72,9 +115,43 @@ public class ConsoleAuthController {
     @PostMapping("/login")
     @AuditAction(action = "auth.login", aggregateType = "auth", aggregateId = "#request.username", recordParams = false)
     public CommonResponse<ConsoleAuthTokenResponse> login(
-            @Valid @RequestBody ConsoleLoginRequest request, HttpServletResponse response) {
-        ConsoleAuthTokenResponse body = authApplicationService.login(request);
+            @Valid @RequestBody ConsoleLoginRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response) {
+        String trustedDeviceToken = trustedDeviceCookieSupport.extractToken(httpRequest);
+        ConsoleAuthTokenResponse body = trustedDeviceToken == null
+                ? authApplicationService.login(request)
+                : authApplicationService.login(
+                        request, trustedDeviceToken, httpRequest.getHeader(HttpHeaders.USER_AGENT));
+        // 仅当全部必需认证因子完成（AUTHENTICATED）且签发了令牌时才写 HttpOnly Cookie；MFA 待验证态绝不写 Cookie。
+        if (ConsoleAuthTokenResponse.STATUS_AUTHENTICATED.equals(body.authStatus()) && body.accessToken() != null) {
+            tokenCookieWriter.write(body, response);
+        }
+        return responseFactory.success(body.withoutToken());
+    }
+
+    /** 完成 MFA（TOTP 动态码或一次性恢复码）二步登录校验并签发正式会话 Cookie，按需写入可信设备 Cookie。 */
+    @PostMapping("/mfa/verify")
+    @AuditAction(action = "auth.mfa.verify", aggregateType = "auth", recordParams = false)
+    public CommonResponse<ConsoleAuthTokenResponse> verifyMfa(
+            @Valid @RequestBody ConsoleTotpRequests.VerifyMfaLogin request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response) {
+        boolean trustDevice = Boolean.TRUE.equals(request.trustDevice());
+        ConsoleLoginService.MfaVerificationResult result = authApplicationService.verifyMfaLoginWithDevice(
+                request.challengeId(),
+                request.code(),
+                trustDevice,
+                request.deviceName(),
+                httpRequest == null ? null : httpRequest.getHeader(HttpHeaders.USER_AGENT));
+        ConsoleAuthTokenResponse body = result.tokenResponse();
         tokenCookieWriter.write(body, response);
+        if (result.issuedDevice() != null) {
+            trustedDeviceCookieSupport.writeCookie(
+                    response,
+                    result.issuedDevice().rawToken(),
+                    result.issuedDevice().ttl());
+        }
         return responseFactory.success(body.withoutToken());
     }
 
@@ -85,6 +162,12 @@ public class ConsoleAuthController {
     @GetMapping("/public-key")
     public CommonResponse<ConsoleLoginPublicKeyResponse> publicKey() {
         return responseFactory.success(authApplicationService.loginPublicKey());
+    }
+
+    /** 返回登录页与个人中心可见的认证能力开关（公开只读）。 */
+    @GetMapping("/capabilities")
+    public CommonResponse<ConsoleAuthCapabilitiesResponse> capabilities() {
+        return responseFactory.success(authApplicationService.authCapabilities());
     }
 
     /** 为当前已认证用户签发 JWT。 */

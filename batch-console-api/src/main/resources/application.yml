@@ -145,6 +145,18 @@ batch:
         # Redis 限流连续失败后本进程短路，保持 fail-open 但避免重复等待慢 Redis
         redis-failure-threshold: ${BATCH_CONSOLE_SECURITY_RATE_LIMIT_REDIS_FAILURE_THRESHOLD:3}
         redis-circuit-open-seconds: ${BATCH_CONSOLE_SECURITY_RATE_LIMIT_REDIS_CIRCUIT_OPEN_SECONDS:15}
+      # 统一认证能力开关（默认仅启用密码登录；Passkey / TOTP / 可信设备按阶段灰度开启）
+      auth-capabilities:
+        passkey-enabled: ${BATCH_CONSOLE_AUTH_PASSKEY_ENABLED:false}
+        totp-enabled: ${BATCH_CONSOLE_AUTH_TOTP_ENABLED:false}
+        trusted-device-enabled: ${BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_ENABLED:false}
+        passkey-rp-id: ${BATCH_CONSOLE_AUTH_PASSKEY_RP_ID:localhost}
+        passkey-rp-name: ${BATCH_CONSOLE_AUTH_PASSKEY_RP_NAME:OtterFlow}
+        passkey-allowed-origins: ${BATCH_CONSOLE_AUTH_PASSKEY_ALLOWED_ORIGINS:}
+        trusted-device-ttl-days: ${BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_TTL_DAYS:30}
+        trusted-device-idle-days: ${BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_IDLE_DAYS:7}
+        trusted-device-max-per-account: ${BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_MAX_PER_ACCOUNT:10}
+        trusted-device-allow-admin: ${BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_ALLOW_ADMIN:false}
     sso:
       oidc:
         enabled: ${BATCH_CONSOLE_SSO_OIDC_ENABLED:false}

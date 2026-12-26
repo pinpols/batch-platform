@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleTotpMapper">
+
+    <resultMap id="TotpEntityMap" type="io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserTotpEntity">
+        <id property="accountId" column="account_id"/>
+        <result property="tenantId" column="tenant_id"/>
+        <result property="secretEncrypted" column="secret_encrypted"/>
+        <result property="enabled" column="enabled"/>
+        <result property="lastUsedStep" column="last_used_step"/>
+        <result property="enrolledAt" column="enrolled_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findByAccount" resultMap="TotpEntityMap">
+        SELECT account_id, tenant_id, secret_encrypted, enabled, last_used_step, enrolled_at, updated_at
+        FROM batch.console_user_totp
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+    </select>
+
+    <select id="findByAccountForUpdate" resultMap="TotpEntityMap">
+        SELECT account_id, tenant_id, secret_encrypted, enabled, last_used_step, enrolled_at, updated_at
+        FROM batch.console_user_totp
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+        FOR UPDATE
+    </select>
+
+    <insert id="upsertPendingSecret">
+        INSERT INTO batch.console_user_totp (account_id, tenant_id, secret_encrypted, enabled, last_used_step, enrolled_at, updated_at)
+        VALUES (#{accountId}, #{tenantId}, #{secretEncrypted}, FALSE, NULL, NULL, CURRENT_TIMESTAMP)
+        ON CONFLICT (account_id) DO UPDATE
+        SET secret_encrypted = EXCLUDED.secret_encrypted,
+            enabled = FALSE,
+            last_used_step = NULL,
+            enrolled_at = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE batch.console_user_totp.tenant_id = #{tenantId}
+          AND batch.console_user_totp.enabled = FALSE
+    </insert>
+
+    <update id="activateTotp">
+        UPDATE batch.console_user_totp
+        SET enabled = TRUE,
+            last_used_step = #{lastUsedStep},
+            enrolled_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+          AND enabled = FALSE
+          AND secret_encrypted = #{secretEncrypted}
+    </update>
+
+    <update id="updateLastUsedStep">
+        UPDATE batch.console_user_totp
+        SET last_used_step = #{lastUsedStep},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+          AND (last_used_step IS NULL OR last_used_step &lt; #{lastUsedStep})
+    </update>
+
+    <delete id="deleteTotp">
+        DELETE FROM batch.console_user_totp
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+    </delete>
+
+    <delete id="deleteAllRecoveryCodes">
+        DELETE FROM batch.console_user_recovery_code
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+    </delete>
+
+    <insert id="insertRecoveryCode">
+        INSERT INTO batch.console_user_recovery_code (tenant_id, account_id, code_hash)
+        VALUES (#{tenantId}, #{accountId}, #{codeHash})
+    </insert>
+
+    <select id="countUnusedRecoveryCodes" resultType="int">
+        SELECT COUNT(1)
+        FROM batch.console_user_recovery_code
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+          AND used_at IS NULL
+    </select>
+
+    <update id="consumeRecoveryCode">
+        UPDATE batch.console_user_recovery_code
+        SET used_at = CURRENT_TIMESTAMP
+        WHERE id = (
+            SELECT id
+            FROM batch.console_user_recovery_code
+            WHERE tenant_id = #{tenantId}
+              AND account_id = #{accountId}
+              AND code_hash = #{codeHash}
+              AND used_at IS NULL
+            LIMIT 1
+        )
+          AND used_at IS NULL
+    </update>
+
+</mapper>

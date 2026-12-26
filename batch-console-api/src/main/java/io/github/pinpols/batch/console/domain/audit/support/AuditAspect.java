@@ -17,6 +17,7 @@ import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.DataBindingPropertyAccessor;
 import org.springframework.expression.spel.support.SimpleEvaluationContext;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -34,6 +35,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.dto.CommonResponse;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.logging.BatchMdc;
 import io.github.pinpols.batch.common.logging.StructuredLogField;
@@ -42,9 +44,13 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Hashes;
 import io.github.pinpols.batch.console.domain.audit.mapper.OperationAuditMapper;
 import io.github.pinpols.batch.console.shared.audit.AuditAction;
+import io.github.pinpols.batch.console.shared.audit.AuditActionOverridable;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 import io.github.pinpols.batch.console.shared.usage.ConsoleUsageProjectionDispatcher;
 import io.github.pinpols.batch.console.shared.usage.ConsoleUsageRecorder;
+import io.github.pinpols.batch.console.support.web.ConsoleClientDeviceSupport;
+import io.github.pinpols.batch.console.support.web.ConsoleRequestContextFilter;
+import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadata;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
@@ -126,37 +132,65 @@ public class AuditAspect {
 
         try {
             Object result = pjp.proceed();
-            recordAudit(ann, aggregateId, targetTenantId, paramsJson, null, null);
+            AuditTarget resolvedTarget = resolveSuccessTarget(ann, aggregateId, targetTenantId, result);
+            recordAudit(resolvedTarget, paramsJson, null, null);
             return result;
         } catch (Throwable ex) {
             // 业务事务回滚会带走同事务 audit。用 REQUIRES_NEW 新事务写 FAILED 留痕,保证合规取证可见。
             // 写失败本身只 warn,不影响业务 exception 继续抛出。
             String errorCode = resolveErrorCode(ex);
             String errorMsg = ex.getMessage();
-            recordInNewTransaction(ann, aggregateId, targetTenantId, paramsJson, errorCode, errorMsg);
+            recordInNewTransaction(
+                    new AuditTarget(ann.action(), ann.aggregateType(), aggregateId, targetTenantId, null),
+                    paramsJson,
+                    errorCode,
+                    errorMsg);
             throw ex;
         }
+    }
+
+    /** 解包 ResponseEntity 与 CommonResponse，解析登录类响应覆盖的动作名、操作人与归属租户。 */
+    private static AuditTarget resolveSuccessTarget(
+            AuditAction ann, String aggregateId, String targetTenantId, Object result) {
+        Object unwrapped = result instanceof ResponseEntity<?> entity ? entity.getBody() : result;
+        Object candidate = unwrapped instanceof CommonResponse<?> response ? response.data() : unwrapped;
+        String resolvedAction = ann.action();
+        String resolvedAggregateId = aggregateId;
+        String resolvedTenantId = targetTenantId;
+        String resolvedOperatorId = null;
+        if (candidate instanceof AuditActionOverridable overridable) {
+            String overriddenAction = overridable.resolveAuditAction(ann.action());
+            if (EmptyValues.isNotBlank(overriddenAction)) {
+                resolvedAction = overriddenAction;
+            }
+            String overriddenOperator = overridable.resolveAuditOperatorId();
+            if (EmptyValues.isNotBlank(overriddenOperator)) {
+                resolvedOperatorId = overriddenOperator;
+                if ("-".equals(resolvedAggregateId) || EmptyValues.isBlank(resolvedAggregateId)) {
+                    resolvedAggregateId = overriddenOperator;
+                }
+            }
+            String overriddenTenant = overridable.resolveAuditTenantId();
+            if (EmptyValues.isNotBlank(overriddenTenant) && EmptyValues.isBlank(resolvedTenantId)) {
+                resolvedTenantId = overriddenTenant;
+            }
+        }
+        return new AuditTarget(
+                resolvedAction, ann.aggregateType(), resolvedAggregateId, resolvedTenantId, resolvedOperatorId);
     }
 
     /**
      * 用 PROPAGATION_REQUIRES_NEW 新开事务写 FAILED 审计,避免被业务事务回滚带走。 失败本身捕获并抑制(warn) — 业务异常已在 catch 外被
      * rethrow,审计写不写都不影响业务路径。
      */
-    private void recordInNewTransaction(
-            AuditAction ann,
-            String aggregateId,
-            String targetTenantId,
-            String paramsJson,
-            String errorCode,
-            String errorMsg) {
+    private void recordInNewTransaction(AuditTarget target, String paramsJson, String errorCode, String errorMsg) {
         try {
-            requiresNewTemplate.executeWithoutResult(
-                    status -> recordAudit(ann, aggregateId, targetTenantId, paramsJson, errorCode, errorMsg));
+            requiresNewTemplate.executeWithoutResult(status -> recordAudit(target, paramsJson, errorCode, errorMsg));
         } catch (Exception writeFail) {
             log.warn(
                     "[audit] FAILED audit write also failed action={} aggregateId={}",
-                    ann.action(),
-                    aggregateId,
+                    target.action(),
+                    target.aggregateId(),
                     writeFail);
         }
     }
@@ -169,29 +203,30 @@ public class AuditAspect {
         return ex.getClass().getSimpleName();
     }
 
-    private void recordAudit(
-            AuditAction ann,
-            String aggregateId,
-            String targetTenantId,
-            String paramsJson,
-            String errorCode,
-            String errorMsg) {
+    private void recordAudit(AuditTarget target, String paramsJson, String errorCode, String errorMsg) {
         try {
-            OperatorInfo op = currentOperator(targetTenantId);
+            OperatorInfo op = currentOperator(target.targetTenantId());
+            String effectiveOperatorId =
+                    EmptyValues.isNotBlank(op.operatorId()) ? op.operatorId() : target.resolvedOperatorId();
             RequestInfo req = currentRequest();
+            String effectiveParamsJson = paramsJson;
+            if (effectiveParamsJson == null && ConsoleClientDeviceSupport.isLoginAuditAction(target.action())) {
+                effectiveParamsJson =
+                        ConsoleClientDeviceSupport.buildLoginClientMetadataJson(req.clientIp(), req.userAgent());
+            }
             // 具名字段保持审计事件契约，避免按位置核对可选字段。
             // 一致性 SUCCESS / FAILED 由 errorCode 是否为 null 决定。
             OperationAuditEvent event = OperationAuditEvent.builder()
                     .tenantId(op.tenantId())
-                    .aggregateType(ann.aggregateType())
-                    .aggregateId(aggregateId)
-                    .action(ann.action())
-                    .operatorId(op.operatorId())
+                    .aggregateType(target.aggregateType())
+                    .aggregateId(target.aggregateId())
+                    .action(target.action())
+                    .operatorId(effectiveOperatorId)
                     .operatorRole(op.operatorRole())
                     .result(errorCode == null ? "SUCCESS" : "FAILED")
                     .errorCode(errorCode)
                     .errorMessage(truncate(errorMsg, AUDIT_ERROR_MESSAGE_MAX_LENGTH))
-                    .paramsJson(paramsJson)
+                    .paramsJson(effectiveParamsJson)
                     .traceId(req.traceId())
                     .requestId(req.requestId())
                     .ipHash(req.ipHash())
@@ -203,7 +238,7 @@ public class AuditAspect {
             recordUsageAfterCommit(event);
         } catch (Exception e) {
             // 审计写失败不能拖垮业务事务 —— 业务侧已经做完了真正的事,这里只是留痕
-            log.warn("[audit] insert failed action={}", ann.action(), e);
+            log.warn("[audit] insert failed action={}", target.action(), e);
         }
     }
 
@@ -406,20 +441,35 @@ public class AuditAspect {
         String requestId = BatchMdc.get(StructuredLogField.REQUEST_ID);
         String ipHash = null;
         String uaHash = null;
+        String clientIp = null;
+        String userAgent = null;
         try {
             ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
             if (attrs != null) {
                 HttpServletRequest req = attrs.getRequest();
-                ipHash = Hashes.sha256Short(req.getRemoteAddr());
-                uaHash = Hashes.sha256Short(req.getHeader("User-Agent"));
+                Object metaAttr = req.getAttribute(ConsoleRequestContextFilter.REQUEST_METADATA_ATTRIBUTE);
+                clientIp = metaAttr instanceof ConsoleRequestMetadata meta && EmptyValues.isNotBlank(meta.clientIp())
+                        ? meta.clientIp()
+                        : req.getRemoteAddr();
+                userAgent = req.getHeader("User-Agent");
+                ipHash = Hashes.sha256Short(clientIp);
+                uaHash = Hashes.sha256Short(userAgent);
             }
         } catch (Exception ignored) {
             // request context 取不到不影响审计写入
         }
-        return new RequestInfo(traceId, requestId, ipHash, uaHash);
+        return new RequestInfo(traceId, requestId, ipHash, uaHash, clientIp, userAgent);
     }
+
+    private record AuditTarget(
+            String action,
+            String aggregateType,
+            String aggregateId,
+            String targetTenantId,
+            String resolvedOperatorId) {}
 
     private record OperatorInfo(String operatorId, String operatorRole, String tenantId) {}
 
-    private record RequestInfo(String traceId, String requestId, String ipHash, String uaHash) {}
+    private record RequestInfo(
+            String traceId, String requestId, String ipHash, String uaHash, String clientIp, String userAgent) {}
 }

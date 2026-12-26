@@ -11,13 +11,15 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleLoginRequest;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthTokenResponse;
+import io.github.pinpols.batch.console.domain.rbac.service.ConsoleTotpService;
+import io.github.pinpols.batch.console.domain.rbac.service.ConsoleTrustedDeviceService;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,8 +44,18 @@ class ConsoleLoginServiceTest {
     @Mock
     private ConsoleRequestMetadataResolver requestMetadataResolver;
 
-    @InjectMocks
     private ConsoleLoginService loginService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        loginService = new ConsoleLoginService(
+                jwtService,
+                sessionRegistry,
+                userAccountService,
+                passwordHasher,
+                loginProtectionService,
+                requestMetadataResolver);
+    }
 
     @Test
     @DisplayName("登录成功:签发令牌并回填用户名, 租户与角色集合")
@@ -64,7 +76,13 @@ class ConsoleLoginServiceTest {
         when(passwordHasher.matches("admin123", ConsolePasswordHasherTest.SEED_ARGON2_ADMIN123))
                 .thenReturn(true);
         when(sessionRegistry.nextSessionVersion("admin", "default-tenant")).thenReturn(7L);
-        when(jwtService.issueToken("admin", "default-tenant", Set.of("ROLE_ADMIN"), 7L))
+        when(jwtService.issueToken(
+                        org.mockito.ArgumentMatchers.argThat((ConsoleJwtService.TokenIssueSpec spec) -> spec != null
+                                && "admin".equals(spec.username())
+                                && "default-tenant".equals(spec.tenantId())
+                                && Set.of("ROLE_ADMIN").equals(spec.authorities())
+                                && spec.sessionVersion() == 7L
+                                && Set.of("pwd").equals(spec.authMethods()))))
                 .thenReturn(new ConsoleAuthTokenResponse(
                         "jwt",
                         "Bearer",
@@ -108,5 +126,76 @@ class ConsoleLoginServiceTest {
         assertThatThrownBy(() -> loginService.login(request))
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("invalid_credentials");
+    }
+
+    @Test
+    @DisplayName("MFA 挑战响应按账号策略显式返回 trustedDeviceEligible")
+    @SuppressWarnings("unchecked")
+    void shouldExposeTrustedDeviceEligibilityOnMfaChallenge() {
+        ConsoleTotpService totpService = org.mockito.Mockito.mock(ConsoleTotpService.class);
+        ConsoleAuthChallengeStore challengeStore = org.mockito.Mockito.mock(ConsoleAuthChallengeStore.class);
+        ConsoleTrustedDeviceService trustedDeviceService = org.mockito.Mockito.mock(ConsoleTrustedDeviceService.class);
+        ObjectProvider<ConsoleTotpService> totpProvider = org.mockito.Mockito.mock(ObjectProvider.class);
+        ObjectProvider<ConsoleAuthChallengeStore> challengeProvider = org.mockito.Mockito.mock(ObjectProvider.class);
+        ObjectProvider<ConsoleTrustedDeviceService> trustedProvider = org.mockito.Mockito.mock(ObjectProvider.class);
+        when(totpProvider.getIfAvailable()).thenReturn(totpService);
+        when(challengeProvider.getIfAvailable()).thenReturn(challengeStore);
+        when(trustedProvider.getIfAvailable()).thenReturn(trustedDeviceService);
+
+        ConsoleLoginService mfaLoginService = new ConsoleLoginService(
+                new ConsoleSessionCompletionService(jwtService, sessionRegistry),
+                userAccountService,
+                passwordHasher,
+                loginProtectionService,
+                requestMetadataResolver,
+                totpProvider,
+                challengeProvider,
+                trustedProvider);
+
+        ConsoleUserAccount adminAccount =
+                new ConsoleUserAccount("system", "admin", "Admin", "hash", Set.of("ROLE_ADMIN"), true, false);
+        ConsoleUserAccount userAccount =
+                new ConsoleUserAccount("t1", "alice", "Alice", "hash", Set.of("ROLE_TENANT_USER"), true, false);
+        when(userAccountService.findByUsername("admin")).thenReturn(Optional.of(adminAccount));
+        when(userAccountService.findByUsername("alice")).thenReturn(Optional.of(userAccount));
+        when(passwordHasher.matches("pass", "hash")).thenReturn(true);
+        when(totpService.isEnabledForUsername("admin")).thenReturn(true);
+        when(totpService.isEnabledForUsername("alice")).thenReturn(true);
+        when(trustedDeviceService.isAccountEligible(adminAccount)).thenReturn(false);
+        when(trustedDeviceService.isAccountEligible(userAccount)).thenReturn(true);
+        when(challengeStore.create(ConsoleAuthChallengeStore.Purpose.MFA_LOGIN, "mfa", "admin", "system", null, null))
+                .thenReturn(new ConsoleAuthChallengeStore.StoredChallenge(
+                        "chal-admin",
+                        ConsoleAuthChallengeStore.Purpose.MFA_LOGIN,
+                        "mfa",
+                        "admin",
+                        "system",
+                        null,
+                        null,
+                        Instant.parse("2026-12-26T08:05:00Z")));
+        when(challengeStore.create(ConsoleAuthChallengeStore.Purpose.MFA_LOGIN, "mfa", "alice", "t1", null, null))
+                .thenReturn(new ConsoleAuthChallengeStore.StoredChallenge(
+                        "chal-alice",
+                        ConsoleAuthChallengeStore.Purpose.MFA_LOGIN,
+                        "mfa",
+                        "alice",
+                        "t1",
+                        null,
+                        null,
+                        Instant.parse("2026-12-26T08:05:00Z")));
+
+        ConsoleLoginRequest adminReq = new ConsoleLoginRequest();
+        adminReq.setUsername("admin");
+        adminReq.setPassword("pass");
+        ConsoleAuthTokenResponse adminResp = mfaLoginService.login(adminReq, null, "UA");
+        assertThat(adminResp.authStatus()).isEqualTo(ConsoleAuthTokenResponse.STATUS_MFA_REQUIRED);
+        assertThat(adminResp.trustedDeviceEligible()).isFalse();
+
+        ConsoleLoginRequest userReq = new ConsoleLoginRequest();
+        userReq.setUsername("alice");
+        userReq.setPassword("pass");
+        ConsoleAuthTokenResponse userResp = mfaLoginService.login(userReq, null, "UA");
+        assertThat(userResp.authStatus()).isEqualTo(ConsoleAuthTokenResponse.STATUS_MFA_REQUIRED);
+        assertThat(userResp.trustedDeviceEligible()).isTrue();
     }
 }

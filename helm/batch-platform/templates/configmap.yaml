@@ -186,6 +186,16 @@ data:
   BATCH_CONSOLE_SSO_OIDC_ISSUER_URI: {{ (((.Values.consoleApi).sso).oidc).issuerUri | default "" | quote }}
   BATCH_CONSOLE_SSO_OIDC_CLIENT_ID: {{ (((.Values.consoleApi).sso).oidc).clientId | default "" | quote }}
   BATCH_CONSOLE_SSO_OIDC_REDIRECT_URI: {{ (((.Values.consoleApi).sso).oidc).redirectUri | default "" | quote }}
+  BATCH_CONSOLE_AUTH_PASSKEY_ENABLED: {{ ((.Values.consoleApi).authCapabilities).passkeyEnabled | default false | quote }}
+  BATCH_CONSOLE_AUTH_TOTP_ENABLED: {{ ((.Values.consoleApi).authCapabilities).totpEnabled | default false | quote }}
+  BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_ENABLED: {{ ((.Values.consoleApi).authCapabilities).trustedDeviceEnabled | default false | quote }}
+  BATCH_CONSOLE_AUTH_PASSKEY_RP_ID: {{ ((.Values.consoleApi).authCapabilities).passkeyRpId | default "localhost" | quote }}
+  BATCH_CONSOLE_AUTH_PASSKEY_RP_NAME: {{ ((.Values.consoleApi).authCapabilities).passkeyRpName | default "OtterFlow" | quote }}
+  BATCH_CONSOLE_AUTH_PASSKEY_ALLOWED_ORIGINS: {{ ((.Values.consoleApi).authCapabilities).passkeyAllowedOrigins | default "" | quote }}
+  BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_TTL_DAYS: {{ ((.Values.consoleApi).authCapabilities).trustedDeviceTtlDays | default 30 | quote }}
+  BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_IDLE_DAYS: {{ ((.Values.consoleApi).authCapabilities).trustedDeviceIdleDays | default 7 | quote }}
+  BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_MAX_PER_ACCOUNT: {{ ((.Values.consoleApi).authCapabilities).trustedDeviceMaxPerAccount | default 10 | quote }}
+  BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_ALLOW_ADMIN: {{ ((.Values.consoleApi).authCapabilities).trustedDeviceAllowAdmin | default false | quote }}
   BATCH_TRIGGER_PORT: {{ .Values.trigger.port | quote }}
   BATCH_ORCHESTRATOR_PORT: {{ .Values.orchestrator.port | quote }}
   BATCH_WORKER_IMPORT_PORT: {{ .Values.workerImport.port | quote }}

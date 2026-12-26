@@ -49,6 +49,7 @@ import io.github.pinpols.batch.common.utils.Hashes;
 import io.github.pinpols.batch.common.utils.Preconditions;
 import io.github.pinpols.batch.console.config.ConsoleSecurityProperties;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthTokenResponse;
+import io.github.pinpols.batch.console.shared.security.ConsoleAuthLevel;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 
 import jakarta.annotation.PostConstruct;
@@ -93,6 +94,25 @@ public class ConsoleJwtService {
     private static final String CLAIM_JTI = "jti";
     private static final String CLAIM_IP_HASH = "ipHash";
     private static final String CLAIM_UA_HASH = "uaHash";
+    private static final String CLAIM_SESSION_CREATED_AT = "sessionCreatedAt";
+    private static final String CLAIM_AUTH_TIME = "authTime";
+    private static final String CLAIM_LAST_STRONG_AUTH_AT = "lastStrongAuthAt";
+    private static final String CLAIM_AMR = "amr";
+    private static final String CLAIM_AUTH_LEVEL = "authLevel";
+
+    /**
+     * 统一令牌签发参数：严格区分会话创建时间、实际认证时间、最近强认证时间与认证因子列表。
+     * 普通换票必须透传既有 {@code lastStrongAuthAt}，不得刷新强认证时间。
+     */
+    public record TokenIssueSpec(
+            String username,
+            String tenantId,
+            Set<String> authorities,
+            long sessionVersion,
+            Instant sessionCreatedAt,
+            Instant authenticatedAt,
+            Instant lastStrongAuthAt,
+            Set<String> authMethods) {}
 
     private final ConsoleSecurityProperties properties;
     private final ConsoleSessionRegistry sessionRegistry;
@@ -232,9 +252,19 @@ public class ConsoleJwtService {
     }
 
     /** 签发访问令牌及过期时间。 */
-    // S2259 无法识别 currentRequest != null 对请求访问的保护。
     public ConsoleAuthTokenResponse issueToken(
             String username, String tenantId, Set<String> authorities, long sessionVersion) {
+        return issueToken(new TokenIssueSpec(username, tenantId, authorities, sessionVersion, null, null, null, null));
+    }
+
+    /** 签发带会话创建时间、实际认证时间、强认证时间与认证因子声明的访问令牌。 */
+    // S2259 无法识别 currentRequest != null 对请求访问的保护。
+    public ConsoleAuthTokenResponse issueToken(TokenIssueSpec spec) {
+        Preconditions.require(spec != null, "token issue spec is required");
+        String username = spec.username();
+        String tenantId = spec.tenantId();
+        Set<String> authorities = spec.authorities();
+        long sessionVersion = spec.sessionVersion();
         Preconditions.requireText(username, "username is required");
         if (!EmptyValues.hasText(tenantId)) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.tenant.required");
@@ -244,6 +274,17 @@ public class ConsoleJwtService {
         }
         Instant issuedAt = BatchDateTimeSupport.utcNow();
         Instant expiresAt = issuedAt.plus(properties.getJwtTtl());
+        Instant sessionCreatedAt = spec.sessionCreatedAt() == null ? issuedAt : spec.sessionCreatedAt();
+        Instant authTime = spec.authenticatedAt();
+        Set<String> authMethods =
+                (spec.authMethods() == null || spec.authMethods().isEmpty())
+                        ? Set.of()
+                        : Set.copyOf(spec.authMethods());
+        ConsoleAuthLevel authLevel = ConsoleAuthLevel.fromAuthMethods(authMethods);
+        Instant lastStrongAuthAt = spec.lastStrongAuthAt();
+        if (lastStrongAuthAt == null && authLevel == ConsoleAuthLevel.STRONG && authTime != null) {
+            lastStrongAuthAt = authTime;
+        }
         UUID tokenId = UUID.randomUUID();
         String jti = tokenId.toString();
         HttpServletRequest currentRequest = currentRequest();
@@ -257,7 +298,18 @@ public class ConsoleJwtService {
                 .claim(CLAIM_TOKEN_TYPE, TOKEN_TYPE)
                 .claim(CLAIM_SESSION_VERSION, sessionVersion)
                 .claim(CLAIM_JTI, jti)
+                .claim(CLAIM_SESSION_CREATED_AT, sessionCreatedAt.getEpochSecond())
+                .claim(CLAIM_AUTH_LEVEL, authLevel.name())
                 .claim(CLAIM_AUTHORITIES, List.copyOf(authorities));
+        if (authTime != null) {
+            claimsBuilder.claim(CLAIM_AUTH_TIME, authTime.getEpochSecond());
+        }
+        if (lastStrongAuthAt != null) {
+            claimsBuilder.claim(CLAIM_LAST_STRONG_AUTH_AT, lastStrongAuthAt.getEpochSecond());
+        }
+        if (!authMethods.isEmpty()) {
+            claimsBuilder.claim(CLAIM_AMR, List.copyOf(authMethods));
+        }
         if (currentRequest != null) {
             String ipHash = hashClientIp(currentRequest);
             String uaHash = hashUserAgent(currentRequest);
@@ -276,7 +328,20 @@ public class ConsoleJwtService {
                         JwsHeader.with(MacAlgorithm.HS256).type("JWT").build(), claims))
                 .getTokenValue();
         return new ConsoleAuthTokenResponse(
-                token, "Bearer", issuedAt, expiresAt, username, tenantId, new LinkedHashSet<>(authorities), false);
+                token,
+                "Bearer",
+                issuedAt,
+                expiresAt,
+                username,
+                tenantId,
+                new LinkedHashSet<>(authorities),
+                false,
+                ConsoleAuthTokenResponse.STATUS_AUTHENTICATED,
+                sessionCreatedAt,
+                authTime,
+                lastStrongAuthAt,
+                authMethods.isEmpty() ? null : authMethods,
+                authLevel.name());
     }
 
     // S2259 无法识别下方 EmptyValues 对 ObjectProvider 结果的空值保护。
@@ -294,7 +359,53 @@ public class ConsoleJwtService {
         if (!ConsoleRoles.isFormalRoleSet(authorities)) {
             throw BizException.of(ResultCode.UNAUTHORIZED, "error.console_jwt.invalid");
         }
-        return new ConsolePrincipal(username, tenantId, new LinkedHashSet<>(authorities));
+        Instant sessionCreatedAt = resolveEpochClaim(jwt, CLAIM_SESSION_CREATED_AT);
+        if (sessionCreatedAt == null) {
+            sessionCreatedAt = jwt.getIssuedAt();
+        }
+        Instant authenticatedAt = resolveEpochClaim(jwt, CLAIM_AUTH_TIME);
+        Instant lastStrongAuthAt = resolveEpochClaim(jwt, CLAIM_LAST_STRONG_AUTH_AT);
+        Set<String> authMethods = resolveAuthMethods(jwt);
+        ConsoleAuthLevel authLevel = resolveAuthLevel(jwt, authMethods);
+        return new ConsolePrincipal(
+                username,
+                tenantId,
+                new LinkedHashSet<>(authorities),
+                sessionCreatedAt,
+                authenticatedAt,
+                lastStrongAuthAt,
+                authMethods,
+                authLevel,
+                jwt.getExpiresAt());
+    }
+
+    private Instant resolveEpochClaim(Jwt jwt, String claimName) {
+        Number raw = jwt.getClaim(claimName);
+        if (raw != null && raw.longValue() > 0) {
+            return Instant.ofEpochSecond(raw.longValue());
+        }
+        return null;
+    }
+
+    /** 旧版令牌缺失 amr 时保持空集合（未知），不伪造为密码登录。 */
+    private Set<String> resolveAuthMethods(Jwt jwt) {
+        List<String> amr = jwt.getClaimAsStringList(CLAIM_AMR);
+        if (amr == null || amr.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(amr);
+    }
+
+    private ConsoleAuthLevel resolveAuthLevel(Jwt jwt, Set<String> authMethods) {
+        String raw = jwt.getClaimAsString(CLAIM_AUTH_LEVEL);
+        if (EmptyValues.hasText(raw)) {
+            try {
+                return ConsoleAuthLevel.valueOf(raw);
+            } catch (IllegalArgumentException ignored) {
+                // 非法值回退按 amr 重新计算
+            }
+        }
+        return ConsoleAuthLevel.fromAuthMethods(authMethods);
     }
 
     private void rejectRevokedToken(Jwt jwt) {

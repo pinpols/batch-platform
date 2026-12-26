@@ -125,6 +125,14 @@ public final class BatchRedisKeys {
         return "progress:pipeline:%s:%s".formatted(safeTenantId, safePipelineId);
     }
 
+    /** 控制台一次性认证挑战（MFA / Passkey）Redis key 前缀。 */
+    public static final String CONSOLE_AUTH_CHALLENGE_PREFIX = "batch:console:auth:challenge:";
+
+    /** 控制台一次性认证挑战 Redis key：按 challengeId 原子消费。 */
+    public static String consoleAuthChallenge(String challengeId) {
+        return CONSOLE_AUTH_CHALLENGE_PREFIX + safe(challengeId);
+    }
+
     private static String safe(String value) {
         if (EmptyValues.isBlank(value)) {
             return "_";

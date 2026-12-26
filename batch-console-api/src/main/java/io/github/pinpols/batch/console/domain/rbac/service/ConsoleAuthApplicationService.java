@@ -1,22 +1,25 @@
 package io.github.pinpols.batch.console.domain.rbac.service;
 
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
-import lombok.RequiredArgsConstructor;
-
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
+import io.github.pinpols.batch.console.config.ConsoleOidcProperties;
 import io.github.pinpols.batch.console.config.ConsoleSecurityProperties;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleLoginRequest;
+import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthCapabilitiesResponse;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthProfileResponse;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthTokenResponse;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleLoginPublicKeyResponse;
@@ -25,9 +28,11 @@ import io.github.pinpols.batch.console.domain.rbac.support.ConsoleLoginKeyPairSe
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleLoginService;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleMenuRegistry;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleRoles;
+import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSessionCompletionService;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSessionRegistry;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleUserAccount;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleUserAccountServiceSupport;
+import io.github.pinpols.batch.console.shared.security.ConsoleAuthMethod;
 import io.github.pinpols.batch.console.shared.security.ConsoleCapabilityProvider;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadata;
@@ -49,22 +54,88 @@ import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolve
  * </ul>
  */
 @Service
-@RequiredArgsConstructor
 public class ConsoleAuthApplicationService {
 
     private final ConsoleJwtService jwtService;
     private final ConsoleLoginService loginService;
     private final ConsoleLoginKeyPairService loginKeyPairService;
     private final ConsoleSessionRegistry sessionRegistry;
+    private final ConsoleSessionCompletionService sessionCompletionService;
     private final ConsoleSecurityProperties securityProperties;
     private final ConsoleRequestMetadataResolver requestMetadataResolver;
     private final ConsoleMenuRegistry menuRegistry;
     private final ConsoleUserAccountServiceSupport userAccountService;
     private final List<ConsoleCapabilityProvider> capabilityProviders;
+    private final ObjectProvider<ConsoleOidcProperties> oidcPropertiesProvider;
+
+    @Autowired
+    public ConsoleAuthApplicationService(
+            ConsoleJwtService jwtService,
+            ConsoleLoginService loginService,
+            ConsoleLoginKeyPairService loginKeyPairService,
+            ConsoleSessionRegistry sessionRegistry,
+            ConsoleSessionCompletionService sessionCompletionService,
+            ConsoleSecurityProperties securityProperties,
+            ConsoleRequestMetadataResolver requestMetadataResolver,
+            ConsoleMenuRegistry menuRegistry,
+            ConsoleUserAccountServiceSupport userAccountService,
+            List<ConsoleCapabilityProvider> capabilityProviders,
+            ObjectProvider<ConsoleOidcProperties> oidcPropertiesProvider) {
+        this.jwtService = jwtService;
+        this.loginService = loginService;
+        this.loginKeyPairService = loginKeyPairService;
+        this.sessionRegistry = sessionRegistry;
+        this.sessionCompletionService = sessionCompletionService;
+        this.securityProperties = securityProperties;
+        this.requestMetadataResolver = requestMetadataResolver;
+        this.menuRegistry = menuRegistry;
+        this.userAccountService = userAccountService;
+        this.capabilityProviders = capabilityProviders;
+        this.oidcPropertiesProvider = oidcPropertiesProvider;
+    }
+
+    /** 兼容既有非 Spring 单测的 9 参数构造器。 */
+    public ConsoleAuthApplicationService(
+            ConsoleJwtService jwtService,
+            ConsoleLoginService loginService,
+            ConsoleLoginKeyPairService loginKeyPairService,
+            ConsoleSessionRegistry sessionRegistry,
+            ConsoleSecurityProperties securityProperties,
+            ConsoleRequestMetadataResolver requestMetadataResolver,
+            ConsoleMenuRegistry menuRegistry,
+            ConsoleUserAccountServiceSupport userAccountService,
+            List<ConsoleCapabilityProvider> capabilityProviders) {
+        this(
+                jwtService,
+                loginService,
+                loginKeyPairService,
+                sessionRegistry,
+                new ConsoleSessionCompletionService(jwtService, sessionRegistry),
+                securityProperties,
+                requestMetadataResolver,
+                menuRegistry,
+                userAccountService,
+                capabilityProviders,
+                null);
+    }
 
     public ConsoleAuthTokenResponse login(ConsoleLoginRequest request) {
         ConsoleLoginRequest resolved = resolveLoginRequest(request);
         return loginService.login(resolved);
+    }
+
+    public ConsoleAuthTokenResponse login(ConsoleLoginRequest request, String trustedDeviceToken, String userAgent) {
+        ConsoleLoginRequest resolved = resolveLoginRequest(request);
+        return loginService.login(resolved, trustedDeviceToken, userAgent);
+    }
+
+    public ConsoleAuthTokenResponse verifyMfaLogin(String challengeId, String code) {
+        return loginService.verifyMfaLogin(challengeId, code);
+    }
+
+    public ConsoleLoginService.MfaVerificationResult verifyMfaLoginWithDevice(
+            String challengeId, String code, boolean trustDevice, String deviceName, String userAgent) {
+        return loginService.verifyMfaLoginWithDevice(challengeId, code, trustDevice, deviceName, userAgent);
     }
 
     /** 在认证用例入口解密登录凭据，并执行加密登录策略。 */
@@ -99,16 +170,46 @@ public class ConsoleAuthApplicationService {
                 "RSA-OAEP-256", loginKeyPairService.publicKeyPem(), loginKeyPairService.fingerprint());
     }
 
+    /** 返回当前环境启用的统一认证能力矩阵，供登录页与个人中心安全设置发现。 */
+    public ConsoleAuthCapabilitiesResponse authCapabilities() {
+        ConsoleOidcProperties oidcProperties =
+                oidcPropertiesProvider == null ? null : oidcPropertiesProvider.getIfAvailable();
+        boolean oidcEnabled = oidcProperties != null && oidcProperties.isEnabled();
+        String oidcRegistrationId = oidcEnabled ? oidcProperties.getRegistrationId() : null;
+        ConsoleSecurityProperties.AuthCapabilities caps = securityProperties.getAuthCapabilities();
+        return new ConsoleAuthCapabilitiesResponse(
+                true,
+                oidcEnabled,
+                oidcRegistrationId,
+                caps != null && caps.isPasskeyEnabled(),
+                caps != null && caps.isTotpEnabled(),
+                caps != null && caps.isTrustedDeviceEnabled());
+    }
+
     // S2259 无法识别 authorities(Authentication) 中 EmptyValues 提供的空值契约。
+    /** 普通换票透传既有会话创建时间、实际认证时间与最近强认证时间，绝不刷新强认证时间。 */
     public ConsoleAuthTokenResponse issueToken(Authentication authentication) {
         String username = username(authentication);
         String tenantId = tenantId(authentication);
         long sessionVersion = sessionRegistry.nextSessionVersion(username, tenantId);
         Set<String> resolvedAuthorities = authorities(authentication);
-        return jwtService.issueToken(username, tenantId, resolvedAuthorities, sessionVersion);
+        ConsolePrincipal principal = consolePrincipal(authentication);
+        Instant sessionCreatedAt = principal == null ? null : principal.sessionCreatedAt();
+        Instant authenticatedAt = principal == null ? null : principal.authenticatedAt();
+        Instant lastStrongAuthAt = principal == null ? null : principal.lastStrongAuthAt();
+        Set<String> authMethods = principal == null ? Set.of() : principal.authMethods();
+        return jwtService.issueToken(new ConsoleJwtService.TokenIssueSpec(
+                username,
+                tenantId,
+                resolvedAuthorities,
+                sessionVersion,
+                sessionCreatedAt,
+                authenticatedAt,
+                lastStrongAuthAt,
+                authMethods));
     }
 
-    /** OIDC 只负责证明外部身份；签发平台会话时仍重新读取本地账号状态和角色。 */
+    /** OIDC 只负责证明外部身份；签发平台会话时仍重新读取本地账号状态和角色，并走统一完成管道。 */
     public ConsoleAuthTokenResponse issueToken(ConsolePrincipal principal) {
         if (principal == null || !ConsoleRoles.isFormalRoleSet(principal.authorities())) {
             throw BizException.of(ResultCode.UNAUTHORIZED, "error.auth.invalid_credentials");
@@ -118,11 +219,10 @@ public class ConsoleAuthApplicationService {
                 .filter(ConsoleUserAccount::enabled)
                 .filter(user -> principal.tenantId().equals(user.tenantId()))
                 .orElseThrow(() -> BizException.of(ResultCode.UNAUTHORIZED, "error.auth.invalid_credentials"));
-        long sessionVersion = sessionRegistry.nextSessionVersion(account.username(), account.tenantId());
-        ConsoleAuthTokenResponse token =
-                jwtService.issueToken(account.username(), account.tenantId(), account.authorities(), sessionVersion);
-        boolean mustChangePassword = account.mustChangePassword();
-        return token.withMustChangePassword(mustChangePassword);
+        Set<String> methods =
+                principal.authMethods().isEmpty() ? Set.of(ConsoleAuthMethod.OIDC.amr()) : principal.authMethods();
+        // OIDC 若 IdP 未提供 auth_time，则 authenticatedAt 保持 null，不把回调时间伪造为刚刚完成身份验证。
+        return sessionCompletionService.completeAuthentication(account, methods, principal.authenticatedAt());
     }
 
     public ConsoleAuthProfileResponse profile(Authentication authentication) {
@@ -132,8 +232,35 @@ public class ConsoleAuthApplicationService {
         List<ConsoleMenuRegistry.MenuGroup> menus = menuRegistry.filterByAuthorities(auths);
         Set<String> profileCapabilities = capabilities(username, auths);
         boolean passwordChangeRequired = mustChangePassword(username);
+        ConsolePrincipal principal = consolePrincipal(authentication);
+        Instant sessionCreatedAt = principal == null ? null : principal.sessionCreatedAt();
+        Instant authenticatedAt = principal == null ? null : principal.authenticatedAt();
+        Instant lastStrongAuthAt = principal == null ? null : principal.lastStrongAuthAt();
+        Set<String> authMethods = principal == null ? Set.of() : principal.authMethods();
+        String authLevel = principal == null || principal.authLevel() == null
+                ? null
+                : principal.authLevel().name();
+        Instant expiresAt = principal == null ? null : principal.expiresAt();
         return new ConsoleAuthProfileResponse(
-                username, resolvedTenantId, auths, menus, profileCapabilities, passwordChangeRequired);
+                username,
+                resolvedTenantId,
+                auths,
+                menus,
+                profileCapabilities,
+                passwordChangeRequired,
+                sessionCreatedAt,
+                authenticatedAt,
+                lastStrongAuthAt,
+                authMethods.isEmpty() ? null : authMethods,
+                authLevel,
+                expiresAt);
+    }
+
+    private ConsolePrincipal consolePrincipal(Authentication authentication) {
+        if (authentication != null && authentication.getPrincipal() instanceof ConsolePrincipal principal) {
+            return principal;
+        }
+        return null;
     }
 
     private Set<String> capabilities(String username, Set<String> authorities) {

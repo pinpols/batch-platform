@@ -33,9 +33,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.pinpols.batch.common.dto.CommonResponse;
 import io.github.pinpols.batch.common.logging.StructuredLogField;
 import io.github.pinpols.batch.console.domain.audit.mapper.OperationAuditMapper;
 import io.github.pinpols.batch.console.shared.audit.AuditAction;
+import io.github.pinpols.batch.console.shared.audit.AuditActionOverridable;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 import io.github.pinpols.batch.console.shared.usage.ConsoleUsageProjectionDispatcher;
 import io.github.pinpols.batch.console.shared.usage.ConsoleUsageRecorder;
@@ -68,6 +70,12 @@ class AuditAspectTenantFallbackTest {
             targetTenantParam = "#tenantId")
     public void sampleTenantUpdate(String tenantId) {
         // 仅作为反射目标方法
+    }
+
+    @AuditAction(aggregateType = "auth", aggregateId = "#username", action = "auth.login", recordParams = false)
+    public CommonResponse<AuditActionOverridable> sampleAuthLogin(String username) {
+        // 仅作为反射目标方法
+        return CommonResponse.success(null);
     }
 
     @BeforeEach
@@ -208,6 +216,28 @@ class AuditAspectTenantFallbackTest {
         ArgumentCaptor<OperationAuditEvent> captor = ArgumentCaptor.forClass(OperationAuditEvent.class);
         verify(mapper).insert(captor.capture());
         assertThat(captor.getValue().tenantId()).isEqualTo("tenant-a");
+    }
+
+    @Test
+    @DisplayName("登录返回 MFA 待验证中间态时改记为 auth.login.mfa_challenge，不按已完成登录统计")
+    void shouldOverrideActionWhenAuthLoginReturnsMfaChallenge() throws Throwable {
+        Method m = getClass().getMethod("sampleAuthLogin", String.class);
+        MethodSignature sig = mock(MethodSignature.class);
+        when(sig.getMethod()).thenReturn(m);
+        ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
+        when(pjp.getSignature()).thenReturn((Signature) sig);
+        when(pjp.getArgs()).thenReturn(new Object[] {"alice"});
+        AuditActionOverridable challengePayload =
+                defaultAction -> "auth.login".equals(defaultAction) ? "auth.login.mfa_challenge" : defaultAction;
+        when(pjp.proceed()).thenReturn(CommonResponse.success(challengePayload));
+
+        aspect.wrap(pjp);
+
+        ArgumentCaptor<OperationAuditEvent> captor = ArgumentCaptor.forClass(OperationAuditEvent.class);
+        verify(mapper).insert(captor.capture());
+        assertThat(captor.getValue().action()).isEqualTo("auth.login.mfa_challenge");
+        assertThat(captor.getValue().aggregateId()).isEqualTo("alice");
+        assertThat(captor.getValue().result()).isEqualTo("SUCCESS");
     }
 
     private ProceedingJoinPoint buildJoinPoint() throws Throwable {

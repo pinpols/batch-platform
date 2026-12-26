@@ -77,6 +77,34 @@ switches:
     composeRequired: true
     helmRequired: true
 
+  - key: batch.console.security.auth-capabilities.passkey-enabled
+    module: console-api
+    env:
+      - BATCH_CONSOLE_AUTH_PASSKEY_ENABLED
+      - BATCH_CONSOLE_AUTH_PASSKEY_RP_ID
+      - BATCH_CONSOLE_AUTH_PASSKEY_RP_NAME
+      - BATCH_CONSOLE_AUTH_PASSKEY_ALLOWED_ORIGINS
+    composeRequired: true
+    helmRequired: true
+
+  - key: batch.console.security.auth-capabilities.totp-enabled
+    module: console-api
+    env:
+      - BATCH_CONSOLE_AUTH_TOTP_ENABLED
+    composeRequired: true
+    helmRequired: true
+
+  - key: batch.console.security.auth-capabilities.trusted-device-enabled
+    module: console-api
+    env:
+      - BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_ENABLED
+      - BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_TTL_DAYS
+      - BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_IDLE_DAYS
+      - BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_MAX_PER_ACCOUNT
+      - BATCH_CONSOLE_AUTH_TRUSTED_DEVICE_ALLOW_ADMIN
+    composeRequired: true
+    helmRequired: true
+
   - key: batch.scheduler.worker-cache.enabled
     module: orchestrator
     env:
