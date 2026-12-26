@@ -31,7 +31,8 @@ public class ConsoleLoginHistoryController {
         if (authentication == null || !(authentication.getPrincipal() instanceof ConsolePrincipal principal)) {
             return responseFactory.success(List.of());
         }
-        return responseFactory.success(
-                loginHistoryService.listRecentForUser(principal.tenantId(), principal.username()));
+        List<ConsoleLoginHistoryItemResponse> items =
+                loginHistoryService.listRecentForUser(principal.tenantId(), principal.username());
+        return responseFactory.success(items);
     }
 }
