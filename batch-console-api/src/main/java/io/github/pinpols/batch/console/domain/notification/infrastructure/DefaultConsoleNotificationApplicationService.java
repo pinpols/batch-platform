@@ -2,6 +2,7 @@ package io.github.pinpols.batch.console.domain.notification.infrastructure;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -184,8 +185,7 @@ public class DefaultConsoleNotificationApplicationService implements ConsoleNoti
         String channelCode = ConsoleTextSanitizer.safeInput(request.getChannelCode(), CHANNEL_CODE_MAX_LENGTH);
         Preconditions.requireText(channelCode, "channelCode is required");
         Preconditions.requireText(request.getChannelName(), "channelName is required");
-        String channelType = request.getChannelType();
-        requireKnownChannelType(channelType);
+        String channelType = normalizeAndRequireChannelType(request.getChannelType());
         validateChannelConfig(channelType, request.getConfigJson());
         if (channelMapper.selectByCode(resolved, channelCode) != null) {
             throw BizException.of(ResultCode.CONFLICT, "error.file_channel.code_already_exists", channelCode);
@@ -216,14 +216,13 @@ public class DefaultConsoleNotificationApplicationService implements ConsoleNoti
         NotificationChannelRow selectedChannel = channelMapper.selectByCode(resolved, channelCode);
         NotificationChannelRow existing =
                 Preconditions.requireFound(selectedChannel, ERR_CHANNEL_NOT_FOUND + channelCode);
-        requireKnownChannelType(request.getChannelType());
+        String channelType = normalizeAndRequireChannelType(request.getChannelType());
         String configJson = request.getConfigJson() != null
                 ? preserveMaskedChannelConfig(request.getConfigJson(), existing.configJson())
                 : null;
-        validateChannelConfig(request.getChannelType(), configJson);
+        validateChannelConfig(channelType, configJson);
         String operator = metadataResolver.current().operatorId();
         String sanitizedChannelName = ConsoleTextSanitizer.safeInput(request.getChannelName(), CHANNEL_NAME_MAX_LENGTH);
-        String channelType = request.getChannelType();
         Boolean enabled = enabledOrDefault(request.getEnabled());
         int updated = channelMapper.update(NotificationChannelUpdateParam.builder()
                 .tenantId(resolved)
@@ -281,17 +280,22 @@ public class DefaultConsoleNotificationApplicationService implements ConsoleNoti
         }
     }
 
-    /** 允许已注册任意 {@link NotificationSender} SPI 实现的渠道类型，兼顾既有内置枚举集合。 */
-    private void requireKnownChannelType(String channelType) {
-        if (EmptyValues.isNotBlank(channelType)
-                && (CHANNEL_TYPES.contains(channelType)
-                        || (senderRegistry != null && senderRegistry.resolve(channelType) != null))) {
-            return;
+    /**
+     * 规范化并校验渠道类型：统一去首尾空白并转大写，且仅允许持久化约束与 OpenAPI 契约声明的五种渠道类型，
+     * 避免已注册扩展 SPI 实现或小写输入绕过服务层校验后在数据库约束 ck_notification_channel_type 处失败。
+     */
+    private static String normalizeAndRequireChannelType(String rawChannelType) {
+        if (EmptyValues.isNotBlank(rawChannelType)) {
+            String trimmed = rawChannelType.trim();
+            String normalized = trimmed.toUpperCase(Locale.ROOT);
+            if (CHANNEL_TYPES.contains(normalized)) {
+                return normalized;
+            }
         }
         throw BizException.of(
                 ResultCode.INVALID_ARGUMENT,
                 ResultCode.INVALID_ARGUMENT.detailKey(),
-                "channelType must be a registered NotificationSender or one of " + CHANNEL_TYPES);
+                "channelType must be one of " + CHANNEL_TYPES);
     }
 
     private static Boolean enabledOrDefault(Boolean enabled) {

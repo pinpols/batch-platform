@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -565,24 +566,49 @@ class DefaultConsoleNotificationApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("动态注册的新 SPI 渠道无需修改白名单即可创建，并在存前委托 validateConfig 校验")
-    void shouldAcceptRegisteredSpiChannelAndInvokeValidateConfig() {
-        NotificationSender feishuSender = mock(NotificationSender.class);
-        when(senderRegistry.resolve("FEISHU")).thenReturn(feishuSender);
-        when(channelMapper.selectByCode("tenant-a", "feishu-ops")).thenReturn(null);
+    @DisplayName("超出契约与数据库约束的渠道类型（即使已注册 SPI）在服务层显式拒绝，不得落库")
+    void shouldRejectUnsupportedChannelTypeEvenWhenRegisteredInSpi() {
+        NotificationSender slackSender = mock(NotificationSender.class);
+        when(senderRegistry.resolve("SLACK")).thenReturn(slackSender);
+        when(senderRegistry.resolve("FEISHU")).thenReturn(null);
+
+        for (String unsupportedType : List.of("SLACK", "FEISHU")) {
+            NotificationChannelUpsertRequest req = new NotificationChannelUpsertRequest();
+            req.setChannelCode("ext-" + unsupportedType.toLowerCase(Locale.ROOT));
+            req.setChannelName("扩展渠道");
+            req.setChannelType(unsupportedType);
+            req.setConfigJson("{\"webhookUrl\":\"https://hooks.example.com/abc\"}");
+            req.setEnabled(true);
+
+            assertThatThrownBy(() -> service.createChannel("tenant-a", req))
+                    .isInstanceOf(BizException.class)
+                    .satisfies(ex -> assertThat(((BizException) ex).getCode()).isEqualTo(ResultCode.INVALID_ARGUMENT));
+        }
+
+        verify(channelMapper, never()).insert(any(NotificationChannelInsertParam.class));
+    }
+
+    @Test
+    @DisplayName("契约内渠道类型支持大小写规范化后校验并按规范大写落库")
+    void shouldNormalizeContractChannelTypeAndInvokeValidateConfig() {
+        NotificationSender smsSender = mock(NotificationSender.class);
+        when(senderRegistry.resolve("SMS")).thenReturn(smsSender);
+        when(channelMapper.selectByCode("tenant-a", "sms-ops")).thenReturn(null);
         when(channelMapper.insert(any(NotificationChannelInsertParam.class))).thenReturn(1);
 
         NotificationChannelUpsertRequest req = new NotificationChannelUpsertRequest();
-        req.setChannelCode("feishu-ops");
-        req.setChannelName("飞书值班群");
-        req.setChannelType("FEISHU");
-        req.setConfigJson("{\"webhookUrl\":\"https://open.feishu.cn/open-apis/bot/v2/hook/abc\"}");
+        req.setChannelCode("sms-ops");
+        req.setChannelName("短信值班");
+        req.setChannelType(" sms ");
+        req.setConfigJson("{\"phoneNumbers\":[\"+8613800138000\"]}");
         req.setEnabled(true);
 
         service.createChannel("tenant-a", req);
 
-        verify(feishuSender).validateConfig(req.getConfigJson());
-        verify(channelMapper).insert(any(NotificationChannelInsertParam.class));
+        verify(smsSender).validateConfig(req.getConfigJson());
+        ArgumentCaptor<NotificationChannelInsertParam> captor = ArgumentCaptor.captor();
+        verify(channelMapper).insert(captor.capture());
+        assertThat(captor.getValue().channelType()).isEqualTo("SMS");
     }
 
     @Test
