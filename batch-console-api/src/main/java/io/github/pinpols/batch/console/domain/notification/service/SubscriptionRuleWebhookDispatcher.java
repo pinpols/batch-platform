@@ -187,19 +187,9 @@ public class SubscriptionRuleWebhookDispatcher {
 
         DeliveryLogContext logContext = deliveryLogContext(rule, channelCode, eventType, dataMap, payloadJson);
 
-        if (!CHANNEL_TYPE_WEBHOOK.equalsIgnoreCase(channelType)) {
-            // 非 WEBHOOK 渠道走可插拔 NotificationSender(DINGTALK/WECOM/SLACK/EMAIL/...);无对应 sender 才显式告警跳过。
-            NotificationSender sender = senderRegistry.resolve(channelType);
-            if (sender == null) {
-                dispatchPolicy.recordDrop("no_sender");
-                log.warn(
-                        "subscription_rule matched but no sender for channel type; skipping:"
-                                + " channelCode={}, channelType={}, eventType={}",
-                        channelCode,
-                        channelType,
-                        eventType);
-                return;
-            }
+        // 全部渠道（含 WEBHOOK）优先统一经 NotificationSenderRegistry SPI 分发；仅当注册表未装配 WEBHOOK sender 时兼容旧路径。
+        NotificationSender sender = senderRegistry.resolve(channelType);
+        if (sender != null) {
             NotificationMessage message = new NotificationMessage(
                     rule.tenantId(), channelCode, channelType, rule.configJson(), payload, payloadJson);
             try {
@@ -213,6 +203,16 @@ public class SubscriptionRuleWebhookDispatcher {
                         channelCode,
                         eventType);
             }
+            return;
+        }
+        if (!CHANNEL_TYPE_WEBHOOK.equalsIgnoreCase(channelType)) {
+            dispatchPolicy.recordDrop("no_sender");
+            log.warn(
+                    "subscription_rule matched but no sender for channel type; skipping:"
+                            + " channelCode={}, channelType={}, eventType={}",
+                    channelCode,
+                    channelType,
+                    eventType);
             return;
         }
 

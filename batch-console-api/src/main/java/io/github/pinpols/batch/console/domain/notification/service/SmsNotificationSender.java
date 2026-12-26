@@ -5,14 +5,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.logging.LogSanitizer;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.console.config.SmsProperties;
@@ -28,6 +32,9 @@ import io.github.pinpols.batch.console.config.SmsProperties;
 @Component
 public class SmsNotificationSender implements NotificationSender {
 
+    /** 手机号基础格式（支持 E.164 或国内纯数字，6..20 位）。 */
+    private static final Pattern BASIC_PHONE_PATTERN = Pattern.compile("^\\+?[0-9]{6,20}$");
+
     private final Map<String, SmsProvider> providersByCode;
     private final SmsProperties properties;
     private final ObjectMapper objectMapper;
@@ -41,6 +48,62 @@ public class SmsNotificationSender implements NotificationSender {
     @Override
     public String channelType() {
         return "SMS";
+    }
+
+    @Override
+    public void validateConfig(String configJson) {
+        if (EmptyValues.isBlank(configJson)) {
+            return;
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(configJson);
+        } catch (JsonProcessingException ex) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "sms config_json must be a valid JSON object");
+        }
+        if (root == null || !root.isObject()) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "sms config_json must be a JSON object");
+        }
+        if (root.isEmpty()) { // empty-check: allow - Jackson JsonNode 非集合，不支持 EmptyValues
+            return;
+        }
+        if (!root.has("phoneNumbers")) {
+            if (root.has("phone") || root.has("phones") || root.has("mobile") || root.has("mobiles")) {
+                throw BizException.of(
+                        ResultCode.INVALID_ARGUMENT,
+                        ResultCode.INVALID_ARGUMENT.detailKey(),
+                        "sms channel config must use 'phoneNumbers'");
+            }
+            return;
+        }
+        JsonNode node = root.get("phoneNumbers");
+        if (node == null || node.isNull() || EmptyValues.isBlank(node.asText())) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "sms channel config requires non-blank 'phoneNumbers'");
+        }
+        List<String> phones = parsePhoneNumbers(configJson);
+        if (EmptyValues.isEmpty(phones)) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "sms channel config requires at least one phone number");
+        }
+        for (String phone : phones) {
+            if (!BASIC_PHONE_PATTERN.matcher(phone).matches()) {
+                throw BizException.of(
+                        ResultCode.INVALID_ARGUMENT,
+                        ResultCode.INVALID_ARGUMENT.detailKey(),
+                        "sms channel 'phoneNumbers' contains an invalid phone format");
+            }
+        }
     }
 
     @Override
