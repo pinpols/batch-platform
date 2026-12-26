@@ -1,24 +1,27 @@
 package io.github.pinpols.batch.console.domain.rbac.service;
 
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-
-import lombok.RequiredArgsConstructor;
 
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.model.PageRequest;
 import io.github.pinpols.batch.common.model.PageResponse;
+import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Preconditions;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleUserAccountResponse;
 import io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserAccountEntity;
+import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleTrustedDeviceMapper;
 import io.github.pinpols.batch.console.domain.rbac.mapper.ConsoleUserAccountMapper;
 import io.github.pinpols.batch.console.domain.rbac.mapper.TenantMapper;
 import io.github.pinpols.batch.console.domain.rbac.param.ConsoleUserAccountInsertParam;
@@ -31,7 +34,6 @@ import io.github.pinpols.batch.console.domain.rbac.view.TenantRow;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 
 @Service("consoleUserAccountManagementService")
-@RequiredArgsConstructor
 public class ConsoleUserAccountService {
 
     private static final String USERNAME_REQUIRED = "username is required";
@@ -47,6 +49,30 @@ public class ConsoleUserAccountService {
     private final TenantMapper tenantMapper;
     private final ConsolePasswordHasher passwordHasher;
     private final ConsoleSessionRegistry sessionRegistry;
+    private final ObjectProvider<ConsoleTrustedDeviceMapper> trustedDeviceMapperProvider;
+
+    @Autowired
+    public ConsoleUserAccountService(
+            ConsoleUserAccountMapper userAccountMapper,
+            TenantMapper tenantMapper,
+            ConsolePasswordHasher passwordHasher,
+            ConsoleSessionRegistry sessionRegistry,
+            ObjectProvider<ConsoleTrustedDeviceMapper> trustedDeviceMapperProvider) {
+        this.userAccountMapper = userAccountMapper;
+        this.tenantMapper = tenantMapper;
+        this.passwordHasher = passwordHasher;
+        this.sessionRegistry = sessionRegistry;
+        this.trustedDeviceMapperProvider = trustedDeviceMapperProvider;
+    }
+
+    /** 兼容既有 4 参数单测构造器。 */
+    public ConsoleUserAccountService(
+            ConsoleUserAccountMapper userAccountMapper,
+            TenantMapper tenantMapper,
+            ConsolePasswordHasher passwordHasher,
+            ConsoleSessionRegistry sessionRegistry) {
+        this(userAccountMapper, tenantMapper, passwordHasher, sessionRegistry, null);
+    }
 
     public PageResponse<ConsoleUserAccountResponse> list(
             String tenantId, String keyword, Boolean enabled, PageRequest pageRequest) {
@@ -141,6 +167,7 @@ public class ConsoleUserAccountService {
         assertSameTenantOrGlobal(account.tenantId());
         userAccountMapper.updatePasswordHashAndMustChange(id, passwordHasher.encode(newPassword), true);
         sessionRegistry.invalidateSession(account.username(), account.tenantId());
+        revokeTrustedDevicesIfAvailable(account.tenantId(), account.id());
     }
 
     /**
@@ -164,8 +191,18 @@ public class ConsoleUserAccountService {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.password.same_as_current");
         }
         userAccountMapper.updatePasswordHashAndMustChange(account.getId(), passwordHasher.encode(newPassword), false);
-        // 改密后踢旧会话,强制用新密码重新登录(与 reset 路径一致)。
+        // 改密后踢旧会话并撤销全部可信设备,强制用新密码重新验证(与主流大厂及 reset 路径一致)。
         sessionRegistry.invalidateSession(username, account.getTenantId());
+        revokeTrustedDevicesIfAvailable(account.getTenantId(), account.getId());
+    }
+
+    private void revokeTrustedDevicesIfAvailable(String tenantId, long accountId) {
+        ConsoleTrustedDeviceMapper mapper =
+                trustedDeviceMapperProvider == null ? null : trustedDeviceMapperProvider.getIfAvailable();
+        if (mapper != null) {
+            mapper.revokeAllByAccount(
+                    tenantId, accountId, BatchDateTimeSupport.utcNow().atOffset(ZoneOffset.UTC));
+        }
     }
 
     public ConsoleUserAccountResponse enable(long id) {
@@ -181,6 +218,7 @@ public class ConsoleUserAccountService {
         assertSameTenantOrGlobal(account.tenantId());
         userAccountMapper.updateEnabled(id, false);
         sessionRegistry.invalidateSession(account.username(), account.tenantId());
+        revokeTrustedDevicesIfAvailable(account.tenantId(), account.id());
         ConsoleUserAccountRow disabledAccount = userAccountMapper.selectById(id);
         return toResponse(disabledAccount);
     }

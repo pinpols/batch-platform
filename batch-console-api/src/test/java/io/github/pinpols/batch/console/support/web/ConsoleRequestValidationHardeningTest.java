@@ -15,6 +15,7 @@ import io.github.pinpols.batch.console.domain.ops.web.ConsoleAtomicTaskConfigCon
 import io.github.pinpols.batch.console.domain.rbac.application.contract.request.ConsoleLoginRequest;
 import io.github.pinpols.batch.console.domain.rbac.web.ConsoleAuthController;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Valid;
@@ -75,8 +76,8 @@ class ConsoleRequestValidationHardeningTest {
         assertThat(atomicCreate.getParameters()[0].isAnnotationPresent(Valid.class))
                 .isTrue();
 
-        Method authLogin =
-                ConsoleAuthController.class.getMethod("login", ConsoleLoginRequest.class, HttpServletResponse.class);
+        Method authLogin = ConsoleAuthController.class.getMethod(
+                "login", ConsoleLoginRequest.class, HttpServletRequest.class, HttpServletResponse.class);
         assertThat(authLogin.getParameters()[0].isAnnotationPresent(Valid.class))
                 .isTrue();
 

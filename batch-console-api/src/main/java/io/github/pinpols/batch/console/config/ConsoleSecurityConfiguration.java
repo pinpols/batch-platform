@@ -63,6 +63,9 @@ public class ConsoleSecurityConfiguration {
         // Alertmanager 出口:AM 独立进程无 XSRF cookie,走 bearer token 自校验(见 AlertmanagerNotifyController)。
         "/internal/am-notify/**",
         "/api/console/auth/login",
+        "/api/console/auth/mfa/verify",
+        "/api/console/auth/passkeys/login/options",
+        "/api/console/auth/passkeys/login/verify",
         "/api/console/auth/logout",
         "/api/console/auth/public-key",
         "/api/console/auth/token",
@@ -214,8 +217,12 @@ public class ConsoleSecurityConfiguration {
                                 "/oauth2/authorization/**",
                                 "/login/oauth2/code/**",
                                 "/api/console/auth/login",
+                                "/api/console/auth/mfa/verify",
+                                "/api/console/auth/passkeys/login/options",
+                                "/api/console/auth/passkeys/login/verify",
                                 "/api/console/auth/logout",
                                 "/api/console/auth/public-key",
+                                "/api/console/auth/capabilities",
                                 "/api/console/auth/oidc/provider",
                                 // 验证码配置登录前即需访问(无认证态),仅下发公开 provider/siteKey。
                                 "/api/console/captcha/config",

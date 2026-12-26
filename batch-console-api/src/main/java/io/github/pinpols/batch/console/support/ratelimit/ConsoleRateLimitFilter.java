@@ -43,6 +43,9 @@ import jakarta.servlet.http.HttpServletResponse;
 public class ConsoleRateLimitFilter extends OncePerRequestFilter {
 
     private static final String LOGIN_PATH = "/api/console/auth/login";
+    private static final String MFA_VERIFY_PATH = "/api/console/auth/mfa/verify";
+    private static final String PASSKEY_LOGIN_OPTIONS_PATH = "/api/console/auth/passkeys/login/options";
+    private static final String PASSKEY_LOGIN_VERIFY_PATH = "/api/console/auth/passkeys/login/verify";
     private static final String TRIGGER_PATH_PREFIX = "/api/console/ops/triggers/";
 
     private final SlidingWindowRateLimiter rateLimiter;
@@ -85,9 +88,13 @@ public class ConsoleRateLimitFilter extends OncePerRequestFilter {
 
     private boolean rejectLogin(HttpServletRequest request, HttpServletResponse response, String path, String method)
             throws IOException {
-        // ── 1. 登录接口：IP 限流 ───────────────────────────────────────────────
-        boolean passwordLogin = HttpMethod.POST.matches(method) && LOGIN_PATH.equals(path);
-        if (passwordLogin) {
+        // ── 1. 登录及 MFA / Passkey 认证入口：统一客户端 IP 限流 ───────────────────────
+        boolean authLoginPath = HttpMethod.POST.matches(method)
+                && (LOGIN_PATH.equals(path)
+                        || MFA_VERIFY_PATH.equals(path)
+                        || PASSKEY_LOGIN_OPTIONS_PATH.equals(path)
+                        || PASSKEY_LOGIN_VERIFY_PATH.equals(path));
+        if (authLoginPath) {
             if (!loginIpRateLimiter.tryAcquire(request)) {
                 String ip = request.getRemoteAddr();
                 String sanitizedIp = LogSanitizer.value(ip);

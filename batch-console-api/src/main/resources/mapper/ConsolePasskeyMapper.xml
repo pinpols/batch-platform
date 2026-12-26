@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.pinpols.batch.console.domain.rbac.mapper.ConsolePasskeyMapper">
+
+    <resultMap id="PasskeyEntityMap" type="io.github.pinpols.batch.console.domain.rbac.entity.ConsoleUserPasskeyEntity">
+        <id property="id" column="id"/>
+        <result property="tenantId" column="tenant_id"/>
+        <result property="accountId" column="account_id"/>
+        <result property="userHandle" column="user_handle"/>
+        <result property="credentialId" column="credential_id"/>
+        <result property="publicKeySpki" column="public_key_spki"/>
+        <result property="keyAlgorithm" column="key_algorithm"/>
+        <result property="signCount" column="sign_count"/>
+        <result property="label" column="label"/>
+        <result property="transports" column="transports"/>
+        <result property="backupEligible" column="backup_eligible"/>
+        <result property="backupState" column="backup_state"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="lastUsedAt" column="last_used_at"/>
+    </resultMap>
+
+    <select id="findByAccount" resultMap="PasskeyEntityMap">
+        SELECT id, tenant_id, account_id, user_handle, credential_id, public_key_spki,
+               key_algorithm, sign_count, label, transports, backup_eligible, backup_state,
+               created_at, last_used_at
+        FROM batch.console_user_passkey
+        WHERE tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+        ORDER BY created_at DESC, id DESC
+    </select>
+
+    <select id="findByCredentialId" resultMap="PasskeyEntityMap">
+        SELECT id, tenant_id, account_id, user_handle, credential_id, public_key_spki,
+               key_algorithm, sign_count, label, transports, backup_eligible, backup_state,
+               created_at, last_used_at
+        FROM batch.console_user_passkey
+        WHERE credential_id = #{credentialId}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO batch.console_user_passkey (
+            tenant_id, account_id, user_handle, credential_id, public_key_spki,
+            key_algorithm, sign_count, label, transports, backup_eligible, backup_state
+        ) VALUES (
+            #{tenantId}, #{accountId}, #{userHandle}, #{credentialId}, #{publicKeySpki},
+            #{keyAlgorithm}, #{signCount}, #{label}, #{transports}, #{backupEligible}, #{backupState}
+        )
+    </insert>
+
+    <update id="updateUsage">
+        UPDATE batch.console_user_passkey
+        SET sign_count = #{signCount},
+            backup_state = #{backupState},
+            last_used_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+    </update>
+
+    <update id="rename">
+        UPDATE batch.console_user_passkey
+        SET label = #{label}
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+    </update>
+
+    <delete id="deleteByIdAndAccount">
+        DELETE FROM batch.console_user_passkey
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND account_id = #{accountId}
+    </delete>
+
+</mapper>

@@ -482,6 +482,7 @@
           ],
           "sources": [
             "batch-console-api/src/main/resources/mapper/ConsoleOidcIdentityMapper.xml",
+            "batch-console-api/src/main/resources/mapper/ConsoleTrustedDeviceMapper.xml",
             "batch-console-api/src/main/resources/mapper/ConsoleUserAccountMapper.xml"
           ]
         },
@@ -492,6 +493,49 @@
           ],
           "sources": [
             "batch-console-api/src/main/resources/mapper/ConsoleUserBatchOperationMapper.xml"
+          ]
+        },
+        "batch.console_user_passkey": {
+          "privileges": [
+            "DELETE",
+            "INSERT",
+            "SELECT",
+            "UPDATE"
+          ],
+          "sources": [
+            "batch-console-api/src/main/resources/mapper/ConsolePasskeyMapper.xml"
+          ]
+        },
+        "batch.console_user_recovery_code": {
+          "privileges": [
+            "DELETE",
+            "INSERT",
+            "SELECT",
+            "UPDATE"
+          ],
+          "sources": [
+            "batch-console-api/src/main/resources/mapper/ConsoleTotpMapper.xml"
+          ]
+        },
+        "batch.console_user_totp": {
+          "privileges": [
+            "DELETE",
+            "INSERT",
+            "SELECT",
+            "UPDATE"
+          ],
+          "sources": [
+            "batch-console-api/src/main/resources/mapper/ConsoleTotpMapper.xml"
+          ]
+        },
+        "batch.console_user_trusted_device": {
+          "privileges": [
+            "INSERT",
+            "SELECT",
+            "UPDATE"
+          ],
+          "sources": [
+            "batch-console-api/src/main/resources/mapper/ConsoleTrustedDeviceMapper.xml"
           ]
         },
         "batch.custom_task_type_registry": {

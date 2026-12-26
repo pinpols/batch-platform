@@ -221,6 +221,8 @@ Workflow 关系和 DAG 配置示例见 [Workflow 依赖指南](../architecture/w
 | `console_ai_attachment`、`console_ai_object_cleanup` | AI 对话附件元数据与对象清理队列；文件内容留在对象存储，清理任务记录异步删除状态 |
 | `console_user_batch_operation` | Console 批量开户操作及处理结果，不保存初始密码明文 |
 | `console_external_identity` | 外部 OIDC 身份与本地用户的关联，按 issuer/subject 建立外部身份映射 |
+| `console_user_passkey`、`console_user_totp`、`console_user_recovery_code` | [V403](../../db/migration/V403__console_auth_passkey_and_totp.sql) Console 账号的 WebAuthn Passkey 公钥多凭证、TOTP 加密种子与一次性恢复码摘要（仅存 SHA-256 哈希）；通过 `(tenant_id, account_id)` 复合外键级联绑定本地账号 |
+| `console_user_trusted_device` | [V404](../../db/migration/V404__console_auth_trusted_device.sql) Console 账号可信设备记录（仅存 256-bit 设备令牌的 SHA-256 摘要，独立于短期 JWT 会话，支持空闲超时、绝对到期与单台/全部撤销），通过 `(tenant_id, account_id)` 复合外键绑定本地账号 |
 | `workflow_monitoring_policy` | V353 Workflow 根级软时限策略，与同租户定义复合外键绑定；不自动继承到子 Job |
 | `trigger_launch_recovery` | [V348](../../db/migration/V348__trigger_launch_recovery.sql) Kafka 有限重试耗尽后的加密启动意图；按租户与请求去重，有界退避重投并保留拒绝/耗尽状态；[V371](../../db/migration/V371__trigger_launch_recovery_generation.sql) 在重新入队时以恢复轮次隔离旧失败回执 |
 | `readiness_wait` | [V351](../../db/migration/V351__readiness_wait.sql) 根 Workflow 等待执行就绪的持久交接；按租户、定义和计划时刻去重，[V352](../../db/migration/V352__readiness_wait_definition_fk.sql) 绑定同租户定义身份; [V359](../../db/migration/V359__readiness_wait_probe_rotation.sql) 支持按探测更新时间轮转 PENDING 扫描, 不新增状态或业务字段 |
