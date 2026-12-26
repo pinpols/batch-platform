@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
+import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleAuthTokenResponse;
 import io.github.pinpols.batch.console.shared.security.ConsoleAuthLevel;
 
@@ -43,8 +44,7 @@ public class ConsoleSessionCompletionService {
         String tenantId = account.tenantId();
         long sessionVersion = sessionRegistry.nextSessionVersion(username, tenantId);
         Instant sessionCreatedAt = BatchDateTimeSupport.utcNow();
-        Set<String> resolvedMethods =
-                (authMethods == null || authMethods.isEmpty()) ? Set.of() : new LinkedHashSet<>(authMethods);
+        Set<String> resolvedMethods = EmptyValues.isEmpty(authMethods) ? Set.of() : new LinkedHashSet<>(authMethods);
         ConsoleAuthLevel authLevel = ConsoleAuthLevel.fromAuthMethods(resolvedMethods);
         Instant lastStrongAuthAt = (authLevel == ConsoleAuthLevel.STRONG) ? authenticatedAt : null;
         ConsoleJwtService.TokenIssueSpec spec = new ConsoleJwtService.TokenIssueSpec(

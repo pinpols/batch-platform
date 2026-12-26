@@ -139,7 +139,7 @@ public class ConsoleTotpService {
         String secret = secretPayloadProtector.reveal(pending.getSecretEncrypted());
         OptionalLong matchedStep =
                 TotpCodec.verifyCode(secret, code, BatchDateTimeSupport.utcNow(), pending.getLastUsedStep());
-        if (matchedStep.isEmpty()) {
+        if (matchedStep.isEmpty()) { // empty-check: allow - OptionalLong 判空
             // 已认证用户的验证码校验失败返回 400 INVALID_ARGUMENT，与 401 会话失效严格区分
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.auth.totp_code_invalid");
         }

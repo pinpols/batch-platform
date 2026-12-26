@@ -69,7 +69,7 @@ public class ConsolePasskeyService {
         requireFeatureEnabled();
         ConsoleUserAccountEntity account = requireEnabledAccount(username);
         List<ConsoleUserPasskeyEntity> existing = passkeyMapper.findByAccount(account.getTenantId(), account.getId());
-        String userHandle = existing.isEmpty()
+        String userHandle = EmptyValues.isEmpty(existing)
                 ? randomBase64Url(USER_HANDLE_BYTES)
                 : existing.get(0).getUserHandle();
         String challengeValue = randomBase64Url(CHALLENGE_BYTES);
@@ -272,7 +272,7 @@ public class ConsolePasskeyService {
     }
 
     private String joinTransports(List<String> transports) {
-        if (transports == null || transports.isEmpty()) {
+        if (EmptyValues.isEmpty(transports)) {
             return null;
         }
         return transports.stream()

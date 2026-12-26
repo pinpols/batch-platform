@@ -122,7 +122,7 @@ public final class WebAuthnVerifier {
             throw BizException.of(ResultCode.UNAUTHORIZED, "error.auth.passkey_origin_invalid");
         }
         String trimmedOrigin = origin.trim();
-        if (ctx.allowedOrigins() != null && !ctx.allowedOrigins().isEmpty()) {
+        if (EmptyValues.isNotEmpty(ctx.allowedOrigins())) {
             boolean allowed = ctx.allowedOrigins().stream().anyMatch(o -> o.equalsIgnoreCase(trimmedOrigin));
             if (!allowed) {
                 throw BizException.of(ResultCode.UNAUTHORIZED, "error.auth.passkey_origin_invalid");

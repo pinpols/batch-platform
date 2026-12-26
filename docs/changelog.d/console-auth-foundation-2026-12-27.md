@@ -1,0 +1,1 @@
+- feat(console-auth): 落地 Console 认证增强基础设施（TOTP/恢复码、Passkey/WebAuthn、可信浏览器、近期登录历史与 OIDC 批量绑定，默认关闭由独立开关控制），统一 `ConsoleSessionCompletionService` 与挑战审计重写，新增 `V403`/`V404` 迁移与平台库授权清单，完成双仓联合复核 P1-11 批量 OIDC `subject` 原值保真整改。

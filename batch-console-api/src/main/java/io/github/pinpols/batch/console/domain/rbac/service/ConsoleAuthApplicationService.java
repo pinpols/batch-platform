@@ -219,8 +219,9 @@ public class ConsoleAuthApplicationService {
                 .filter(ConsoleUserAccount::enabled)
                 .filter(user -> principal.tenantId().equals(user.tenantId()))
                 .orElseThrow(() -> BizException.of(ResultCode.UNAUTHORIZED, "error.auth.invalid_credentials"));
-        Set<String> methods =
-                principal.authMethods().isEmpty() ? Set.of(ConsoleAuthMethod.OIDC.amr()) : principal.authMethods();
+        Set<String> methods = EmptyValues.isEmpty(principal.authMethods())
+                ? Set.of(ConsoleAuthMethod.OIDC.amr())
+                : principal.authMethods();
         // OIDC 若 IdP 未提供 auth_time，则 authenticatedAt 保持 null，不把回调时间伪造为刚刚完成身份验证。
         return sessionCompletionService.completeAuthentication(account, methods, principal.authenticatedAt());
     }
@@ -251,7 +252,7 @@ public class ConsoleAuthApplicationService {
                 sessionCreatedAt,
                 authenticatedAt,
                 lastStrongAuthAt,
-                authMethods.isEmpty() ? null : authMethods,
+                EmptyValues.isEmpty(authMethods) ? null : authMethods,
                 authLevel,
                 expiresAt);
     }

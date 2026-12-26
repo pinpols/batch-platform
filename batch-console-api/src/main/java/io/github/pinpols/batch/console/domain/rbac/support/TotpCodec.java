@@ -17,6 +17,8 @@ import java.util.OptionalLong;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import io.github.pinpols.batch.common.utils.EmptyValues;
+
 /**
  * RFC 6238 TOTP 算法与一次性恢复码编解码器（纯 JDK 实现，零三方依赖）。
  *
@@ -47,7 +49,7 @@ public final class TotpCodec {
     }
 
     public static String buildOtpAuthUri(String issuer, String accountName, String base32Secret) {
-        String safeIssuer = issuer == null || issuer.isBlank() ? "OtterFlow" : issuer.trim();
+        String safeIssuer = EmptyValues.isBlank(issuer) ? "OtterFlow" : issuer.trim();
         String label = urlEncode(safeIssuer) + ":" + urlEncode(accountName == null ? "" : accountName.trim());
         return "otpauth://totp/"
                 + label
@@ -73,7 +75,7 @@ public final class TotpCodec {
             return OptionalLong.empty();
         }
         byte[] key = decodeBase32(base32Secret);
-        if (key.length == 0) {
+        if (key.length == 0) { // empty-check: allow - 原始字节密钥长度校验
             return OptionalLong.empty();
         }
         long currentStep = Math.floorDiv(now.getEpochSecond(), TIME_STEP_SECONDS);

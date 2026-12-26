@@ -276,10 +276,7 @@ public class ConsoleJwtService {
         Instant expiresAt = issuedAt.plus(properties.getJwtTtl());
         Instant sessionCreatedAt = spec.sessionCreatedAt() == null ? issuedAt : spec.sessionCreatedAt();
         Instant authTime = spec.authenticatedAt();
-        Set<String> authMethods =
-                (spec.authMethods() == null || spec.authMethods().isEmpty())
-                        ? Set.of()
-                        : Set.copyOf(spec.authMethods());
+        Set<String> authMethods = EmptyValues.isEmpty(spec.authMethods()) ? Set.of() : Set.copyOf(spec.authMethods());
         ConsoleAuthLevel authLevel = ConsoleAuthLevel.fromAuthMethods(authMethods);
         Instant lastStrongAuthAt = spec.lastStrongAuthAt();
         if (lastStrongAuthAt == null && authLevel == ConsoleAuthLevel.STRONG && authTime != null) {
@@ -307,7 +304,7 @@ public class ConsoleJwtService {
         if (lastStrongAuthAt != null) {
             claimsBuilder.claim(CLAIM_LAST_STRONG_AUTH_AT, lastStrongAuthAt.getEpochSecond());
         }
-        if (!authMethods.isEmpty()) {
+        if (EmptyValues.isNotEmpty(authMethods)) {
             claimsBuilder.claim(CLAIM_AMR, List.copyOf(authMethods));
         }
         if (currentRequest != null) {
@@ -340,7 +337,7 @@ public class ConsoleJwtService {
                 sessionCreatedAt,
                 authTime,
                 lastStrongAuthAt,
-                authMethods.isEmpty() ? null : authMethods,
+                EmptyValues.isEmpty(authMethods) ? null : authMethods,
                 authLevel.name());
     }
 
@@ -390,7 +387,7 @@ public class ConsoleJwtService {
     /** 旧版令牌缺失 amr 时保持空集合（未知），不伪造为密码登录。 */
     private Set<String> resolveAuthMethods(Jwt jwt) {
         List<String> amr = jwt.getClaimAsStringList(CLAIM_AMR);
-        if (amr == null || amr.isEmpty()) {
+        if (EmptyValues.isEmpty(amr)) {
             return Set.of();
         }
         return Set.copyOf(amr);

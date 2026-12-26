@@ -78,7 +78,7 @@ public class ConsoleTrustedDeviceService {
         if (securityProperties.getAuthCapabilities().isTrustedDeviceAllowAdmin()) {
             return true;
         }
-        if (roles == null || roles.isEmpty()) {
+        if (EmptyValues.isEmpty(roles)) {
             return false;
         }
         for (String role : roles) {
@@ -97,7 +97,7 @@ public class ConsoleTrustedDeviceService {
             return false;
         }
         Optional<ConsoleUserAccountEntity> entityOpt = resolveEnabledEntity(account);
-        if (entityOpt.isEmpty()) {
+        if (entityOpt.isEmpty()) { // empty-check: allow - Optional 判空
             return false;
         }
         ConsoleUserAccountEntity accountEntity = entityOpt.get();
@@ -106,7 +106,7 @@ public class ConsoleTrustedDeviceService {
         OffsetDateTime idleCutoff = now.minusDays(effectiveIdleDays());
         Optional<ConsoleUserTrustedDeviceEntity> found = trustedDeviceMapper.findActiveByTokenHash(
                 tokenHash, accountEntity.getTenantId(), accountEntity.getId(), now, idleCutoff);
-        if (found.isEmpty()) {
+        if (found.isEmpty()) { // empty-check: allow - Optional 判空
             return false;
         }
         int updated = trustedDeviceMapper.touchLastUsed(
@@ -128,7 +128,7 @@ public class ConsoleTrustedDeviceService {
             return Optional.empty();
         }
         Optional<ConsoleUserAccountEntity> entityOpt = resolveEnabledEntity(account);
-        if (entityOpt.isEmpty()) {
+        if (entityOpt.isEmpty()) { // empty-check: allow - Optional 判空
             return Optional.empty();
         }
         ConsoleUserAccountEntity accountEntity = entityOpt.get();
@@ -266,7 +266,7 @@ public class ConsoleTrustedDeviceService {
         }
         return List.of(authoritiesCsv.split(",")).stream()
                 .map(String::trim)
-                .filter(part -> !part.isEmpty())
+                .filter(EmptyValues::isNotBlank)
                 .toList();
     }
 

@@ -2,6 +2,8 @@ package io.github.pinpols.batch.console.shared.security;
 
 import java.util.Set;
 
+import io.github.pinpols.batch.common.utils.EmptyValues;
+
 /**
  * 后端根据认证证据判定的会话认证强度等级。
  *
@@ -17,7 +19,7 @@ public enum ConsoleAuthLevel {
     UNKNOWN;
 
     public static ConsoleAuthLevel fromAuthMethods(Set<String> authMethods) {
-        if (authMethods == null || authMethods.isEmpty()) {
+        if (EmptyValues.isEmpty(authMethods)) {
             return UNKNOWN;
         }
         if (authMethods.contains(ConsoleAuthMethod.PASSKEY.amr())) {
