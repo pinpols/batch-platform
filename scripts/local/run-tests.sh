@@ -24,9 +24,9 @@
 # --skip-build 会同时跳过 cleanup_test_reports，避免并发时互删报告目录。
 #
 # 环境变量（可覆盖）：
-#   DOCKER_HOST                            远程 Docker（tcp://host:2375 或 ssh://user@host）；设置后不再默认指向本机 socket
+#   DOCKER_HOST                            Docker 引擎地址（未设置时自动读取当前 docker context 的本地 Unix socket；tcp:///ssh:// 视为远程）
 #   TESTCONTAINERS_HOST_OVERRIDE           远程 Docker 时容器端口所在主机（本机须能访问该主机的映射端口）
-#   TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE  Docker socket 路径（默认 macOS 用户级 socket；远程 DOCKER_HOST 时不设默认值）
+#   TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE  Ryuk 挂载的容器内 Docker socket 路径（本地非默认 socket 自动设为 /var/run/docker.sock；远程 DOCKER_HOST 不设默认值）
 #   DOCKER_API_VERSION                     Docker API 版本（默认 1.44）
 #   ALLOW_DOCKER_SKIP                      设为 1 时允许集成/E2E 测试因 Docker 不可用而跳过（默认视为失败）
 #   MAVEN_THREADS                          Maven Reactor 并发度；含 Testcontainers 时默认 1
@@ -43,17 +43,45 @@ source "$ROOT_DIR/scripts/lib/logging.sh"
 # shellcheck source=maven-env.sh
 source "$ROOT_DIR/scripts/local/maven-env.sh"
 
-# 本机 Docker 行为保持不变；仅远程 Docker（DOCKER_HOST=tcp:// 或 ssh://）时不设置默认值，
+# 按当前 docker context 动态解析本机 Unix socket（兼容 OrbStack / Docker Desktop / Colima / Linux）；
+# 仅远程 Docker（DOCKER_HOST 或当前 context 为 tcp:// / ssh://）时不覆盖本机 socket，
 # 否则 Ryuk 等容器的 socket 挂载会指向远程主机上不存在的本机路径。
-case "${DOCKER_HOST:-}" in
-  tcp://*|ssh://*) ;;
-  *)
-    # 仅当 Docker Desktop(macOS) 的 socket 实际存在时覆盖，Linux 使用默认 /var/run/docker.sock。
-    if [[ -z "${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-}" && -S "$HOME/.docker/run/docker.sock" ]]; then
-      export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$HOME/.docker/run/docker.sock"
-    fi
-    ;;
-esac
+configure_local_docker_env() {
+  case "${DOCKER_HOST:-}" in
+    tcp://*|ssh://*) return 0 ;;
+  esac
+
+  local context_host=""
+  if [[ -z "${DOCKER_HOST:-}" ]] && command -v docker >/dev/null 2>&1; then
+    context_host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+    case "$context_host" in
+      unix://*)
+        if [[ -S "${context_host#unix://}" ]]; then
+          export DOCKER_HOST="$context_host"
+        fi
+        ;;
+      tcp://*|ssh://*)
+        return 0
+        ;;
+    esac
+  fi
+
+  if [[ -z "${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-}" ]]; then
+    case "${DOCKER_HOST:-}" in
+      unix:///var/run/docker.sock|"")
+        if [[ -S "$HOME/.docker/run/docker.sock" && ! -S /var/run/docker.sock ]]; then
+          export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
+          export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+        fi
+        ;;
+      unix://*)
+        export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+        ;;
+    esac
+  fi
+}
+
+configure_local_docker_env
 export DOCKER_API_VERSION="${DOCKER_API_VERSION:-1.44}"
 
 TEST_RESULT_LINES=()
