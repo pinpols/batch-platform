@@ -13,6 +13,29 @@
 
 ## 一、近期专项（待修复、联合验收、校准与演练）
 
+### 全站菜单与操作职责复核（2026-12-28）
+
+前端证据与任务复验表见 `batch-console/docs/audits/ui-ux/2026-12-28-console-information-architecture.md`。仅评审，未实施。
+
+- [ ] P1 · FE-IA-1228-01 · §2 P1-01～05。手机概览与部分失败明细一致，文件业务日和链路定位、触发回执与单次运行定位、定义全量筛选与分页、手机监控深链守卫及巡检路由分组逐项复验。
+- [ ] P2 · FE-IA-1228-02 · §2 P2-06～08、§3～7。明确单一维护入口，复核文件与日志手机落点、作业到定时的定位、资源长值查看、作业创建和编辑、事件补发、批次日重放、平台设置、历史告警路由与按岗位菜单。复用 FE-IA-1227-01/02 和 BE-WF-1227-02，不在旧入口能力补齐前删除路由。
+
+### 前后端待修缺陷与信息架构待办（2026-12-27 前端联调发现）
+
+- [ ] P2 · FE-IA-1227-02 · 评审运行监控中受管单作业的展示归属和控制范围。保留 ADR-048 顶层运行模型，保证尚无作业实例的启动失败可查、整轮操作可达、节点来源可追溯，见前端 `docs/audits/ui-ux/2026-12-27-frontend-10-dimensions-ui-ux-review.md` §9.6。
+- [ ] P2 · BUG-1227-01 · `GET /api/console/tasks/{taskId}/heartbeat-details` 返回的 `details` 丢失真实心跳进度字段：`batch-console-api` 中 [`ConsoleTaskHeartbeatService.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/ops/service/ConsoleTaskHeartbeatService.java) 第 59 行使用 Jackson 2 `com.fasterxml.jackson.databind.ObjectMapper#readTree(raw)` 返回 `JsonNode`（方法返回类型 `Object`），Spring Boot 4 HTTP 层由 Jackson 3 序列化时将其按普通 JavaBean 反射展开为 22 个无意义 getter（`array`/`bigDecimal`/`containerNode`/`nodeType` 等），导致 Worker 上报的 `percent`/行数等真实字段在接口出口丢失。修复方向：改为 `objectMapper.readValue(raw, Object.class)`（返回标准 `Map`/`List`）或统一切换为 Jackson 3 `tools.jackson.databind.ObjectMapper`，并补充 MockMvc/Web 序列化回归测试验证返回体包含真实键值而非 `JsonNode` 元数据。
+- [ ] P2 · FE-IA-1227-01 · 文件流水线可观测页（`/files/pipeline-obs`，`FilePipelineObservability.vue`）与作业运行详情（`/monitor/job-instances/:id`）信息架构收口：当前 `/files/pipeline-obs` 的「运行列表」与「阶段明细」Tab 与作业运行详情的阶段流及节点明细高度重叠，其真正不可替代的文件域资产为「投递记录（`dispatches`）」「行级错误记录（`errors`）」及按 `fileId` 反查能力。后续应将 `/files/pipeline-obs` 收敛为以文件维度为核心的「投递回执与行级错误台账」（或评估合并/精简重复的运行列表与阶段视图），避免双入口重复维护与用户跳页割裂感。
+- [ ] P2 · BE-WF-1227-01 · 工作流 DAG 拓扑校验收紧为至少包含 1 个有效执行节点（`JOB`）：[`WorkflowDagValidator.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/workflow/validation/WorkflowDagValidator.java) 当前仅校验“恰好 1 个 START、至少 1 个 END、无环、全可达、所有 JOB 节点 `related_job_code` 非空”，允许保存不含任何 `JOB` 节点的空工作流（如 `START → END`）。需补充规则禁止无业务执行节点的空 DAG 保存，并完善 `WorkflowDagValidatorTest` 单测覆盖。
+- [ ] P1 · BE-WF-1227-02 · 方案 B（纯工作流持有调度）存量托管单作业调度迁移、Quartz 无重复触发切换与后端护栏（已核对 `V237/V239/V240/V247/V272/V274/V280/V293/V316/V326`、`JobDefinitionMapper.xml`、`TriggerSchedulerFacade.java`、`TriggerReconciler.java`）：
+  - **现状事实**：`batch.job_definition` 无存储态 `default_workflow_definition_id` 列，由 `JobDefinitionMapper.xml` 按 `(tenant_id, single_job_definition_id)` 左连接得出；10 张表存在指向 `batch.workflow_definition (tenant_id, id)` / `(tenant_id, id, calendar_code)` 的外键；Quartz `JobKey` 固定为 `tenantId:WF:workflowCode`（见 `TriggerSchedulerFacade.java`），`workflow_run` 已在 `V239` 冻结运行期 `single_job_definition_id` 快照。
+  - **原地升格迁移方案（零 Quartz 重复触发、零历史丢失、幂等可回滚）**：
+    1. 新建幂等迁移审计表 `batch.workflow_single_job_promotion_log (tenant_id, workflow_definition_id, original_single_job_definition_id, original_workflow_code, replacement_shell_workflow_id, promoted_at)`（主键 `(tenant_id, workflow_definition_id)`）。
+    2. 单事务扫描所有 `single_job_definition_id IS NOT NULL` 且配置了非 `MANUAL` 调度（`schedule_type IN ('CRON','FIXED_RATE','EVENT','ONE_TIME')` 或 `schedule_expr IS NOT NULL`）的 `batch.workflow_definition` 行：写入审计表（`ON CONFLICT DO NOTHING` 保证幂等）；**原地保留 `id`、`workflow_code`、Cron/时区/日历/触发模式/`schedule_enabled`/`enabled` 与节点边不变**，仅置 `single_job_definition_id = NULL` 升格为标准用户工作流；同步为其对应 Job 补建一条严格 `MANUAL / schedule_enabled = FALSE` 的内部托管壳（`workflow_code` 冲突时改用 `JOB-SHELL-{jobId}`）并回写 `replacement_shell_workflow_id`。
+    3. **Quartz 防重复触发机制**：升格后原工作流 `id` 与 `workflow_code` 不变，Quartz `JobKey`（`tenantId:WF:workflowCode`）、misfire 恢复键（`tenantId:RECOVERY:workflowDefinitionId`）与 `scheduled_occurrence` 完全连续无切换窗口；新建内部壳为 `MANUAL / schedule_enabled = FALSE`，`TriggerReconciler` 永不为其注册 Trigger，彻底杜绝新旧 Trigger 双触发。
+    4. **失败回滚方案**：单事务按 `workflow_single_job_promotion_log` 校验 `replacement_shell_workflow_id` 无活跃运行后解除并清理该壳，将原 `wd.single_job_definition_id` 恢复为 `original_single_job_definition_id` 并删除审计行；回滚同样不改变 Quartz `JobKey`，零重复触发。
+  - **后端护栏与数据口径收口**：收紧 `DefaultSingleJobWorkflowProvisioner`（托管壳固定 `MANUAL / schedule_enabled = FALSE`，不再复制 Job 调度字段）；`DefaultWorkflowDefinitionService#updateSchedule` / `toggleSchedule` 拒绝修改托管壳调度；`ConsoleWorkflowQueryService#listDefinitions` 默认过滤内部托管壳（`single_job_definition_id IS NULL`）；更新种子数据与配置包模板使定时单作业直接建档为标准 1 节点工作流；补全 PG 迁移集成测试（重复执行幂等、回滚恢复、Quartz `TriggerReconciler` 无双注册、历史 `workflow_run` / `job_instance` 完整可读）。
+- [ ] P2 · BE-JOB-1227-01 · 作业定义版本管理能力规划：当前后端仅 `workflow_definition` 具备 `version` 与版本对比接口，`job_definition` 尚无版本快照表与 diff 接口。按「作业编排 → 作业定义（作业配置 / 执行参数 / 版本管理）」长期领域模型，后续规划 `batch.job_definition_version` 不可变版本快照表、更新自动递增版本号、版本列表查询/对比/回滚 API 及前端详情页版本历史入口。
+
 ### 后端代码与工程质量复核（2026-12-26，已落地修复）
 
 [定位、复现与验收条件](../review/backend-quality-2026-12-26.md) · 以下为本机可处理项，前端清账结论不覆盖本组。
