@@ -16,6 +16,7 @@
 - 新增控制台文件人工入站分片上传与断点续传能力：`ConsoleFileController` 新增 `GET /api/console/files/{fileId}/chunks`、`PUT /api/console/files/{fileId}/chunks/{chunkIndex}` 与 `POST /api/console/files/{fileId}/chunks/complete` 端点；由 `ConsoleFileChunkUploadSupport` 基于统一 `BatchObjectStore` 暂存前缀实现多实例兼容的幂等单分片写入、一次列举校验缺片、按需懒打开流式合并落盘（`ChainedChunkInputStream`）与暂存清理，同步更新 OpenAPI 与协议变更记录。
 
 ### Changed
+- 为 `codeql.yml` 补充 `workflow_dispatch` 触发入口，便于自动合并后按需在 `main` 复跑安全扫描。
 - 调整 `label-automerge.yml` 为仅限仓库所有者（`pinpols`）提交的同仓非草稿 PR 自动登记 Squash Auto-Merge 并在合并后删除远端分支（不跳过必需状态检查）。
 - 显式在根 `pom.xml` 补充 `<licenses>`（Apache License 2.0）与 `<url>` 元数据，并统一 `README.md` / `README.en.md` 主页徽标与 CI/安全门禁标识。
 - 统一项目与仓库标识为 `batch-platform`（与 Maven 根模块、Helm Chart 及数据库命名对齐）：同步更新 Java 配置与 OpenLineage 默认命名空间、Go/Java/Python/TypeScript/Rust SDK 模块路径与仓库元数据、Helm/Compose/GitOps/Prometheus 规则链接、CI 工作流、本地与运维脚本以及项目文档与 AI 提示语料。
