@@ -83,25 +83,37 @@ public class ConsoleDashboardQueryService {
      * <p>rolling 用于状态聚合/SLA 等沿用历史 {@code today - days} 语义的查询；trend 用于日趋势，精确覆盖 days 个自然日；period
      * 用于当前周期与上一周期同比。
      */
+    private static final int MAX_WINDOW_DAYS = 3660;
+
+    private static int clampDays(int days) {
+        if (days <= 1) {
+            return 1;
+        }
+        return Math.min(days, MAX_WINDOW_DAYS);
+    }
+
     private DayWindow rollingWindow(int days) {
+        int safeDays = clampDays(days);
         LocalDate today = dateTimeSupport.currentBusinessDate();
-        LocalDate startDay = today.minusDays(days);
+        LocalDate startDay = today.minusDays(safeDays);
         LocalDate endDay = today.plusDays(1);
         return new DayWindow(startDay, endDay);
     }
 
     private DayWindow trendWindow(int days) {
+        int safeDays = clampDays(days);
         LocalDate today = dateTimeSupport.currentBusinessDate();
-        int offsetDays = Math.max(days - 1, 0);
+        int offsetDays = safeDays - 1;
         LocalDate startDay = today.minusDays(offsetDays);
         LocalDate endDay = today.plusDays(1);
         return new DayWindow(startDay, endDay);
     }
 
     private PeriodWindow periodWindow(int days) {
+        int safeDays = clampDays(days);
         LocalDate today = dateTimeSupport.currentBusinessDate();
-        LocalDate currentStartDay = today.minusDays(days - 1L);
-        LocalDate previousStartDay = today.minusDays(days * 2L - 1L);
+        LocalDate currentStartDay = today.minusDays(safeDays - 1L);
+        LocalDate previousStartDay = today.minusDays(safeDays * 2L - 1L);
         LocalDate endDay = today.plusDays(1);
         return new PeriodWindow(currentStartDay, previousStartDay, endDay);
     }

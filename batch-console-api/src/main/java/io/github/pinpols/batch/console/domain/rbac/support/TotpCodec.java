@@ -148,7 +148,8 @@ public final class TotpCodec {
     }
 
     static String encodeBase32(byte[] data) {
-        StringBuilder out = new StringBuilder((data.length * 8 + 4) / 5);
+        long capacity = ((long) data.length * 8L + 4L) / 5L;
+        StringBuilder out = new StringBuilder((int) Math.min(Integer.MAX_VALUE, capacity));
         int buffer = 0;
         int bitsLeft = 0;
         for (byte b : data) {
@@ -167,7 +168,8 @@ public final class TotpCodec {
 
     static byte[] decodeBase32(String input) {
         String clean = input.trim().replace("=", "").replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
-        byte[] out = new byte[(clean.length() * 5) / 8];
+        long outLen = ((long) clean.length() * 5L) / 8L;
+        byte[] out = new byte[(int) Math.min(Integer.MAX_VALUE, outLen)];
         int buffer = 0;
         int bitsLeft = 0;
         int index = 0;
