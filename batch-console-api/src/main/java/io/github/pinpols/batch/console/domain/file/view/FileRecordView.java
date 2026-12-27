@@ -15,6 +15,8 @@ public class FileRecordView {
     private String fileStatus;
     private LocalDate bizDate;
     private String traceId;
+    private Long fileSizeBytes;
+    private String failureReason;
     private Instant createdAt;
     private Instant updatedAt;
 }
