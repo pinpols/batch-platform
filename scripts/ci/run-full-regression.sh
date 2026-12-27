@@ -19,10 +19,44 @@ batch_require_python
 
 cd "$ROOT_DIR"
 
-# Docker Desktop(macOS) 的 socket 与 Linux 默认路径不同，仅在实例存在时覆盖。
-if [[ -z "${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-}" && -S "$HOME/.docker/run/docker.sock" ]]; then
-  export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$HOME/.docker/run/docker.sock"
-fi
+# 按当前 docker context 动态解析本机 Unix socket（兼容 OrbStack / Docker Desktop / Colima / Linux）；
+# 远程 Docker（tcp:// / ssh://）不覆盖本机 socket。
+configure_local_docker_env() {
+  case "${DOCKER_HOST:-}" in
+    tcp://*|ssh://*) return 0 ;;
+  esac
+
+  local context_host=""
+  if [[ -z "${DOCKER_HOST:-}" ]] && command -v docker >/dev/null 2>&1; then
+    context_host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+    case "$context_host" in
+      unix://*)
+        if [[ -S "${context_host#unix://}" ]]; then
+          export DOCKER_HOST="$context_host"
+        fi
+        ;;
+      tcp://*|ssh://*)
+        return 0
+        ;;
+    esac
+  fi
+
+  if [[ -z "${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-}" ]]; then
+    case "${DOCKER_HOST:-}" in
+      unix:///var/run/docker.sock|"")
+        if [[ -S "$HOME/.docker/run/docker.sock" && ! -S /var/run/docker.sock ]]; then
+          export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
+          export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+        fi
+        ;;
+      unix://*)
+        export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+        ;;
+    esac
+  fi
+}
+
+configure_local_docker_env
 export DOCKER_API_VERSION="${DOCKER_API_VERSION:-1.44}"
 
 RUN_DEFAULT_TESTS=true
