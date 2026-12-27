@@ -26,7 +26,7 @@ flowchart TB
 - 已装 `cloudflared`（`brew install cloudflared`）
 - 已装 `nginx`（`brew install nginx`）
 - 本地完整后端跑着（`bash scripts/local/start-all.sh`）
-- `batch-console` 在 `~/Downloads/batch-console`（前端项目）
+- `batch-console` 在同级目录 `../batch-console`（前端项目）
 
 ## 一次性配置
 
@@ -55,7 +55,7 @@ server: {
 ### 1. 构建前端
 
 ```bash
-cd ~/Downloads/batch-console
+cd ../batch-console
 npm run build   # 产物在 ./dist，包含 sw.js (PWA Service Worker)
 ```
 
@@ -65,7 +65,7 @@ npm run build   # 产物在 ./dist，包含 sw.js (PWA Service Worker)
 
 ```bash
 rm -rf /tmp/fe-share
-cp -R ~/Downloads/batch-console/dist /tmp/fe-share
+cp -R ../batch-console/dist /tmp/fe-share
 
 cat > /tmp/fe-share/sw.js <<'JS'
 // emergency switch SW：安装即注销 + 清所有缓存 + 强刷所有 client
