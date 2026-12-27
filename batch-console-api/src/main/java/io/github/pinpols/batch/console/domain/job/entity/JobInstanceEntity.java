@@ -58,4 +58,10 @@ public class JobInstanceEntity {
 
     /** 作业整体运行/重跑次数（job_instance.run_attempt）。 */
     private Integer runAttempt;
+
+    /** 分区总数（只读投影自 batch.job_partition，不落库）。 */
+    private Integer totalPartitions;
+
+    /** 已成功分区数（只读投影自 batch.job_partition，不落库）。 */
+    private Integer completedPartitions;
 }

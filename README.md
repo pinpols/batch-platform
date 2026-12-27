@@ -4,11 +4,17 @@
 
 **OtterFlow Platform**（仓库 `batch-platform`，原 `file-batch-system`）是高可靠、多租户的分布式批处理调度与编排平台。平台将控制面与执行面彻底解耦：控制面专注状态机、DAG 编排、可靠派发与全链路观测，业务执行由租户自托管 Worker（五语言 SDK）水平承载，同时提供开箱即用的标准文件流水线与受控原子 Worker。
 
-[![PR Gate](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml/badge.svg?event=pull_request)](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml?query=event%3Apull_request)
-[![Full CI](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml?query=branch%3Amain)
-[![Daily Strict](https://github.com/pinpols/batch-platform/actions/workflows/daily-sim-strict-validation.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/daily-sim-strict-validation.yml?query=branch%3Amain)
+[![Full CI Gate](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/full-ci-gate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Full%20CI%20Gate)](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml)
+[![Daily Strict](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/daily-sim-strict-validation.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Daily%20Strict)](https://github.com/pinpols/batch-platform/actions/workflows/daily-sim-strict-validation.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/codeql.yml?branch=main&style=flat-square&logo=github&logoColor=white&label=CodeQL)](https://github.com/pinpols/batch-platform/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/scorecard.yml?branch=main&style=flat-square&logo=openssf&logoColor=white&label=Scorecard)](https://github.com/pinpols/batch-platform/actions/workflows/scorecard.yml)
+<br />
+[![License](https://img.shields.io/badge/license-Apache--2.0-3b82f6?style=flat-square)](LICENSE)
+![JDK 21](https://img.shields.io/badge/JDK-21%20LTS-f59e0b?style=flat-square)
+![SDKs](https://img.shields.io/badge/SDK-Java%20%7C%20Python%20%7C%20Go%20%7C%20TS%20%7C%20Rust-059669?style=flat-square)
+![Storage](https://img.shields.io/badge/infra-PostgreSQL%20%C2%B7%20Kafka-555?style=flat-square)
 
-[快速开始](#快速开始) · [架构与执行模型](#架构与执行模型) · [租户 SDK](#租户自托管-sdk) · [文档导航](#文档导航) · [前端控制台](https://github.com/pinpols/batch-console)
+[快速开始](#快速开始) · [架构与执行模型](#架构与执行模型) · [租户 SDK](#租户自托管-sdk) · [文档导航](#文档导航) · [前端控制台](https://github.com/pinpols/batch-console) · [离线工具箱 OttoK](https://github.com/pinpols/batch-toolkit)
 
 ---
 

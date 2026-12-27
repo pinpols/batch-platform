@@ -26,6 +26,7 @@
 - 测试数据和环境配置优先复用权威来源及共享 fixture；跨模块测试 profile 默认值集中在 `batch-test-support`，由 `check-test-config-sources.py` 防止重复定义；场景专属覆盖值保留在测试中。契约测试保留独立预期值，避免同源断言漏检漂移。细则见 `docs/coding-conventions.md` §14.8。
 - 改动前从 `scripts/ci/README.md`、本地检查入口及相关技能确认适用门禁，按变更范围执行；无需对无关改动机械运行全部慢速验证。
 - 门禁失败先保留首个有效错误和命令，区分代码/测试缺陷、环境/工具问题与门禁误报；修复根因后先重跑失败项，再运行受影响的完整检查。不得为求通过而删除检查、跳过步骤、扩大白名单或吞掉错误。
+- **严禁为了测试假绿而破坏或削弱业务逻辑与交互设计（红线）**：测试失败时必须先区分「真实业务/契约缺陷」与「旧测试未适配已确认的新版交互」；不得通过回退正常业务功能、放宽校验、删减需求或弱化断言来换取测试通过。
 - 只有复现证明门禁误报或覆盖范围错误时才改门禁；修正应尽量精确，并验证应拦截与应放行的案例，同时同步门禁文档和索引。
 - **三层防线对齐**：新增或收紧静态规约时，必须同步更新编码约束（`AGENTS.md` / `docs/coding-conventions.md` / `docs/agent-baseline.md`）、检查技能（`.agents/skills/`）、本地提交/推送钩子（`scripts/local/pre-commit-checks.sh` / `pre-push-sdk-checks.sh`）与远端 CI（`.github/workflows/pr-gate.yml` / `full-ci-gate.yml`、`docs/runbook/ci.md`、`scripts/ci/README.md`）；禁止把阻断性规约只留在文档或只挂本地钩子而不进 CI，轻量静态门禁须按变更域前移到本地 `pre-commit`。
 - 报告验证时列出实际命令与结果；未运行、跳过、被中断和外部环境未验证的项目要分别说明，不把本地通过等同于 CI 或生产通过。

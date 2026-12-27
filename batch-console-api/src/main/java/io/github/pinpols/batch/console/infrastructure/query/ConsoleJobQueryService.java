@@ -420,6 +420,8 @@ public class ConsoleJobQueryService {
                 .dryRun(dryRun)
                 .failureClass(failureClass)
                 .rootTriggerType(display(entity.getRootTriggerType()))
+                .totalPartitions(entity.getTotalPartitions())
+                .completedPartitions(entity.getCompletedPartitions())
                 .build();
     }
 
