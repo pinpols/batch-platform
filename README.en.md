@@ -4,11 +4,17 @@
 
 **OtterFlow Platform** (repository `batch-platform`, formerly `file-batch-system`) is a reliable, multi-tenant distributed batch scheduling and orchestration platform. By decoupling the control plane from execution, OtterFlow Platform focuses on state machines, DAG orchestration, transactional dispatch, and observability—scaling business execution through tenant self-hosted SDK workers while offering built-in workers for standard file pipelines and controlled atomic tasks.
 
-[![PR Gate](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml/badge.svg?event=pull_request)](https://github.com/pinpols/batch-platform/actions/workflows/pr-gate.yml?query=event%3Apull_request)
-[![Full CI](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml?query=branch%3Amain)
-[![Daily Strict](https://github.com/pinpols/batch-platform/actions/workflows/daily-sim-strict-validation.yml/badge.svg?branch=main)](https://github.com/pinpols/batch-platform/actions/workflows/daily-sim-strict-validation.yml?query=branch%3Amain)
+[![Full CI Gate](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/full-ci-gate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Full%20CI%20Gate)](https://github.com/pinpols/batch-platform/actions/workflows/full-ci-gate.yml)
+[![Daily Strict](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/daily-sim-strict-validation.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Daily%20Strict)](https://github.com/pinpols/batch-platform/actions/workflows/daily-sim-strict-validation.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/codeql.yml?branch=main&style=flat-square&logo=github&logoColor=white&label=CodeQL)](https://github.com/pinpols/batch-platform/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/scorecard.yml?branch=main&style=flat-square&logo=openssf&logoColor=white&label=Scorecard)](https://github.com/pinpols/batch-platform/actions/workflows/scorecard.yml)
+<br />
+[![License](https://img.shields.io/badge/license-Apache--2.0-3b82f6?style=flat-square)](LICENSE)
+![JDK 21](https://img.shields.io/badge/JDK-21%20LTS-f59e0b?style=flat-square)
+![SDKs](https://img.shields.io/badge/SDK-Java%20%7C%20Python%20%7C%20Go%20%7C%20TS%20%7C%20Rust-059669?style=flat-square)
+![Storage](https://img.shields.io/badge/infra-PostgreSQL%20%C2%B7%20Kafka-555?style=flat-square)
 
-[Quick start](#quick-start) · [Architecture](#architecture--execution-model) · [Tenant SDK](#tenant-hosted-sdk) · [Documentation](#documentation) · [Frontend Console](https://github.com/pinpols/batch-console)
+[Quick start](#quick-start) · [Architecture](#architecture--execution-model) · [Tenant SDK](#tenant-hosted-sdk) · [Documentation](#documentation) · [Frontend Console](https://github.com/pinpols/batch-console) · [Offline Toolkit OttoK](https://github.com/pinpols/batch-toolkit)
 
 ---
 
