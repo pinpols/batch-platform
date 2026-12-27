@@ -64,7 +64,9 @@ class ConsoleQueryProjectionMapperIntegrationTest {
           completion_tokens bigint, estimated_cost_usd numeric, reserved_cost_usd numeric);
         CREATE TABLE batch.file_record (
           id bigint, tenant_id text, biz_type text, file_name text, file_status text, biz_date date,
-          trace_id text, metadata_json jsonb, created_at timestamptz, updated_at timestamptz);
+          trace_id text, file_size_bytes bigint DEFAULT 0, metadata_json jsonb, created_at timestamptz, updated_at timestamptz);
+        CREATE TABLE batch.file_error_record (
+          id bigint, tenant_id text, file_id bigint, error_code text, error_message text);
         CREATE TABLE batch.console_user_batch_operation (
           operation_id uuid, request_id uuid, actor_username text, source_digest text,
           account_count integer, tenant_ids text, created_at timestamptz);
@@ -82,12 +84,13 @@ class ConsoleQueryProjectionMapperIntegrationTest {
         INSERT INTO batch.console_ai_monthly_usage VALUES
           ('tenant-a', DATE '2026-11-01', 3, 100, 40, 1.25, 0.50),
           ('tenant-b', DATE '2026-11-01', 7, 200, 90, 3.00, 0.75);
-        INSERT INTO batch.file_record VALUES
-          (10, 'tenant-a', 'PAYROLL', 'a.csv', 'RECEIVED', DATE '2026-11-01', 'trace-a',
+        INSERT INTO batch.file_record
+          (id, tenant_id, biz_type, file_name, file_status, biz_date, trace_id, file_size_bytes, metadata_json, created_at, updated_at) VALUES
+          (10, 'tenant-a', 'PAYROLL', 'a.csv', 'RECEIVED', DATE '2026-11-01', 'trace-a', 1024,
            '{"fileGroupCode":"GROUP_A","arrivalState":"WAITING_ARRIVAL"}', now(), now()),
-          (11, 'tenant-a', 'PAYROLL', 'b.csv', 'RECEIVED', DATE '2026-11-01', 'trace-b',
+          (11, 'tenant-a', 'PAYROLL', 'b.csv', 'RECEIVED', DATE '2026-11-01', 'trace-b', 2048,
            '{"fileGroupCode":"GROUP_A","arrivalState":"WAITING_ARRIVAL"}', now(), now()),
-          (12, 'tenant-b', 'PAYROLL', 'other.csv', 'RECEIVED', DATE '2026-11-01', 'trace-c',
+          (12, 'tenant-b', 'PAYROLL', 'other.csv', 'RECEIVED', DATE '2026-11-01', 'trace-c', 512,
            '{"fileGroupCode":"GROUP_A","arrivalState":"WAITING_ARRIVAL"}', now(), now());
         """;
         jdbc.execute(fixture);
