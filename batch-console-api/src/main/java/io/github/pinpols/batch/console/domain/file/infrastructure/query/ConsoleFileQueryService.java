@@ -631,8 +631,20 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
         String traceId = display(entity.getTraceId());
         Instant createdAt = entity.getCreatedAt();
         Instant updatedAt = entity.getUpdatedAt();
+        Long fileSizeBytes = entity.getFileSizeBytes();
+        String failureReason = display(entity.getFailureReason());
         return new ConsoleFileRecordResponse(
-                id, tenantId, bizType, fileName, fileStatus, bizDate, traceId, createdAt, updatedAt);
+                id,
+                tenantId,
+                bizType,
+                fileName,
+                fileStatus,
+                bizDate,
+                traceId,
+                createdAt,
+                updatedAt,
+                fileSizeBytes,
+                failureReason);
     }
 
     private ConsoleFilePipelineResponse toFilePipelineResponse(FilePipelineQueryView row) {

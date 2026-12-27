@@ -35,6 +35,8 @@
         <result column="root_trigger_type" property="rootTriggerType"/>
         <result column="dedup_key" property="dedupKey"/>
         <result column="run_attempt" property="runAttempt"/>
+        <result column="total_partitions" property="totalPartitions"/>
+        <result column="completed_partitions" property="completedPartitions"/>
     </resultMap>
 
     <select id="selectByQuery" resultMap="JobInstanceResultMap">
@@ -76,7 +78,18 @@
                   join batch.trigger_request root_request
                     on root_request.id = parent_run.trigger_request_id
                  where child_request.id = job_instance.trigger_request_id
-                   and child_request.tenant_id = job_instance.tenant_id) as root_trigger_type
+                   and child_request.tenant_id = job_instance.tenant_id) as root_trigger_type,
+               (select count(1)
+                  from batch.job_partition jp
+                 where jp.tenant_id = job_instance.tenant_id
+                   and jp.job_instance_id = job_instance.id
+                   and jp.job_instance_biz_date = job_instance.biz_date) as total_partitions,
+               (select count(1)
+                  from batch.job_partition jp
+                 where jp.tenant_id = job_instance.tenant_id
+                   and jp.job_instance_id = job_instance.id
+                   and jp.job_instance_biz_date = job_instance.biz_date
+                   and jp.partition_status = 'SUCCESS') as completed_partitions
         from batch.job_instance
         where tenant_id = #{tenantId}
         <if test="cursorId != null">
@@ -159,7 +172,18 @@
                   join batch.trigger_request root_request
                     on root_request.id = parent_run.trigger_request_id
                  where child_request.id = job_instance.trigger_request_id
-                   and child_request.tenant_id = job_instance.tenant_id) as root_trigger_type
+                   and child_request.tenant_id = job_instance.tenant_id) as root_trigger_type,
+               (select count(1)
+                  from batch.job_partition jp
+                 where jp.tenant_id = job_instance.tenant_id
+                   and jp.job_instance_id = job_instance.id
+                   and jp.job_instance_biz_date = job_instance.biz_date) as total_partitions,
+               (select count(1)
+                  from batch.job_partition jp
+                 where jp.tenant_id = job_instance.tenant_id
+                   and jp.job_instance_id = job_instance.id
+                   and jp.job_instance_biz_date = job_instance.biz_date
+                   and jp.partition_status = 'SUCCESS') as completed_partitions
         from batch.job_instance
         where tenant_id = #{tenantId}
           and id = #{id}
@@ -309,7 +333,18 @@
                   join batch.trigger_request root_request
                     on root_request.id = parent_run.trigger_request_id
                  where child_request.id = job_instance.trigger_request_id
-                   and child_request.tenant_id = job_instance.tenant_id) as root_trigger_type
+                   and child_request.tenant_id = job_instance.tenant_id) as root_trigger_type,
+               (select count(1)
+                  from batch.job_partition jp
+                 where jp.tenant_id = job_instance.tenant_id
+                   and jp.job_instance_id = job_instance.id
+                   and jp.job_instance_biz_date = job_instance.biz_date) as total_partitions,
+               (select count(1)
+                  from batch.job_partition jp
+                 where jp.tenant_id = job_instance.tenant_id
+                   and jp.job_instance_id = job_instance.id
+                   and jp.job_instance_biz_date = job_instance.biz_date
+                   and jp.partition_status = 'SUCCESS') as completed_partitions
         from batch.job_instance
         where tenant_id = #{tenantId}
           and instance_no in
