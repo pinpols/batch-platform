@@ -18,6 +18,15 @@
 
     <name>batch-platform</name>
     <description>Batch scheduling platform multi-module engineering skeleton</description>
+    <url>https://github.com/pinpols/batch-platform</url>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
 
     <modules>
         <module>batch-common</module>
