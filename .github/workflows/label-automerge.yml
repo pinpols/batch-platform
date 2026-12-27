@@ -1,25 +1,16 @@
 name: Backend / Label-based auto-merge
 
-# 给同仓库 PR 打 `automerge` 标签后，登记 GitHub 原生 auto-merge。
+# 仅对仓库所有者（pinpols）提交的同仓非草稿 PR 自动登记 GitHub 原生 auto-merge（对齐四仓统一策略）。
 #
 # GitHub 原生 auto-merge 负责等待 required checks 和 branch protection，不监听高权限
-# `workflow_run`，避免不可信 workflow 产物进入具备 contents:write 的执行上下文。
-#
-# 用法:
-#   1) 开 PR
-#   2) 自己 review 一下 + 觉得 OK,在 PR 页面贴 label 'automerge'
-#   3) 本 workflow 登记 auto-merge；required checks 全绿后由 GitHub squash merge
-#
-# 安全性:
-#   - **不** 跳过 required status checks(必须 unit-it-a/b1/b2 / static-checks / security-scan 全部通过)
-#   - **不** 自动加 label(必须人手贴)
-#   - 撤销:删 'automerge' label 即可,workflow 不会再 fire
-#
-# 仅处理本仓分支。fork PR 即使被误贴标签也不会获得写权限执行路径。
+# `workflow_run`，且严格限定作者为 `github.repository_owner`：
+# - 外部贡献者、Fork PR 与机器人 PR 均不会触发自动合并
+# - 不跳过 required status checks，全绿后由 GitHub 自动 squash merge 并删除远端分支
+# - 撤销: 在 PR 页面点击 Disable auto-merge 或转为 Draft 即可
 
 on:
   pull_request:
-    types: [labeled, synchronize, reopened, ready_for_review]
+    types: [opened, labeled, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -34,19 +25,20 @@ jobs:
     name: PR checks / label auto-merge
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
       github.event.pull_request.draft == false &&
-      contains(github.event.pull_request.labels.*.name, 'automerge')
+      github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
     steps:
-      - name: Enable squash auto-merge
+      - name: Enable squash auto-merge with branch deletion
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh pr merge --auto --squash "${PR_NUMBER}" --repo "${REPO}"
+          gh pr merge --auto --squash --delete-branch "${PR_NUMBER}" --repo "${REPO}"
