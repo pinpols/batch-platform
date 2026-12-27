@@ -1,0 +1,1 @@
+- 扩展控制台文件与作业列表只读摘要契约：`ConsoleFileRecordResponse` 新增 `fileSizeBytes` 与 `failureReason`；`ConsoleJobInstanceResponse` 新增 `totalPartitions` 与 `completedPartitions`，同步更新 OpenAPI。

@@ -613,7 +613,8 @@
             "SELECT"
           ],
           "sources": [
-            "batch-console-api/src/main/resources/mapper/FileErrorRecordMapper.xml"
+            "batch-console-api/src/main/resources/mapper/FileErrorRecordMapper.xml",
+            "batch-console-api/src/main/resources/mapper/FileRecordMapper.xml"
           ]
         },
         "batch.file_group_expectation_definition": {
@@ -728,6 +729,7 @@
             "batch-console-api/src/main/resources/mapper/ConsoleDashboardQueryMapper.xml",
             "batch-console-api/src/main/resources/mapper/FileRecordMapper.xml",
             "batch-console-api/src/main/resources/mapper/JobExecutionMapper.xml",
+            "batch-console-api/src/main/resources/mapper/JobInstanceMapper.xml",
             "batch-console-api/src/main/resources/mapper/JobPartitionMapper.xml"
           ]
         },
