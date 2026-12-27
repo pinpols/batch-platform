@@ -12,4 +12,20 @@ public record ConsoleFileRecordResponse(
         LocalDate bizDate,
         String traceId,
         Instant createdAt,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        Long fileSizeBytes,
+        String failureReason) {
+
+    public ConsoleFileRecordResponse(
+            Long id,
+            String tenantId,
+            String bizType,
+            String fileName,
+            String fileStatus,
+            LocalDate bizDate,
+            String traceId,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, tenantId, bizType, fileName, fileStatus, bizDate, traceId, createdAt, updatedAt, null, null);
+    }
+}

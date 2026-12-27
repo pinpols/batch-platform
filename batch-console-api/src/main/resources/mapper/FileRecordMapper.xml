@@ -9,6 +9,8 @@
         <result column="file_status" property="fileStatus"/>
         <result column="biz_date" property="bizDate"/>
         <result column="trace_id" property="traceId"/>
+        <result column="file_size_bytes" property="fileSizeBytes"/>
+        <result column="failure_reason" property="failureReason"/>
         <result column="created_at" property="createdAt"/>
         <result column="updated_at" property="updatedAt"/>
     </resultMap>
@@ -31,6 +33,15 @@
                file_status,
                biz_date,
                trace_id,
+               file_size_bytes,
+               case when file_status = 'FAILED' then (
+                   select coalesce(nullif(trim(fer.error_message), ''), fer.error_code)
+                   from batch.file_error_record fer
+                   where fer.tenant_id = file_record.tenant_id
+                     and fer.file_id = file_record.id
+                   order by fer.id desc
+                   limit 1
+               ) else null end as failure_reason,
                created_at,
                updated_at
         from batch.file_record
