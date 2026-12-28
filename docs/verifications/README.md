@@ -7,6 +7,7 @@
 
 | 文档 | 范围 |
 |---|---|
+| [security-alert-remediation-2026-12-28.md](security-alert-remediation-2026-12-28.md) | 本轮 1 条 CodeQL `java/log-injection` #1487 的 `LogSanitizer` 修复、降级日志行为测试与待复扫关闭说明 |
 | [local-frontend-docs-and-e2e-acceptance-2026-12-21.md](local-frontend-docs-and-e2e-acceptance-2026-12-21.md) | 前端全量单测 510 文件/2862 项、静态治理与生产构建、文档双产物死链 1722→0 与本地 Nginx 四角色权限矩阵、E2E 清理端点修复与全页面零告警 34/34、42 项中 20 项（FE-D 8、FE-H 8、FE-K 3 及 FE-V02）真实数据/浏览器补充验收、222 项定向单测及后端关联定向测试；记录其余 E2E 遗留学生夹具漂移与环境边界 |
 | [operability-and-ai-fault-isolation-local-acceptance-2026-12-19.md](operability-and-ai-fault-isolation-local-acceptance-2026-12-19.md) | 业务可运营性专项（`OPS-20261219-01/02/03`：O1/O3/O4/O5 真实 PG 17 联验、A20 与日结调度联验、O2/O5 双角色 Chromium E2E）与 `AI-REL-03` 本地隔离故障注入对照/回退演练，并捕获修复 `BatchDayMapper.xml` 生产 SQL 缺陷；不替代目标集群长稳压测与合规签审 |
 | [launch-capacity-p0-p1-p2-2026-12-18.md](launch-capacity-p0-p1-p2-2026-12-18.md) | 宿主 JAR 诊断口径下的 P0（1,500 + 10,000 请求 12 阶段闭合与 `pg_stat_statements` 画像）、P1（Trigger 200 rps 四组单变量对照）及 P2 批次 1（`job_instance` 37 分区裁剪与后台重复键扫描降频 1,500 请求 A/B：12.66→17.21/s，launch 498→332 ms）；不替代 Docker `benchmark.yml` 或生产多宿主基线 |

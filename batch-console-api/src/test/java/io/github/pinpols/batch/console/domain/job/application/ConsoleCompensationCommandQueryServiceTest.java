@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -21,6 +22,10 @@ import io.github.pinpols.batch.console.domain.job.application.contract.response.
 import io.github.pinpols.batch.console.domain.job.mapper.CompensationCommandReadMapper;
 import io.github.pinpols.batch.console.domain.job.view.CompensationCommandStatusView;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("补偿/重跑命令状态只读查询: 回执状态、新实例定位与跨租户隔离")
@@ -103,6 +108,42 @@ class ConsoleCompensationCommandQueryServiceTest {
         assertThat(response.newJobInstanceId()).isNull();
         assertThat(response.newInstanceNo()).isNull();
         assertThat(response.traceId()).isEqualTo("trace-running");
+    }
+
+    @Test
+    @DisplayName("损坏 JSON 的降级日志净化命令号与异常摘要且不附加堆栈")
+    void shouldSanitizeLogFields_whenSummaryMalformed() {
+        var logger = (Logger) LoggerFactory.getLogger(ConsoleCompensationCommandQueryService.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            var service = new ConsoleCompensationCommandQueryService(mapper, objectMapper, tenantGuard);
+            when(tenantGuard.resolveTenant("ta")).thenReturn("ta");
+            var view = new CompensationCommandStatusView();
+            view.setCommandNo("CMD-BAD-PRETTY");
+            view.setTenantId("ta");
+            view.setCommandStatus("RUNNING");
+            view.setTraceId("trace-running");
+            view.setResultSummary("{\nbroken");
+            when(mapper.selectByTenantAndCommandNo("ta", "CMD-BAD\nforged-line"))
+                    .thenReturn(view);
+
+            ConsoleCompensationCommandStatusResponse response = service.getByCommandNo("ta", "CMD-BAD\nforged-line");
+
+            assertThat(response.commandStatus()).isEqualTo("RUNNING");
+            assertThat(appender.list).hasSize(1);
+            ILoggingEvent event = appender.list.getFirst();
+            assertThat(event.getFormattedMessage())
+                    .contains("commandNo=CMD-BAD_forged-line")
+                    .contains("JsonParseException")
+                    .doesNotContain("\n")
+                    .doesNotContain("\r");
+            assertThat(event.getThrowableProxy()).isNull();
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test

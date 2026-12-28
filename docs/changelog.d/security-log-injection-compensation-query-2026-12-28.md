@@ -1,0 +1,3 @@
+- **CodeQL 日志注入告警 #1487 修复**（`ConsoleCompensationCommandQueryService`）：
+  - `result_summary` 损坏 JSON 降级 WARN 中的 `commandNo` 改用 `LogSanitizer.value` 去除换行，异常摘要保留 `SwallowedExceptionLogger.summary` 单行脱敏输出；
+  - 补充 `ConsoleCompensationCommandQueryServiceTest` 行为测试覆盖换行命令号净化、降级返回与不附加原始异常，CodeQL 告警待合入后复扫关闭。

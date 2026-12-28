@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
+import io.github.pinpols.batch.common.logging.LogSanitizer;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.ConsoleCompensationCommandStatusResponse;
@@ -75,7 +76,7 @@ public class ConsoleCompensationCommandQueryService {
         } catch (JsonProcessingException e) {
             log.warn(
                     "Failed to parse compensation_command result_summary (commandNo={}): {}",
-                    commandNo,
+                    LogSanitizer.value(commandNo),
                     SwallowedExceptionLogger.summary(e));
             return Map.of();
         }
