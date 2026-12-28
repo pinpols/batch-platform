@@ -158,10 +158,12 @@ class TenantConfigBundleCompletenessIntegrationTest extends AbstractIntegrationT
         Long definitionId = jdbc.queryForObject(insertWorkflowSql, Long.class, tenant);
         String insertNodesSql = """
         insert into batch.workflow_node
-            (tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order, node_params)
+            (tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order, node_params,
+             related_job_code)
         select ?, ?, 'node-' || item, 'Node ' || item,
-            case when item = 1 then 'START' when item = 150 then 'END' else 'GATEWAY' end,
-            item, '{"joinMode":"ALL"}'::jsonb
+            case when item = 1 then 'START' when item = 150 then 'END' when item = 2 then 'JOB' else 'GATEWAY' end,
+            item, '{"joinMode":"ALL"}'::jsonb,
+            case when item = 2 then 'job-node-2' else null end
         from generate_series(1, 150) item
         """;
         String insertEdgesSql = """
@@ -176,7 +178,7 @@ class TenantConfigBundleCompletenessIntegrationTest extends AbstractIntegrationT
         jdbc.update(insertNodesSql, tenant, definitionId);
         jdbc.update(insertEdgesSql, tenant, definitionId, tenant, definitionId);
         String selectNodesSql = """
-        select node_code, node_type, node_params::text from batch.workflow_node
+        select node_code, node_type, node_params::text, related_job_code from batch.workflow_node
         where tenant_id = ? and workflow_definition_id = ?
         """;
         String selectEdgesSql = """
@@ -190,6 +192,7 @@ class TenantConfigBundleCompletenessIntegrationTest extends AbstractIntegrationT
                     node.setNodeCode(row.getString("node_code"));
                     node.setNodeType(row.getString("node_type"));
                     node.setNodeParams(row.getString("node_params"));
+                    node.setRelatedJobCode(row.getString("related_job_code"));
                     return node;
                 },
                 tenant,
