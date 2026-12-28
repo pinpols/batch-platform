@@ -89,7 +89,7 @@ public class JobDefinitionVersionService {
         JobDefinitionView job = requireJob(resolvedTenant, id);
         List<JobDefinitionVersionEntity> rows = versionMapper.listByJobDefinitionId(resolvedTenant, id);
         Integer currentVersion = toIntVersion(job.getVersion());
-        if (rows.isEmpty()) {
+        if (EmptyValues.isEmpty(rows)) {
             CanonicalizedConfig fallback = canonicalizer.fromEntity(job, extractExistingDependencyRules(job));
             return List.of(new JobDefinitionVersionSummaryResponse(
                     currentVersion,
@@ -172,7 +172,7 @@ public class JobDefinitionVersionService {
                 toVersion,
                 fromConfig.configHash(),
                 toConfig.configHash(),
-                differences.isEmpty(),
+                EmptyValues.isEmpty(differences),
                 differences);
     }
 
