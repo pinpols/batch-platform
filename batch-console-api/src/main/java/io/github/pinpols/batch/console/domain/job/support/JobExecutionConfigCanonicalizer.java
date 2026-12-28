@@ -66,6 +66,9 @@ public class JobExecutionConfigCanonicalizer {
     public record CanonicalizedConfig(JobExecutionConfigSnapshot snapshot, String canonicalJson, String configHash) {}
 
     public CanonicalizedConfig fromEntity(JobDefinitionEntity entity, List<JobDependencyRuleRequest> dependencyRules) {
+        String retryPolicy = Nullables.coalesce(trimOrNull(entity.getRetryPolicy()), "NONE");
+        String shardStrategy = Nullables.coalesce(trimOrNull(entity.getShardStrategy()), "NONE");
+        String executionMode = Nullables.coalesce(trimOrNull(entity.getExecutionMode()), "FULL");
         JobExecutionConfigSnapshot snapshot = new JobExecutionConfigSnapshot(
                 trimOrNull(entity.getJobType()),
                 trimOrNull(entity.getBizType()),
@@ -73,11 +76,11 @@ public class JobExecutionConfigCanonicalizer {
                 trimOrNull(entity.getWorkerGroup()),
                 trimOrNull(entity.getWindowCode()),
                 Boolean.TRUE.equals(entity.getDagEnabled()),
-                Nullables.coalesce(trimOrNull(entity.getRetryPolicy()), "NONE"),
+                retryPolicy,
                 Nullables.coalesce(entity.getRetryMaxCount(), 0),
                 Nullables.coalesce(entity.getTimeoutSeconds(), 0),
-                Nullables.coalesce(trimOrNull(entity.getShardStrategy()), "NONE"),
-                Nullables.coalesce(trimOrNull(entity.getExecutionMode()), "FULL"),
+                shardStrategy,
+                executionMode,
                 trimOrNull(entity.getWatermarkField()),
                 trimOrNull(entity.getExecutionHandler()),
                 canonicalizeJsonOrNull(entity.getParamSchema()),
@@ -93,6 +96,9 @@ public class JobExecutionConfigCanonicalizer {
             List<JobDependencyRuleRequest> dependencyRules) {
         String effectiveDefaultParams =
                 param.isDefaultParamsSpecified() ? param.getDefaultParams() : existing.getDefaultParams();
+        String retryPolicy = Nullables.coalesce(trimOrNull(param.getRetryPolicy()), "NONE");
+        String shardStrategy = Nullables.coalesce(trimOrNull(param.getShardStrategy()), "NONE");
+        String executionMode = Nullables.coalesce(trimOrNull(param.getExecutionMode()), "FULL");
         JobExecutionConfigSnapshot snapshot = new JobExecutionConfigSnapshot(
                 trimOrNull(existing.getJobType()),
                 trimOrNull(existing.getBizType()),
@@ -100,11 +106,11 @@ public class JobExecutionConfigCanonicalizer {
                 trimOrNull(param.getWorkerGroup()),
                 trimOrNull(param.getWindowCode()),
                 Boolean.TRUE.equals(existing.getDagEnabled()),
-                Nullables.coalesce(trimOrNull(param.getRetryPolicy()), "NONE"),
+                retryPolicy,
                 Nullables.coalesce(param.getRetryMaxCount(), 0),
                 Nullables.coalesce(param.getTimeoutSeconds(), 0),
-                Nullables.coalesce(trimOrNull(param.getShardStrategy()), "NONE"),
-                Nullables.coalesce(trimOrNull(param.getExecutionMode()), "FULL"),
+                shardStrategy,
+                executionMode,
                 trimOrNull(param.getWatermarkField()),
                 trimOrNull(param.getExecutionHandler()),
                 canonicalizeJsonOrNull(param.getParamSchema()),
@@ -115,6 +121,9 @@ public class JobExecutionConfigCanonicalizer {
     }
 
     public CanonicalizedConfig fromSnapshot(JobExecutionConfigSnapshot raw) {
+        String retryPolicy = Nullables.coalesce(trimOrNull(raw.retryPolicy()), "NONE");
+        String shardStrategy = Nullables.coalesce(trimOrNull(raw.shardStrategy()), "NONE");
+        String executionMode = Nullables.coalesce(trimOrNull(raw.executionMode()), "FULL");
         JobExecutionConfigSnapshot normalized = new JobExecutionConfigSnapshot(
                 trimOrNull(raw.jobType()),
                 trimOrNull(raw.bizType()),
@@ -122,11 +131,11 @@ public class JobExecutionConfigCanonicalizer {
                 trimOrNull(raw.workerGroup()),
                 trimOrNull(raw.windowCode()),
                 Boolean.TRUE.equals(raw.dagEnabled()),
-                Nullables.coalesce(trimOrNull(raw.retryPolicy()), "NONE"),
+                retryPolicy,
                 Nullables.coalesce(raw.retryMaxCount(), 0),
                 Nullables.coalesce(raw.timeoutSeconds(), 0),
-                Nullables.coalesce(trimOrNull(raw.shardStrategy()), "NONE"),
-                Nullables.coalesce(trimOrNull(raw.executionMode()), "FULL"),
+                shardStrategy,
+                executionMode,
                 trimOrNull(raw.watermarkField()),
                 trimOrNull(raw.executionHandler()),
                 canonicalizeJsonOrNull(raw.paramSchema()),
@@ -152,24 +161,28 @@ public class JobExecutionConfigCanonicalizer {
                     }
                 }
             }
-            return new JobExecutionConfigSnapshot(
+            String retryPolicy = Nullables.coalesce(textOrNull(root, "retryPolicy"), "NONE");
+            String shardStrategy = Nullables.coalesce(textOrNull(root, "shardStrategy"), "NONE");
+            String executionMode = Nullables.coalesce(textOrNull(root, "executionMode"), "FULL");
+            JobExecutionConfigSnapshot snapshot = new JobExecutionConfigSnapshot(
                     textOrNull(root, "jobType"),
                     textOrNull(root, "bizType"),
                     textOrNull(root, "queueCode"),
                     textOrNull(root, "workerGroup"),
                     textOrNull(root, "windowCode"),
                     root.path("dagEnabled").asBoolean(false),
-                    Nullables.coalesce(textOrNull(root, "retryPolicy"), "NONE"),
+                    retryPolicy,
                     root.path("retryMaxCount").asInt(0),
                     root.path("timeoutSeconds").asInt(0),
-                    Nullables.coalesce(textOrNull(root, "shardStrategy"), "NONE"),
-                    Nullables.coalesce(textOrNull(root, "executionMode"), "FULL"),
+                    shardStrategy,
+                    executionMode,
                     textOrNull(root, "watermarkField"),
                     textOrNull(root, "executionHandler"),
                     paramSchema,
                     defaultParams,
                     root.path("priority").asInt(5),
                     rules);
+            return snapshot;
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Failed to process job execution config snapshot JSON", e);
         }
@@ -202,6 +215,7 @@ public class JobExecutionConfigCanonicalizer {
     }
 
     public JobExecutionConfigSnapshot maskedForDisplay(JobExecutionConfigSnapshot snapshot) {
+        String maskedDefaultParams = SecretMasking.maskSensitiveJson(snapshot.defaultParams());
         return new JobExecutionConfigSnapshot(
                 snapshot.jobType(),
                 snapshot.bizType(),
@@ -217,7 +231,7 @@ public class JobExecutionConfigCanonicalizer {
                 snapshot.watermarkField(),
                 snapshot.executionHandler(),
                 snapshot.paramSchema(),
-                SecretMasking.maskSensitiveJson(snapshot.defaultParams()),
+                maskedDefaultParams,
                 snapshot.priority(),
                 snapshot.dependencyRules());
     }

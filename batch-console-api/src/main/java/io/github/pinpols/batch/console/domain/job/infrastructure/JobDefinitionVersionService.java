@@ -91,7 +91,7 @@ public class JobDefinitionVersionService {
         Integer currentVersion = toIntVersion(job.getVersion());
         if (EmptyValues.isEmpty(rows)) {
             CanonicalizedConfig fallback = canonicalizer.fromEntity(job, extractExistingDependencyRules(job));
-            return List.of(new JobDefinitionVersionSummaryResponse(
+            JobDefinitionVersionSummaryResponse summary = new JobDefinitionVersionSummaryResponse(
                     currentVersion,
                     "BACKFILL",
                     null,
@@ -99,7 +99,8 @@ public class JobDefinitionVersionService {
                     fallback.configHash(),
                     job.getUpdatedBy(),
                     job.getUpdatedAt(),
-                    true));
+                    true);
+            return List.of(summary);
         }
         return rows.stream()
                 .map(row -> {
@@ -325,7 +326,9 @@ public class JobDefinitionVersionService {
     }
 
     private CanonicalizedConfig canonicalizeStored(JobDefinitionVersionEntity stored) {
-        return canonicalizer.fromSnapshot(canonicalizer.parseSnapshot(stored.getConfigSnapshot()));
+        String snapshotJson = stored.getConfigSnapshot();
+        JobExecutionConfigSnapshot snapshot = canonicalizer.parseSnapshot(snapshotJson);
+        return canonicalizer.fromSnapshot(snapshot);
     }
 
     private static int toIntVersion(Long version) {

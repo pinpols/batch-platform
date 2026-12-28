@@ -508,14 +508,16 @@ public class TenantConfigPackageExcelApplyService {
         JobMonitoringPolicyUpsertParam monitoringPolicy = monitoringPolicyBuilder.build();
         jobDefinitionMapper.upsertJobMonitoringPolicy(monitoringPolicy);
         CanonicalizedConfig canonical = versionRecorder.canonicalizeEntity(persistedJob, finalDependencyRules);
-        return new JobVersionChange(
+        int nextVersion = toIntVersion(persistedJob.getVersion());
+        JobVersionChange change = new JobVersionChange(
                 ctx.tenantId(),
                 persistedJob.getId(),
                 persistedJob.getJobCode(),
-                toIntVersion(persistedJob.getVersion()),
+                nextVersion,
                 canonical,
                 "Imported from Excel config package",
                 updatedBy);
+        return change;
     }
 
     private JobDefinitionEntity newJobEntity(Map<String, String> row, ApplyContext ctx, String jobCode) {
@@ -618,14 +620,16 @@ public class TenantConfigPackageExcelApplyService {
         if (!executionConfigChanged) {
             return null;
         }
-        return new JobVersionChange(
+        int nextVersion = toIntVersion(existing.getVersion()) + 1;
+        JobVersionChange change = new JobVersionChange(
                 ctx.tenantId(),
                 existing.getId(),
                 jobCode,
-                toIntVersion(existing.getVersion()) + 1,
+                nextVersion,
                 afterConfig,
                 "Imported from Excel config package",
                 operatorId);
+        return change;
     }
 
     private void updateDefaultParams(
