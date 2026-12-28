@@ -72,6 +72,8 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
 
     private static final String TENANT = "t1";
     private static final LocalDate BIZ_DATE = LocalDate.of(2026, 12, 25);
+    /** 共享租户 t1 的近期业务日会被后台开日/结算调度器收敛，快照校验使用不受调度影响的未来日期。 */
+    private static final LocalDate SNAPSHOT_BIZ_DATE = LocalDate.of(2099, 1, 15);
     /** CLAIM 收敛次数与间隔：partition lease CAS 被同 JVM 调度线程抢占时认领按设计回滚，需要重新认领。 */
     private static final int CLAIM_MAX_ATTEMPTS = 20;
 
@@ -373,7 +375,7 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
         """;
 
         WorkflowLaunchSeed seed = LaunchIntegrationFixture.prepareWorkflowLaunchWithWorker(
-                jdbcTemplate, TENANT, "IMPORT", "DEFAULT", TriggerType.API, BIZ_DATE);
+                jdbcTemplate, TENANT, "IMPORT", "DEFAULT", TriggerType.API, SNAPSHOT_BIZ_DATE);
         if (dryRun) {
             jdbcTemplate.update(updateTriggerRequestSql, TENANT, seed.requestId());
             jdbcTemplate.update(
@@ -388,7 +390,7 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
         LaunchRequest launchRequest = LaunchRequest.builder()
                 .tenantId(TENANT)
                 .workflowDefinitionId(seed.workflowDefinitionId())
-                .bizDate(BIZ_DATE)
+                .bizDate(SNAPSHOT_BIZ_DATE)
                 .triggerType(TriggerType.API)
                 .requestId(seed.requestId())
                 .traceId("trace-retry-" + seed.requestId())
