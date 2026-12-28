@@ -190,22 +190,40 @@ class DefaultWorkflowScheduleUpdateTest {
         verify(versionMapper, never()).insertVersionSnapshot(any());
     }
 
-    @DisplayName("调度依赖不得指向受管作业自身")
+    @DisplayName("方案 B：受管单作业托管壳禁止通过 updateSchedule 配置定时调度")
     @Test
-    void shouldScheduleCannotDependOnManagedJobItself() {
+    void shouldRejectScheduleUpdateForManagedSingleJobShell() {
         WorkflowDefinitionEntity current = definition(4, "MANUAL", null);
         current.setSingleJobDefinitionId(91L);
         WorkflowScheduleUpdateRequest request = scheduleRequest();
-        request.setDependsOnJobCode("managed_job");
         when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
         when(definitionMapper.selectById("tenant-a", 17L)).thenReturn(current);
-        when(jobDefinitionMapper.selectByUniqueKey("tenant-a", "managed_job"))
-                .thenReturn(jobDefinition(91L, "managed_job"));
 
-        assertThatThrownBy(() -> service.updateSchedule(17L, request, "operator"))
-                .isInstanceOf(BizException.class);
+        BizException thrown =
+                catchThrowableOfType(BizException.class, () -> service.updateSchedule(17L, request, "operator"));
 
+        assertThat(thrown).isNotNull();
+        assertThat(thrown.getCode()).isEqualTo(ResultCode.CONFLICT);
+        assertThat(thrown.getMessageKey()).isEqualTo("error.workflow.single_job_schedule_managed");
         verify(definitionMapper, never()).updateScheduleConfiguration(any(WorkflowScheduleUpdateParam.class));
+        verify(versionMapper, never()).insertVersionSnapshot(any());
+    }
+
+    @DisplayName("方案 B：受管单作业托管壳禁止通过 toggleScheduleEnabled 开启或变更定时开关")
+    @Test
+    void shouldRejectToggleScheduleForManagedSingleJobShell() {
+        WorkflowDefinitionEntity current = definition(4, "MANUAL", null);
+        current.setSingleJobDefinitionId(91L);
+        when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
+        when(definitionMapper.selectById("tenant-a", 17L)).thenReturn(current);
+
+        BizException thrown =
+                catchThrowableOfType(BizException.class, () -> service.toggleScheduleEnabled(17L, "tenant-a", true));
+
+        assertThat(thrown).isNotNull();
+        assertThat(thrown.getCode()).isEqualTo(ResultCode.CONFLICT);
+        assertThat(thrown.getMessageKey()).isEqualTo("error.workflow.single_job_schedule_managed");
+        verify(definitionMapper, never()).toggleScheduleEnabled("tenant-a", 17L, true);
     }
 
     @DisplayName("过时定义版本不得写入新快照")

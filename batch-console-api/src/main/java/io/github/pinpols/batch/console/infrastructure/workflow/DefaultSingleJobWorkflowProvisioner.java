@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
 
+import io.github.pinpols.batch.common.constants.CommonConstants;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.CodeNormalizer;
@@ -17,7 +18,6 @@ import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowNodeMapper;
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowEdgeUpsertParam;
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowNodeUpsertParam;
-import io.github.pinpols.batch.console.shared.schedule.ScheduleTriggerModes;
 
 /** 新导出和模板不再发布租户自有 Pipeline 配置。 */
 @Component
@@ -27,6 +27,7 @@ public class DefaultSingleJobWorkflowProvisioner {
     private static final String START = "START";
     private static final String JOB = "JOB";
     private static final String END = "END";
+    private static final String MANUAL = "MANUAL";
     public static final String DEFAULT_CALENDAR_CODE = "default_calendar";
 
     private final WorkflowDefinitionMapper workflowDefinitionMapper;
@@ -53,19 +54,20 @@ public class DefaultSingleJobWorkflowProvisioner {
     private WorkflowDefinitionEntity buildManagedWorkflow(JobDefinitionEntity job) {
         WorkflowDefinitionEntity workflow = new WorkflowDefinitionEntity();
         workflow.setTenantId(job.getTenantId());
-        workflow.setWorkflowCode("JOB-WF-" + job.getId());
+        workflow.setWorkflowCode(resolveManagedWorkflowCode(job.getTenantId(), job.getId()));
         workflow.setWorkflowName(job.getJobCode() + " 单作业工作流");
         workflow.setWorkflowType("DAG");
         workflow.setVersion(1);
         workflow.setEnabled(Boolean.TRUE);
         workflow.setDescription("System-managed single-job workflow for " + job.getJobCode());
         workflow.setSingleJobDefinitionId(job.getId());
+        // 方案 B（纯工作流持有调度）：内部托管壳仅用于手工触发单作业，固定 MANUAL 且关闭定时调度，不继承 Job 调度字段。
         workflow.setScheduleEnabled(Boolean.FALSE);
-        workflow.setScheduleType(job.getScheduleType());
-        workflow.setScheduleExpr(job.getScheduleExpr());
-        workflow.setTimezone(job.getTimezone());
-        // 作业上的触发模式可能与调度类型不兼容（如 CRON + MANUAL），照抄会让工作流显示为定时却永不触发
-        workflow.setTriggerMode(ScheduleTriggerModes.resolve(job.getScheduleType(), job.getTriggerMode()));
+        workflow.setScheduleType(MANUAL);
+        workflow.setScheduleExpr(null);
+        workflow.setTimezone(
+                EmptyValues.hasText(job.getTimezone()) ? job.getTimezone() : CommonConstants.DEFAULT_TIMEZONE_ID);
+        workflow.setTriggerMode(MANUAL);
         String calendarCode = CodeNormalizer.toConfigFormOrNull(job.getCalendarCode());
         if (!EmptyValues.hasText(calendarCode)) {
             calendarCode = DEFAULT_CALENDAR_CODE;
@@ -76,8 +78,26 @@ public class DefaultSingleJobWorkflowProvisioner {
             throw BizException.of(ResultCode.NOT_FOUND, "error.workflow.calendar_not_found", calendarCode);
         }
         workflow.setCalendarCode(calendarCode);
-        workflow.setDependsOnJobCode(job.getDependsOnJobCode());
+        workflow.setDependsOnJobCode(null);
         return workflow;
+    }
+
+    private String resolveManagedWorkflowCode(String tenantId, Long jobId) {
+        String primaryCode = "JOB-WF-" + jobId;
+        if (workflowDefinitionMapper.selectLatestByCode(tenantId, primaryCode) == null) {
+            return primaryCode;
+        }
+        String fallbackBase = "JOB-SHELL-" + jobId;
+        if (workflowDefinitionMapper.selectLatestByCode(tenantId, fallbackBase) == null) {
+            return fallbackBase;
+        }
+        int suffix = 2;
+        String candidate = fallbackBase + "-" + suffix;
+        while (workflowDefinitionMapper.selectLatestByCode(tenantId, candidate) != null) {
+            suffix++;
+            candidate = fallbackBase + "-" + suffix;
+        }
+        return candidate;
     }
 
     private void upsertNode(JobDefinitionEntity job, Long workflowId, String nodeType, int nodeOrder) {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -133,6 +134,37 @@ class ConsoleWorkflowQueryServiceTopologyTest {
         assertThat(query.getValue().tenantId()).isEqualTo("tenant-a");
         assertThat(query.getValue().relatedJobCode()).isEqualTo("IMPORT_ORDERS");
         assertThat(query.getValue().singleJobWorkflow()).isTrue();
+        assertThat(query.getValue().excludeSystemShell()).isNull();
+    }
+
+    @Test
+    @DisplayName("工作流列表未显式指定单作业过滤时默认排除内部托管壳，显式 false 时放行")
+    void shouldDefaultExcludeSystemShellUnlessExplicitlyDisabled() {
+        WorkflowDefinitionMapper definitionMapper = mock(WorkflowDefinitionMapper.class);
+        ConsoleWorkflowQueryMappers mappers = new ConsoleWorkflowQueryMappers(
+                definitionMapper,
+                mock(WorkflowNodeMapper.class),
+                mock(WorkflowEdgeMapper.class),
+                mock(WorkflowRunMapper.class),
+                mock(WorkflowNodeRunMapper.class));
+        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
+                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+        when(definitionMapper.selectByQuery(any())).thenReturn(List.of());
+        when(definitionMapper.countByQuery(any())).thenReturn(0L);
+
+        WorkflowDefinitionQueryRequest defaultRequest = new WorkflowDefinitionQueryRequest();
+        defaultRequest.setTenantId("tenant-a");
+        service.workflowDefinitions(defaultRequest);
+
+        WorkflowDefinitionQueryRequest includeShellRequest = new WorkflowDefinitionQueryRequest();
+        includeShellRequest.setTenantId("tenant-a");
+        includeShellRequest.setExcludeSystemShell(Boolean.FALSE);
+        service.workflowDefinitions(includeShellRequest);
+
+        ArgumentCaptor<WorkflowDefinitionQuery> captor = ArgumentCaptor.forClass(WorkflowDefinitionQuery.class);
+        verify(definitionMapper, times(2)).selectByQuery(captor.capture());
+        assertThat(captor.getAllValues().get(0).excludeSystemShell()).isTrue();
+        assertThat(captor.getAllValues().get(1).excludeSystemShell()).isFalse();
     }
 
     @Test

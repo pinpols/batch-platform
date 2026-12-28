@@ -64,8 +64,8 @@ class DefaultSingleJobWorkflowProvisionerTest {
     }
 
     @Test
-    @DisplayName("Job 的触发模式与调度类型不兼容时，受管 Workflow 按调度类型取触发模式")
-    void shouldResolveIncompatibleTriggerModeFromScheduleType() {
+    @DisplayName("方案 B：即使 Job 配置了 CRON 调度与依赖，受管托管壳仍固定为纯 MANUAL 且关闭定时")
+    void shouldAlwaysProvisionManagedShellAsManualAndUnscheduled() {
         WorkflowDefinitionMapper definitionMapper = Mockito.mock(WorkflowDefinitionMapper.class);
         BusinessCalendarMapper businessCalendarMapper = Mockito.mock(BusinessCalendarMapper.class);
         WorkflowNodeMapper nodeMapper = Mockito.mock(WorkflowNodeMapper.class);
@@ -82,17 +82,51 @@ class DefaultSingleJobWorkflowProvisionerTest {
         job.setJobName("Import Orders");
         job.setScheduleType("CRON");
         job.setScheduleExpr("0 0 2 * * ?");
-        job.setTriggerMode("MANUAL");
+        job.setTriggerMode("SCHEDULED");
         job.setTimezone("Asia/Tokyo");
+        job.setDependsOnJobCode("UPSTREAM_JOB");
 
         provisioner.provision(job);
 
         ArgumentCaptor<WorkflowDefinitionEntity> workflow = ArgumentCaptor.forClass(WorkflowDefinitionEntity.class);
         verify(definitionMapper).insert(workflow.capture());
-        // CRON + MANUAL 不会被调度器注册，受管 Workflow 必须落成调度器可识别的 SCHEDULED
-        assertThat(workflow.getValue().getScheduleType()).isEqualTo("CRON");
-        assertThat(workflow.getValue().getTriggerMode()).isEqualTo("SCHEDULED");
+        assertThat(workflow.getValue().getWorkflowCode()).isEqualTo("JOB-WF-17");
+        assertThat(workflow.getValue().getScheduleType()).isEqualTo("MANUAL");
+        assertThat(workflow.getValue().getScheduleExpr()).isNull();
+        assertThat(workflow.getValue().getTriggerMode()).isEqualTo("MANUAL");
         assertThat(workflow.getValue().getTimezone()).isEqualTo("Asia/Tokyo");
+        assertThat(workflow.getValue().getScheduleEnabled()).isFalse();
+        assertThat(workflow.getValue().getDependsOnJobCode()).isNull();
+    }
+
+    @Test
+    @DisplayName("原 JOB-WF-id 编码已被升格工作流占用时，新托管壳自动回退为 JOB-SHELL-id")
+    void shouldFallbackToShellCodeWhenPrimaryWorkflowCodeIsOccupied() {
+        WorkflowDefinitionMapper definitionMapper = Mockito.mock(WorkflowDefinitionMapper.class);
+        BusinessCalendarMapper businessCalendarMapper = Mockito.mock(BusinessCalendarMapper.class);
+        WorkflowNodeMapper nodeMapper = Mockito.mock(WorkflowNodeMapper.class);
+        WorkflowEdgeMapper edgeMapper = Mockito.mock(WorkflowEdgeMapper.class);
+        DefaultSingleJobWorkflowProvisioner provisioner = new DefaultSingleJobWorkflowProvisioner(
+                definitionMapper, businessCalendarMapper, nodeMapper, edgeMapper);
+        when(businessCalendarMapper.selectActiveByTenantAndCalendarCode("tenant-a", "default_calendar"))
+                .thenReturn(
+                        new ActiveCalendarRow(1L, "tenant-a", "default_calendar", null, null, null, null, null, null));
+        WorkflowDefinitionEntity promoted = new WorkflowDefinitionEntity();
+        promoted.setId(99L);
+        promoted.setWorkflowCode("JOB-WF-17");
+        when(definitionMapper.selectLatestByCode("tenant-a", "JOB-WF-17")).thenReturn(promoted);
+        JobDefinitionEntity job = new JobDefinitionEntity();
+        job.setTenantId("tenant-a");
+        job.setId(17L);
+        job.setJobCode("IMPORT_ORDERS");
+        job.setJobName("Import Orders");
+
+        provisioner.provision(job);
+
+        ArgumentCaptor<WorkflowDefinitionEntity> workflow = ArgumentCaptor.forClass(WorkflowDefinitionEntity.class);
+        verify(definitionMapper).insert(workflow.capture());
+        assertThat(workflow.getValue().getWorkflowCode()).isEqualTo("JOB-SHELL-17");
+        assertThat(workflow.getValue().getScheduleType()).isEqualTo("MANUAL");
         assertThat(workflow.getValue().getScheduleEnabled()).isFalse();
     }
 

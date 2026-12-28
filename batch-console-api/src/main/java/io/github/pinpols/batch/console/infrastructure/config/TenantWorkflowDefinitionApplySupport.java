@@ -162,6 +162,14 @@ final class TenantWorkflowDefinitionApplySupport {
         param.setDependsOnJobCode(spec.getDependsOnJobCode());
         param.setCreatedBy(operator);
         param.setUpdatedBy(operator);
+        if (singleJobDefinitionId != null
+                && (Boolean.TRUE.equals(param.getScheduleEnabled())
+                        || !"MANUAL".equalsIgnoreCase(scheduleType)
+                        || !"MANUAL".equalsIgnoreCase(resolvedTriggerMode)
+                        || EmptyValues.hasText(param.getScheduleExpr())
+                        || EmptyValues.hasText(param.getDependsOnJobCode()))) {
+            throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
+        }
         return scheduleType;
     }
 

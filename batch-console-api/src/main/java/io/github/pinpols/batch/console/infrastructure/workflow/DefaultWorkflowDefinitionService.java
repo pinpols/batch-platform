@@ -295,6 +295,7 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
         assertManagedSingleJobGraph(resolvedTenant, def, body);
         String previousCalendarCode = def.getCalendarCode();
         applyScheduleConfiguration(def, body, def);
+        assertManagedSingleJobScheduleUnscheduled(def);
         String validatedCalendarCode = validateCalendarReference(resolvedTenant, def.getCalendarCode());
         def.setCalendarCode(validatedCalendarCode);
         rejectCalendarChangeWithExpectations(resolvedTenant, id, previousCalendarCode, def.getCalendarCode());
@@ -337,6 +338,13 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
     @Transactional
     public void toggleScheduleEnabled(Long id, String tenantId, Boolean scheduleEnabled) {
         String resolvedTenant = tenantGuard.resolveTenant(tenantId);
+        WorkflowDefinitionEntity current = definitionMapper.selectById(resolvedTenant, id);
+        if (current == null) {
+            throw BizException.of(ResultCode.NOT_FOUND, "error.workflow.not_found", id);
+        }
+        if (current.getSingleJobDefinitionId() != null) {
+            throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
+        }
         if (Boolean.TRUE.equals(scheduleEnabled)) {
             requireSavedJobReferences(resolvedTenant, id);
         }
@@ -344,10 +352,7 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
         if (rows == 0) {
             throw BizException.of(ResultCode.NOT_FOUND, "error.workflow.not_found", id);
         }
-        WorkflowDefinitionEntity def = definitionMapper.selectById(resolvedTenant, id);
-        if (def != null) {
-            cacheInvalidationService.evictWorkflowDefinition(resolvedTenant, def.getWorkflowCode());
-        }
+        cacheInvalidationService.evictWorkflowDefinition(resolvedTenant, current.getWorkflowCode());
         publishRefresh(resolvedTenant, "workflow-schedule-toggled");
     }
 
@@ -358,6 +363,9 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
         String resolvedTenant = tenantGuard.resolveTenant(request.getTenantId());
         WorkflowDefinitionEntity loadedDefinition = definitionMapper.selectById(resolvedTenant, id);
         WorkflowDefinitionEntity current = Preconditions.requireFound(loadedDefinition, ERR_WORKFLOW_NOT_FOUND + id);
+        if (current.getSingleJobDefinitionId() != null) {
+            throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
+        }
         if (Boolean.TRUE.equals(current.getEnabled())) {
             requireSavedJobReferences(resolvedTenant, id);
         }
@@ -642,6 +650,21 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
             return false;
         }
         return !Boolean.FALSE.equals(node.getEnabled());
+    }
+
+    private static void assertManagedSingleJobScheduleUnscheduled(WorkflowDefinitionEntity definition) {
+        if (definition.getSingleJobDefinitionId() == null) {
+            return;
+        }
+        boolean nonManualScheduleType = EmptyValues.hasText(definition.getScheduleType())
+                && !"MANUAL".equalsIgnoreCase(definition.getScheduleType());
+        boolean nonManualTriggerMode = EmptyValues.hasText(definition.getTriggerMode())
+                && !"MANUAL".equalsIgnoreCase(definition.getTriggerMode());
+        boolean hasScheduleExpr = EmptyValues.hasText(definition.getScheduleExpr());
+        boolean hasDependsOnJob = EmptyValues.hasText(definition.getDependsOnJobCode());
+        if (nonManualScheduleType || nonManualTriggerMode || hasScheduleExpr || hasDependsOnJob) {
+            throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
+        }
     }
 
     private static BizException managedGraphConflict() {
