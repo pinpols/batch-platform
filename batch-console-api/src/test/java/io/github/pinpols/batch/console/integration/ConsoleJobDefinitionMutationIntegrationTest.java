@@ -576,9 +576,10 @@ class ConsoleJobDefinitionMutationIntegrationTest extends AbstractMutationIntegr
                 .isOk();
 
         Map<String, Object> updated = jdbcTemplate.queryForMap(selectJobNameSql, id);
+        // 名称属于非执行属性，不递增执行配置版本号。
         assertThat(updated)
                 .containsEntry("job_name", "updated name")
-                .containsEntry("version", initialVersion + 1)
+                .containsEntry("version", initialVersion)
                 .containsEntry("enabled", initialEnabled);
 
         client.patch()
@@ -591,7 +592,8 @@ class ConsoleJobDefinitionMutationIntegrationTest extends AbstractMutationIntegr
                 .isOk();
 
         Map<String, Object> toggled = jdbcTemplate.queryForMap(selectVersionSql, id);
-        assertThat(toggled).containsEntry("version", initialVersion + 2).containsEntry("enabled", false);
+        // 纯启停不递增执行配置版本号。
+        assertThat(toggled).containsEntry("version", initialVersion).containsEntry("enabled", false);
 
         // 清理
         deleteJobDefinitions("job_code = ?", jobCode);

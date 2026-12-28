@@ -106,7 +106,7 @@ flowchart LR
 |---|---|
 | `tenant` | 平台租户主数据和隔离根标识 |
 | `job_definition` | 可复用作业类型、队列、Worker组、执行策略与类型化参数；顶层日程归Workflow |
-| `job_definition_version` | [V405](../../db/migration/V405__create_job_definition_version.sql) 作业定义不可变执行配置版本快照表，仅执行核心字段发生规范化变更或追加式回滚时写入，支持版本历史查询、字段级对比与安全回滚 |
+| `job_definition_version` | [V405](../../db/migration/V406__create_job_definition_version.sql) 作业定义不可变执行配置版本快照表，仅执行核心字段发生规范化变更或追加式回滚时写入，支持版本历史查询、字段级对比与安全回滚 |
 | `job_dependency` | 规范化的作业依赖边及 `biz_date_alignment`；V298以 `(tenant_id,upstream_job_code)` NO ACTION FK保护上游定义存在和租户边界，下游定义仍按从属关系级联删除；应用校验依赖环。支持 `SAME_DAY` 与 `PREVIOUS_BIZ_DAY`（使用下游作业日历的假日和工作日覆盖，并在等待快照固定解析日期；未配置日历时按周一至周五兼容）；旧 `depends_on_job_code` 仍作为投影 |
 | `job_monitoring_policy` | 租户作业监控阈值；V299以 `(tenant_id,job_definition_id)` 复合 FK绑定同租户 Job，保持 Job 删除时策略级联清理 |
 | `job_dependency_waiting_launch` | 作业上游未就绪时持久化原始 LaunchRequest、业务日和依赖规则快照；租户 RLS 下由 Orchestrator reconciler 重放；V294以`(tenant_id,request_id)`外键绑定原请求、删除NO ACTION，终态等待须显式先清 |

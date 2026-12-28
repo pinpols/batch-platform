@@ -44,8 +44,24 @@
         )
     </insert>
 
+    <sql id="jobDefinitionVersionColumns">
+        id,
+        tenant_id,
+        job_definition_id,
+        job_code,
+        version,
+        config_hash,
+        config_snapshot,
+        change_type,
+        source_version,
+        change_reason,
+        saved_by,
+        saved_at
+    </sql>
+
     <select id="listByJobDefinitionId" resultMap="JobDefinitionVersionResultMap">
-        select *
+        select
+        <include refid="jobDefinitionVersionColumns"/>
         from batch.job_definition_version
         where tenant_id = #{tenantId}
           and job_definition_id = #{jobDefinitionId}
@@ -53,7 +69,8 @@
     </select>
 
     <select id="findByJobDefinitionIdAndVersion" resultMap="JobDefinitionVersionResultMap">
-        select *
+        select
+        <include refid="jobDefinitionVersionColumns"/>
         from batch.job_definition_version
         where tenant_id = #{tenantId}
           and job_definition_id = #{jobDefinitionId}

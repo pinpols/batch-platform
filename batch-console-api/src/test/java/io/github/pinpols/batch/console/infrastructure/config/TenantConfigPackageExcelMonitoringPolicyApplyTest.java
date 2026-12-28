@@ -40,12 +40,15 @@ import io.github.pinpols.batch.console.domain.file.mapper.FileTemplateConfigMapp
 import io.github.pinpols.batch.console.domain.file.param.FileChannelConfigUpsertParam;
 import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryView;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
 import io.github.pinpols.batch.console.domain.job.mapper.BatchWindowMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.BusinessCalendarMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.CalendarHolidayMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionVersionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.param.JobMonitoringPolicyUpsertParam;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.ops.mapper.ResourceQueueMapper;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowDefinitionEntity;
@@ -115,6 +118,9 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
     @Mock
     private ConsoleConfigCacheInvalidationService cacheInvalidationService;
 
+    @Mock
+    private JobDefinitionVersionMapper jobDefinitionVersionMapper;
+
     private TenantConfigPackageExcelApplyService service;
 
     @BeforeEach
@@ -139,7 +145,8 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
                 workflowNodeMapper,
                 workflowEdgeMapper,
                 workflowWriteSupport,
-                cacheInvalidationService);
+                cacheInvalidationService,
+                new JobDefinitionVersionRecorder(jobDefinitionVersionMapper, new JobExecutionConfigCanonicalizer()));
     }
 
     @Test

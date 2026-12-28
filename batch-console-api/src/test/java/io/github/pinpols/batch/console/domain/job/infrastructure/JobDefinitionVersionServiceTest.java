@@ -63,6 +63,7 @@ class JobDefinitionVersionServiceTest {
         service = new JobDefinitionVersionService(
                 jobDefinitionMapper,
                 versionMapper,
+                new JobDefinitionVersionRecorder(versionMapper, canonicalizer),
                 canonicalizer,
                 dependencyRuleWriter,
                 resourceAssignmentGuard,

@@ -1,7 +1,12 @@
 package io.github.pinpols.batch.console.domain.job.infrastructure;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +28,7 @@ import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionVersionEnt
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionVersionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
+import io.github.pinpols.batch.console.domain.job.support.JobDependencyRules;
 import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
 import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.CanonicalizedConfig;
 import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.JobExecutionConfigSnapshot;
@@ -41,9 +47,13 @@ public class JobDefinitionVersionService {
     public static final String CHANGE_TYPE_CREATE = "CREATE";
     public static final String CHANGE_TYPE_UPDATE = "UPDATE";
     public static final String CHANGE_TYPE_ROLLBACK = "ROLLBACK";
+    public static final String CHANGE_TYPE_IMPORT = "IMPORT";
+
+    private static final String INVALID_ARGUMENT_KEY = "error.common.invalid_argument";
 
     private final JobDefinitionMapper jobDefinitionMapper;
     private final JobDefinitionVersionMapper versionMapper;
+    private final JobDefinitionVersionRecorder versionRecorder;
     private final JobExecutionConfigCanonicalizer canonicalizer;
     private final JobDependencyRuleWriter dependencyRuleWriter;
     private final JobResourceAssignmentGuard resourceAssignmentGuard;
@@ -61,18 +71,16 @@ public class JobDefinitionVersionService {
             Integer sourceVersion,
             String changeReason,
             String savedBy) {
-        JobDefinitionVersionEntity entity = new JobDefinitionVersionEntity();
-        entity.setTenantId(tenantId);
-        entity.setJobDefinitionId(jobDefinitionId);
-        entity.setJobCode(jobCode);
-        entity.setVersion(version);
-        entity.setConfigHash(canonicalized.configHash());
-        entity.setConfigSnapshot(canonicalized.canonicalJson());
-        entity.setChangeType(changeType);
-        entity.setSourceVersion(sourceVersion);
-        entity.setChangeReason(EmptyValues.hasText(changeReason) ? changeReason.trim() : null);
-        entity.setSavedBy(savedBy);
-        versionMapper.insertVersionSnapshot(entity);
+        versionRecorder.recordSnapshot(
+                tenantId,
+                jobDefinitionId,
+                jobCode,
+                version,
+                canonicalized,
+                changeType,
+                sourceVersion,
+                changeReason,
+                savedBy);
     }
 
     @Transactional(readOnly = true)
@@ -94,15 +102,18 @@ public class JobDefinitionVersionService {
                     true));
         }
         return rows.stream()
-                .map(row -> new JobDefinitionVersionSummaryResponse(
-                        row.getVersion(),
-                        row.getChangeType(),
-                        row.getSourceVersion(),
-                        row.getChangeReason(),
-                        row.getConfigHash(),
-                        row.getSavedBy(),
-                        row.getSavedAt(),
-                        row.getVersion().equals(currentVersion)))
+                .map(row -> {
+                    CanonicalizedConfig canonical = canonicalizeStored(row);
+                    return new JobDefinitionVersionSummaryResponse(
+                            row.getVersion(),
+                            row.getChangeType(),
+                            row.getSourceVersion(),
+                            row.getChangeReason(),
+                            canonical.configHash(),
+                            row.getSavedBy(),
+                            row.getSavedAt(),
+                            row.getVersion().equals(currentVersion));
+                })
                 .toList();
     }
 
@@ -130,15 +141,15 @@ public class JobDefinitionVersionService {
             }
             throw BizException.of(ResultCode.NOT_FOUND, "error.job.version_not_found", id, version);
         }
-        JobExecutionConfigSnapshot parsed = canonicalizer.parseSnapshot(stored.getConfigSnapshot());
-        JobExecutionConfigSnapshot masked = canonicalizer.maskedForDisplay(parsed);
+        CanonicalizedConfig canonical = canonicalizeStored(stored);
+        JobExecutionConfigSnapshot masked = canonicalizer.maskedForDisplay(canonical.snapshot());
         return toDetailResponse(
                 job,
                 stored.getVersion(),
                 stored.getChangeType(),
                 stored.getSourceVersion(),
                 stored.getChangeReason(),
-                stored.getConfigHash(),
+                canonical.configHash(),
                 stored.getSavedBy(),
                 stored.getSavedAt(),
                 stored.getVersion().equals(currentVersion),
@@ -266,16 +277,39 @@ public class JobDefinitionVersionService {
         if (EmptyValues.isEmpty(rules)) {
             return;
         }
-        for (JobDependencyRuleRequest rule : rules) {
-            String upstreamCode = rule.upstreamJobCode();
-            if (jobCode.equals(upstreamCode)) {
-                throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.job.self_dependency_not_allowed");
-            }
-            JobDefinitionView upstream = jobDefinitionMapper.selectByUniqueKey(tenantId, upstreamCode);
-            if (upstream == null) {
-                throw BizException.of(ResultCode.NOT_FOUND, "error.job.upstream_not_found", upstreamCode);
+        jobDefinitionMapper.lockDependencyGraph(tenantId);
+        Map<String, Set<String>> graph = new HashMap<>();
+        for (JobDefinitionMapper.JobDependencyEdge edge : jobDefinitionMapper.selectAllDependencies(tenantId)) {
+            if (!jobCode.equals(edge.downstreamJobCode())) {
+                graph.computeIfAbsent(edge.downstreamJobCode(), ignored -> new LinkedHashSet<>())
+                        .add(edge.upstreamJobCode());
             }
         }
+        for (JobDependencyRuleRequest rule : rules) {
+            String upstreamCode = rule.upstreamJobCode();
+            boolean dependencyIsInvalid = jobCode.equals(upstreamCode)
+                    || jobDefinitionMapper.selectByUniqueKey(tenantId, upstreamCode) == null
+                    || reachesDependency(graph, upstreamCode, jobCode, new HashSet<>());
+            if (dependencyIsInvalid) {
+                throw BizException.of(ResultCode.INVALID_ARGUMENT, INVALID_ARGUMENT_KEY);
+            }
+        }
+    }
+
+    private static boolean reachesDependency(
+            Map<String, Set<String>> graph, String current, String target, Set<String> visited) {
+        if (current.equals(target)) {
+            return true;
+        }
+        if (!visited.add(current)) {
+            return false;
+        }
+        for (String upstream : graph.getOrDefault(current, Set.of())) {
+            if (reachesDependency(graph, upstream, target, visited)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private CanonicalizedConfig loadCanonicalizedVersion(String tenantId, JobDefinitionView job, Integer version) {
@@ -287,6 +321,10 @@ public class JobDefinitionVersionService {
             }
             throw BizException.of(ResultCode.NOT_FOUND, "error.job.version_not_found", job.getId(), version);
         }
+        return canonicalizeStored(stored);
+    }
+
+    private CanonicalizedConfig canonicalizeStored(JobDefinitionVersionEntity stored) {
         return canonicalizer.fromSnapshot(canonicalizer.parseSnapshot(stored.getConfigSnapshot()));
     }
 
@@ -300,10 +338,7 @@ public class JobDefinitionVersionService {
     }
 
     private List<JobDependencyRuleRequest> extractExistingDependencyRules(JobDefinitionView job) {
-        if (!EmptyValues.hasText(job.getDependsOnJobCode())) {
-            return List.of();
-        }
-        return List.of(new JobDependencyRuleRequest(job.getDependsOnJobCode().trim(), "SAME_DAY"));
+        return JobDependencyRules.existingRules(job);
     }
 
     private static JobDefinitionVersionDetailResponse toDetailResponse(

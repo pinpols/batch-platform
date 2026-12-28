@@ -96,7 +96,10 @@ SELECT jd.tenant_id,
                              FROM batch.job_dependency jdep
                             WHERE jdep.tenant_id = jd.tenant_id
                               AND jdep.downstream_job_code = jd.job_code
-                       ), '[]'::jsonb)
+                       ), CASE WHEN jd.depends_on_job_code IS NULL THEN '[]'::jsonb
+                               ELSE jsonb_build_array(jsonb_build_object(
+                                   'upstreamJobCode', jd.depends_on_job_code,
+                                   'bizDateAlignment', 'SAME_DAY')) END)
                    )::text,
                    'UTF8'
                )
@@ -130,11 +133,21 @@ SELECT jd.tenant_id,
                  FROM batch.job_dependency jdep
                 WHERE jdep.tenant_id = jd.tenant_id
                   AND jdep.downstream_job_code = jd.job_code
-           ), '[]'::jsonb)
+           ), CASE WHEN jd.depends_on_job_code IS NULL THEN '[]'::jsonb
+                   ELSE jsonb_build_array(jsonb_build_object(
+                       'upstreamJobCode', jd.depends_on_job_code,
+                       'bizDateAlignment', 'SAME_DAY')) END)
        ),
        'BACKFILL',
-       'Initial baseline version snapshot backfilled by V405',
+       'Initial baseline version snapshot backfilled by V406',
        COALESCE(jd.updated_by, jd.created_by, 'system'),
        COALESCE(jd.updated_at, jd.created_at, CURRENT_TIMESTAMP)
   FROM batch.job_definition jd
 ON CONFLICT (tenant_id, job_definition_id, version) DO NOTHING;
+
+-- 先完成存量基线回填，再启用强制 RLS，避免迁移账号回填时受当前租户上下文限制。
+ALTER TABLE batch.job_definition_version ENABLE ROW LEVEL SECURITY;
+ALTER TABLE batch.job_definition_version FORCE ROW LEVEL SECURITY;
+CREATE POLICY job_definition_version_tenant_isolation ON batch.job_definition_version
+    USING (tenant_id = current_setting('app.tenant_id', true))
+    WITH CHECK (tenant_id = current_setting('app.tenant_id', true));

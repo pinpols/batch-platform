@@ -40,6 +40,7 @@ import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.param.JobMonitoringPolicyUpsertParam;
 import io.github.pinpols.batch.console.domain.job.support.BuiltinTaskTypeGuard;
+import io.github.pinpols.batch.console.domain.job.support.JobDependencyRules;
 import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
 import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.CanonicalizedConfig;
 import io.github.pinpols.batch.console.domain.job.support.JobResourceAssignmentGuard;
@@ -793,10 +794,7 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
     }
 
     private static List<JobDependencyRuleRequest> resolveExistingDependencyRules(JobDefinitionView entity) {
-        List<JobDependencyRuleResponse> existingDependencyRules = resolveExistingDependencyResponses(entity);
-        return existingDependencyRules.stream()
-                .map(rule -> new JobDependencyRuleRequest(rule.upstreamJobCode(), rule.bizDateAlignment()))
-                .toList();
+        return JobDependencyRules.existingRules(entity);
     }
 
     private static List<JobDependencyRuleResponse> resolveExistingDependencyResponses(JobDefinitionView entity) {

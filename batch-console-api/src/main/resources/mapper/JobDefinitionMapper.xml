@@ -499,11 +499,11 @@
         where tenant_id = #{tenantId} and id = #{sourceId}
     </insert>
 
+    <!-- 复制流程内的路由清理属于新作业的创建期归一化，不生成额外的中间版本号。 -->
     <update id="clearPhysicalResourceAssignment">
         update batch.job_definition
         set queue_code = null,
             worker_group = null,
-            version = version + 1,
             updated_by = #{updatedBy},
             updated_at = current_timestamp
         where tenant_id = #{tenantId}

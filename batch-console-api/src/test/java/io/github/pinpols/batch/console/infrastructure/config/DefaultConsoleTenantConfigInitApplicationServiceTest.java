@@ -51,11 +51,14 @@ import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryVi
 import io.github.pinpols.batch.console.domain.file.view.FileTemplateConfigQueryView;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
 import io.github.pinpols.batch.console.domain.job.mapper.BatchWindowMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.BusinessCalendarMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.CalendarHolidayMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionVersionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.notification.mapper.AlertRoutingConfigMapper;
 import io.github.pinpols.batch.console.domain.ops.mapper.ResourceQueueMapper;
@@ -151,6 +154,9 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
     @Mock
     private ConfigBatchOperationMapper operationMapper;
 
+    @Mock
+    private JobDefinitionVersionMapper jobDefinitionVersionMapper;
+
     private DefaultConsoleTenantConfigInitApplicationService service;
 
     @BeforeEach
@@ -161,8 +167,11 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
         WorkflowDefinitionWriteSupport snapshots = new WorkflowDefinitionWriteSupport(
                 workflowNodeMapper, workflowEdgeMapper, workflowDefinitionVersionMapper, new ObjectMapper());
         WorkflowDefinitionDagInspector inspector = new WorkflowDefinitionDagInspector(jobDefinitionMapper);
-        TenantJobDefinitionApplySupport jobs =
-                new TenantJobDefinitionApplySupport(jobDefinitionMapper, defaults, singleJobWorkflowProvisioner);
+        TenantJobDefinitionApplySupport jobs = new TenantJobDefinitionApplySupport(
+                jobDefinitionMapper,
+                defaults,
+                singleJobWorkflowProvisioner,
+                new JobDefinitionVersionRecorder(jobDefinitionVersionMapper, new JobExecutionConfigCanonicalizer()));
         TenantWorkflowDefinitionApplySupport workflows =
                 new TenantWorkflowDefinitionApplySupport(definitions, snapshots, inspector);
         PlatformTransactionManager manager = new PlatformTransactionManager() {

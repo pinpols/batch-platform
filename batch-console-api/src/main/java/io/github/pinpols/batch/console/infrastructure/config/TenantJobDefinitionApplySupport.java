@@ -28,9 +28,13 @@ import io.github.pinpols.batch.console.application.contract.request.config.Tenan
 import io.github.pinpols.batch.console.config.JobMonitoringDefaultsProperties;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionService;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.param.JobMonitoringPolicyUpsertParam;
+import io.github.pinpols.batch.console.domain.job.support.JobDependencyRules;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.CanonicalizedConfig;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.infrastructure.workflow.DefaultSingleJobWorkflowProvisioner;
 
@@ -55,6 +59,7 @@ final class TenantJobDefinitionApplySupport {
     private final JobDefinitionMapper jobDefinitionMapper;
     private final JobMonitoringDefaultsProperties monitoringDefaults;
     private final DefaultSingleJobWorkflowProvisioner singleJobWorkflowProvisioner;
+    private final JobDefinitionVersionRecorder versionRecorder;
 
     JobDefinitionView findJob(String tenantId, JobDefinitionSpec spec) {
         return jobDefinitionMapper.selectByUniqueKey(tenantId, spec.getJobCode());
@@ -203,6 +208,14 @@ final class TenantJobDefinitionApplySupport {
         JobMonitoringPolicyUpsertParam monitoringPolicy =
                 buildNewJobMonitoringPolicy(tenantId, spec, operator, entity, timing);
         jobDefinitionMapper.upsertJobMonitoringPolicy(monitoringPolicy);
+        recordImportSnapshot(
+                tenantId,
+                entity.getId(),
+                entity.getJobCode(),
+                1,
+                versionRecorder.canonicalizeEntity(entity, dependencyRules),
+                "Imported from tenant config initialization",
+                operator);
     }
 
     private JobDefinitionEntity buildNewJobDefinition(
@@ -287,9 +300,48 @@ final class TenantJobDefinitionApplySupport {
         validateMonitoringCompletionMode(completionDeadlineLocalTime, dependencyCompletionWindowSeconds);
         JobDefinitionMaintenanceUpdateParam param = mergeJobDefinitionChanges(
                 existing, spec, operator, dependsOnJobCode, hasDependencies, dependencyCompletionWindowSeconds);
+        List<JobDependencyRuleRequest> existingDependencyRules = JobDependencyRules.existingRules(existing);
+        CanonicalizedConfig beforeConfig = versionRecorder.canonicalizeEntity(existing, existingDependencyRules);
+        CanonicalizedConfig afterConfig = versionRecorder.canonicalizeMaintenance(existing, param, dependencyRules);
+        boolean executionConfigChanged = !beforeConfig.configHash().equals(afterConfig.configHash());
+        param.setBumpVersion(executionConfigChanged);
         jobDefinitionMapper.updateJobDefinitionMaintenance(param);
         replaceJobDependencyRules(existing.getTenantId(), existing.getJobCode(), dependencyRules);
         updateJobMonitoringPolicy(existing, spec, param, completionDeadlineLocalTime, operator);
+        if (executionConfigChanged) {
+            recordImportSnapshot(
+                    existing.getTenantId(),
+                    existing.getId(),
+                    existing.getJobCode(),
+                    toIntVersion(existing.getVersion()) + 1,
+                    afterConfig,
+                    "Imported from tenant config initialization",
+                    operator);
+        }
+    }
+
+    private void recordImportSnapshot(
+            String tenantId,
+            Long jobDefinitionId,
+            String jobCode,
+            int version,
+            CanonicalizedConfig canonicalized,
+            String reason,
+            String operator) {
+        versionRecorder.recordSnapshot(
+                tenantId,
+                jobDefinitionId,
+                jobCode,
+                version,
+                canonicalized,
+                JobDefinitionVersionService.CHANGE_TYPE_IMPORT,
+                null,
+                reason,
+                operator);
+    }
+
+    private static int toIntVersion(Long version) {
+        return version == null ? 1 : Math.toIntExact(version);
     }
 
     private JobDefinitionMaintenanceUpdateParam mergeJobDefinitionChanges(
@@ -430,12 +482,10 @@ final class TenantJobDefinitionApplySupport {
         if (EmptyValues.hasText(legacyUpstream)) {
             return List.of(new JobDependencyRuleRequest(legacyUpstream, "SAME_DAY"));
         }
-        if (existing == null || existing.getJobDependencyRules() == null) {
+        if (existing == null) {
             return List.of();
         }
-        return existing.getJobDependencyRules().stream()
-                .map(rule -> new JobDependencyRuleRequest(rule.upstreamJobCode(), rule.bizDateAlignment()))
-                .toList();
+        return JobDependencyRules.existingRules(existing);
     }
 
     private static List<JobDependencyRuleRequest> normalizeJobDependencyRules(List<JobDependencyRuleRequest> rules) {

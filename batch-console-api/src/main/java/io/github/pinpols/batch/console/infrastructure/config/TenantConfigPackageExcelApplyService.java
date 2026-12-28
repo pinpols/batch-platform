@@ -50,6 +50,8 @@ import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryVi
 import io.github.pinpols.batch.console.domain.file.view.FileTemplateConfigQueryView;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionService;
 import io.github.pinpols.batch.console.domain.job.mapper.BatchWindowMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.BusinessCalendarMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.CalendarHolidayMapper;
@@ -60,6 +62,8 @@ import io.github.pinpols.batch.console.domain.job.param.CalendarHolidayBatchUpse
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.param.JobMonitoringPolicyUpsertParam;
 import io.github.pinpols.batch.console.domain.job.support.BatchWindowRules;
+import io.github.pinpols.batch.console.domain.job.support.JobDependencyRules;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.CanonicalizedConfig;
 import io.github.pinpols.batch.console.domain.job.view.ConsoleJobConfigViews.BatchWindowRow;
 import io.github.pinpols.batch.console.domain.job.view.ConsoleJobConfigViews.CalendarQueryRow;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
@@ -119,6 +123,7 @@ public class TenantConfigPackageExcelApplyService {
     private final WorkflowEdgeMapper workflowEdgeMapper;
     private final WorkflowDefinitionWriteSupport workflowWriteSupport;
     private final ConsoleConfigCacheInvalidationService cacheInvalidationService;
+    private final JobDefinitionVersionRecorder versionRecorder;
 
     public record ApplyContext(String tenantId, String operatorId, String reason, String traceId) {}
 
@@ -355,11 +360,19 @@ public class TenantConfigPackageExcelApplyService {
     private ApplyStats applyJobs(List<Map<String, String>> rows, ApplyContext ctx) {
         int inserted = 0;
         int updated = 0;
+        List<JobVersionChange> versionChanges = new ArrayList<>();
         for (Map<String, String> row : rows) {
-            boolean insertedJob = applyJob(row, ctx);
-            if (insertedJob) {
+            String jobCode = normalize(row.get(COL_JOB_CODE));
+            JobDefinitionView existing = jobDefinitionMapper.selectByUniqueKey(ctx.tenantId(), jobCode);
+            List<JobDependencyRuleRequest> finalDependencyRules = resolveFinalJobDependencyRules(row, existing);
+            if (existing == null) {
+                versionChanges.add(insertJob(row, ctx, jobCode, finalDependencyRules));
                 inserted++;
             } else {
+                JobVersionChange change = updateJob(row, ctx, jobCode, existing, finalDependencyRules);
+                if (change != null) {
+                    versionChanges.add(change);
+                }
                 updated++;
             }
         }
@@ -369,10 +382,7 @@ public class TenantConfigPackageExcelApplyService {
             String jobCode = normalize(row.get(COL_JOB_CODE));
             // 不会受工作簿行顺序影响，且满足规范化关系的外键约束。
             // 旧工作簿只包含标量列。更新时保留空值表示不修改的旧语义；
-            boolean dependencyColumnsAreEmpty = !EmptyValues.hasText(row.get(COL_DEPENDS_ON_JOB_CODES))
-                    && !EmptyValues.hasText(row.get(COL_DEPENDS_ON_JOB_CODE))
-                    && !EmptyValues.hasText(row.get(ConfigPackageExcelSchema.COL_DEPENDS_ON_BIZ_DATE_ALIGNMENTS));
-            if (dependencyColumnsAreEmpty) {
+            if (jobDependencyColumnsAreEmpty(row)) {
                 continue;
             }
             List<JobDependencyRuleRequest> dependencies = parseJobDependencyRules(row);
@@ -388,7 +398,46 @@ public class TenantConfigPackageExcelApplyService {
                 jobDefinitionMapper.insertDependencyRules(ctx.tenantId(), jobCode, dependencies);
             }
         }
+        for (JobVersionChange change : versionChanges) {
+            versionRecorder.recordSnapshot(
+                    change.tenantId(),
+                    change.jobDefinitionId(),
+                    change.jobCode(),
+                    change.version(),
+                    change.config(),
+                    JobDefinitionVersionService.CHANGE_TYPE_IMPORT,
+                    null,
+                    change.reason(),
+                    change.savedBy());
+        }
         return new ApplyStats(inserted, updated);
+    }
+
+    private record JobVersionChange(
+            String tenantId,
+            Long jobDefinitionId,
+            String jobCode,
+            int version,
+            CanonicalizedConfig config,
+            String reason,
+            String savedBy) {}
+
+    private static boolean jobDependencyColumnsAreEmpty(Map<String, String> row) {
+        return !EmptyValues.hasText(row.get(COL_DEPENDS_ON_JOB_CODES))
+                && !EmptyValues.hasText(row.get(COL_DEPENDS_ON_JOB_CODE))
+                && !EmptyValues.hasText(row.get(ConfigPackageExcelSchema.COL_DEPENDS_ON_BIZ_DATE_ALIGNMENTS));
+    }
+
+    private List<JobDependencyRuleRequest> resolveFinalJobDependencyRules(
+            Map<String, String> row, JobDefinitionView existing) {
+        if (!jobDependencyColumnsAreEmpty(row)) {
+            return parseJobDependencyRules(row);
+        }
+        return existing == null ? List.of() : JobDependencyRules.existingRules(existing);
+    }
+
+    private static int toIntVersion(Long version) {
+        return version == null ? 1 : Math.toIntExact(version);
     }
 
     private List<String> parseJobDependencies(Map<String, String> row) {
@@ -427,18 +476,11 @@ public class TenantConfigPackageExcelApplyService {
                 .toList();
     }
 
-    private boolean applyJob(Map<String, String> row, ApplyContext ctx) {
-        String jobCode = normalize(row.get(COL_JOB_CODE));
-        JobDefinitionView existing = jobDefinitionMapper.selectByUniqueKey(ctx.tenantId(), jobCode);
-        if (existing == null) {
-            insertJob(row, ctx, jobCode);
-            return true;
-        }
-        updateJob(row, ctx, jobCode, existing);
-        return false;
-    }
-
-    private void insertJob(Map<String, String> row, ApplyContext ctx, String jobCode) {
+    private JobVersionChange insertJob(
+            Map<String, String> row,
+            ApplyContext ctx,
+            String jobCode,
+            List<JobDependencyRuleRequest> finalDependencyRules) {
         JobDefinitionEntity entity = newJobEntity(row, ctx, jobCode);
         jobDefinitionMapper.insert(entity);
         // INSERT 的 SQL 缺省值不会回填 Java 对象,受管 Workflow 必须继承实际落库的时区与模式。
@@ -465,6 +507,15 @@ public class TenantConfigPackageExcelApplyService {
         monitoringPolicyBuilder.updatedBy(updatedBy);
         JobMonitoringPolicyUpsertParam monitoringPolicy = monitoringPolicyBuilder.build();
         jobDefinitionMapper.upsertJobMonitoringPolicy(monitoringPolicy);
+        CanonicalizedConfig canonical = versionRecorder.canonicalizeEntity(persistedJob, finalDependencyRules);
+        return new JobVersionChange(
+                ctx.tenantId(),
+                persistedJob.getId(),
+                persistedJob.getJobCode(),
+                toIntVersion(persistedJob.getVersion()),
+                canonical,
+                "Imported from Excel config package",
+                updatedBy);
     }
 
     private JobDefinitionEntity newJobEntity(Map<String, String> row, ApplyContext ctx, String jobCode) {
@@ -510,7 +561,12 @@ public class TenantConfigPackageExcelApplyService {
         return entity;
     }
 
-    private void updateJob(Map<String, String> row, ApplyContext ctx, String jobCode, JobDefinitionView existing) {
+    private JobVersionChange updateJob(
+            Map<String, String> row,
+            ApplyContext ctx,
+            String jobCode,
+            JobDefinitionView existing,
+            List<JobDependencyRuleRequest> finalDependencyRules) {
         JobDefinitionMaintenanceUpdateParam param = new JobDefinitionMaintenanceUpdateParam();
         param.setTenantId(ctx.tenantId());
         param.setJobCode(jobCode);
@@ -541,6 +597,10 @@ public class TenantConfigPackageExcelApplyService {
         param.setExecutionMode(mergedExecutionMode);
         String mergedWatermarkField = mergeText(row, COL_WATERMARK_FIELD, existing.getWatermarkField());
         param.setWatermarkField(mergedWatermarkField);
+        String mergedExecutionHandler = mergeText(row, COL_EXECUTION_HANDLER, existing.getExecutionHandler());
+        param.setExecutionHandler(mergedExecutionHandler);
+        String mergedParamSchema = mergeText(row, COL_PARAM_SCHEMA, existing.getParamSchema());
+        param.setParamSchema(TenantConfigReferenceResolver.normalizeConfigReferences(mergedParamSchema));
         updateDefaultParams(row, existing, param);
         Boolean enabled = parseBoolean(row.get(COL_ENABLED), existing.getEnabled());
         param.setEnabled(enabled);
@@ -548,7 +608,24 @@ public class TenantConfigPackageExcelApplyService {
         param.setDescription(mergedDescription);
         String operatorId = safeOp(ctx.operatorId());
         param.setUpdatedBy(operatorId);
+        CanonicalizedConfig beforeConfig =
+                versionRecorder.canonicalizeEntity(existing, JobDependencyRules.existingRules(existing));
+        CanonicalizedConfig afterConfig =
+                versionRecorder.canonicalizeMaintenance(existing, param, finalDependencyRules);
+        boolean executionConfigChanged = !beforeConfig.configHash().equals(afterConfig.configHash());
+        param.setBumpVersion(executionConfigChanged);
         jobDefinitionMapper.updateJobDefinitionMaintenance(param);
+        if (!executionConfigChanged) {
+            return null;
+        }
+        return new JobVersionChange(
+                ctx.tenantId(),
+                existing.getId(),
+                jobCode,
+                toIntVersion(existing.getVersion()) + 1,
+                afterConfig,
+                "Imported from Excel config package",
+                operatorId);
     }
 
     private void updateDefaultParams(

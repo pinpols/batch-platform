@@ -37,10 +37,13 @@ import io.github.pinpols.batch.console.config.JobMonitoringDefaultsProperties;
 import io.github.pinpols.batch.console.domain.file.mapper.FileChannelConfigMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.FileTemplateConfigMapper;
 import io.github.pinpols.batch.console.domain.file.param.FileChannelConfigUpsertParam;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
 import io.github.pinpols.batch.console.domain.job.mapper.BatchWindowMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.BusinessCalendarMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.CalendarHolidayMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionVersionMapper;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
 import io.github.pinpols.batch.console.domain.notification.mapper.AlertRoutingConfigMapper;
 import io.github.pinpols.batch.console.domain.ops.mapper.ResourceQueueMapper;
 import io.github.pinpols.batch.console.domain.rbac.mapper.TenantQuotaPolicyMapper;
@@ -138,7 +141,12 @@ class TenantConfigInitCommitOutcomeIntegrationTest extends AbstractIntegrationTe
                 nodes, edges, mock(WorkflowDefinitionVersionMapper.class), new ObjectMapper());
         JobMonitoringDefaultsProperties defaults = new JobMonitoringDefaultsProperties();
         DefaultSingleJobWorkflowProvisioner provisioner = mock(DefaultSingleJobWorkflowProvisioner.class);
-        TenantJobDefinitionApplySupport jobSupport = new TenantJobDefinitionApplySupport(jobs, defaults, provisioner);
+        TenantJobDefinitionApplySupport jobSupport = new TenantJobDefinitionApplySupport(
+                jobs,
+                defaults,
+                provisioner,
+                new JobDefinitionVersionRecorder(
+                        mock(JobDefinitionVersionMapper.class), new JobExecutionConfigCanonicalizer()));
         WorkflowDefinitionDagInspector inspector = new WorkflowDefinitionDagInspector(jobs);
         TenantWorkflowDefinitionApplySupport workflowSupport =
                 new TenantWorkflowDefinitionApplySupport(definitions, snapshots, inspector);
