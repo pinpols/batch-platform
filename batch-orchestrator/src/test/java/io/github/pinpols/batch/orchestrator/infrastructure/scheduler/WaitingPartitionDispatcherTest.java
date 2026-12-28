@@ -234,6 +234,73 @@ class WaitingPartitionDispatcherTest {
         verify(workflowRunMapper, never()).markRunning(ArgumentMatchers.any(WorkflowRunMarkRunningParam.class));
     }
 
+    @Test
+    @DisplayName("作业定义中途修改或停用后，等待分片重派仍严格使用父工作流启动期冻结的作业版本快照")
+    void shouldUseFrozenJobSnapshotFromParentWorkflow_whenJobDefinitionModifiedOrDisabledMidRun() {
+        JobInstanceEntity instance = waitingInstance();
+        instance.setJobDefinitionId(501L);
+        instance.setJobCode("STEP_EIGHT_JOB");
+        instance.setJobDefinitionVersion(1);
+
+        WorkflowRunEntity parentRun = new WorkflowRunEntity();
+        parentRun.setId(801L);
+        parentRun.setTenantId("tenant-a");
+        parentRun.setWorkflowDefinitionId(901L);
+        parentRun.setWorkflowVersionSnapshot(1);
+        parentRun.setRunStatus("RUNNING");
+        parentRun.setExecutionSnapshot("""
+                {
+                  "schemaVersion": 2,
+                  "workflowDefinitionId": 901,
+                  "workflowVersion": 1,
+                  "workflowCalendarCode": "default_calendar",
+                  "nodes": [
+                    {"tenantId":"tenant-a","workflowDefinitionId":901,"nodeCode":"START","nodeType":"START","enabled":true},
+                    {"tenantId":"tenant-a","workflowDefinitionId":901,"nodeCode":"STEP_8","nodeType":"JOB","relatedJobCode":"STEP_EIGHT_JOB","enabled":true},
+                    {"tenantId":"tenant-a","workflowDefinitionId":901,"nodeCode":"END","nodeType":"END","enabled":true}
+                  ],
+                  "edges": [
+                    {"tenantId":"tenant-a","workflowDefinitionId":901,"fromNodeCode":"START","toNodeCode":"STEP_8","edgeType":"SUCCESS","enabled":true},
+                    {"tenantId":"tenant-a","workflowDefinitionId":901,"fromNodeCode":"STEP_8","toNodeCode":"END","edgeType":"SUCCESS","enabled":true}
+                  ],
+                  "jobDefinitions": {
+                    "STEP_8": {
+                      "jobDefinitionId": 501,
+                      "jobCode": "STEP_EIGHT_JOB",
+                      "jobType": "GENERAL",
+                      "jobDefinitionVersion": 1,
+                      "executionDefinition": {
+                        "id": 501,
+                        "tenantId": "tenant-a",
+                        "jobCode": "STEP_EIGHT_JOB",
+                        "jobType": "GENERAL",
+                        "version": 1,
+                        "windowCode": "night_frozen_window",
+                        "enabled": true
+                      }
+                    }
+                  }
+                }
+                """);
+
+        when(workflowRunMapper.selectByNodeJobInstanceId("tenant-a", 7L)).thenReturn(parentRun);
+        when(workflowRunMapper.selectByTenantAndIdForUpdate("tenant-a", 801L)).thenReturn(parentRun);
+        when(jobInstanceMapper.selectById("tenant-a", 7L)).thenReturn(instance);
+        when(tenantActionRateLimiter.tryConsume(eq("tenant-a"), any())).thenReturn(true);
+        when(resourceScheduler.schedule(any())).thenReturn(dispatchDecision());
+        when(partitionLifecycleService.releaseForDispatch(any(), any(), any(), any()))
+                .thenReturn(true);
+        when(jobInstanceMapper.markRunning(any())).thenReturn(1);
+
+        dispatcher.executeDispatch(partition(), task(), instance, dispatchDecision());
+
+        ArgumentCaptor<ResourceSchedulingRequest> requestCaptor =
+                ArgumentCaptor.forClass(ResourceSchedulingRequest.class);
+        verify(resourceScheduler).schedule(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().getWindowCode()).isEqualTo("night_frozen_window");
+        verify(configCacheService, never()).findEnabledJobDefinition(any(), any());
+    }
+
     private static JobInstanceEntity waitingInstance() {
         JobInstanceEntity instance = new JobInstanceEntity();
         instance.setTenantId("tenant-a");

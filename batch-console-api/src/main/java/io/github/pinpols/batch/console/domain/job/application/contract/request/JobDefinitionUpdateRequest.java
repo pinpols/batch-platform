@@ -102,6 +102,14 @@ public class JobDefinitionUpdateRequest {
     private Boolean enabled;
     private String description;
 
+    /** 可选乐观锁期望版本号；传入且与当前版本不一致时返回 409 CONFLICT。 */
+    @Min(1)
+    private Integer expectedVersion;
+
+    /** 可选本次执行配置变更说明，仅在生成新版本快照时记录。 */
+    @Size(max = 512)
+    private String changeReason;
+
     @AssertTrue(message = "triggerMode must be a supported TriggerMode")
     public boolean isTriggerModeSupported() {
         return triggerMode == null || SUPPORTED_TRIGGER_MODES.contains(triggerMode);

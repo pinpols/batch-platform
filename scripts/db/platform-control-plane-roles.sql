@@ -371,6 +371,12 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.job_definition'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
+    SELECT format('GRANT INSERT, SELECT ON batch.job_definition_version TO %I', :'console_role') \gexec
+    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')
+      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.job_definition_version', attname) AS sequence_name
+              FROM pg_attribute
+             WHERE attrelid = 'batch.job_definition_version'::regclass AND attnum > 0 AND NOT attisdropped) sequences
+     WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT DELETE, INSERT, SELECT ON batch.job_dependency TO %I', :'console_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.job_dependency', attname) AS sequence_name

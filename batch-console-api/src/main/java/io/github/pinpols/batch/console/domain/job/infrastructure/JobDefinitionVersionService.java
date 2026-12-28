@@ -1,0 +1,350 @@
+package io.github.pinpols.batch.console.domain.job.infrastructure;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import lombok.RequiredArgsConstructor;
+
+import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.exception.BizException;
+import io.github.pinpols.batch.common.utils.EmptyValues;
+import io.github.pinpols.batch.common.utils.Preconditions;
+import io.github.pinpols.batch.console.application.config.ConsoleConfigCacheInvalidationService;
+import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionRollbackRequest;
+import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDetailResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDiffResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDiffResponse.FieldDiff;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionSummaryResponse;
+import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionVersionEntity;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionVersionMapper;
+import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.CanonicalizedConfig;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.JobExecutionConfigSnapshot;
+import io.github.pinpols.batch.console.domain.job.support.JobResourceAssignmentGuard;
+import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
+import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
+import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
+
+/**
+ * 作业定义不可变版本快照管理服务：查询历史、字段级对比与追加式安全回滚。
+ */
+@Service
+@RequiredArgsConstructor
+public class JobDefinitionVersionService {
+
+    public static final String CHANGE_TYPE_CREATE = "CREATE";
+    public static final String CHANGE_TYPE_UPDATE = "UPDATE";
+    public static final String CHANGE_TYPE_ROLLBACK = "ROLLBACK";
+
+    private final JobDefinitionMapper jobDefinitionMapper;
+    private final JobDefinitionVersionMapper versionMapper;
+    private final JobExecutionConfigCanonicalizer canonicalizer;
+    private final JobDependencyRuleWriter dependencyRuleWriter;
+    private final JobResourceAssignmentGuard resourceAssignmentGuard;
+    private final ConsoleConfigCacheInvalidationService cacheInvalidationService;
+    private final TenantIdResolver tenantGuard;
+    private final ConsoleRequestMetadataResolver requestMetadataResolver;
+
+    public void recordSnapshot(
+            String tenantId,
+            Long jobDefinitionId,
+            String jobCode,
+            Integer version,
+            CanonicalizedConfig canonicalized,
+            String changeType,
+            Integer sourceVersion,
+            String changeReason,
+            String savedBy) {
+        JobDefinitionVersionEntity entity = new JobDefinitionVersionEntity();
+        entity.setTenantId(tenantId);
+        entity.setJobDefinitionId(jobDefinitionId);
+        entity.setJobCode(jobCode);
+        entity.setVersion(version);
+        entity.setConfigHash(canonicalized.configHash());
+        entity.setConfigSnapshot(canonicalized.canonicalJson());
+        entity.setChangeType(changeType);
+        entity.setSourceVersion(sourceVersion);
+        entity.setChangeReason(EmptyValues.hasText(changeReason) ? changeReason.trim() : null);
+        entity.setSavedBy(savedBy);
+        versionMapper.insertVersionSnapshot(entity);
+    }
+
+    @Transactional(readOnly = true)
+    public List<JobDefinitionVersionSummaryResponse> listVersions(Long id, String tenantId) {
+        String resolvedTenant = tenantGuard.resolveTenant(tenantId);
+        JobDefinitionView job = requireJob(resolvedTenant, id);
+        List<JobDefinitionVersionEntity> rows = versionMapper.listByJobDefinitionId(resolvedTenant, id);
+        Integer currentVersion = toIntVersion(job.getVersion());
+        if (rows.isEmpty()) {
+            CanonicalizedConfig fallback = canonicalizer.fromEntity(job, extractExistingDependencyRules(job));
+            return List.of(new JobDefinitionVersionSummaryResponse(
+                    currentVersion,
+                    "BACKFILL",
+                    null,
+                    null,
+                    fallback.configHash(),
+                    job.getUpdatedBy(),
+                    job.getUpdatedAt(),
+                    true));
+        }
+        return rows.stream()
+                .map(row -> new JobDefinitionVersionSummaryResponse(
+                        row.getVersion(),
+                        row.getChangeType(),
+                        row.getSourceVersion(),
+                        row.getChangeReason(),
+                        row.getConfigHash(),
+                        row.getSavedBy(),
+                        row.getSavedAt(),
+                        row.getVersion().equals(currentVersion)))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public JobDefinitionVersionDetailResponse getVersion(Long id, String tenantId, Integer version) {
+        String resolvedTenant = tenantGuard.resolveTenant(tenantId);
+        JobDefinitionView job = requireJob(resolvedTenant, id);
+        JobDefinitionVersionEntity stored = versionMapper.findByJobDefinitionIdAndVersion(resolvedTenant, id, version);
+        Integer currentVersion = toIntVersion(job.getVersion());
+        if (stored == null) {
+            if (version != null && version.equals(currentVersion)) {
+                CanonicalizedConfig current = canonicalizer.fromEntity(job, extractExistingDependencyRules(job));
+                JobExecutionConfigSnapshot masked = canonicalizer.maskedForDisplay(current.snapshot());
+                return toDetailResponse(
+                        job,
+                        version,
+                        "BACKFILL",
+                        null,
+                        null,
+                        current.configHash(),
+                        job.getUpdatedBy(),
+                        job.getUpdatedAt(),
+                        true,
+                        masked);
+            }
+            throw BizException.of(ResultCode.NOT_FOUND, "error.job.version_not_found", id, version);
+        }
+        JobExecutionConfigSnapshot parsed = canonicalizer.parseSnapshot(stored.getConfigSnapshot());
+        JobExecutionConfigSnapshot masked = canonicalizer.maskedForDisplay(parsed);
+        return toDetailResponse(
+                job,
+                stored.getVersion(),
+                stored.getChangeType(),
+                stored.getSourceVersion(),
+                stored.getChangeReason(),
+                stored.getConfigHash(),
+                stored.getSavedBy(),
+                stored.getSavedAt(),
+                stored.getVersion().equals(currentVersion),
+                masked);
+    }
+
+    @Transactional(readOnly = true)
+    public JobDefinitionVersionDiffResponse diffVersions(
+            Long id, String tenantId, Integer fromVersion, Integer toVersion) {
+        String resolvedTenant = tenantGuard.resolveTenant(tenantId);
+        JobDefinitionView job = requireJob(resolvedTenant, id);
+        CanonicalizedConfig fromConfig = loadCanonicalizedVersion(resolvedTenant, job, fromVersion);
+        CanonicalizedConfig toConfig = loadCanonicalizedVersion(resolvedTenant, job, toVersion);
+        List<FieldDiff> differences = canonicalizer.diff(fromConfig.snapshot(), toConfig.snapshot());
+        return new JobDefinitionVersionDiffResponse(
+                job.getId(),
+                resolvedTenant,
+                job.getJobCode(),
+                fromVersion,
+                toVersion,
+                fromConfig.configHash(),
+                toConfig.configHash(),
+                differences.isEmpty(),
+                differences);
+    }
+
+    /**
+     * 追加式不可变版本回滚：基于 targetVersion 快照生成 version = currentVersion + 1，
+     * 保留全部历史版本，校验资源与依赖兼容性，且绝不隐式改变 enabled 启停状态。
+     */
+    @Transactional
+    public JobDefinitionVersionDetailResponse rollbackToVersion(
+            Long id, Integer targetVersion, JobDefinitionRollbackRequest request) {
+        String resolvedTenant = tenantGuard.resolveTenant(request.getTenantId());
+        JobDefinitionView existing = requireJob(resolvedTenant, id);
+        int currentVersion = toIntVersion(existing.getVersion());
+        if (request.getExpectedVersion() != null
+                && !request.getExpectedVersion().equals(currentVersion)) {
+            throw BizException.of(
+                    ResultCode.CONFLICT, "error.job.version_conflict", request.getExpectedVersion(), currentVersion);
+        }
+        JobDefinitionVersionEntity targetEntity =
+                versionMapper.findByJobDefinitionIdAndVersion(resolvedTenant, id, targetVersion);
+        if (targetEntity == null) {
+            throw BizException.of(ResultCode.NOT_FOUND, "error.job.version_not_found", id, targetVersion);
+        }
+        JobExecutionConfigSnapshot targetSnapshot = canonicalizer.parseSnapshot(targetEntity.getConfigSnapshot());
+        CanonicalizedConfig canonicalTarget = canonicalizer.fromSnapshot(targetSnapshot);
+        JobExecutionConfigSnapshot snapshot = canonicalTarget.snapshot();
+
+        // 回滚前校验依赖资源与上游作业存在性（不绕过权限或资源边界）
+        resourceAssignmentGuard.assertUpdateAllowed(
+                snapshot.queueCode(), snapshot.workerGroup(), existing.getQueueCode(), existing.getWorkerGroup());
+        validateRollbackDependencies(resolvedTenant, existing.getJobCode(), snapshot.dependencyRules());
+
+        String operator = requestMetadataResolver.current().operatorId();
+        Integer expectedVersion = request.getExpectedVersion() != null ? request.getExpectedVersion() : currentVersion;
+        JobDefinitionMaintenanceUpdateParam param =
+                buildRollbackParam(resolvedTenant, existing, snapshot, expectedVersion, operator);
+
+        int updatedRows = jobDefinitionMapper.updateJobDefinitionMaintenance(param);
+        if (updatedRows == 0) {
+            throw BizException.of(ResultCode.CONFLICT, "error.job.version_conflict", expectedVersion, currentVersion);
+        }
+        dependencyRuleWriter.replace(resolvedTenant, existing.getJobCode(), snapshot.dependencyRules());
+        int newVersion = currentVersion + 1;
+        String reason = EmptyValues.hasText(request.getReason())
+                ? request.getReason().trim()
+                : "Rollback to version " + targetVersion;
+        recordSnapshot(
+                resolvedTenant,
+                existing.getId(),
+                existing.getJobCode(),
+                newVersion,
+                canonicalTarget,
+                CHANGE_TYPE_ROLLBACK,
+                targetVersion,
+                reason,
+                operator);
+        cacheInvalidationService.evictJobDefinition(resolvedTenant, existing.getJobCode());
+        return getVersion(id, resolvedTenant, newVersion);
+    }
+
+    private JobDefinitionMaintenanceUpdateParam buildRollbackParam(
+            String tenantId,
+            JobDefinitionView existing,
+            JobExecutionConfigSnapshot snapshot,
+            Integer expectedVersion,
+            String operator) {
+        String firstUpstream = EmptyValues.isEmpty(snapshot.dependencyRules())
+                ? null
+                : snapshot.dependencyRules().getFirst().upstreamJobCode();
+        JobDefinitionMaintenanceUpdateParam param = new JobDefinitionMaintenanceUpdateParam();
+        param.setTenantId(tenantId);
+        param.setJobCode(existing.getJobCode());
+        param.setDependsOnJobCode(firstUpstream);
+        param.setJobName(existing.getJobName());
+        param.setQueueCode(snapshot.queueCode());
+        param.setWorkerGroup(snapshot.workerGroup());
+        param.setScheduleExpr(existing.getScheduleExpr());
+        param.setTriggerMode(existing.getTriggerMode());
+        param.setCalendarCode(existing.getCalendarCode());
+        param.setWindowCode(snapshot.windowCode());
+        param.setRetryPolicy(snapshot.retryPolicy());
+        param.setRetryMaxCount(snapshot.retryMaxCount());
+        param.setTimeoutSeconds(snapshot.timeoutSeconds());
+        param.setShardStrategy(snapshot.shardStrategy());
+        param.setExecutionMode(snapshot.executionMode());
+        param.setWatermarkField(snapshot.watermarkField());
+        param.setExecutionHandler(snapshot.executionHandler());
+        param.setParamSchema(snapshot.paramSchema());
+        param.setPriority(snapshot.priority());
+        param.setDefaultParams(snapshot.defaultParams());
+        param.setDefaultParamsSpecified(true);
+        // 红线：回滚绝不隐式改变启停状态，保留当前 enabled 与 description
+        param.setEnabled(existing.getEnabled());
+        param.setDescription(existing.getDescription());
+        param.setExpectedVersion(expectedVersion);
+        param.setBumpVersion(true);
+        param.setUpdatedBy(operator);
+        return param;
+    }
+
+    private void validateRollbackDependencies(String tenantId, String jobCode, List<JobDependencyRuleRequest> rules) {
+        if (EmptyValues.isEmpty(rules)) {
+            return;
+        }
+        for (JobDependencyRuleRequest rule : rules) {
+            String upstreamCode = rule.upstreamJobCode();
+            if (jobCode.equals(upstreamCode)) {
+                throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.job.self_dependency_not_allowed");
+            }
+            JobDefinitionView upstream = jobDefinitionMapper.selectByUniqueKey(tenantId, upstreamCode);
+            if (upstream == null) {
+                throw BizException.of(ResultCode.NOT_FOUND, "error.job.upstream_not_found", upstreamCode);
+            }
+        }
+    }
+
+    private CanonicalizedConfig loadCanonicalizedVersion(String tenantId, JobDefinitionView job, Integer version) {
+        JobDefinitionVersionEntity stored =
+                versionMapper.findByJobDefinitionIdAndVersion(tenantId, job.getId(), version);
+        if (stored == null) {
+            if (version != null && version.equals(toIntVersion(job.getVersion()))) {
+                return canonicalizer.fromEntity(job, extractExistingDependencyRules(job));
+            }
+            throw BizException.of(ResultCode.NOT_FOUND, "error.job.version_not_found", job.getId(), version);
+        }
+        return canonicalizer.fromSnapshot(canonicalizer.parseSnapshot(stored.getConfigSnapshot()));
+    }
+
+    private static int toIntVersion(Long version) {
+        return version == null ? 1 : Math.toIntExact(version);
+    }
+
+    private JobDefinitionView requireJob(String tenantId, Long id) {
+        JobDefinitionView selected = jobDefinitionMapper.selectById(tenantId, id);
+        return Preconditions.requireFound(selected, "job definition not found");
+    }
+
+    private List<JobDependencyRuleRequest> extractExistingDependencyRules(JobDefinitionView job) {
+        if (!EmptyValues.hasText(job.getDependsOnJobCode())) {
+            return List.of();
+        }
+        return List.of(new JobDependencyRuleRequest(job.getDependsOnJobCode().trim(), "SAME_DAY"));
+    }
+
+    private static JobDefinitionVersionDetailResponse toDetailResponse(
+            JobDefinitionView job,
+            Integer version,
+            String changeType,
+            Integer sourceVersion,
+            String changeReason,
+            String configHash,
+            String savedBy,
+            Instant savedAt,
+            boolean current,
+            JobExecutionConfigSnapshot snapshot) {
+        return new JobDefinitionVersionDetailResponse(
+                job.getId(),
+                job.getTenantId(),
+                job.getJobCode(),
+                version,
+                changeType,
+                sourceVersion,
+                changeReason,
+                configHash,
+                savedBy,
+                savedAt,
+                current,
+                snapshot.jobType(),
+                snapshot.bizType(),
+                snapshot.queueCode(),
+                snapshot.workerGroup(),
+                snapshot.windowCode(),
+                snapshot.dagEnabled(),
+                snapshot.retryPolicy(),
+                snapshot.retryMaxCount(),
+                snapshot.timeoutSeconds(),
+                snapshot.shardStrategy(),
+                snapshot.executionMode(),
+                snapshot.watermarkField(),
+                snapshot.executionHandler(),
+                snapshot.paramSchema(),
+                snapshot.defaultParams(),
+                snapshot.priority(),
+                snapshot.dependencyRules());
+    }
+}

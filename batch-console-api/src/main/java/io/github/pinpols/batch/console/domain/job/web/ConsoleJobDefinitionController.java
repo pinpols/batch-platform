@@ -1,5 +1,7 @@
 package io.github.pinpols.batch.console.domain.job.web;
 
+import java.util.List;
+
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -11,8 +13,12 @@ import io.github.pinpols.batch.console.domain.job.application.ConsoleJobDefiniti
 import io.github.pinpols.batch.console.domain.job.application.contract.request.BatchEnabledPatchRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionCopyRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionCreateRequest;
+import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionRollbackRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionUpdateRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.ConsoleJobDefinitionResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDetailResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDiffResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionSummaryResponse;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSecurityExpressions;
 import io.github.pinpols.batch.console.shared.audit.AuditAction;
 import io.github.pinpols.batch.console.shared.command.EnabledPatchRequest;
@@ -106,5 +112,47 @@ public class ConsoleJobDefinitionController {
     public CommonResponse<ConsoleJobDefinitionResponse> clone(
             @PathVariable Long id, @Valid @RequestBody JobDefinitionCopyRequest request) {
         return responseFactory.success(jobDefinitionApplicationService.copyWithOverrides(id, request));
+    }
+
+    /** 查询作业定义版本历史摘要列表。 */
+    @GetMapping("/{id}/versions")
+    @PreAuthorize(ConsoleSecurityExpressions.ANY_CONSOLE_ROLE)
+    public CommonResponse<List<JobDefinitionVersionSummaryResponse>> listVersions(
+            @PathVariable Long id, @RequestParam("tenantId") String tenantId) {
+        return responseFactory.success(jobDefinitionApplicationService.listVersions(id, tenantId));
+    }
+
+    /** 查询作业定义指定版本快照详情。 */
+    @GetMapping("/{id}/versions/{version}")
+    @PreAuthorize(ConsoleSecurityExpressions.ANY_CONSOLE_ROLE)
+    public CommonResponse<JobDefinitionVersionDetailResponse> getVersion(
+            @PathVariable Long id, @PathVariable Integer version, @RequestParam("tenantId") String tenantId) {
+        return responseFactory.success(jobDefinitionApplicationService.getVersion(id, tenantId, version));
+    }
+
+    /** 对比作业定义两个版本的执行配置差异。 */
+    @GetMapping("/{id}/versions/diff")
+    @PreAuthorize(ConsoleSecurityExpressions.ANY_CONSOLE_ROLE)
+    public CommonResponse<JobDefinitionVersionDiffResponse> diffVersions(
+            @PathVariable Long id,
+            @RequestParam("tenantId") String tenantId,
+            @RequestParam("fromVersion") Integer fromVersion,
+            @RequestParam("toVersion") Integer toVersion) {
+        return responseFactory.success(
+                jobDefinitionApplicationService.diffVersions(id, tenantId, fromVersion, toVersion));
+    }
+
+    /** 追加式回滚作业定义至目标历史版本（生成新版本号，不隐式改变启停状态）。 */
+    @PostMapping("/{id}/versions/{targetVersion}/rollback")
+    @AuditAction(
+            action = "jobDefinition.rollback",
+            aggregateType = "job_definition",
+            aggregateId = "#id",
+            targetTenantParam = "#request.tenantId")
+    public CommonResponse<JobDefinitionVersionDetailResponse> rollbackVersion(
+            @PathVariable Long id,
+            @PathVariable Integer targetVersion,
+            @Valid @RequestBody JobDefinitionRollbackRequest request) {
+        return responseFactory.success(jobDefinitionApplicationService.rollbackToVersion(id, targetVersion, request));
     }
 }

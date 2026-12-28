@@ -6899,6 +6899,151 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommonResponseObject'
+  /api/console/job-definitions/{id}/versions:
+    get:
+      tags: [JobDefinitions]
+      summary: List immutable execution config versions of a job definition
+      operationId: listJobDefinitionVersions
+      security:
+        - consoleCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: tenantId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Version summaries ordered by version descending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseObject'
+  /api/console/job-definitions/{id}/versions/{version}:
+    get:
+      tags: [JobDefinitions]
+      summary: Get a specific immutable version snapshot of a job definition
+      operationId: getJobDefinitionVersion
+      security:
+        - consoleCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: tenantId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Immutable version snapshot detail (defaultParams masked)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseObject'
+  /api/console/job-definitions/{id}/versions/diff:
+    get:
+      tags: [JobDefinitions]
+      summary: Diff two immutable execution config versions of a job definition
+      operationId: diffJobDefinitionVersions
+      security:
+        - consoleCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: tenantId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: fromVersion
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: toVersion
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Field-level differences between two versions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseObject'
+  /api/console/job-definitions/{id}/versions/{targetVersion}/rollback:
+    post:
+      tags: [JobDefinitions]
+      summary: Append-only rollback of a job definition to a historical version
+      description: >-
+        Creates a new version (currentVersion + 1) whose execution configuration matches targetVersion while preserving
+        all historical versions. Validates resource assignment and upstream dependencies before persisting, and never
+        implicitly changes the enabled flag.
+      operationId: rollbackJobDefinitionVersion
+      security:
+        - consoleCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: targetVersion
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenantId]
+              properties:
+                tenantId:
+                  type: string
+                expectedVersion:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  maxLength: 512
+      responses:
+        '200':
+          description: Newly appended version snapshot produced by rollback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseObject'
+        '409':
+          description: Optimistic lock version conflict
 
   /api/console/jobs/bundle/create:
     post:

@@ -27,15 +27,21 @@ import io.github.pinpols.batch.console.config.JobMonitoringDefaultsProperties;
 import io.github.pinpols.batch.console.domain.job.application.ConsoleJobDefinitionApplicationService;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionCopyRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionCreateRequest;
+import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionRollbackRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionUpdateRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.ConsoleJobDefinitionResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDetailResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDiffResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionSummaryResponse;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDependencyRuleResponse;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.param.JobMonitoringPolicyUpsertParam;
 import io.github.pinpols.batch.console.domain.job.support.BuiltinTaskTypeGuard;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.CanonicalizedConfig;
 import io.github.pinpols.batch.console.domain.job.support.JobResourceAssignmentGuard;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.infrastructure.workflow.DefaultSingleJobWorkflowProvisioner;
@@ -81,6 +87,8 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
     private final BuiltinTaskTypeGuard builtinTaskTypeGuard;
     private final JobResourceAssignmentGuard resourceAssignmentGuard;
     private final DefaultSingleJobWorkflowProvisioner singleJobWorkflowProvisioner;
+    private final JobExecutionConfigCanonicalizer configCanonicalizer;
+    private final JobDefinitionVersionService versionService;
 
     @Override
     @Transactional(readOnly = true)
@@ -129,6 +137,17 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         JobMonitoringPolicyUpsertParam monitoringPolicy = createMonitoringPolicy(request, creation, tenantId, operator);
         saveMonitoringPolicy(tenantId, monitoringPolicy);
         JobDefinitionView createdDefinition = jobDefinitionMapper.selectById(tenantId, entity.getId());
+        CanonicalizedConfig initialConfig = configCanonicalizer.fromEntity(createdDefinition, dependencyRules);
+        versionService.recordSnapshot(
+                tenantId,
+                createdDefinition.getId(),
+                createdDefinition.getJobCode(),
+                toIntVersion(createdDefinition.getVersion()),
+                initialConfig,
+                JobDefinitionVersionService.CHANGE_TYPE_CREATE,
+                null,
+                "Initial job definition created",
+                operator);
         return toResponse(createdDefinition);
     }
 
@@ -198,6 +217,12 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         JobDefinitionView selectedExisting = jobDefinitionMapper.selectById(tenantId, id);
         JobDefinitionView existing = Preconditions.requireFound(selectedExisting, "job definition not found");
+        int currentVersion = toIntVersion(existing.getVersion());
+        if (request.getExpectedVersion() != null
+                && !request.getExpectedVersion().equals(currentVersion)) {
+            throw BizException.of(
+                    ResultCode.CONFLICT, "error.job.version_conflict", request.getExpectedVersion(), currentVersion);
+        }
         assertWorkflowOwnedScheduleUnchanged(request, existing);
         resourceAssignmentGuard.assertUpdateAllowed(
                 request.getQueueCode(), request.getWorkerGroup(), existing.getQueueCode(), existing.getWorkerGroup());
@@ -223,8 +248,32 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         String operator = requestMetadata.operatorId();
         JobDefinitionMaintenanceUpdateParam param =
                 maintenanceParam(tenantId, request, existing, dependsOnJobCode, completionDeadlineLocalTime, operator);
-        jobDefinitionMapper.updateJobDefinitionMaintenance(param);
+        List<JobDependencyRuleRequest> existingDependencyRules = resolveExistingDependencyRules(existing);
+        CanonicalizedConfig beforeConfig = configCanonicalizer.fromEntity(existing, existingDependencyRules);
+        CanonicalizedConfig afterConfig = configCanonicalizer.fromMaintenance(existing, param, dependencyRules);
+        boolean executionConfigChanged = !beforeConfig.configHash().equals(afterConfig.configHash());
+        Integer casExpectedVersion =
+                request.getExpectedVersion() != null ? request.getExpectedVersion() : currentVersion;
+        param.setExpectedVersion(casExpectedVersion);
+        param.setBumpVersion(executionConfigChanged);
+        int updatedRows = jobDefinitionMapper.updateJobDefinitionMaintenance(param);
+        if (updatedRows == 0) {
+            throw BizException.of(
+                    ResultCode.CONFLICT, "error.job.version_conflict", casExpectedVersion, currentVersion);
+        }
         dependencyRuleWriter.replace(tenantId, existing.getJobCode(), dependencyRules);
+        if (executionConfigChanged) {
+            versionService.recordSnapshot(
+                    tenantId,
+                    existing.getId(),
+                    existing.getJobCode(),
+                    currentVersion + 1,
+                    afterConfig,
+                    JobDefinitionVersionService.CHANGE_TYPE_UPDATE,
+                    null,
+                    request.getChangeReason(),
+                    operator);
+        }
         cacheInvalidationService.evictJobDefinition(tenantId, existing.getJobCode());
         JobMonitoringPolicyUpsertParam monitoringPolicy = monitorPolicyFromMaintenance(tenantId, id, param, operator);
         jobDefinitionMapper.upsertJobMonitoringPolicy(monitoringPolicy);
@@ -485,6 +534,17 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         jobDefinitionMapper.copyJobMonitoringPolicy(resolved, id, copied.getId(), operator);
         JobDefinitionView refreshedCopy = jobDefinitionMapper.selectById(resolved, copied.getId());
         copied = Preconditions.requireFound(refreshedCopy, "copied job definition not found");
+        CanonicalizedConfig copiedConfig = configCanonicalizer.fromEntity(copied, sourceDependencyRules);
+        versionService.recordSnapshot(
+                resolved,
+                copied.getId(),
+                copied.getJobCode(),
+                toIntVersion(copied.getVersion()),
+                copiedConfig,
+                JobDefinitionVersionService.CHANGE_TYPE_CREATE,
+                null,
+                "Copied from job " + source.getJobCode(),
+                operator);
         return toResponse(copied);
     }
 
@@ -523,7 +583,45 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         Integer copiedSoftRuntimeSeconds = valueOrZero(refreshedCopy.getSoftRuntimeSeconds());
         upsertMonitoringPolicy(resolved, refreshedCopy.getId(), refreshedCopy, copiedSoftRuntimeSeconds, operator);
         JobDefinitionView copiedDefinition = jobDefinitionMapper.selectByUniqueKey(resolved, request.getNewJobCode());
+        CanonicalizedConfig clonedConfig =
+                configCanonicalizer.fromEntity(copiedDefinition, resolveExistingDependencyRules(copiedDefinition));
+        versionService.recordSnapshot(
+                resolved,
+                copiedDefinition.getId(),
+                copiedDefinition.getJobCode(),
+                toIntVersion(copiedDefinition.getVersion()),
+                clonedConfig,
+                JobDefinitionVersionService.CHANGE_TYPE_CREATE,
+                null,
+                "Cloned from job " + source.getJobCode(),
+                operator);
         return toResponse(copiedDefinition);
+    }
+
+    private static int toIntVersion(Long version) {
+        return version == null ? 1 : Math.toIntExact(version);
+    }
+
+    @Override
+    public List<JobDefinitionVersionSummaryResponse> listVersions(Long id, String tenantId) {
+        return versionService.listVersions(id, tenantId);
+    }
+
+    @Override
+    public JobDefinitionVersionDetailResponse getVersion(Long id, String tenantId, Integer version) {
+        return versionService.getVersion(id, tenantId, version);
+    }
+
+    @Override
+    public JobDefinitionVersionDiffResponse diffVersions(
+            Long id, String tenantId, Integer fromVersion, Integer toVersion) {
+        return versionService.diffVersions(id, tenantId, fromVersion, toVersion);
+    }
+
+    @Override
+    public JobDefinitionVersionDetailResponse rollbackToVersion(
+            Long id, Integer targetVersion, JobDefinitionRollbackRequest request) {
+        return versionService.rollbackToVersion(id, targetVersion, request);
     }
 
     private CopyOverride prepareCopyOverride(

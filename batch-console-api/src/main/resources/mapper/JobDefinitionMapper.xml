@@ -447,11 +447,16 @@
             </if>
             enabled = #{enabled},
             description = #{description},
-            version = version + 1,
+            <if test="bumpVersion">
+                version = version + 1,
+            </if>
             updated_by = #{updatedBy},
             updated_at = current_timestamp
         where tenant_id = #{tenantId}
           and job_code = #{jobCode}
+        <if test="expectedVersion != null">
+          and version = #{expectedVersion}
+        </if>
     </update>
 
     <delete id="deleteByTenantAndId">
@@ -460,14 +465,14 @@
 
     <update id="toggleEnabled">
         update batch.job_definition
-        set enabled = #{enabled}, version = version + 1,
+        set enabled = #{enabled},
             updated_by = #{updatedBy}, updated_at = current_timestamp
         where tenant_id = #{tenantId} and id = #{id}
     </update>
 
     <update id="batchToggleEnabled">
         update batch.job_definition
-        set enabled = #{enabled}, version = version + 1,
+        set enabled = #{enabled},
             updated_by = #{updatedBy}, updated_at = current_timestamp
         where tenant_id = #{tenantId} and id in
         <foreach collection="ids" item="id" open="(" close=")" separator=",">
