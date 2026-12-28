@@ -197,6 +197,8 @@ strict-verify 的 Console 探活检查 Actuator 响应为有效 JSON 且包含�
 
 预推送模块选择由 `tests/test_pre_push_module_selection.py` 守护。根据根 POM 及子 POM 映射实际模块路径，覆盖 Worker 叶子、Java SDK、E2E 和模块 POM。根 POM、Wrapper 或未知 Java 归属触发完整根 reactor；`load-tests` 独立编译。
 此测试接入本地 pre-commit 和 PR / Full 的 CI 质量守护组。
+`python3 -m unittest scripts/ci/tests/test_automerge_workflow.py` 检查自动合并令牌来源、仓库范围、PR 限制和 main push 入口。工作流改动在本地 pre-commit 和 PR 的 CI 质量检查中执行，Full CI 自动发现。远端验收见[CI 手册](../../docs/runbook/ci.md#pr-自动归并auto-merge)。
+
 `test_daily_validation_workflow.py` 在 PR / Full 的 CI 质量守护组执行，
 防止 strict 改回隐式成功依赖或吞掉失败退出码。
 `test_sdk_orchestrator_e2e_scripts.py` 在脚本域的本地、PR 与 Full 门禁执行，模拟 PostgreSQL

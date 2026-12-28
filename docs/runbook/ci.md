@@ -522,21 +522,15 @@ make ops-compensate     # 触发补偿
 
 ## PR 自动归并（auto-merge）
 
-标签路径由 `label-automerge.yml` 监听 PR 门禁和 `full-ci-gate` 回退门禁；所有 required check 通过后执行普通 squash merge，**不跳 check、不绕过分支保护**。
+[自动合并工作流](../../.github/workflows/label-automerge.yml)仅处理仓库所有者提交、源分支在同仓、目标为 main 的非草稿 PR。打开、添加标签、同步、重新打开和转为可评审时都会检查，无需指定标签。工作流不自动批准 PR，使用 GitHub 原生 squash auto-merge 等待必需检查并删除已合并分支。
 
-| 路径 | 触发 | 是否自动 approve | 是否自动 enable auto-merge |
-|---|---|---|---|
-| `label-automerge.yml` | 任意人开 PR + 打 `automerge` 标签 | ❌ | ✅ |
+### 令牌与主干验证
 
-> Dependabot 自动版本和安全修复 PR 已关闭。季度治理 PR 由维护者创建，不走独立 auto-merge workflow；如需自动等待门禁，只能由人工添加 `automerge` 标签走 `label-automerge.yml`。
+1. 安装只覆盖本仓库的专用 GitHub App，授予 Contents 和 Pull requests 读写权限，不授予分支保护绕过权限。仓库 Actions 变量 `AUTOMERGE_APP_CLIENT_ID` 存放 Client ID，Actions Secret `AUTOMERGE_APP_PRIVATE_KEY` 存放 PEM 私钥。不要复用跨仓发布密钥。
+2. 未设置 Client ID 时提示人工合并。配置后签发失败会使任务失败。两种情况均不使用内置令牌合并，避免 [GitHub 的递归触发限制](https://docs.github.com/en/actions/concepts/security/github_token) 导致主干 push 漏跑。对已由旧机器人登记的 PR，先在页面禁用旧 auto-merge，再人工合并或重新登记。
+3. 合并含 Java 等非忽略路径的 PR 后，核对合并提交 SHA。执行 `gh run list --workflow full-ci-gate.yml --event push --commit <合并提交SHA>`，确认实际启动并检查结论。纯忽略路径仍按 Full CI 的 paths-ignore 处理。若当前 main 缺跑，维护者可用 `gh workflow run full-ci-gate.yml --ref main` 补跑，核对实际 head SHA。手动运行不能证明 push 已恢复。
 
-**用法（label 路径）**：
-1. 开 PR
-2. 自己 review 一遍觉得 OK
-3. 给 PR 贴 `automerge` 标签
-4. 所有 required check 一变绿后自动 squash merge
-
-**撤销**：移除 `automerge` label + 在 PR 页面点 "Disable auto-merge"，或命令 `gh pr merge --disable-auto <PR_URL>`。
+在 PR 页面选择 Disable auto-merge 可撤销本次登记。后续同步等事件可能再次登记。
 
 **前置条件**（一次性，repo Settings）：
 - General → "Allow auto-merge" 必须勾上

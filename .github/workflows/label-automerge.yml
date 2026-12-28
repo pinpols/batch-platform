@@ -30,13 +30,24 @@ jobs:
       github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
-      pull-requests: write
     steps:
+      # 内置令牌合并产生的 push 不会触发 Full CI。缺少 App 时保留人工合并路径。
+      - name: Require manual merge when the App is not configured
+        if: vars.AUTOMERGE_APP_CLIENT_ID == ''
+        run: echo "::warning::未配置 AUTOMERGE_APP_CLIENT_ID，请在必需检查通过后人工合并。"
+      - name: Create repository-scoped merge token
+        if: vars.AUTOMERGE_APP_CLIENT_ID != ''
+        id: merge-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ vars.AUTOMERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Enable squash auto-merge with branch deletion
+        if: steps.merge-token.outcome == 'success'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.merge-token.outputs.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |

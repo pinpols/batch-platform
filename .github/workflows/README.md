@@ -47,7 +47,7 @@ PR 的 import/export/atomic Worker 分片试用 [Google Cloud Central 镜像](..
 | [refresh-repo-stats.yml](refresh-repo-stats.yml) | 每天 03:00 UTC、手动 | 只读生成代码量与 Java 可读性趋势报表并写入 Step Summary、归档为 90 天 CI Artifact；不回写 Git、不污染 PR 历史 |
 | [pr-hygiene.yml](pr-hygiene.yml) | PR opened/edited/reopened/synchronize/ready_for_review | 校验 PR 标题符合 Conventional Commits；对同仓 PR 自动打 `size/*` 与 `area/*` 标签并维护单条可折叠汇总评论（含超大 PR 拆分提示） |
 | [stale-prs.yml](stale-prs.yml) | 每天 04:00 UTC、手动（默认 dry-run） | 对 14 天无活动的开放 PR 打 `stale` 标签提醒，再过 14 天自动关闭；`keep-open` / `pinned` / `release` / `automerge` 标签豁免 |
-| [label-automerge.yml](label-automerge.yml) | PR labeled/synchronize/reopened/ready_for_review | 仅对同仓非草稿且带 automerge 标签的 PR 登记 GitHub 原生 squash auto-merge；等待平台 required checks，具有合并写入能力 |
+| [label-automerge.yml](label-automerge.yml) | PR opened/labeled/synchronize/reopened/ready_for_review | 仅为仓库所有者的同仓非草稿 main PR 使用专用 GitHub App 登记 squash 自动合并。未设置客户端 ID 时提示人工合并。见[配置与验证](../../docs/runbook/ci.md#pr-自动归并auto-merge) |
 
 ## 供应链治理报告
 

@@ -433,7 +433,8 @@ if ((workflow_changed == 1)); then
       echo "缺少 actionlint，无法校验 Workflow 变更" >&2
       return 1
     }
-    actionlint
+    actionlint || return $?
+    run_python_unit_tests scripts/ci/tests/test_automerge_workflow.py
   }
   gate_run PRE_COMMIT_ACTIONLINT "GitHub Actions lint" check_workflows
 fi

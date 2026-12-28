@@ -425,6 +425,7 @@ jobs:
             scripts/ci/tests/test_sim_worker_readiness.py \
             scripts/ci/tests/test_runtime_warning_audit.py \
             scripts/ci/tests/test_sim_profile_ownership.py \
+            scripts/ci/tests/test_automerge_workflow.py \
             scripts/ci/tests/test_daily_validation_workflow.py \
             scripts/ci/tests/test_console_api_readiness.py \
             scripts/ci/tests/test_pre_push_module_selection.py \

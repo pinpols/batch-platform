@@ -1,5 +1,9 @@
 # 工程基线规范条款变化日志
 
+## 2026-12-28 自动合并与主干验证
+
+- [自动合并](runbook/ci.md#pr-自动归并auto-merge)改用仓库限定的 GitHub App 令牌，避免内置令牌抑制主干 push。未设置客户端 ID 时需人工合并。
+
 ## 2026-12-19 前后端待办统一收口与历史归档
 
 - 将散落在后端 `todo-master.md`（原 1,541 行）、`hardening-backlog.md` 及前端 `docs/backlog/`、近期审查报告中的未闭环事项统一收口至 [`docs/plans/todo-master.md`](plans/todo-master.md) 单一视图，按「近期专项待联验 / 发布前目标环境验收 / 隔离容量与外部接入 / P3 微调 / 条件暂缓与不做」五组集中维护。
