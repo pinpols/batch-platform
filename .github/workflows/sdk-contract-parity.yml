@@ -104,6 +104,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          verify-signature: true
           cache: maven
       - name: Run JsonFixtureContractTest + request-side + SharedConstantsParityTest
         run: |
@@ -347,6 +348,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          verify-signature: true
           cache: maven
 
       - name: Set up Python
