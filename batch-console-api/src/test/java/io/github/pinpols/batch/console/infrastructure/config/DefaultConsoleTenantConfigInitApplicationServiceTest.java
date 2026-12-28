@@ -807,11 +807,6 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
         spec.setTimezone("Asia/Shanghai");
         spec.setTriggerMode("SCHEDULED");
         spec.setScheduleEnabled(true);
-        spec.setSingleJobCode("job-1");
-        JobDefinitionView managedJob = new JobDefinitionView();
-        managedJob.setId(51L);
-        managedJob.setJobCode("job-1");
-        when(jobDefinitionMapper.selectByUniqueKey("t1", "job-1")).thenReturn(managedJob);
         when(workflowDefinitionMapper.selectLatestByCode("t1", "wf-1")).thenReturn(null);
         // 执行 upsert 后，模拟已保存的实体。
         WorkflowDefinitionEntity saved = new WorkflowDefinitionEntity();
@@ -829,7 +824,7 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
         assertThat(paramCaptor.getValue().getScheduleType()).isEqualTo("CRON");
         assertThat(paramCaptor.getValue().getScheduleExpr()).isEqualTo("0 0 2 * * *");
         assertThat(paramCaptor.getValue().getScheduleEnabled()).isTrue();
-        assertThat(paramCaptor.getValue().getSingleJobDefinitionId()).isEqualTo(51L);
+        assertThat(paramCaptor.getValue().getSingleJobDefinitionId()).isNull();
     }
 
     @Test

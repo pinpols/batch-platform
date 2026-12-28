@@ -6284,7 +6284,6 @@ paths:
           description: Exclude unscheduled system-managed single-job shell workflows before pagination. Defaults to true when singleJobWorkflow is not explicitly specified.
           schema:
             type: boolean
-            default: true
         - name: version
           in: query
           required: false
