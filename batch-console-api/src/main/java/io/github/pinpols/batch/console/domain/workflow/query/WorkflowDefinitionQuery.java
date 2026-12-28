@@ -15,6 +15,7 @@ public record WorkflowDefinitionQuery(
         String workflowType,
         String relatedJobCode,
         Boolean singleJobWorkflow,
+        Boolean excludeSystemShell,
         Integer version,
         Boolean enabled,
         PageRequest pageRequest) {

@@ -176,13 +176,23 @@ class WorkflowDagValidatorTest {
     }
 
     @Test
+    @DisplayName("不含任何 JOB 节点的空 DAG(START → END) → VALIDATION_ERROR")
+    void shouldReject_whenNoJobNodePresent() {
+        WorkflowDefinitionSaveRequest req = baseRequest();
+        req.setNodes(Arrays.asList(node("start", "START"), node("end", "END")));
+        req.setEdges(List.of(edge("start", "end")));
+
+        assertBizError(req, "error.common.invalid_argument_detail");
+    }
+
+    @Test
     @DisplayName("汇聚 GATEWAY 单出边 + N_OF 配置 → 通过")
     void shouldPass_whenJoinGatewayHasSingleOutgoingEdge() {
         WorkflowDefinitionSaveRequest req = baseRequest();
         NodeItem gw = node("gw", "GATEWAY");
         gw.setNodeParams("{\"joinMode\":\"N_OF\",\"joinThreshold\":2}");
-        req.setNodes(
-                Arrays.asList(node("start", "START"), node("a", "TASK"), node("b", "TASK"), gw, node("end", "END")));
+        req.setNodes(Arrays.asList(
+                node("start", "START"), jobNode("a", "job_a"), jobNode("b", "job_b"), gw, node("end", "END")));
         req.setEdges(Arrays.asList(
                 edge("start", "a"), edge("start", "b"), edge("a", "gw"), edge("b", "gw"), edge("gw", "end")));
 
@@ -209,8 +219,8 @@ class WorkflowDagValidatorTest {
         WorkflowDefinitionSaveRequest req = baseRequest();
         NodeItem gw = node("gw", "GATEWAY");
         gw.setNodeParams("{}");
-        req.setNodes(
-                Arrays.asList(node("start", "START"), gw, node("a", "TASK"), node("b", "TASK"), node("end", "END")));
+        req.setNodes(Arrays.asList(
+                node("start", "START"), gw, jobNode("a", "job_a"), jobNode("b", "job_b"), node("end", "END")));
         req.setEdges(Arrays.asList(
                 edge("start", "gw"), edge("gw", "a"), edge("gw", "b"), edge("a", "end"), edge("b", "end")));
 
@@ -282,8 +292,8 @@ class WorkflowDagValidatorTest {
     void shouldKeepDefaultAndStringJoinThresholdOnTask() {
         WorkflowDefinitionSaveRequest req = baseRequest();
         NodeItem task = node("join", "TASK");
-        req.setNodes(
-                Arrays.asList(node("start", "START"), node("a", "TASK"), node("b", "TASK"), task, node("end", "END")));
+        req.setNodes(Arrays.asList(
+                node("start", "START"), jobNode("a", "job_a"), jobNode("b", "job_b"), task, node("end", "END")));
         req.setEdges(Arrays.asList(
                 edge("start", "a"), edge("start", "b"), edge("a", "join"), edge("b", "join"), edge("join", "end")));
         task.setNodeParams("{}");
@@ -301,7 +311,7 @@ class WorkflowDagValidatorTest {
         List<EdgeItem> edges = new ArrayList<>();
         nodes.add(node("start", "START"));
         for (int i = 0; i < total - 2; i++) {
-            nodes.add(node("t" + i, "TASK"));
+            nodes.add(jobNode("t" + i, "job_" + i));
         }
         nodes.add(node("end", "END"));
         // 链式串起

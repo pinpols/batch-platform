@@ -17,6 +17,9 @@ public class OutboxDeliveryLogQueryRequest extends PageQueryRequest {
     @Size(max = 32, message = "deliveryStatus too long (max 32)")
     private String deliveryStatus;
 
+    @Size(max = 256, message = "deliveryStatuses too long (max 256)")
+    private String deliveryStatuses;
+
     @Size(max = 64, message = "eventType too long (max 64)")
     private String eventType;
 

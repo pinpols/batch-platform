@@ -56,7 +56,7 @@ public class ConsoleTaskHeartbeatService {
             return null;
         }
         try {
-            return objectMapper.readTree(raw);
+            return objectMapper.readValue(raw, Object.class);
         } catch (JsonProcessingException e) {
             log.warn(
                     "Failed to parse job_task heartbeat_details (taskId={}): {}",

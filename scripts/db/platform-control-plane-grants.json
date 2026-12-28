@@ -228,6 +228,14 @@
             "batch-console-api/src/main/resources/mapper/CalendarHolidayMapper.xml"
           ]
         },
+        "batch.compensation_command": {
+          "privileges": [
+            "SELECT"
+          ],
+          "sources": [
+            "batch-console-api/src/main/resources/mapper/CompensationCommandReadMapper.xml"
+          ]
+        },
         "batch.config_approval": {
           "privileges": [
             "INSERT",

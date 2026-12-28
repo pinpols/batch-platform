@@ -55,16 +55,18 @@ public class ConsoleWorkflowQueryService {
     public PageResponse<ConsoleWorkflowDefinitionResponse> workflowDefinitions(WorkflowDefinitionQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
         String tenantId = resolveTenant(tenantGuard, request.getTenantId());
-        WorkflowDefinitionQuery query = new WorkflowDefinitionQuery(
-                tenantId,
-                request.getWorkflowCode(),
-                request.getWorkflowName(),
-                request.getWorkflowType(),
-                request.getRelatedJobCode(),
-                request.getSingleJobWorkflow(),
-                request.getVersion(),
-                request.getEnabled(),
-                pageRequest);
+        WorkflowDefinitionQuery query = WorkflowDefinitionQuery.builder()
+                .tenantId(tenantId)
+                .workflowCode(request.getWorkflowCode())
+                .workflowName(request.getWorkflowName())
+                .workflowType(request.getWorkflowType())
+                .relatedJobCode(request.getRelatedJobCode())
+                .singleJobWorkflow(request.getSingleJobWorkflow())
+                .excludeSystemShell(request.getExcludeSystemShell())
+                .version(request.getVersion())
+                .enabled(request.getEnabled())
+                .pageRequest(pageRequest)
+                .build();
         List<WorkflowDefinitionEntity> rows = workflowMappers.workflowDefinitionMapper.selectByQuery(query);
         long total = workflowMappers.workflowDefinitionMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toWorkflowDefinitionResponse);

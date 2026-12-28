@@ -52,6 +52,14 @@
                 <otherwise>and single_job_definition_id is null</otherwise>
             </choose>
         </if>
+        <if test="excludeSystemShell != null and excludeSystemShell">
+            and (
+                single_job_definition_id is null
+                or coalesce(schedule_enabled, false) = true
+                or (schedule_type is not null and upper(schedule_type) != 'MANUAL')
+                or (schedule_expr is not null and schedule_expr != '')
+            )
+        </if>
         <if test="version != null">
             and version = #{version}
         </if>
@@ -92,6 +100,14 @@
                 <when test="singleJobWorkflow">and single_job_definition_id is not null</when>
                 <otherwise>and single_job_definition_id is null</otherwise>
             </choose>
+        </if>
+        <if test="excludeSystemShell != null and excludeSystemShell">
+            and (
+                single_job_definition_id is null
+                or coalesce(schedule_enabled, false) = true
+                or (schedule_type is not null and upper(schedule_type) != 'MANUAL')
+                or (schedule_expr is not null and schedule_expr != '')
+            )
         </if>
         <if test="version != null">
             and version = #{version}

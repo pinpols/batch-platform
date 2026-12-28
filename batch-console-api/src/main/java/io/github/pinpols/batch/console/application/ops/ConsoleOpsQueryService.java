@@ -8,8 +8,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -209,6 +211,7 @@ public class ConsoleOpsQueryService implements ConsoleOpsQueryPort {
         OutboxRetryLogQuery query = OutboxRetryLogQuery.builder()
                 .tenantId(tenantId)
                 .retryStatus(retryStatus)
+                .retryStatuses(parseCsvStatuses(request.getRetryStatuses()))
                 .eventKey(eventKey)
                 .eventType(request.getEventType())
                 .pageRequest(pageRequest)
@@ -242,6 +245,7 @@ public class ConsoleOpsQueryService implements ConsoleOpsQueryPort {
         return OutboxDeliveryLogCountQuery.builder()
                 .tenantId(query.tenantId())
                 .deliveryStatus(query.deliveryStatus())
+                .deliveryStatuses(query.deliveryStatuses())
                 .eventType(query.eventType())
                 .eventKey(query.eventKey())
                 .targetTopic(query.targetTopic())
@@ -262,6 +266,7 @@ public class ConsoleOpsQueryService implements ConsoleOpsQueryPort {
         return OutboxDeliveryLogQuery.builder()
                 .tenantId(tenantId)
                 .deliveryStatus(deliveryStatus)
+                .deliveryStatuses(parseCsvStatuses(request.getDeliveryStatuses()))
                 .eventType(eventType)
                 .eventKey(eventKey)
                 .targetTopic(request.getTargetTopic())
@@ -269,6 +274,19 @@ public class ConsoleOpsQueryService implements ConsoleOpsQueryPort {
                 .pageRequest(pageRequest)
                 .cursorId(cursorId)
                 .build();
+    }
+
+    private List<String> parseCsvStatuses(String raw) {
+        if (EmptyValues.isBlank(raw)) {
+            return List.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(EmptyValues::hasText)
+                .map(s -> s.toUpperCase(Locale.ROOT))
+                .distinct()
+                .limit(10)
+                .toList();
     }
 
     @Override

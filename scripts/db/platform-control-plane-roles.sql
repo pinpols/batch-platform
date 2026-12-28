@@ -161,6 +161,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.calendar_holiday'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
+    SELECT format('GRANT SELECT ON batch.compensation_command TO %I', :'console_role') \gexec
     SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.config_approval TO %I', :'console_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'console_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.config_approval', attname) AS sequence_name

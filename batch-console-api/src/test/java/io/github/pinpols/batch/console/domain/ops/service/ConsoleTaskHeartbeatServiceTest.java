@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.pinpols.batch.common.exception.BizException;
@@ -55,8 +55,10 @@ class ConsoleTaskHeartbeatServiceTest {
         assertThat(resp.taskId()).isEqualTo(42L);
         assertThat(resp.taskStatus()).isEqualTo("RUNNING");
         assertThat(resp.cancelRequested()).isFalse();
-        assertThat(resp.details()).isInstanceOf(JsonNode.class);
-        assertThat(((JsonNode) resp.details()).get("processed").asInt()).isEqualTo(1200);
+        assertThat(resp.details()).isInstanceOf(Map.class);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> details = (Map<String, Object>) resp.details();
+        assertThat(details).containsEntry("processed", 1200).containsEntry("total", 5000);
     }
 
     @Test

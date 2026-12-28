@@ -117,20 +117,24 @@ class ConsoleMenuRegistryTest {
                 .collect(Collectors.toMap(ConsoleMenuRegistry.MenuItem::path, ConsoleMenuRegistry.MenuItem::title));
 
         Map<String, String> expectedGroupTitles = Map.of(
-                "alerting", "告警投递", "definitions", "作业编排", "files", "文件管理", "scheduling", "调度资源", "system", "平台管理");
+                "alerting", "告警与通知", "definitions", "作业编排", "files", "文件管理", "scheduling", "调度资源", "system", "平台管理");
         Map<String, String> expectedItemTitles = Map.ofEntries(
-                Map.entry("/ops/summary", "控制面板"),
+                Map.entry("/ops/summary", "运行概览"),
+                Map.entry("/self-service", "我的服务"),
                 Map.entry("/reports", "报表中心"),
                 Map.entry("/ops/asset-freshness", "资产新鲜度策略"),
                 Map.entry("/monitor/job-instances", "作业运行"),
                 Map.entry("/monitor/job-steps", "作业步骤"),
                 Map.entry("/monitor/workflow-runs", "工作流运行"),
+                Map.entry("/observability/queries", "日志与链路"),
                 Map.entry("/observability/trace", "链路诊断"),
+                Map.entry("/ops/diagnostic", "平台诊断"),
+                Map.entry("/observability/outbox", "事件投递"),
                 Map.entry("/observability/usage", "用量与容量"),
                 Map.entry("/observability/alerts", "告警事件"),
                 Map.entry("/observability/job-monitoring-policies", "告警策略"),
                 Map.entry("/observability/alert-routings", "告警路由（预留）"),
-                Map.entry("/system/notifications", "通知投递"),
+                Map.entry("/system/notifications", "通知配置与投递"),
                 Map.entry("/jobs/definitions", "作业定义"),
                 Map.entry("/workflow/definitions", "工作流定义"),
                 Map.entry("/workflow/designer", "编排设计器"),
@@ -138,12 +142,13 @@ class ConsoleMenuRegistryTest {
                 Map.entry("/files/arrival-groups", "到达组治理"),
                 Map.entry("/files/templates", "模板与渠道"),
                 Map.entry("/system/triggers", "触发器"),
+                Map.entry("/scheduler/snapshot", "调度概览"),
                 Map.entry("/scheduler/batch-days", "批次日管理"),
                 Map.entry("/governance/queues", "资源队列"),
-                Map.entry("/system/tenants", "租户实例"),
+                Map.entry("/system/tenants", "租户管理"),
                 Map.entry("/system/user-accounts", "登录账户"),
                 Map.entry("/config/releases", "发布管理"),
-                Map.entry("/config/management", "变更与同步"),
+                Map.entry("/config/management", "配置发布与同步"),
                 Map.entry("/observability/audit", "审计中心"),
                 Map.entry("/system/atomic-task-types", "原子节点"),
                 Map.entry("/system/maintenance", "维护设置"),

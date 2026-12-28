@@ -39,6 +39,12 @@
         <if test="deliveryStatus != null and deliveryStatus != ''">
             and delivery_status = #{deliveryStatus}
         </if>
+        <if test="deliveryStatuses != null and !deliveryStatuses.isEmpty()">
+            and delivery_status in
+            <foreach collection="deliveryStatuses" item="st" open="(" separator="," close=")">
+                #{st}
+            </foreach>
+        </if>
         <if test="eventType != null and eventType != ''">
             and event_type = #{eventType}
         </if>
@@ -69,6 +75,12 @@
         where tenant_id = #{tenantId}
         <if test="deliveryStatus != null and deliveryStatus != ''">
             and delivery_status = #{deliveryStatus}
+        </if>
+        <if test="deliveryStatuses != null and !deliveryStatuses.isEmpty()">
+            and delivery_status in
+            <foreach collection="deliveryStatuses" item="st" open="(" separator="," close=")">
+                #{st}
+            </foreach>
         </if>
         <if test="eventType != null and eventType != ''">
             and event_type = #{eventType}
