@@ -6281,7 +6281,7 @@ paths:
         - name: excludeSystemShell
           in: query
           required: false
-          description: Exclude unscheduled system-managed single-job shell workflows before pagination. Defaults to true when singleJobWorkflow is not explicitly specified.
+          description: Exclude unscheduled system-managed single-job shell workflows before pagination.
           schema:
             type: boolean
         - name: version
