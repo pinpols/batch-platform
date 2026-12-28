@@ -51,6 +51,8 @@ final class JobDefinitionCopyOverrideMapper {
         param.setDefaultParams(copied.getDefaultParams());
         param.setEnabled(Nullables.coalesce(request.getEnabled(), copied.getEnabled()));
         param.setDescription(Nullables.coalesce(request.getDescription(), copied.getDescription()));
+        // 克隆覆盖属于新作业 v1 的创建期合成，不生成中间版本快照。
+        param.setBumpVersion(false);
         param.setUpdatedBy(operator);
         return param;
     }

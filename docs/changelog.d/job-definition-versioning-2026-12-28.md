@@ -1,0 +1,5 @@
+- **作业定义不可变版本管理（`BE-JOB-1227-01`）**（`V406__create_job_definition_version.sql`、`JobExecutionConfigCanonicalizer`、`JobDefinitionVersionService`、`DefaultConsoleJobDefinitionApplicationService`、`ConsoleJobDefinitionController`、`console-api.openapi.yaml`）：
+  - 新增不可变版本快照表 `batch.job_definition_version`（含存量作业基线版本幂等回填）；
+  - 更新作业定义时仅执行核心字段经规范化（JSON 键排序、空白/空对象归一化）发生有效变化才递增版本号并写入快照，纯启停/名称/说明/监控阈值调整或重复保存等价配置不递增版本；支持 `expectedVersion` 乐观锁 CAS（冲突返回 `409 CONFLICT`）；
+  - 新增版本列表 `GET /api/console/job-definitions/{id}/versions`、详情 `GET .../versions/{version}`、字段级对比 `GET .../versions/diff` 与追加式回滚 `POST .../versions/{targetVersion}/rollback`（生成 `currentVersion + 1` 并记录 `sourceVersion` 与原因，校验资源与依赖，不隐式改变启停状态）；复核工作流启动冻结快照（`WorkflowLaunchSnapshotSupport`）与节点派发链路全程消费冻结版本；
+  - 同步 `JobDefinitionUpdateRequest` 的 OpenAPI `expectedVersion`/`changeReason` 契约字段，并将版本快照写入参数收敛为 `JobDefinitionVersionSnapshotCommand` 以满足 PMD 参数数量门禁。

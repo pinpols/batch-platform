@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionVersionMapper">
+
+    <resultMap id="JobDefinitionVersionResultMap"
+               type="io.github.pinpols.batch.console.domain.job.entity.JobDefinitionVersionEntity">
+        <id column="id" property="id"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="job_definition_id" property="jobDefinitionId"/>
+        <result column="job_code" property="jobCode"/>
+        <result column="version" property="version"/>
+        <result column="config_hash" property="configHash"/>
+        <result column="config_snapshot" property="configSnapshot"/>
+        <result column="change_type" property="changeType"/>
+        <result column="source_version" property="sourceVersion"/>
+        <result column="change_reason" property="changeReason"/>
+        <result column="saved_by" property="savedBy"/>
+        <result column="saved_at" property="savedAt"/>
+    </resultMap>
+
+    <insert id="insertVersionSnapshot" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        insert into batch.job_definition_version (
+            tenant_id,
+            job_definition_id,
+            job_code,
+            version,
+            config_hash,
+            config_snapshot,
+            change_type,
+            source_version,
+            change_reason,
+            saved_by
+        ) values (
+            #{tenantId},
+            #{jobDefinitionId},
+            #{jobCode},
+            #{version},
+            #{configHash},
+            #{configSnapshot}::jsonb,
+            #{changeType},
+            #{sourceVersion},
+            #{changeReason},
+            #{savedBy}
+        )
+    </insert>
+
+    <sql id="jobDefinitionVersionColumns">
+        id,
+        tenant_id,
+        job_definition_id,
+        job_code,
+        version,
+        config_hash,
+        config_snapshot,
+        change_type,
+        source_version,
+        change_reason,
+        saved_by,
+        saved_at
+    </sql>
+
+    <select id="listByJobDefinitionId" resultMap="JobDefinitionVersionResultMap">
+        select
+        <include refid="jobDefinitionVersionColumns"/>
+        from batch.job_definition_version
+        where tenant_id = #{tenantId}
+          and job_definition_id = #{jobDefinitionId}
+        order by version desc
+    </select>
+
+    <select id="findByJobDefinitionIdAndVersion" resultMap="JobDefinitionVersionResultMap">
+        select
+        <include refid="jobDefinitionVersionColumns"/>
+        from batch.job_definition_version
+        where tenant_id = #{tenantId}
+          and job_definition_id = #{jobDefinitionId}
+          and version = #{version}
+        limit 1
+    </select>
+</mapper>

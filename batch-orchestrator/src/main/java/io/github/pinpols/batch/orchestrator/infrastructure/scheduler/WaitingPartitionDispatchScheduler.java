@@ -241,8 +241,11 @@ public class WaitingPartitionDispatchScheduler {
             log.debug("skip partitionId={}: job_instance missing", partition.getId());
             return null;
         }
-        JobDefinitionView jobDefinition =
-                configCacheService.findEnabledJobDefinition(jobInstance.getTenantId(), jobInstance.getJobCode());
+        JobDefinitionView jobDefinition = dispatcher.resolveJobDefinitionForPreview(jobInstance);
+        if (jobDefinition == null) {
+            jobDefinition =
+                    configCacheService.findEnabledJobDefinition(jobInstance.getTenantId(), jobInstance.getJobCode());
+        }
         ResourceSchedulingRequest schedulingRequest = buildRequest(jobInstance, partition, task, jobDefinition);
         ResourceSchedulingDecision decision = resourceScheduler.preview(schedulingRequest);
         if (!decision.isDispatchable()) {

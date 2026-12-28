@@ -26,11 +26,16 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Nullables;
 import io.github.pinpols.batch.console.application.contract.request.config.TenantConfigBatchInitRequest.JobDefinitionSpec;
 import io.github.pinpols.batch.console.config.JobMonitoringDefaultsProperties;
+import io.github.pinpols.batch.console.domain.job.application.command.JobDefinitionVersionSnapshotCommand;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionService;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.param.JobMonitoringPolicyUpsertParam;
+import io.github.pinpols.batch.console.domain.job.support.JobDependencyRules;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.CanonicalizedConfig;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.infrastructure.workflow.DefaultSingleJobWorkflowProvisioner;
 
@@ -50,11 +55,13 @@ final class TenantJobDefinitionApplySupport {
     private static final int MAX_UPSTREAM_DEPENDENCIES = 32;
 
     private static final String INVALID_ARGUMENT_KEY = "error.common.invalid_argument";
+    private static final String IMPORT_CHANGE_REASON = "Imported from tenant config initialization";
     private static final Set<String> JOB_DEPENDENCY_BIZ_DATE_ALIGNMENTS = Set.of("SAME_DAY", "PREVIOUS_BIZ_DAY");
 
     private final JobDefinitionMapper jobDefinitionMapper;
     private final JobMonitoringDefaultsProperties monitoringDefaults;
     private final DefaultSingleJobWorkflowProvisioner singleJobWorkflowProvisioner;
+    private final JobDefinitionVersionRecorder versionRecorder;
 
     JobDefinitionView findJob(String tenantId, JobDefinitionSpec spec) {
         return jobDefinitionMapper.selectByUniqueKey(tenantId, spec.getJobCode());
@@ -203,6 +210,13 @@ final class TenantJobDefinitionApplySupport {
         JobMonitoringPolicyUpsertParam monitoringPolicy =
                 buildNewJobMonitoringPolicy(tenantId, spec, operator, entity, timing);
         jobDefinitionMapper.upsertJobMonitoringPolicy(monitoringPolicy);
+        recordImportSnapshot(
+                tenantId,
+                entity.getId(),
+                entity.getJobCode(),
+                1,
+                versionRecorder.canonicalizeEntity(entity, dependencyRules),
+                operator);
     }
 
     private JobDefinitionEntity buildNewJobDefinition(
@@ -287,9 +301,47 @@ final class TenantJobDefinitionApplySupport {
         validateMonitoringCompletionMode(completionDeadlineLocalTime, dependencyCompletionWindowSeconds);
         JobDefinitionMaintenanceUpdateParam param = mergeJobDefinitionChanges(
                 existing, spec, operator, dependsOnJobCode, hasDependencies, dependencyCompletionWindowSeconds);
+        List<JobDependencyRuleRequest> existingDependencyRules = JobDependencyRules.existingRules(existing);
+        CanonicalizedConfig beforeConfig = versionRecorder.canonicalizeEntity(existing, existingDependencyRules);
+        CanonicalizedConfig afterConfig = versionRecorder.canonicalizeMaintenance(existing, param, dependencyRules);
+        boolean executionConfigChanged = !beforeConfig.configHash().equals(afterConfig.configHash());
+        param.setBumpVersion(executionConfigChanged);
         jobDefinitionMapper.updateJobDefinitionMaintenance(param);
         replaceJobDependencyRules(existing.getTenantId(), existing.getJobCode(), dependencyRules);
         updateJobMonitoringPolicy(existing, spec, param, completionDeadlineLocalTime, operator);
+        if (executionConfigChanged) {
+            recordImportSnapshot(
+                    existing.getTenantId(),
+                    existing.getId(),
+                    existing.getJobCode(),
+                    toIntVersion(existing.getVersion()) + 1,
+                    afterConfig,
+                    operator);
+        }
+    }
+
+    private void recordImportSnapshot(
+            String tenantId,
+            Long jobDefinitionId,
+            String jobCode,
+            int version,
+            CanonicalizedConfig canonicalized,
+            String operator) {
+        JobDefinitionVersionSnapshotCommand command = JobDefinitionVersionSnapshotCommand.builder()
+                .tenantId(tenantId)
+                .jobDefinitionId(jobDefinitionId)
+                .jobCode(jobCode)
+                .version(version)
+                .canonicalized(canonicalized)
+                .changeType(JobDefinitionVersionService.CHANGE_TYPE_IMPORT)
+                .changeReason(IMPORT_CHANGE_REASON)
+                .savedBy(operator)
+                .build();
+        versionRecorder.recordSnapshot(command);
+    }
+
+    private static int toIntVersion(Long version) {
+        return version == null ? 1 : Math.toIntExact(version);
     }
 
     private JobDefinitionMaintenanceUpdateParam mergeJobDefinitionChanges(
@@ -430,12 +482,10 @@ final class TenantJobDefinitionApplySupport {
         if (EmptyValues.hasText(legacyUpstream)) {
             return List.of(new JobDependencyRuleRequest(legacyUpstream, "SAME_DAY"));
         }
-        if (existing == null || existing.getJobDependencyRules() == null) {
+        if (existing == null) {
             return List.of();
         }
-        return existing.getJobDependencyRules().stream()
-                .map(rule -> new JobDependencyRuleRequest(rule.upstreamJobCode(), rule.bizDateAlignment()))
-                .toList();
+        return JobDependencyRules.existingRules(existing);
     }
 
     private static List<JobDependencyRuleRequest> normalizeJobDependencyRules(List<JobDependencyRuleRequest> rules) {

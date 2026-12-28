@@ -40,12 +40,16 @@ import io.github.pinpols.batch.console.domain.file.mapper.FileTemplateConfigMapp
 import io.github.pinpols.batch.console.domain.file.param.FileChannelConfigUpsertParam;
 import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryView;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
+import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionVersionEntity;
+import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
 import io.github.pinpols.batch.console.domain.job.mapper.BatchWindowMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.BusinessCalendarMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.CalendarHolidayMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionVersionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.param.JobMonitoringPolicyUpsertParam;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.ops.mapper.ResourceQueueMapper;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowDefinitionEntity;
@@ -115,6 +119,9 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
     @Mock
     private ConsoleConfigCacheInvalidationService cacheInvalidationService;
 
+    @Mock
+    private JobDefinitionVersionMapper jobDefinitionVersionMapper;
+
     private TenantConfigPackageExcelApplyService service;
 
     @BeforeEach
@@ -139,7 +146,8 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
                 workflowNodeMapper,
                 workflowEdgeMapper,
                 workflowWriteSupport,
-                cacheInvalidationService);
+                cacheInvalidationService,
+                new JobDefinitionVersionRecorder(jobDefinitionVersionMapper, new JobExecutionConfigCanonicalizer()));
     }
 
     @Test
@@ -504,6 +512,8 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
         existing.setShardStrategy("NONE");
         existing.setExecutionMode("INCREMENTAL");
         existing.setWatermarkField("updated_at");
+        existing.setExecutionHandler("io.example.ExistingHandler");
+        existing.setParamSchema("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}");
         existing.setEnabled(true);
         existing.setDescription("Existing description");
         when(jobDefinitionMapper.selectByUniqueKey("tenant-a", "JOB_DAILY")).thenReturn(existing);
@@ -531,8 +541,63 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
         assertThat(update.getTimeoutSeconds()).isEqualTo(1200);
         assertThat(update.getExecutionMode()).isEqualTo("INCREMENTAL");
         assertThat(update.getWatermarkField()).isEqualTo("updated_at");
+        assertThat(update.getExecutionHandler()).isEqualTo("io.example.ExistingHandler");
+        assertThat(update.getParamSchema())
+                .isEqualTo("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}");
+        assertThat(update.isBumpVersion()).isFalse();
         assertThat(update.getEnabled()).isTrue();
         assertThat(update.getDescription()).isEqualTo("Existing description");
+        verify(jobDefinitionVersionMapper, never()).insertVersionSnapshot(any());
+    }
+
+    @Test
+    @DisplayName("Excel 更新执行处理器与参数模式时递增版本并写入导入快照")
+    void shouldBumpVersionAndRecordImportSnapshot_whenExcelChangesExecutionHandler() {
+        JobDefinitionView existing = new JobDefinitionView();
+        existing.setId(77L);
+        existing.setTenantId("tenant-a");
+        existing.setJobCode("JOB_DAILY");
+        existing.setJobType("GENERAL");
+        existing.setBizType("SETTLEMENT");
+        existing.setJobName("Existing name");
+        existing.setQueueCode("TENANT_QUEUE");
+        existing.setWorkerGroup("IMPORT_GROUP");
+        existing.setScheduleType("CRON");
+        existing.setRetryPolicy("FIXED");
+        existing.setRetryMaxCount(5);
+        existing.setTimeoutSeconds(1200);
+        existing.setShardStrategy("NONE");
+        existing.setExecutionMode("INCREMENTAL");
+        existing.setWatermarkField("updated_at");
+        existing.setExecutionHandler("io.example.OldHandler");
+        existing.setParamSchema("{}");
+        existing.setDefaultParams("{}");
+        existing.setPriority(5);
+        existing.setEnabled(true);
+        existing.setVersion(3L);
+        when(jobDefinitionMapper.selectByUniqueKey("tenant-a", "JOB_DAILY")).thenReturn(existing);
+        Map<String, String> jobRow = new LinkedHashMap<>();
+        jobRow.put(COL_JOB_CODE, "JOB_DAILY");
+        jobRow.put("execution_handler", "io.example.NewHandler");
+        jobRow.put("param_schema", "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}");
+        SheetResult empty = new SheetResult("empty", 0, List.of(), List.of());
+        SheetResult jobs = new SheetResult("job_definition", 1, List.of(jobRow), List.of());
+        PackageValidationResult result = new PackageValidationResult(
+                empty, empty, empty, jobs, empty, empty, empty, empty, empty, empty, empty, empty, List.of());
+
+        service.applyAll(result, context());
+
+        ArgumentCaptor<JobDefinitionMaintenanceUpdateParam> updateCaptor =
+                ArgumentCaptor.forClass(JobDefinitionMaintenanceUpdateParam.class);
+        verify(jobDefinitionMapper).updateJobDefinitionMaintenance(updateCaptor.capture());
+        assertThat(updateCaptor.getValue().getExecutionHandler()).isEqualTo("io.example.NewHandler");
+        assertThat(updateCaptor.getValue().isBumpVersion()).isTrue();
+        ArgumentCaptor<JobDefinitionVersionEntity> snapshotCaptor =
+                ArgumentCaptor.forClass(JobDefinitionVersionEntity.class);
+        verify(jobDefinitionVersionMapper).insertVersionSnapshot(snapshotCaptor.capture());
+        assertThat(snapshotCaptor.getValue().getJobDefinitionId()).isEqualTo(77L);
+        assertThat(snapshotCaptor.getValue().getVersion()).isEqualTo(4);
+        assertThat(snapshotCaptor.getValue().getChangeType()).isEqualTo("IMPORT");
     }
 
     @Test

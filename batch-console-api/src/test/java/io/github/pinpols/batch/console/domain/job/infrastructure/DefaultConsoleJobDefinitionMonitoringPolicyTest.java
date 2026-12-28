@@ -31,6 +31,7 @@ import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.param.JobMonitoringPolicyUpsertParam;
 import io.github.pinpols.batch.console.domain.job.support.BuiltinTaskTypeGuard;
+import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer;
 import io.github.pinpols.batch.console.domain.job.support.JobResourceAssignmentGuard;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.infrastructure.workflow.DefaultSingleJobWorkflowProvisioner;
@@ -66,10 +67,14 @@ class DefaultConsoleJobDefinitionMonitoringPolicyTest {
     @Mock
     private DefaultSingleJobWorkflowProvisioner singleJobWorkflowProvisioner;
 
+    @Mock
+    private JobDefinitionVersionService versionService;
+
     @InjectMocks
     private DefaultConsoleJobDefinitionApplicationService service;
 
     private final JobMonitoringDefaultsProperties defaults = new JobMonitoringDefaultsProperties();
+    private final JobExecutionConfigCanonicalizer canonicalizer = new JobExecutionConfigCanonicalizer();
 
     @BeforeEach
     void setUp() {
@@ -82,7 +87,9 @@ class DefaultConsoleJobDefinitionMonitoringPolicyTest {
                 defaults,
                 builtinTaskTypeGuard,
                 resourceAssignmentGuard,
-                singleJobWorkflowProvisioner);
+                singleJobWorkflowProvisioner,
+                canonicalizer,
+                versionService);
     }
 
     private void stubTenantAndOperator() {
@@ -170,6 +177,7 @@ class DefaultConsoleJobDefinitionMonitoringPolicyTest {
         request.setTenantId("tenant-a");
         request.setCompletionDeadlineEnabled(false);
         when(jobDefinitionMapper.selectById("tenant-a", 51L)).thenReturn(existing);
+        when(jobDefinitionMapper.updateJobDefinitionMaintenance(any())).thenReturn(1);
 
         service.update(51L, request);
 
@@ -211,6 +219,7 @@ class DefaultConsoleJobDefinitionMonitoringPolicyTest {
         existing.setPriority(3);
         existing.setEnabled(true);
         when(jobDefinitionMapper.selectById("tenant-a", 53L)).thenReturn(existing);
+        when(jobDefinitionMapper.updateJobDefinitionMaintenance(any())).thenReturn(1);
 
         JobDefinitionUpdateRequest request = new JobDefinitionUpdateRequest();
         request.setTenantId("tenant-a");

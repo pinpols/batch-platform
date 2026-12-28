@@ -38,5 +38,7 @@ public class JobDefinitionMaintenanceUpdateParam {
     private boolean defaultParamsSpecified;
     private Boolean enabled;
     private String description;
+    private Integer expectedVersion;
+    private boolean bumpVersion = true;
     private String updatedBy;
 }

@@ -682,6 +682,15 @@
             "trigger on batch.resource_tag"
           ]
         },
+        "batch.job_definition_version": {
+          "privileges": [
+            "INSERT",
+            "SELECT"
+          ],
+          "sources": [
+            "batch-console-api/src/main/resources/mapper/JobDefinitionVersionMapper.xml"
+          ]
+        },
         "batch.job_dependency": {
           "privileges": [
             "DELETE",
