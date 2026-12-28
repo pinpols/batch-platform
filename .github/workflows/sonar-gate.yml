@@ -57,6 +57,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          verify-signature: true
           cache: maven
 
       # Maven 全量测试包含调用仓库 Python 脚本的集成测试（如覆盖包初始化需要 openpyxl）；
