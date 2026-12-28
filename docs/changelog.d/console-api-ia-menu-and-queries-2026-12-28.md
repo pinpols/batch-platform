@@ -1,0 +1,4 @@
+- **Console API 查询契约、补偿回执定位与菜单配置同步**（`ConsoleCompensationCommandQueryController`、`ConsoleOpsQueryService`、`ConsoleWorkflowQueryService`、`ConsoleTaskHeartbeatService`、`WorkflowDagValidator`、`menu.yml`、`console-api.openapi.yaml`）：
+  - 新增 `GET /api/console/jobs/compensations/{commandNo}` 只读端点，返回补偿/重跑命令状态及新生成 `newJobInstanceId`/`newInstanceNo`；
+  - Outbox 重试/投递查询新增 `retryStatuses`/`deliveryStatuses` 多状态过滤；工作流定义查询新增 `excludeSystemShell`；作业定义 OpenAPI 补齐 `jobName`/`workerGroup`/`queueCode`；
+  - 修复任务心跳 `details` JSON 序列化、收紧 DAG 至少含一个 `JOB` 节点，并同步 `menu.yml` 标题与平台只读授权清单。

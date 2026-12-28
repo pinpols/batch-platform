@@ -20,6 +20,9 @@ public class OutboxRetryLogQueryRequest extends PageQueryRequest {
     @Size(max = 32, message = "retryStatus too long (max 32)")
     private String retryStatus;
 
+    @Size(max = 256, message = "retryStatuses too long (max 256)")
+    private String retryStatuses;
+
     @Size(max = 512, message = "eventKey too long (max 512)")
     private String eventKey;
 }

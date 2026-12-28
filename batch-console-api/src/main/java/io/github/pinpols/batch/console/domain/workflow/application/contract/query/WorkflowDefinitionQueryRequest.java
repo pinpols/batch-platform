@@ -15,6 +15,7 @@ public class WorkflowDefinitionQueryRequest extends PageQueryRequest {
     private String workflowType;
     private String relatedJobCode;
     private Boolean singleJobWorkflow;
+    private Boolean excludeSystemShell;
     private Integer version;
     private Boolean enabled = true;
 }

@@ -17,15 +17,28 @@
 
 前端证据与任务复验表见 `batch-console/docs/audits/ui-ux/2026-12-28-console-information-architecture.md`。前端 `#593` / `#594` 已合入一/二批核心缺陷与入口收敛，剩余架构与菜单项保留为第三批待办。
 
-- [ ] P1 · FE-IA-1228-01 · §2 P1-01～05 与 §8 R2-01～04。**前端代码已合入 `#593` / `#594`（`ccb4fa98`）**：手机概览与部分失败口径一致、文件 `bizDate`/`traceId` 独立过滤、触发回执与精确编码跳转、跨页定义过滤与工作流先过滤后分页及重置清 URL、手机监控路由守卫与深链参数保真、编辑跳转未保存确认、旧编辑深链复用统一编辑器。⏳ 待真实多角色环境与真机补验，及同步后端 `queryJobDefinitions` 缺失的 `jobName`/`workerGroup`/`queueCode` OpenAPI 契约（取代前端全量兜底）。
-- [ ] P2 · FE-IA-1228-02 · §2 P2-06～08、§3～7 与 §8.3。**前端 `#593` / `#594` 已合入**：队列/Worker 组独立查看复制、批次日重放（`replayTab`）与标签管理（`tagTab`）子页深链收敛、作业详情与列表统一手动触发回执、Outbox 补救跳转含 `FAILED,EXHAUSTED`、手机综合查询死信/重试/回执转桌面提示、历史告警路由只读视图与通知配置引导。**剩余第三批待办**：① 作业新建入口收敛（快速新建 vs 平台管理员向导，保留权限边界）；② 彻底隐藏存量已定时系统单作业壳（依赖 `BE-WF-1227-02`）；③ 补齐 `OutboxList` 无重试记录场景后撤除诊断页手输 ID 补发；④ 历史告警路由退出侧栏与常规搜索；⑤ 按岗位评审侧栏菜单结构（本轮菜单未动）。复用 `FE-IA-1227-01/02` 和 `BE-WF-1227-02`，不在旧入口能力补齐前删除路由。
+- [ ] P1 · FE-IA-1228-01 · §2 P1-01～05 与 §8 R2-01～04。**前端代码已合入 `#593` / `#594`（`ccb4fa98`）**：手机概览与部分失败口径一致、文件 `bizDate`/`traceId` 独立过滤、触发回执与精确编码跳转、跨页定义过滤与工作流先过滤后分页及重置清 URL、手机监控路由守卫与深链参数保真、编辑跳转调用确认函数、旧编辑深链复用统一编辑器。⏳ 待真实多角色环境与真机补验，及同步后端 `queryJobDefinitions` 缺失的 `jobName`/`workerGroup`/`queueCode` OpenAPI 契约（取代前端全量兜底）。 第三轮 §9.1 复验仍开放 R3-01～05。重跑须追踪命令号并修正跨日定位，补发多值与后端等值查询不兼容，关联跳转确认恒放行，工作流超过 2,000 条漏查，手机显式状态被扩大。旧编辑回填和小样本分页已通过模拟复测。 第四轮 §10 本地模拟复核，编辑跳转草稿保护通过，重跑精确业务日和小样本补发已改善。跟踪 4,001 条重试、20,001 条工作流漏查，单失败范围扩大、手机清除后刷新恢复旧状态及重跑受理文案。
+- [ ] P2 · FE-IA-1228-02 · §2 P2-06～08、§3～7 与 §8.3。**前端 `#593` / `#594` 及三/四轮整改已合入**：队列/Worker 组独立查看复制、批次日重放（`replayTab`）与标签管理（`tagTab`）子页深链收敛、作业详情与列表共用 `triggerJobWithReceipt` 触发回执与租户守卫、重跑回执与诚实文案、Outbox 补救多状态跳转（`FAILED,EXHAUSTED`）、手机综合查询死信/重试/回执转桌面提示、手机深链单值/多值保留与清筛同步 URL、命令面板去重与「定时」「配置资源队列」精准落点、历史告警路由只读视图与通知配置引导。**剩余第三批前端待办**：① 作业新建入口收敛（快速新建 vs 平台管理员向导，保留权限边界）；② 撤除诊断页手输 ID 补发（待 `BE-IA-1228-01` 补齐多状态服务端查询与无重试记录场景）；③ 日历/窗口现场创建与资源管理表单复用；④ 历史告警路由退出侧栏；⑤ 按岗位评审侧栏菜单结构（本轮菜单未动）。复用 `FE-IA-1227-01/02` 和 `BE-WF-1227-02`，不在旧入口能力补齐前删除路由。
+  - 2026-12-28 菜单子项④⑤按 batch-console/docs/audits/ui-ux/2026-12-28-menu-review.md §7 分工，15:03 最新复核见 §9。原 §8 两项 P1 在本地通过，尚未整体验收。
+  - [x] M02 文件与调度前端。已完成：接入 `useRouteOwnership` 阻断 `FilePipelineObservability` / `QueueConfig` 离页回写。
+  - [ ] M03 · 旧触发器等无参数搜索去重通过，带条件的最近访问仍需区分。
+  - [ ] M04 · 49 项地址通过，Worker 筛选与地址不一致，队列及配额术语待统一。
+  - [ ] M05 · 缓存返回已通过，无权限触发器深链静默显示资源队列。
+  - [ ] M06 · 缓存返回已通过。新发现 P1 见 FE-IA-1228-04，修复后核对两套地址。
+  - [ ] M07 · 定向 20 文件 80 项通过，待 P1 与 P2 回归、真实角色及真机验收。
+- [x] P1 · FE-IA-1228-03 · M01 本地复测通过。六组缓存往返、24 次历史导航命中，Worker 路径已改为 /workers/management。线上与真机验收归 M07。
+- [ ] P1 · FE-IA-1228-04 · M06 配置发布指定 ID 不在当前页或不存在时回退到首行，审计和回滚面板随之指向其他记录。新旧地址均需按 ID 定位或明确未命中，禁止替代选择。模拟证据和验收见菜单审查 §9.1。
+- [x] P1 · BE-IA-1228-01 · Outbox 重试与投递列表服务端多状态查询（`retryStatuses` / `deliveryStatuses`）：已在 `batch-console-api`（`OutboxRetryLog*`、`OutboxDeliveryLog*`、`ConsoleOpsQueryService`、MyBatis XML 与 OpenAPI）实现逗号分隔多状态服务端过滤与准确总数统计（`ConsoleOpsQueryServiceTest` 7/7 通过）。⏳ 待重启 `batch-console-api` 后真实环境联验。
+- [ ] P1 · BE-IA-1228-02 · 工作流定义列表服务端排除内部托管单作业壳再统计分页（归口 `BE-WF-1227-02`）：**查询侧已完成**（`WorkflowDefinitionQueryRequest` / `WorkflowDefinitionQuery` / `ConsoleWorkflowQueryService` / `WorkflowDefinitionMapper.xml` / OpenAPI 新增 `excludeSystemShell` 在数据库分页前过滤未定时托管壳）；剩余存量定时托管壳升格迁移归口 `BE-WF-1227-02`。
+- [x] P1 · BE-IA-1228-03 · 作业定义查询 OpenAPI 契约补齐：已在 `console-api.openapi.yaml` 声明 `jobName`、`workerGroup`、`queueCode` 并重新生成前端 `src/types/api.generated.ts`（`npm run gen:api && npm run typecheck` 通过）。
+- [x] P1 · BE-IA-1228-04 · 作业重跑命令回执状态查询：已在 `batch-console-api` 新增只读端点 `GET /api/console/jobs/compensations/{commandNo}`（`ConsoleCompensationCommandQueryController` / `Service` / `CompensationCommandReadMapper` / OpenAPI），按租户返回命令状态与新生成的 `newJobInstanceId` / `newInstanceNo`（`ConsoleCompensationCommandQueryServiceTest` 4/4 通过）。⏳ 待前端接入轮询定位及重启 `batch-console-api` 联验。
 
 ### 前后端待修缺陷与信息架构待办（2026-12-27 前端联调发现）
 
 - [ ] P2 · FE-IA-1227-02 · 评审运行监控中受管单作业的展示归属和控制范围。保留 ADR-048 顶层运行模型，保证尚无作业实例的启动失败可查、整轮操作可达、节点来源可追溯，见前端 `docs/audits/ui-ux/2026-12-27-frontend-10-dimensions-ui-ux-review.md` §9.6。
-- [ ] P2 · BUG-1227-01 · `GET /api/console/tasks/{taskId}/heartbeat-details` 返回的 `details` 丢失真实心跳进度字段：`batch-console-api` 中 [`ConsoleTaskHeartbeatService.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/ops/service/ConsoleTaskHeartbeatService.java) 第 59 行使用 Jackson 2 `com.fasterxml.jackson.databind.ObjectMapper#readTree(raw)` 返回 `JsonNode`（方法返回类型 `Object`），Spring Boot 4 HTTP 层由 Jackson 3 序列化时将其按普通 JavaBean 反射展开为 22 个无意义 getter（`array`/`bigDecimal`/`containerNode`/`nodeType` 等），导致 Worker 上报的 `percent`/行数等真实字段在接口出口丢失。修复方向：改为 `objectMapper.readValue(raw, Object.class)`（返回标准 `Map`/`List`）或统一切换为 Jackson 3 `tools.jackson.databind.ObjectMapper`，并补充 MockMvc/Web 序列化回归测试验证返回体包含真实键值而非 `JsonNode` 元数据。
+- [x] P2 · BUG-1227-01 · `GET /api/console/tasks/{taskId}/heartbeat-details` 返回的 `details` 丢失真实心跳进度字段：**已修复**（`ConsoleTaskHeartbeatService.java:59` 改为 `objectMapper.readValue(raw, Object.class)` 返回标准 `Map`/`List`，`ConsoleTaskHeartbeatServiceTest` 4/4 通过）。
 - [ ] P2 · FE-IA-1227-01 · 文件流水线可观测页（`/files/pipeline-obs`，`FilePipelineObservability.vue`）与作业运行详情（`/monitor/job-instances/:id`）信息架构收口：当前 `/files/pipeline-obs` 的「运行列表」与「阶段明细」Tab 与作业运行详情的阶段流及节点明细高度重叠，其真正不可替代的文件域资产为「投递记录（`dispatches`）」「行级错误记录（`errors`）」及按 `fileId` 反查能力。后续应将 `/files/pipeline-obs` 收敛为以文件维度为核心的「投递回执与行级错误台账」（或评估合并/精简重复的运行列表与阶段视图），避免双入口重复维护与用户跳页割裂感。
-- [ ] P2 · BE-WF-1227-01 · 工作流 DAG 拓扑校验收紧为至少包含 1 个有效执行节点（`JOB`）：[`WorkflowDagValidator.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/workflow/validation/WorkflowDagValidator.java) 当前仅校验“恰好 1 个 START、至少 1 个 END、无环、全可达、所有 JOB 节点 `related_job_code` 非空”，允许保存不含任何 `JOB` 节点的空工作流（如 `START → END`）。需补充规则禁止无业务执行节点的空 DAG 保存，并完善 `WorkflowDagValidatorTest` 单测覆盖。
+- [x] P2 · BE-WF-1227-01 · 工作流 DAG 拓扑校验收紧为至少包含 1 个有效执行节点（`JOB`）：**已修复**（`WorkflowDagValidator.java` 补充 `jobNodeCount == 0` 拒绝规则并同步 `WorkflowDagValidatorTest` 23/23 通过）。
 - [ ] P1 · BE-WF-1227-02 · 方案 B（纯工作流持有调度）存量托管单作业调度迁移、Quartz 无重复触发切换与后端护栏（已核对 `V237/V239/V240/V247/V272/V274/V280/V293/V316/V326`、`JobDefinitionMapper.xml`、`TriggerSchedulerFacade.java`、`TriggerReconciler.java`）：
   - **现状事实**：`batch.job_definition` 无存储态 `default_workflow_definition_id` 列，由 `JobDefinitionMapper.xml` 按 `(tenant_id, single_job_definition_id)` 左连接得出；10 张表存在指向 `batch.workflow_definition (tenant_id, id)` / `(tenant_id, id, calendar_code)` 的外键；Quartz `JobKey` 固定为 `tenantId:WF:workflowCode`（见 `TriggerSchedulerFacade.java`），`workflow_run` 已在 `V239` 冻结运行期 `single_job_definition_id` 快照。
   - **原地升格迁移方案（零 Quartz 重复触发、零历史丢失、幂等可回滚）**：
@@ -182,6 +195,8 @@
 
 ## 四、低优先级微调（P3）
 
+- [ ] P3 · BE-CI-1228-01 · CI `actions/setup-java`（Temurin）开启 GPG 签名校验（`verify-signature: true`）：覆盖仓内全部 8 处调用（`.github/actions/setup-build-env/action.yml`、`.github/workflows/sonar-gate.yml`、`sdk-orchestrator-e2e.yml`、`sdk-contract-parity.yml` ×2、`sdk-release-validation.yml` ×3），仅在真实下载 JDK 时执行 GPG 校验且签名异常直接失败阻断，近乎零成本；随下次 CI 改动顺手 apply，无需单独发版。不开启 `force-download: true`（见下方第五节）。
+
 > ✅ **2026-12-19 该批次已清零，新增键盘偏好见 [FE-K06](#前端键盘交互复核)**：前端表单 P3（`AlertRoutingPanel` `:columns="3"` 与 `MaintenanceSettings`/`InitialTenantSetup` 提示收口 `.field-hint`）、前端字体合规 P3（确认 `downloadSvg()` 零商业字库名且不引入多 MB 中文字库）、`V7-TEST-5`（`MinioObjectStoreContainer` 升级为 `Wait.forHttp("/minio/health/ready")` 并通过真实容器回归）均已关闭；`V6-DBA-P1-1/2` 索引观察窗口属生产负载驱动项，已归入下方第五节。
 
 ---
@@ -198,6 +213,7 @@
 | 🟡 暂缓 | 到达组确定性坏数据自动隔离终态（[ADR-046](../architecture/adr/ADR-046-file-bundle-aggregation.md)）、积压自适应并发（`BF-20261118-04`） | 生产重复出现对应运行证据后再评审 |
 | ❌ 不做 | `ADR-033` Quartz → Wheel 时间轮替换 | 旧提案已撤销，继续使用 Quartz |
 | ❌ 不做 | AI 数据库配置中台（`BE-AI-REV-3`/`FE-AI-REV-7`）、技能审计 UI（`BE-AI-REV-9`/`FE-AI-REV-8`）、移动端完整 AI 历史分享（`FE-AI-REV-5`）、外部 AI Provider 接入无密钥 CI | 2026-12-12 决策锁定：内部控制台内置只读助手不做 SaaS 配置中台，CI 不伪造外部 Provider 验证 |
+| ❌ 不做 | CI `actions/setup-java` 开启 `force-download: true` | 2026-12-28 决策锁定：每轮强制重下 JDK 会拉长 CI 时长并将可用性硬绑定 Adoptium API，仅复检 GitHub 官方 runner 预置缓存不划算；只加 `verify-signature: true`（见 `BE-CI-1228-01`） |
 
 ---
 

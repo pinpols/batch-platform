@@ -217,8 +217,10 @@ class WorkflowCreateVersionSnapshotIntegrationTest extends AbstractMutationInteg
         WorkflowEdgeQuery edgeQuery = WorkflowEdgeQuery.ofDefinition(TENANT, id, null);
         List<WorkflowNodeEntity> nodes = nodeMapper.selectByQuery(nodeQuery);
         List<WorkflowEdgeEntity> edges = edgeMapper.selectByQuery(edgeQuery);
-        assertThat(nodes).extracting(WorkflowNodeEntity::getNodeCode).containsExactlyInAnyOrder("start", "end");
-        assertThat(edges).hasSize(1);
+        assertThat(nodes)
+                .extracting(WorkflowNodeEntity::getNodeCode)
+                .containsExactlyInAnyOrder("start", "task1", "end");
+        assertThat(edges).hasSize(2);
         // JSONB 不区分 Java 的 Long/Integer 节点，双方使用同一 JSON 解码边界比较全部字段。
         String actualNodesJson = objectMapper.writeValueAsString(nodes);
         String actualEdgesJson = objectMapper.writeValueAsString(edges);
@@ -277,9 +279,13 @@ class WorkflowCreateVersionSnapshotIntegrationTest extends AbstractMutationInteg
           "calendarCode": "%s",
           "nodes": [
             {"nodeCode": "start", "nodeName": "Start", "nodeType": "START"},
+            {"nodeCode": "task1", "nodeName": "Task 1", "nodeType": "TASK"},
             {"nodeCode": "end", "nodeName": "End", "nodeType": "END"}
           ],
-          "edges": [{"fromNodeCode": "start", "toNodeCode": "end"}]
+          "edges": [
+            {"fromNodeCode": "start", "toNodeCode": "task1"},
+            {"fromNodeCode": "task1", "toNodeCode": "end"}
+          ]
         }
         """.formatted(TENANT, workflowCode, calendarCode);
     }

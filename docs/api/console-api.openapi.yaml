@@ -1571,6 +1571,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommonResponseString'
+  /api/console/jobs/compensations/{commandNo}:
+    get:
+      tags: [Jobs]
+      summary: Query compensation or rerun command status by commandNo
+      operationId: getCompensationCommandStatus
+      parameters:
+        - name: commandNo
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - $ref: '#/components/parameters/TenantIdQuery'
+      responses:
+        '200':
+          description: Compensation command status and newly created job instance reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseConsoleCompensationCommandStatus'
   /api/console/jobs/workflow-node/replay-preview:
     post:
       tags: [Jobs]
@@ -5587,6 +5605,27 @@ paths:
         - $ref: '#/components/parameters/PageNoQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
         - $ref: '#/components/parameters/JobCodeFilter'
+        - name: jobName
+          in: query
+          required: false
+          description: Filter by job display name (case-insensitive substring match).
+          schema:
+            type: string
+            maxLength: 128
+        - name: workerGroup
+          in: query
+          required: false
+          description: Filter by target worker group.
+          schema:
+            type: string
+            maxLength: 64
+        - name: queueCode
+          in: query
+          required: false
+          description: Filter by scheduler resource queue code.
+          schema:
+            type: string
+            maxLength: 64
         - name: exactJobCode
           in: query
           required: false
@@ -5683,6 +5722,11 @@ paths:
         - $ref: '#/components/parameters/EventTypeFilter'
         - $ref: '#/components/parameters/EventKeyFilter'
         - $ref: '#/components/parameters/RetryStatusFilter'
+        - name: retryStatuses
+          in: query
+          required: false
+          description: 逗号分隔的多重试状态过滤（如 FAILED,EXHAUSTED）
+          schema: { type: string, maxLength: 256 }
       responses:
         '200':
           description: Outbox retry list
@@ -5714,6 +5758,11 @@ paths:
         - $ref: '#/components/parameters/EventTypeFilter'
         - $ref: '#/components/parameters/EventKeyFilter'
         - $ref: '#/components/parameters/DeliveryStatusFilter'
+        - name: deliveryStatuses
+          in: query
+          required: false
+          description: 逗号分隔的多投递状态过滤（如 FAILED,DEAD_LETTER）
+          schema: { type: string, maxLength: 256 }
         - $ref: '#/components/parameters/TargetTopicFilter'
         - name: traceId
           in: query
@@ -5962,6 +6011,27 @@ paths:
         - $ref: '#/components/parameters/PageNoQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
         - $ref: '#/components/parameters/JobCodeFilter'
+        - name: jobName
+          in: query
+          required: false
+          description: Filter by job display name (case-insensitive substring match).
+          schema:
+            type: string
+            maxLength: 128
+        - name: workerGroup
+          in: query
+          required: false
+          description: Filter by target worker group.
+          schema:
+            type: string
+            maxLength: 64
+        - name: queueCode
+          in: query
+          required: false
+          description: Filter by scheduler resource queue code.
+          schema:
+            type: string
+            maxLength: 64
         - name: exactJobCode
           in: query
           required: false
@@ -6206,6 +6276,12 @@ paths:
           in: query
           required: false
           description: Filter managed single-job workflows versus composed workflows.
+          schema:
+            type: boolean
+        - name: excludeSystemShell
+          in: query
+          required: false
+          description: Exclude unscheduled system-managed single-job shell workflows before pagination.
           schema:
             type: boolean
         - name: version
@@ -25174,3 +25250,26 @@ components:
         - type: object
           properties:
             data: { $ref: '#/components/schemas/ConsoleFilePresignUploadResponse' }
+    ConsoleCompensationCommandStatusResponse:
+      type: object
+      required: [commandNo, tenantId, commandStatus]
+      properties:
+        commandNo: { type: string }
+        tenantId: { type: string }
+        compensationType: { type: string, nullable: true }
+        commandStatus: { type: string }
+        jobCode: { type: string, nullable: true }
+        bizDate: { type: string, format: date, nullable: true }
+        newJobInstanceId: { type: integer, format: int64, nullable: true }
+        newInstanceNo: { type: string, nullable: true }
+        traceId: { type: string, nullable: true }
+        errorCode: { type: string, nullable: true }
+        errorMessage: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time, nullable: true }
+        finishedAt: { type: string, format: date-time, nullable: true }
+    CommonResponseConsoleCompensationCommandStatus:
+      allOf:
+        - $ref: '#/components/schemas/CommonResponseBase'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/ConsoleCompensationCommandStatusResponse' }

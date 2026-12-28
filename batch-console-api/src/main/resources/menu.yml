@@ -25,10 +25,10 @@ batch:
           icon: Histogram
           minRole: VIEWER
           children:
-            - { title: 控制面板, path: /ops/summary, icon: TrendCharts, minRole: VIEWER }
+            - { title: 运行概览, path: /ops/summary, icon: TrendCharts, minRole: VIEWER }
+            - { title: 我的服务, path: /self-service, icon: Tickets, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_TENANT_USER] }
             - { title: 审批中心, path: /approvals, icon: Stamp, minRole: TENANT_ADMIN, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN] }
             - { title: 报表中心, path: /reports, icon: Download, minRole: VIEWER }
-            - { title: 自助服务, path: /self-service, icon: Tickets, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_TENANT_USER] }
         - key: monitor
           title: 运行监控
           icon: Monitor
@@ -37,14 +37,13 @@ batch:
             - { title: 作业运行, path: /monitor/job-instances, icon: Aim, minRole: VIEWER }
             - { title: 作业步骤, path: /monitor/job-steps, icon: Timer, minRole: VIEWER }
             - { title: 工作流运行, path: /monitor/workflow-runs, icon: Promotion, minRole: VIEWER }
-            - { title: 综合查询, path: /observability/queries, icon: Reading, minRole: VIEWER }
+            - { title: 日志与链路, path: /observability/queries, icon: Reading, minRole: VIEWER }
             - { title: 链路诊断, path: /observability/trace, icon: Search, minRole: VIEWER }
-            - { title: 用量与容量, path: /observability/usage, icon: DataAnalysis, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_AUDITOR, ROLE_TENANT_ADMIN] }
-            - { title: 容量画像, path: /ops/capacity-profile, icon: PieChart, minRole: VIEWER }
-            - { title: 运维诊断, path: /ops/diagnostic, icon: Tools, minRole: ADMIN }
+            - { title: 平台诊断, path: /ops/diagnostic, icon: Tools, minRole: ADMIN }
+            - { title: 事件投递, path: /observability/outbox, icon: Box, minRole: TENANT_ADMIN }
             - { title: 血缘证据, path: /observability/lineage, icon: DataLine, minRole: VIEWER }
         - key: alerting
-          title: 告警投递
+          title: 告警与通知
           icon: Bell
           minRole: VIEWER
           children:
@@ -52,9 +51,8 @@ batch:
             - { title: 告警策略, path: /observability/job-monitoring-policies, icon: Timer, minRole: TENANT_ADMIN }
             - { title: 资产新鲜度策略, path: /ops/asset-freshness, icon: Timer, minRole: TENANT_ADMIN }
             - { title: 告警路由（预留）, path: /observability/alert-routings, icon: Promotion, minRole: TENANT_ADMIN }
-            - { title: 通知投递, path: /system/notifications, icon: Bell, minRole: TENANT_ADMIN }
+            - { title: 通知配置与投递, path: /system/notifications, icon: Bell, minRole: TENANT_ADMIN }
             - { title: 事件目录, path: /system/event-catalog, icon: Collection, minRole: VIEWER }
-            - { title: Outbox, path: /observability/outbox, icon: Box, minRole: TENANT_ADMIN }
         - key: definitions
           title: 作业编排
           icon: Management
@@ -81,7 +79,7 @@ batch:
           children:
             - { title: Worker 管理, path: /workers/management, icon: Cpu, minRole: TENANT_ADMIN }
             - { title: 触发器, path: /system/triggers, icon: Timer, minRole: TENANT_ADMIN }
-            - { title: 调度快照, path: /scheduler/snapshot, icon: TrendCharts, minRole: VIEWER }
+            - { title: 调度概览, path: /scheduler/snapshot, icon: TrendCharts, minRole: VIEWER }
             - { title: 批次日管理, path: /scheduler/batch-days, icon: Calendar, minRole: VIEWER }
             - { title: 批次日重放, path: /ops/batch-day-replay, icon: RefreshRight, minRole: TENANT_ADMIN }
             - { title: 业务日历, path: /governance/calendars, icon: Calendar, minRole: TENANT_ADMIN }
@@ -90,15 +88,17 @@ batch:
             - { title: 资源队列, path: /governance/queues, icon: Tools, minRole: ADMIN }
             - { title: 自定义任务类型, path: /ops/custom-task-types, icon: Grid, minRole: TENANT_ADMIN }
             - { title: Worker 指纹看板, path: /ops/worker-fingerprints, icon: Monitor, minRole: TENANT_ADMIN }
+            - { title: 用量与容量, path: /observability/usage, icon: DataAnalysis, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_AUDITOR, ROLE_TENANT_ADMIN] }
+            - { title: 容量画像, path: /ops/capacity-profile, icon: PieChart, minRole: VIEWER }
         - key: system
           title: 平台管理
           icon: Setting
           minRole: VIEWER
           children:
-            - { title: 租户实例, path: /system/tenants, icon: Briefcase, minRole: TENANT_ADMIN }
+            - { title: 租户管理, path: /system/tenants, icon: Briefcase, minRole: TENANT_ADMIN }
             - { title: 登录账户, path: /system/user-accounts, icon: Tickets, minRole: ADMIN, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN] }
             - { title: 发布管理, path: /config/releases, icon: DocumentChecked, minRole: TENANT_ADMIN, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_AUDITOR] }
-            - { title: 变更与同步, path: /config/management, icon: Memo, minRole: TENANT_ADMIN, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_AUDITOR] }
+            - { title: 配置发布与同步, path: /config/management, icon: Memo, minRole: TENANT_ADMIN, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_AUDITOR] }
             - { title: 审计中心, path: /observability/audit, icon: Memo, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_AUDITOR] }
             - { title: 标签管理, path: /system/tags, icon: PriceTag, minRole: TENANT_ADMIN }
             - { title: AI 助手, path: /system/ai-chat, icon: Document, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_AUDITOR] }

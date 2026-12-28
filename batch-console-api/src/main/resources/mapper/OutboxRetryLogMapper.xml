@@ -33,6 +33,12 @@
         <if test="retryStatus != null and retryStatus != ''">
             and r.retry_status = #{retryStatus}
         </if>
+        <if test="retryStatuses != null and !retryStatuses.isEmpty()">
+            and r.retry_status in
+            <foreach collection="retryStatuses" item="st" open="(" separator="," close=")">
+                #{st}
+            </foreach>
+        </if>
         <if test="eventKey != null and eventKey != ''">
             and r.event_key = #{eventKey}
         </if>

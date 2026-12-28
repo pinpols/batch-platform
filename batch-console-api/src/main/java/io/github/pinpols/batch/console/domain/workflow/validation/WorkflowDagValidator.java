@@ -78,12 +78,19 @@ public class WorkflowDagValidator {
         detectCycle(nodeCodes, adjacency.links(), adjacency.inDegree());
         detectUnreachable(dagNodes.startCode(), nodeCodes, adjacency.links());
         validateNodeReferences(nodes, adjacency.inDegree(), adjacency.outDegree());
+        if (dagNodes.executableNodeCount() == 0) {
+            throw BizException.of(
+                    ResultCode.VALIDATION_ERROR,
+                    "error.common.invalid_argument_detail",
+                    "workflow DAG must contain at least one executable node (JOB/TASK/WAIT)");
+        }
     }
 
     private DagNodes validateNodes(List<NodeItem> nodes) {
         Set<String> nodeCodes = new HashSet<>();
         List<String> startNodes = new ArrayList<>();
         List<String> endNodes = new ArrayList<>();
+        int executableNodeCount = 0;
         for (NodeItem n : nodes) {
             String code = n.getNodeCode();
             if (!nodeCodes.add(code)) {
@@ -100,6 +107,10 @@ public class WorkflowDagValidator {
                 startNodes.add(code);
             } else if (WorkflowNodeType.END.code().equalsIgnoreCase(type)) {
                 endNodes.add(code);
+            } else if (WorkflowNodeType.JOB.code().equalsIgnoreCase(type)
+                    || WorkflowNodeType.TASK.code().equalsIgnoreCase(type)
+                    || WorkflowNodeType.WAIT.code().equalsIgnoreCase(type)) {
+                executableNodeCount++;
             }
         }
 
@@ -110,7 +121,7 @@ public class WorkflowDagValidator {
         if (endNodes.isEmpty()) {
             throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.missing_end");
         }
-        return new DagNodes(nodeCodes, startNodes.get(0));
+        return new DagNodes(nodeCodes, startNodes.get(0), executableNodeCount);
     }
 
     private void validateEdgeEndpoints(List<EdgeItem> edges, Set<String> nodeCodes) {
@@ -149,7 +160,7 @@ public class WorkflowDagValidator {
         return new DagAdjacency(adj, inDegree, outDegree);
     }
 
-    private record DagNodes(Set<String> codes, String startCode) {}
+    private record DagNodes(Set<String> codes, String startCode, int executableNodeCount) {}
 
     private record DagAdjacency(
             Map<String, List<String>> links, Map<String, Integer> inDegree, Map<String, Integer> outDegree) {}
