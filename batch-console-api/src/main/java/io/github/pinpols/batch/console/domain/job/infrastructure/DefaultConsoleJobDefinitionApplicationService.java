@@ -25,6 +25,7 @@ import io.github.pinpols.batch.common.utils.SecretMasking;
 import io.github.pinpols.batch.console.application.config.ConsoleConfigCacheInvalidationService;
 import io.github.pinpols.batch.console.config.JobMonitoringDefaultsProperties;
 import io.github.pinpols.batch.console.domain.job.application.ConsoleJobDefinitionApplicationService;
+import io.github.pinpols.batch.console.domain.job.application.command.JobDefinitionVersionSnapshotCommand;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionCopyRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionCreateRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionRollbackRequest;
@@ -139,16 +140,17 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         saveMonitoringPolicy(tenantId, monitoringPolicy);
         JobDefinitionView createdDefinition = jobDefinitionMapper.selectById(tenantId, entity.getId());
         CanonicalizedConfig initialConfig = configCanonicalizer.fromEntity(createdDefinition, dependencyRules);
-        versionService.recordSnapshot(
-                tenantId,
-                createdDefinition.getId(),
-                createdDefinition.getJobCode(),
-                toIntVersion(createdDefinition.getVersion()),
-                initialConfig,
-                JobDefinitionVersionService.CHANGE_TYPE_CREATE,
-                null,
-                "Initial job definition created",
-                operator);
+        JobDefinitionVersionSnapshotCommand createCommand = JobDefinitionVersionSnapshotCommand.builder()
+                .tenantId(tenantId)
+                .jobDefinitionId(createdDefinition.getId())
+                .jobCode(createdDefinition.getJobCode())
+                .version(toIntVersion(createdDefinition.getVersion()))
+                .canonicalized(initialConfig)
+                .changeType(JobDefinitionVersionService.CHANGE_TYPE_CREATE)
+                .changeReason("Initial job definition created")
+                .savedBy(operator)
+                .build();
+        versionService.recordSnapshot(createCommand);
         return toResponse(createdDefinition);
     }
 
@@ -264,16 +266,17 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         }
         dependencyRuleWriter.replace(tenantId, existing.getJobCode(), dependencyRules);
         if (executionConfigChanged) {
-            versionService.recordSnapshot(
-                    tenantId,
-                    existing.getId(),
-                    existing.getJobCode(),
-                    currentVersion + 1,
-                    afterConfig,
-                    JobDefinitionVersionService.CHANGE_TYPE_UPDATE,
-                    null,
-                    request.getChangeReason(),
-                    operator);
+            JobDefinitionVersionSnapshotCommand updateCommand = JobDefinitionVersionSnapshotCommand.builder()
+                    .tenantId(tenantId)
+                    .jobDefinitionId(existing.getId())
+                    .jobCode(existing.getJobCode())
+                    .version(currentVersion + 1)
+                    .canonicalized(afterConfig)
+                    .changeType(JobDefinitionVersionService.CHANGE_TYPE_UPDATE)
+                    .changeReason(request.getChangeReason())
+                    .savedBy(operator)
+                    .build();
+            versionService.recordSnapshot(updateCommand);
         }
         cacheInvalidationService.evictJobDefinition(tenantId, existing.getJobCode());
         JobMonitoringPolicyUpsertParam monitoringPolicy = monitorPolicyFromMaintenance(tenantId, id, param, operator);
@@ -536,16 +539,17 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         JobDefinitionView refreshedCopy = jobDefinitionMapper.selectById(resolved, copied.getId());
         copied = Preconditions.requireFound(refreshedCopy, "copied job definition not found");
         CanonicalizedConfig copiedConfig = configCanonicalizer.fromEntity(copied, sourceDependencyRules);
-        versionService.recordSnapshot(
-                resolved,
-                copied.getId(),
-                copied.getJobCode(),
-                toIntVersion(copied.getVersion()),
-                copiedConfig,
-                JobDefinitionVersionService.CHANGE_TYPE_CREATE,
-                null,
-                "Copied from job " + source.getJobCode(),
-                operator);
+        JobDefinitionVersionSnapshotCommand copyCommand = JobDefinitionVersionSnapshotCommand.builder()
+                .tenantId(resolved)
+                .jobDefinitionId(copied.getId())
+                .jobCode(copied.getJobCode())
+                .version(toIntVersion(copied.getVersion()))
+                .canonicalized(copiedConfig)
+                .changeType(JobDefinitionVersionService.CHANGE_TYPE_CREATE)
+                .changeReason("Copied from job " + source.getJobCode())
+                .savedBy(operator)
+                .build();
+        versionService.recordSnapshot(copyCommand);
         return toResponse(copied);
     }
 
@@ -586,16 +590,17 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
         JobDefinitionView copiedDefinition = jobDefinitionMapper.selectByUniqueKey(resolved, request.getNewJobCode());
         CanonicalizedConfig clonedConfig =
                 configCanonicalizer.fromEntity(copiedDefinition, resolveExistingDependencyRules(copiedDefinition));
-        versionService.recordSnapshot(
-                resolved,
-                copiedDefinition.getId(),
-                copiedDefinition.getJobCode(),
-                toIntVersion(copiedDefinition.getVersion()),
-                clonedConfig,
-                JobDefinitionVersionService.CHANGE_TYPE_CREATE,
-                null,
-                "Cloned from job " + source.getJobCode(),
-                operator);
+        JobDefinitionVersionSnapshotCommand cloneCommand = JobDefinitionVersionSnapshotCommand.builder()
+                .tenantId(resolved)
+                .jobDefinitionId(copiedDefinition.getId())
+                .jobCode(copiedDefinition.getJobCode())
+                .version(toIntVersion(copiedDefinition.getVersion()))
+                .canonicalized(clonedConfig)
+                .changeType(JobDefinitionVersionService.CHANGE_TYPE_CREATE)
+                .changeReason("Cloned from job " + source.getJobCode())
+                .savedBy(operator)
+                .build();
+        versionService.recordSnapshot(cloneCommand);
         return toResponse(copiedDefinition);
     }
 

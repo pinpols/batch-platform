@@ -48,6 +48,7 @@ import io.github.pinpols.batch.console.domain.file.support.ExportTemplatePaginat
 import io.github.pinpols.batch.console.domain.file.support.ImportEncryptTypeValidation;
 import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryView;
 import io.github.pinpols.batch.console.domain.file.view.FileTemplateConfigQueryView;
+import io.github.pinpols.batch.console.domain.job.application.command.JobDefinitionVersionSnapshotCommand;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
 import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
@@ -399,16 +400,17 @@ public class TenantConfigPackageExcelApplyService {
             }
         }
         for (JobVersionChange change : versionChanges) {
-            versionRecorder.recordSnapshot(
-                    change.tenantId(),
-                    change.jobDefinitionId(),
-                    change.jobCode(),
-                    change.version(),
-                    change.config(),
-                    JobDefinitionVersionService.CHANGE_TYPE_IMPORT,
-                    null,
-                    change.reason(),
-                    change.savedBy());
+            JobDefinitionVersionSnapshotCommand command = JobDefinitionVersionSnapshotCommand.builder()
+                    .tenantId(change.tenantId())
+                    .jobDefinitionId(change.jobDefinitionId())
+                    .jobCode(change.jobCode())
+                    .version(change.version())
+                    .canonicalized(change.config())
+                    .changeType(JobDefinitionVersionService.CHANGE_TYPE_IMPORT)
+                    .changeReason(change.reason())
+                    .savedBy(change.savedBy())
+                    .build();
+            versionRecorder.recordSnapshot(command);
         }
         return new ApplyStats(inserted, updated);
     }

@@ -35,6 +35,8 @@ import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 @Component
 public class JobExecutionConfigCanonicalizer {
 
+    private static final String NONE = "NONE";
+
     private final ObjectMapper canonicalMapper;
 
     public JobExecutionConfigCanonicalizer() {
@@ -66,8 +68,8 @@ public class JobExecutionConfigCanonicalizer {
     public record CanonicalizedConfig(JobExecutionConfigSnapshot snapshot, String canonicalJson, String configHash) {}
 
     public CanonicalizedConfig fromEntity(JobDefinitionEntity entity, List<JobDependencyRuleRequest> dependencyRules) {
-        String retryPolicy = Nullables.coalesce(trimOrNull(entity.getRetryPolicy()), "NONE");
-        String shardStrategy = Nullables.coalesce(trimOrNull(entity.getShardStrategy()), "NONE");
+        String retryPolicy = Nullables.coalesce(trimOrNull(entity.getRetryPolicy()), NONE);
+        String shardStrategy = Nullables.coalesce(trimOrNull(entity.getShardStrategy()), NONE);
         String executionMode = Nullables.coalesce(trimOrNull(entity.getExecutionMode()), "FULL");
         JobExecutionConfigSnapshot snapshot = new JobExecutionConfigSnapshot(
                 trimOrNull(entity.getJobType()),
@@ -96,8 +98,8 @@ public class JobExecutionConfigCanonicalizer {
             List<JobDependencyRuleRequest> dependencyRules) {
         String effectiveDefaultParams =
                 param.isDefaultParamsSpecified() ? param.getDefaultParams() : existing.getDefaultParams();
-        String retryPolicy = Nullables.coalesce(trimOrNull(param.getRetryPolicy()), "NONE");
-        String shardStrategy = Nullables.coalesce(trimOrNull(param.getShardStrategy()), "NONE");
+        String retryPolicy = Nullables.coalesce(trimOrNull(param.getRetryPolicy()), NONE);
+        String shardStrategy = Nullables.coalesce(trimOrNull(param.getShardStrategy()), NONE);
         String executionMode = Nullables.coalesce(trimOrNull(param.getExecutionMode()), "FULL");
         JobExecutionConfigSnapshot snapshot = new JobExecutionConfigSnapshot(
                 trimOrNull(existing.getJobType()),
@@ -121,8 +123,8 @@ public class JobExecutionConfigCanonicalizer {
     }
 
     public CanonicalizedConfig fromSnapshot(JobExecutionConfigSnapshot raw) {
-        String retryPolicy = Nullables.coalesce(trimOrNull(raw.retryPolicy()), "NONE");
-        String shardStrategy = Nullables.coalesce(trimOrNull(raw.shardStrategy()), "NONE");
+        String retryPolicy = Nullables.coalesce(trimOrNull(raw.retryPolicy()), NONE);
+        String shardStrategy = Nullables.coalesce(trimOrNull(raw.shardStrategy()), NONE);
         String executionMode = Nullables.coalesce(trimOrNull(raw.executionMode()), "FULL");
         JobExecutionConfigSnapshot normalized = new JobExecutionConfigSnapshot(
                 trimOrNull(raw.jobType()),
@@ -161,8 +163,8 @@ public class JobExecutionConfigCanonicalizer {
                     }
                 }
             }
-            String retryPolicy = Nullables.coalesce(textOrNull(root, "retryPolicy"), "NONE");
-            String shardStrategy = Nullables.coalesce(textOrNull(root, "shardStrategy"), "NONE");
+            String retryPolicy = Nullables.coalesce(textOrNull(root, "retryPolicy"), NONE);
+            String shardStrategy = Nullables.coalesce(textOrNull(root, "shardStrategy"), NONE);
             String executionMode = Nullables.coalesce(textOrNull(root, "executionMode"), "FULL");
             JobExecutionConfigSnapshot snapshot = new JobExecutionConfigSnapshot(
                     textOrNull(root, "jobType"),

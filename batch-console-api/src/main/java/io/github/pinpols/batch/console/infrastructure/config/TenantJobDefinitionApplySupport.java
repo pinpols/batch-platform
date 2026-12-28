@@ -26,6 +26,7 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Nullables;
 import io.github.pinpols.batch.console.application.contract.request.config.TenantConfigBatchInitRequest.JobDefinitionSpec;
 import io.github.pinpols.batch.console.config.JobMonitoringDefaultsProperties;
+import io.github.pinpols.batch.console.domain.job.application.command.JobDefinitionVersionSnapshotCommand;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
 import io.github.pinpols.batch.console.domain.job.infrastructure.JobDefinitionVersionRecorder;
@@ -54,6 +55,7 @@ final class TenantJobDefinitionApplySupport {
     private static final int MAX_UPSTREAM_DEPENDENCIES = 32;
 
     private static final String INVALID_ARGUMENT_KEY = "error.common.invalid_argument";
+    private static final String IMPORT_CHANGE_REASON = "Imported from tenant config initialization";
     private static final Set<String> JOB_DEPENDENCY_BIZ_DATE_ALIGNMENTS = Set.of("SAME_DAY", "PREVIOUS_BIZ_DAY");
 
     private final JobDefinitionMapper jobDefinitionMapper;
@@ -214,7 +216,6 @@ final class TenantJobDefinitionApplySupport {
                 entity.getJobCode(),
                 1,
                 versionRecorder.canonicalizeEntity(entity, dependencyRules),
-                "Imported from tenant config initialization",
                 operator);
     }
 
@@ -315,7 +316,6 @@ final class TenantJobDefinitionApplySupport {
                     existing.getJobCode(),
                     toIntVersion(existing.getVersion()) + 1,
                     afterConfig,
-                    "Imported from tenant config initialization",
                     operator);
         }
     }
@@ -326,18 +326,18 @@ final class TenantJobDefinitionApplySupport {
             String jobCode,
             int version,
             CanonicalizedConfig canonicalized,
-            String reason,
             String operator) {
-        versionRecorder.recordSnapshot(
-                tenantId,
-                jobDefinitionId,
-                jobCode,
-                version,
-                canonicalized,
-                JobDefinitionVersionService.CHANGE_TYPE_IMPORT,
-                null,
-                reason,
-                operator);
+        JobDefinitionVersionSnapshotCommand command = JobDefinitionVersionSnapshotCommand.builder()
+                .tenantId(tenantId)
+                .jobDefinitionId(jobDefinitionId)
+                .jobCode(jobCode)
+                .version(version)
+                .canonicalized(canonicalized)
+                .changeType(JobDefinitionVersionService.CHANGE_TYPE_IMPORT)
+                .changeReason(IMPORT_CHANGE_REASON)
+                .savedBy(operator)
+                .build();
+        versionRecorder.recordSnapshot(command);
     }
 
     private static int toIntVersion(Long version) {

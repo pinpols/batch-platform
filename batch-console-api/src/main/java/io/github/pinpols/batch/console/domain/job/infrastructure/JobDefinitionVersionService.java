@@ -18,6 +18,7 @@ import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Preconditions;
 import io.github.pinpols.batch.console.application.config.ConsoleConfigCacheInvalidationService;
+import io.github.pinpols.batch.console.domain.job.application.command.JobDefinitionVersionSnapshotCommand;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionRollbackRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDetailResponse;
@@ -61,26 +62,8 @@ public class JobDefinitionVersionService {
     private final TenantIdResolver tenantGuard;
     private final ConsoleRequestMetadataResolver requestMetadataResolver;
 
-    public void recordSnapshot(
-            String tenantId,
-            Long jobDefinitionId,
-            String jobCode,
-            Integer version,
-            CanonicalizedConfig canonicalized,
-            String changeType,
-            Integer sourceVersion,
-            String changeReason,
-            String savedBy) {
-        versionRecorder.recordSnapshot(
-                tenantId,
-                jobDefinitionId,
-                jobCode,
-                version,
-                canonicalized,
-                changeType,
-                sourceVersion,
-                changeReason,
-                savedBy);
+    public void recordSnapshot(JobDefinitionVersionSnapshotCommand command) {
+        versionRecorder.recordSnapshot(command);
     }
 
     @Transactional(readOnly = true)
@@ -128,8 +111,7 @@ public class JobDefinitionVersionService {
             if (version != null && version.equals(currentVersion)) {
                 CanonicalizedConfig current = canonicalizer.fromEntity(job, extractExistingDependencyRules(job));
                 JobExecutionConfigSnapshot masked = canonicalizer.maskedForDisplay(current.snapshot());
-                return toDetailResponse(
-                        job,
+                VersionDetailMeta meta = new VersionDetailMeta(
                         version,
                         "BACKFILL",
                         null,
@@ -137,15 +119,14 @@ public class JobDefinitionVersionService {
                         current.configHash(),
                         job.getUpdatedBy(),
                         job.getUpdatedAt(),
-                        true,
-                        masked);
+                        true);
+                return toDetailResponse(job, meta, masked);
             }
             throw BizException.of(ResultCode.NOT_FOUND, "error.job.version_not_found", id, version);
         }
         CanonicalizedConfig canonical = canonicalizeStored(stored);
         JobExecutionConfigSnapshot masked = canonicalizer.maskedForDisplay(canonical.snapshot());
-        return toDetailResponse(
-                job,
+        VersionDetailMeta meta = new VersionDetailMeta(
                 stored.getVersion(),
                 stored.getChangeType(),
                 stored.getSourceVersion(),
@@ -153,8 +134,8 @@ public class JobDefinitionVersionService {
                 canonical.configHash(),
                 stored.getSavedBy(),
                 stored.getSavedAt(),
-                stored.getVersion().equals(currentVersion),
-                masked);
+                stored.getVersion().equals(currentVersion));
+        return toDetailResponse(job, meta, masked);
     }
 
     @Transactional(readOnly = true)
@@ -220,16 +201,18 @@ public class JobDefinitionVersionService {
         String reason = EmptyValues.hasText(request.getReason())
                 ? request.getReason().trim()
                 : "Rollback to version " + targetVersion;
-        recordSnapshot(
-                resolvedTenant,
-                existing.getId(),
-                existing.getJobCode(),
-                newVersion,
-                canonicalTarget,
-                CHANGE_TYPE_ROLLBACK,
-                targetVersion,
-                reason,
-                operator);
+        JobDefinitionVersionSnapshotCommand snapshotCommand = JobDefinitionVersionSnapshotCommand.builder()
+                .tenantId(resolvedTenant)
+                .jobDefinitionId(existing.getId())
+                .jobCode(existing.getJobCode())
+                .version(newVersion)
+                .canonicalized(canonicalTarget)
+                .changeType(CHANGE_TYPE_ROLLBACK)
+                .sourceVersion(targetVersion)
+                .changeReason(reason)
+                .savedBy(operator)
+                .build();
+        recordSnapshot(snapshotCommand);
         cacheInvalidationService.evictJobDefinition(resolvedTenant, existing.getJobCode());
         return getVersion(id, resolvedTenant, newVersion);
     }
@@ -345,28 +328,19 @@ public class JobDefinitionVersionService {
     }
 
     private static JobDefinitionVersionDetailResponse toDetailResponse(
-            JobDefinitionView job,
-            Integer version,
-            String changeType,
-            Integer sourceVersion,
-            String changeReason,
-            String configHash,
-            String savedBy,
-            Instant savedAt,
-            boolean current,
-            JobExecutionConfigSnapshot snapshot) {
+            JobDefinitionView job, VersionDetailMeta meta, JobExecutionConfigSnapshot snapshot) {
         return new JobDefinitionVersionDetailResponse(
                 job.getId(),
                 job.getTenantId(),
                 job.getJobCode(),
-                version,
-                changeType,
-                sourceVersion,
-                changeReason,
-                configHash,
-                savedBy,
-                savedAt,
-                current,
+                meta.version(),
+                meta.changeType(),
+                meta.sourceVersion(),
+                meta.changeReason(),
+                meta.configHash(),
+                meta.savedBy(),
+                meta.savedAt(),
+                meta.current(),
                 snapshot.jobType(),
                 snapshot.bizType(),
                 snapshot.queueCode(),
@@ -385,4 +359,14 @@ public class JobDefinitionVersionService {
                 snapshot.priority(),
                 snapshot.dependencyRules());
     }
+
+    private record VersionDetailMeta(
+            Integer version,
+            String changeType,
+            Integer sourceVersion,
+            String changeReason,
+            String configHash,
+            String savedBy,
+            Instant savedAt,
+            boolean current) {}
 }

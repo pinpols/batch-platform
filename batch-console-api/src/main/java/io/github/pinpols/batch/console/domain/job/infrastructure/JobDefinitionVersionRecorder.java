@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 import io.github.pinpols.batch.common.utils.EmptyValues;
+import io.github.pinpols.batch.console.domain.job.application.command.JobDefinitionVersionSnapshotCommand;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionVersionEntity;
@@ -36,27 +37,21 @@ public class JobDefinitionVersionRecorder {
         return canonicalizer.fromMaintenance(existing, param, dependencyRules);
     }
 
-    public void recordSnapshot(
-            String tenantId,
-            Long jobDefinitionId,
-            String jobCode,
-            Integer version,
-            CanonicalizedConfig canonicalized,
-            String changeType,
-            Integer sourceVersion,
-            String changeReason,
-            String savedBy) {
+    public void recordSnapshot(JobDefinitionVersionSnapshotCommand command) {
         JobDefinitionVersionEntity entity = new JobDefinitionVersionEntity();
-        entity.setTenantId(tenantId);
-        entity.setJobDefinitionId(jobDefinitionId);
-        entity.setJobCode(jobCode);
-        entity.setVersion(version);
-        entity.setConfigHash(canonicalized.configHash());
-        entity.setConfigSnapshot(canonicalized.canonicalJson());
-        entity.setChangeType(changeType);
-        entity.setSourceVersion(sourceVersion);
-        entity.setChangeReason(EmptyValues.hasText(changeReason) ? changeReason.trim() : null);
-        entity.setSavedBy(savedBy);
+        entity.setTenantId(command.tenantId());
+        entity.setJobDefinitionId(command.jobDefinitionId());
+        entity.setJobCode(command.jobCode());
+        entity.setVersion(command.version());
+        entity.setConfigHash(command.canonicalized().configHash());
+        entity.setConfigSnapshot(command.canonicalized().canonicalJson());
+        entity.setChangeType(command.changeType());
+        entity.setSourceVersion(command.sourceVersion());
+        entity.setChangeReason(
+                EmptyValues.hasText(command.changeReason())
+                        ? command.changeReason().trim()
+                        : null);
+        entity.setSavedBy(command.savedBy());
         versionMapper.insertVersionSnapshot(entity);
     }
 }

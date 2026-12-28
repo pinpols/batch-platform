@@ -19011,6 +19011,15 @@ components:
           type: boolean
         description:
           type: string
+        expectedVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 可选乐观锁期望版本号；传入且与当前版本不一致时返回 409 CONFLICT。
+        changeReason:
+          type: string
+          maxLength: 512
+          description: 可选本次执行配置变更说明，仅在生成新版本快照时记录。
     JobDependencyRuleRequest:
       type: object
       required: [upstreamJobCode, bizDateAlignment]
