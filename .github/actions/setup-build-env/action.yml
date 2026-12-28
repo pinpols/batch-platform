@@ -38,6 +38,7 @@ runs:
       with:
         distribution: temurin
         java-version: ${{ inputs.java-version }}
+        verify-signature: true
         cache: ${{ inputs.cache-maven == 'true' && 'maven' || '' }}
         cache-dependency-path: ${{ inputs.maven-cache-dependency-path }}
 

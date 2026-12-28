@@ -72,6 +72,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          verify-signature: true
       - name: Java contract + shared-constants parity
         if: matrix.lang == 'java'
         run: |
@@ -288,6 +289,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          verify-signature: true
       - name: Package + install Java SDK core and starter to local m2
         # -am 拉父 reactor 依赖；core 与 starter 都装到 ~/.m2，供下面的独立消费工程引用。
         run: ./mvnw -B -pl sdk/java/core,sdk/java/spring -am -DskipTests install
@@ -612,6 +614,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          verify-signature: true
           # setup-java 会把这些写进 ~/.m2/settings.xml 的 server 凭据。
           server-id: central
           server-username: MAVEN_USERNAME

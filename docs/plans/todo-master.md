@@ -195,7 +195,7 @@
 
 ## 四、低优先级微调（P3）
 
-- [ ] P3 · BE-CI-1228-01 · CI `actions/setup-java`（Temurin）开启 GPG 签名校验（`verify-signature: true`）：覆盖仓内全部 8 处调用（`.github/actions/setup-build-env/action.yml`、`.github/workflows/sonar-gate.yml`、`sdk-orchestrator-e2e.yml`、`sdk-contract-parity.yml` ×2、`sdk-release-validation.yml` ×3），仅在真实下载 JDK 时执行 GPG 校验且签名异常直接失败阻断，近乎零成本；随下次 CI 改动顺手 apply，无需单独发版。不开启 `force-download: true`（见下方第五节）。
+- [x] P3 · BE-CI-1228-01 · CI `actions/setup-java`（Temurin）开启 GPG 签名校验（`verify-signature: true`）：已覆盖仓内全部 8 处调用（`.github/actions/setup-build-env/action.yml`、`.github/workflows/sonar-gate.yml`、`sdk-orchestrator-e2e.yml`、`sdk-contract-parity.yml` ×2、`sdk-release-validation.yml` ×3），仅在真实下载 JDK 时执行 GPG 校验且签名异常直接失败阻断，不开启 `force-download: true`（见下方第五节）。⏳ 待 PR 合入。
 
 > ✅ **2026-12-19 该批次已清零，新增键盘偏好见 [FE-K06](#前端键盘交互复核)**：前端表单 P3（`AlertRoutingPanel` `:columns="3"` 与 `MaintenanceSettings`/`InitialTenantSetup` 提示收口 `.field-hint`）、前端字体合规 P3（确认 `downloadSvg()` 零商业字库名且不引入多 MB 中文字库）、`V7-TEST-5`（`MinioObjectStoreContainer` 升级为 `Wait.forHttp("/minio/health/ready")` 并通过真实容器回归）均已关闭；`V6-DBA-P1-1/2` 索引观察窗口属生产负载驱动项，已归入下方第五节。
 
