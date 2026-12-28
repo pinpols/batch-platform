@@ -3,6 +3,8 @@ package io.github.pinpols.batch.console.domain.job.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +23,9 @@ import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.console.application.config.ConsoleConfigCacheInvalidationService;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionRollbackRequest;
+import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDetailResponse;
+import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionSummaryResponse;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionVersionEntity;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionVersionMapper;
@@ -148,6 +152,87 @@ class JobDefinitionVersionServiceTest {
         assertThat(thrown).isNotNull();
         assertThat(thrown.getCode()).isEqualTo(ResultCode.CONFLICT);
         assertThat(thrown.getMessageKey()).isEqualTo("error.job.version_conflict");
+    }
+
+    @Test
+    @DisplayName("列表返回基于存储快照重算的 canonical hash，不信任历史存储哈希")
+    void shouldRecalculateConfigHashFromStoredSnapshotInList() {
+        JobDefinitionView current = jobView(2, true, 600);
+        CanonicalizedConfig canonical =
+                canonicalizer.fromEntity(current, List.of(new JobDependencyRuleRequest("UP_JOB", "SAME_DAY")));
+        JobDefinitionVersionEntity stored = new JobDefinitionVersionEntity();
+        stored.setTenantId("tenant-a");
+        stored.setJobDefinitionId(10L);
+        stored.setJobCode("JOB_SETTLE");
+        stored.setVersion(2);
+        stored.setConfigHash("stale-sql-backfill-hash");
+        stored.setConfigSnapshot(canonical.canonicalJson());
+        stored.setChangeType("BACKFILL");
+        stored.setSavedAt(Instant.now());
+        when(jobDefinitionMapper.selectById("tenant-a", 10L)).thenReturn(current);
+        when(versionMapper.listByJobDefinitionId("tenant-a", 10L)).thenReturn(List.of(stored));
+
+        List<JobDefinitionVersionSummaryResponse> versions = service.listVersions(10L, "tenant-a");
+
+        assertThat(versions).hasSize(1);
+        assertThat(versions.getFirst().configHash())
+                .isEqualTo(canonical.configHash())
+                .isNotEqualTo("stale-sql-backfill-hash");
+    }
+
+    @Test
+    @DisplayName("回滚校验拒绝自依赖、不存在的上游与成环依赖")
+    void shouldRejectInvalidRollbackDependencies() {
+        JobDefinitionView current = jobView(5, true, 1800);
+        when(jobDefinitionMapper.selectById("tenant-a", 10L)).thenReturn(current);
+
+        assertRollbackDependencyRejected(
+                List.of(new JobDependencyRuleRequest("JOB_SETTLE", "SAME_DAY")), List.of(), null);
+
+        assertRollbackDependencyRejected(
+                List.of(new JobDependencyRuleRequest("MISSING_UPSTREAM", "SAME_DAY")), List.of(), null);
+
+        JobDefinitionView upstream = jobView(1, true, 600);
+        upstream.setJobCode("UP_JOB");
+        assertRollbackDependencyRejected(
+                List.of(new JobDependencyRuleRequest("UP_JOB", "SAME_DAY")),
+                List.of(new JobDefinitionMapper.JobDependencyEdge("UP_JOB", "JOB_SETTLE")),
+                upstream);
+
+        verify(jobDefinitionMapper, times(3)).lockDependencyGraph("tenant-a");
+        verify(jobDefinitionMapper, never()).updateJobDefinitionMaintenance(any());
+        verify(versionMapper, never()).insertVersionSnapshot(any());
+    }
+
+    private void assertRollbackDependencyRejected(
+            List<JobDependencyRuleRequest> dependencyRules,
+            List<JobDefinitionMapper.JobDependencyEdge> edges,
+            JobDefinitionView upstream) {
+        JobDefinitionView v2 = jobView(2, true, 600);
+        CanonicalizedConfig v2Canonical = canonicalizer.fromEntity(v2, dependencyRules);
+        JobDefinitionVersionEntity v2Entity = new JobDefinitionVersionEntity();
+        v2Entity.setTenantId("tenant-a");
+        v2Entity.setJobDefinitionId(10L);
+        v2Entity.setJobCode("JOB_SETTLE");
+        v2Entity.setVersion(2);
+        v2Entity.setConfigHash(v2Canonical.configHash());
+        v2Entity.setConfigSnapshot(v2Canonical.canonicalJson());
+        v2Entity.setChangeType("UPDATE");
+        when(versionMapper.findByJobDefinitionIdAndVersion("tenant-a", 10L, 2)).thenReturn(v2Entity);
+        when(jobDefinitionMapper.selectAllDependencies("tenant-a")).thenReturn(edges);
+        if (upstream != null) {
+            when(jobDefinitionMapper.selectByUniqueKey("tenant-a", upstream.getJobCode()))
+                    .thenReturn(upstream);
+        }
+
+        JobDefinitionRollbackRequest req = new JobDefinitionRollbackRequest();
+        req.setTenantId("tenant-a");
+        req.setExpectedVersion(5);
+
+        BizException thrown = catchThrowableOfType(BizException.class, () -> service.rollbackToVersion(10L, 2, req));
+        assertThat(thrown).isNotNull();
+        assertThat(thrown.getCode()).isEqualTo(ResultCode.INVALID_ARGUMENT);
+        assertThat(thrown.getMessageKey()).isEqualTo("error.common.invalid_argument");
     }
 
     private static JobDefinitionView jobView(int version, boolean enabled, int timeoutSeconds) {
