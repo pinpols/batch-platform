@@ -127,6 +127,7 @@ flowchart LR
 | 表 | 职责 |
 |---|---|
 | `workflow_definition` | Workflow 定义聚合根 |
+| `workflow_single_job_promotion_log` | [V405](../../db/migration/V405__promote_scheduled_single_job_workflows.sql) 方案 B 存量定时受管单作业工作流原地升格审计表，记录原单作业绑定与补建纯手动托管壳 ID，支持幂等重跑与 `scripts/db/rollback-workflow-single-job-promotion.sql` 安全回滚 |
 | `workflow_node`、`workflow_edge` | DAG 节点和控制流边；V293以租户复合FK绑定父定义。JOB业务编码在草稿中可暂未就绪，启用/运行另有应用检查 |
 | `workflow_definition_version` | Workflow 定义历史快照 |
 | `workflow_run`、`workflow_node_run` | 一次 Workflow 执行及节点运行状态 |

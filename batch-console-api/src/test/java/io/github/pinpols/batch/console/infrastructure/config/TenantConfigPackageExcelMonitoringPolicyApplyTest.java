@@ -287,14 +287,10 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
     }
 
     @Test
-    @DisplayName("工作流 Excel 导入按目标租户作业编码恢复关联并迁移调度配置")
+    @DisplayName("工作流 Excel 导入正式工作流时写入调度配置")
     void shouldImportWorkflowAssociationAndSchedule() {
         when(workflowNodeMapper.selectByQuery(any(WorkflowNodeQuery.class))).thenReturn(List.of());
         when(workflowEdgeMapper.selectByQuery(any(WorkflowEdgeQuery.class))).thenReturn(List.of());
-        JobDefinitionView job = new JobDefinitionView();
-        job.setId(81L);
-        job.setJobCode("JOB_DAILY");
-        when(jobDefinitionMapper.selectByUniqueKey("tenant-a", "JOB_DAILY")).thenReturn(job);
         WorkflowDefinitionEntity created = new WorkflowDefinitionEntity();
         created.setId(92L);
         created.setWorkflowCode("WF_JOB_DAILY");
@@ -306,7 +302,6 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
                 Map.entry("workflow_name", "Daily workflow"),
                 Map.entry("workflow_type", "DAG"),
                 Map.entry("version", "1"),
-                Map.entry("single_job_code", "JOB_DAILY"),
                 Map.entry("schedule_enabled", "true"),
                 Map.entry("schedule_type", "CRON"),
                 Map.entry("schedule_expr", "0 0 2 * * ?"),
@@ -326,7 +321,7 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
                 ArgumentCaptor.forClass(WorkflowDefinitionUpsertParam.class);
         verify(workflowDefinitionMapper).upsertWorkflowDefinition(captor.capture());
         var saved = captor.getValue();
-        assertThat(saved.getSingleJobDefinitionId()).isEqualTo(81L);
+        assertThat(saved.getSingleJobDefinitionId()).isNull();
         assertThat(saved.getScheduleEnabled()).isTrue();
         assertThat(saved.getScheduleType()).isEqualTo("CRON");
         assertThat(saved.getScheduleExpr()).isEqualTo("0 0 2 * * ?");
@@ -341,7 +336,7 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
     }
 
     @Test
-    @DisplayName("跨租户导入受管单作业 Workflow 时复用目标关联并递增版本")
+    @DisplayName("跨租户导入受管单作业手动壳时复用目标关联并递增版本")
     void shouldReuseTargetManagedWorkflowWhenImportingPortablePackage() {
         when(workflowNodeMapper.selectByQuery(any(WorkflowNodeQuery.class))).thenReturn(List.of());
         when(workflowEdgeMapper.selectByQuery(any(WorkflowEdgeQuery.class))).thenReturn(List.of());
@@ -367,13 +362,13 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
                         "Daily workflow",
                         "DAG",
                         true,
-                        true,
-                        "CRON",
-                        "0 0 2 * * ?",
+                        false,
+                        "MANUAL",
+                        null,
                         "Asia/Shanghai",
-                        "SCHEDULED",
+                        "MANUAL",
                         "cn_workday",
-                        "JOB_PREVIOUS",
+                        null,
                         null)))
                 .thenReturn(1);
         Map<String, String> workflowRow = Map.ofEntries(
@@ -382,13 +377,11 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
                 Map.entry("workflow_type", "DAG"),
                 Map.entry("version", "2"),
                 Map.entry("single_job_code", "JOB_DAILY"),
-                Map.entry("schedule_enabled", "true"),
-                Map.entry("schedule_type", "CRON"),
-                Map.entry("schedule_expr", "0 0 2 * * ?"),
+                Map.entry("schedule_enabled", "false"),
+                Map.entry("schedule_type", "MANUAL"),
                 Map.entry("timezone", "Asia/Shanghai"),
-                Map.entry("trigger_mode", "SCHEDULED"),
-                Map.entry("calendar_code", "CN_WORKDAY"),
-                Map.entry("depends_on_job_code", "JOB_PREVIOUS"));
+                Map.entry("trigger_mode", "MANUAL"),
+                Map.entry("calendar_code", "CN_WORKDAY"));
         SheetResult empty = new SheetResult("empty", 0, List.of(), List.of());
         SheetResult workflows = new SheetResult("workflow_definition", 1, List.of(workflowRow), List.of());
 
@@ -405,7 +398,7 @@ class TenantConfigPackageExcelMonitoringPolicyApplyTest {
         assertThat(versionCaptor.getValue().getWorkflowDefinitionId()).isEqualTo(91L);
         assertThat(versionCaptor.getValue().getWorkflowCode()).isEqualTo("TENANT_DEFAULT_FLOW");
         assertThat(versionCaptor.getValue().getVersion()).isEqualTo(5);
-        assertThat(versionCaptor.getValue().getScheduleEnabled()).isTrue();
+        assertThat(versionCaptor.getValue().getScheduleEnabled()).isFalse();
     }
 
     @Test

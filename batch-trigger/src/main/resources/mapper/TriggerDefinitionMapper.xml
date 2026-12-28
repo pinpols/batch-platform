@@ -70,6 +70,7 @@
          and bc.calendar_code = wf.calendar_code
          and bc.enabled = true
         where (jd.id is null or jd.enabled = true)
+          and wf.single_job_definition_id is null
           and wf.enabled = true
           and wf.schedule_enabled = true
           and wf.version = (
@@ -98,6 +99,7 @@
          and bc.calendar_code = wf.calendar_code
          and bc.enabled = true
         where (jd.id is null or jd.enabled = true)
+          and wf.single_job_definition_id is null
           and wf.enabled = true
           and wf.schedule_enabled = false
           and wf.version = (

@@ -55,6 +55,10 @@ public class ConsoleWorkflowQueryService {
     public PageResponse<ConsoleWorkflowDefinitionResponse> workflowDefinitions(WorkflowDefinitionQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
         String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        Boolean excludeSystemShell = request.getExcludeSystemShell();
+        if (excludeSystemShell == null && request.getSingleJobWorkflow() == null) {
+            excludeSystemShell = Boolean.TRUE;
+        }
         WorkflowDefinitionQuery query = WorkflowDefinitionQuery.builder()
                 .tenantId(tenantId)
                 .workflowCode(request.getWorkflowCode())
@@ -62,7 +66,7 @@ public class ConsoleWorkflowQueryService {
                 .workflowType(request.getWorkflowType())
                 .relatedJobCode(request.getRelatedJobCode())
                 .singleJobWorkflow(request.getSingleJobWorkflow())
-                .excludeSystemShell(request.getExcludeSystemShell())
+                .excludeSystemShell(excludeSystemShell)
                 .version(request.getVersion())
                 .enabled(request.getEnabled())
                 .pageRequest(pageRequest)

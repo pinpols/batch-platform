@@ -122,7 +122,7 @@ class WorkflowDefinitionWriteContractIntegrationTest extends AbstractIntegration
     }
 
     @Test
-    @DisplayName("Excel 新建定时作业时受管工作流继承实际数据库时区且调度默认关闭")
+    @DisplayName("方案 B：Excel 新建定时作业时受管托管壳继承实际数据库时区但严格固定 MANUAL 且调度关闭")
     void shouldUsePersistedJobDefaults_whenImportingCronJob() {
         String insertCalendarSql = """
         insert into batch.business_calendar (tenant_id, calendar_code, calendar_name, timezone, enabled)
@@ -149,9 +149,9 @@ class WorkflowDefinitionWriteContractIntegrationTest extends AbstractIntegration
         assertThat(result.jobInserted()).isOne();
         assertThat(job.getTimezone()).isEqualTo("Asia/Shanghai");
         assertThat(workflow.getTimezone()).isEqualTo("Asia/Shanghai");
-        assertThat(workflow.getScheduleType()).isEqualTo("CRON");
-        assertThat(workflow.getScheduleExpr()).isEqualTo("0 0 2 * * ?");
-        assertThat(workflow.getTriggerMode()).isEqualTo("SCHEDULED");
+        assertThat(workflow.getScheduleType()).isEqualTo("MANUAL");
+        assertThat(workflow.getScheduleExpr()).isNull();
+        assertThat(workflow.getTriggerMode()).isEqualTo("MANUAL");
         assertThat(workflow.getScheduleEnabled()).isFalse();
         assertThat(workflow.getEnabled()).isTrue();
     }

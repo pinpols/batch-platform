@@ -177,6 +177,7 @@
   "scripts/db/partition-migration/01-outbox-event-partitioned.sql|database-drop": 2,
   "scripts/db/partition-migration/02-job-instance-partitioned.sql|database-drop": 9,
   "scripts/db/reset_platform_flyway_history.sql|database-truncate": 1,
+  "scripts/db/rollback-workflow-single-job-promotion.sql|database-delete": 4,
   "scripts/db/test-seed/business_seed.sql|database-truncate": 1,
   "scripts/db/test-seed/platform_edge_cases.sql|database-truncate": 1,
   "scripts/db/test-seed/platform_seed.sql|database-truncate": 1,

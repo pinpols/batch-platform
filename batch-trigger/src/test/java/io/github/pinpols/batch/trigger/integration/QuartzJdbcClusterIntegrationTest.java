@@ -76,9 +76,7 @@ class QuartzJdbcClusterIntegrationTest extends AbstractIntegrationTest {
               tenant_id, workflow_code, workflow_name, workflow_type, version, enabled,
               single_job_definition_id, schedule_type, schedule_expr, timezone, trigger_mode,
               schedule_enabled, calendar_code
-          )
-          select ?, ?, ?, 'DAG', 1, true, id, 'CRON', ?, 'UTC', 'SCHEDULED', true, ?
-            from batch.job_definition where tenant_id = ? and job_code = ?
+          ) values (?, ?, ?, 'DAG', 1, true, null, 'CRON', ?, 'UTC', 'SCHEDULED', true, ?)
           """;
         final String selectCountSql = """
                 select count(*)::int
@@ -140,15 +138,7 @@ class QuartzJdbcClusterIntegrationTest extends AbstractIntegrationTest {
         jdbcTemplate.update(insertTenantSql, tenantId, tenantId, "ACTIVE");
         insertBusinessCalendar(tenantId, calendarCode);
         insertCronJobDefinition(tenantId, jobCode, calendarCode, cronExpr);
-        jdbcTemplate.update(
-                insertWorkflowDefinitionSql,
-                tenantId,
-                workflowCode,
-                workflowCode,
-                cronExpr,
-                calendarCode,
-                tenantId,
-                jobCode);
+        jdbcTemplate.update(insertWorkflowDefinitionSql, tenantId, workflowCode, workflowCode, cronExpr, calendarCode);
 
         try {
             TriggerDescriptor staleDescriptor = triggerDefinitionLoader.loadByWorkflowCode(tenantId, workflowCode);

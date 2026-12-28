@@ -1833,7 +1833,7 @@ class TriggerServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("定时定义从受管 Workflow 读取调度字段，并保留关联 Job 的执行目标")
+    @DisplayName("方案 B：受管单作业壳可按 workflowCode 载入但不会进入 Quartz 定时列表")
     void shouldLoadScheduledFieldsFromManagedWorkflow() {
         final String insertJobDefinitionSql = """
         insert into batch.job_definition (tenant_id, job_code, job_name, job_type, schedule_type, schedule_expr,\s\
@@ -1879,7 +1879,7 @@ class TriggerServiceIntegrationTest extends AbstractIntegrationTest {
                 assertThat(value.isEnabled()).isTrue();
             });
             assertThat(triggerDefinitionLoader.loadAll())
-                    .anySatisfy(value -> assertThat(value.getWorkflowCode()).isEqualTo(workflowCode));
+                    .noneSatisfy(value -> assertThat(value.getWorkflowCode()).isEqualTo(workflowCode));
         } finally {
             jdbcTemplate.update(deleteWorkflowDefinitionSql, "system", workflowCode);
             jdbcTemplate.update(deleteJobDefinitionSql, "system", jobCode);

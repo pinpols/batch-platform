@@ -1,0 +1,4 @@
+- **方案 B 纯工作流持有调度迁移与后端护栏收口**（`V405__promote_scheduled_single_job_workflows.sql`、`scripts/db/rollback-workflow-single-job-promotion.sql`、`DefaultSingleJobWorkflowProvisioner`、`DefaultWorkflowDefinitionService`、`ConsoleWorkflowQueryService`、`TriggerDefinitionMapper.xml`、`console-api.openapi.yaml`）：
+  - 新增 `V405` 幂等原地升格迁移及审计表 `batch.workflow_single_job_promotion_log`，将存量定时受管单作业工作流原地升格为标准工作流（保留 `id` 与 `workflow_code`，确保 Quartz `JobKey` 连续、零重复触发与历史运行完整），并为原作业补建纯 `MANUAL` 内部托管壳与 `START -> JOB -> END` 图；配套提供带活跃运行检查的安全回滚脚本；
+  - 收紧 `DefaultSingleJobWorkflowProvisioner`、`DefaultWorkflowDefinitionService`（`updateSchedule` / `toggleScheduleEnabled` / `fullUpdate`）、配置包导入与 `TriggerDefinitionMapper.xml` 调度器侧护栏，禁止为内部托管壳配置或开启定时调度（返回 `409 CONFLICT` `error.workflow.single_job_schedule_managed`）；
+  - `GET /api/console/workflows` 未显式指定 `singleJobWorkflow` 与 `excludeSystemShell` 时默认 `excludeSystemShell=true` 在数据库分页前过滤内部托管壳，并在 API 协议文档说明默认行为及同步数据库表结构文档（OpenAPI 保持既有非破坏性字段描述，避免跨仓生成类型漂移）。
