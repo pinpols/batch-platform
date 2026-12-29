@@ -595,6 +595,12 @@ class TaskDispatcherTest {
                 .endsWith("}")
                 .contains("EXECUTION_FAILED")
                 .contains("...");
+
+        String oversizedCode = "E".repeat(600);
+        String surrogateBoundaryMsg = "a" + "\uD83D\uDE80".repeat(2_500);
+        String surrogateSummary = TaskDispatcher.resultSummaryJson(oversizedCode, surrogateBoundaryMsg);
+        assertThat(surrogateSummary.length()).isLessThanOrEqualTo(4 * 1024);
+        assertThat(surrogateSummary).startsWith("{").endsWith("}").contains("...");
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────

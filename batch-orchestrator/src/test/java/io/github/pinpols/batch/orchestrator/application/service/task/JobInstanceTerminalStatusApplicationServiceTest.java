@@ -181,4 +181,35 @@ class JobInstanceTerminalStatusApplicationServiceTest {
         verify(reconciler).reconcile("ta", 100L, JobInstanceStatus.TERMINATED.code());
         verify(reconciler).reconcile("ta", 100L, JobInstanceStatus.CANCELLED.code());
     }
+
+    @Test
+    @DisplayName("运维终止实例 CAS 成功后推进所属 Workflow 节点，CAS 未命中时不推进")
+    void shouldReconcileWorkflowOnlyWhenTerminateInstanceCasHits() {
+        JobInstanceTerminalStatusCommand command = cmd(JobInstanceStatus.TERMINATED.code());
+        when(jobInstanceMapper.updateStatus(ArgumentMatchers.argThat(parameters ->
+                        parameters != null && parameters.tenantId() != null && parameters.instanceStatus() != null)))
+                .thenReturn(1, 0);
+
+        int hitRows = service.terminateInstanceAndReconcileWorkflow(command);
+        int missRows = service.terminateInstanceAndReconcileWorkflow(command);
+
+        assertThat(hitRows).isEqualTo(1);
+        assertThat(missRows).isZero();
+        verify(timedOutWorkflowNodeProgression)
+                .advanceTerminatedWorkflowNode(
+                        command.tenantId(), command.id(), command.terminalInstanceStatus(), command.finishedAt());
+    }
+
+    @Test
+    @DisplayName("TimedOutWorkflowNodeProgression 默认终止推进委托至超时推进逻辑")
+    void shouldDelegateDefaultAdvanceTerminatedWorkflowNodeToTimedOut() {
+        Instant finishedAt = Instant.parse("2026-12-29T10:00:00Z");
+        StringBuilder called = new StringBuilder();
+        TimedOutWorkflowNodeProgression progression = (tenantId, jobInstanceId, at) ->
+                called.append(tenantId).append(':').append(jobInstanceId);
+
+        progression.advanceTerminatedWorkflowNode("ta", 100L, JobInstanceStatus.CANCELLED.code(), finishedAt);
+
+        assertThat(called.toString()).isEqualTo("ta:100");
+    }
 }

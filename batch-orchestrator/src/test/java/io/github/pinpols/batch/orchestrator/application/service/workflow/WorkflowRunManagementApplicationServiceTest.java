@@ -160,6 +160,51 @@ class WorkflowRunManagementApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("工作流终止后协作取消异常或无关联子作业时仍保持已提交终态返回")
+    void shouldReturnTerminated_whenCooperativeCancelThrowsOrNoChildren() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper workflowNodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        WorkflowTerminalOutboxService terminalOutbox = mock(WorkflowTerminalOutboxService.class);
+        JobTaskMapper jobTaskMapper = mock(JobTaskMapper.class);
+        OrchestratorJobMappers jobMappers = new OrchestratorJobMappers(null, null, jobTaskMapper, null, null);
+
+        WorkflowRunEntity runWithChild = new WorkflowRunEntity();
+        runWithChild.setId(13L);
+        runWithChild.setTenantId("tenant-A");
+        runWithChild.setRunStatus("RUNNING");
+        runWithChild.setRelatedJobInstanceId(33L);
+
+        WorkflowRunEntity runWithoutChild = new WorkflowRunEntity();
+        runWithoutChild.setId(14L);
+        runWithoutChild.setTenantId("tenant-A");
+        runWithoutChild.setRunStatus("RUNNING");
+
+        when(workflowRunMapper.selectById("tenant-A", 13L)).thenReturn(runWithChild);
+        when(workflowRunMapper.selectById("tenant-A", 14L)).thenReturn(runWithoutChild);
+        when(workflowRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(workflowNodeRunMapper.selectByWorkflowRunId(13L)).thenReturn(List.of());
+        when(workflowNodeRunMapper.selectByWorkflowRunId(14L)).thenReturn(List.of());
+        when(jobTaskMapper.requestCancelByInstance("tenant-A", 33L)).thenThrow(new IllegalStateException("transient"));
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                mock(WorkflowDefinitionMapper.class),
+                workflowNodeRunMapper,
+                terminalOutbox,
+                mock(WorkflowDagService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowRunResumeProgressor.class),
+                jobMappers,
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class));
+
+        assertThat(service.cancel("tenant-A", 13L).status()).isEqualTo("TERMINATED");
+        assertThat(service.cancel("tenant-A", 14L).status()).isEqualTo("TERMINATED");
+        verify(jobTaskMapper).requestCancelByInstance("tenant-A", 33L);
+    }
+
+    @Test
     @DisplayName("无包装 Job Instance 的 Workflow 手动跳过后仍派发后继节点并持久化操作原因")
     void shouldAdvanceRootlessWorkflowAndPersistManualSkipReason() {
         WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
