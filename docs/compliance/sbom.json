@@ -73,7 +73,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform"
+          "url" : "https://github.com/pinpols/batch-platform"
         },
         {
           "type" : "vcs",
@@ -115,7 +115,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-common"
+          "url" : "https://github.com/pinpols/batch-platform/batch-common"
         },
         {
           "type" : "vcs",
@@ -8785,67 +8785,6 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/com.squareup.okio/okio-jvm@3.18.2?type=jar",
-      "group" : "com.squareup.okio",
-      "name" : "okio-jvm",
-      "version" : "3.18.2",
-      "description" : "A modern I/O library for Android, Java, and Kotlin Multiplatform.",
-      "scope" : "required",
-      "hashes" : [
-        {
-          "alg" : "MD5",
-          "content" : "15600a0c4a79bf929f22ee349148dd8c"
-        },
-        {
-          "alg" : "SHA-1",
-          "content" : "4cd37b59c55955e8706a9fd09e22a903efb47641"
-        },
-        {
-          "alg" : "SHA-256",
-          "content" : "681fed549d1d2c63710f42c9eab433d642c71af778babd67035c50f8c425aaff"
-        },
-        {
-          "alg" : "SHA-512",
-          "content" : "27270cd289f1079a3982d233e6ea126bde339cd103ac6d853c7176649dbb445fe1c00cd4115c53ee99ed281fd7a5d9cfb2b7b2359f92851a4cfcb9aca860e4ec"
-        },
-        {
-          "alg" : "SHA-384",
-          "content" : "c5b7ea1e2e56340790252c7a4496cd9ca43ff83064732f12bdddd8c506b5d46a06e647eb85886de6aa46a30f34a92512"
-        },
-        {
-          "alg" : "SHA3-384",
-          "content" : "2da4a95470ca6b8a0be66040cabe54f31da01cf1af1a092a3e2974dafea26192ee19641c10eb0971551fa2a6f9692bf3"
-        },
-        {
-          "alg" : "SHA3-256",
-          "content" : "10cffdae851cf7f8d72561d66260b5a84e4d89c4be3d61a516f750cbb825208a"
-        },
-        {
-          "alg" : "SHA3-512",
-          "content" : "3fdfb460f0e1b7fca8df7a065a4322b1714119bcc4f964e24ad6322de962cc04db0623deb3e907c285b861f671ba632ba086eb7d8f73b34fc463bf225d26b591"
-        }
-      ],
-      "licenses" : [
-        {
-          "license" : {
-            "id" : "Apache-2.0"
-          }
-        }
-      ],
-      "purl" : "pkg:maven/com.squareup.okio/okio-jvm@3.18.2?type=jar",
-      "externalReferences" : [
-        {
-          "type" : "website",
-          "url" : "https://github.com/lysine-dev/okio/"
-        },
-        {
-          "type" : "vcs",
-          "url" : "https://github.com/lysine-dev/okio/"
-        }
-      ]
-    },
-    {
-      "type" : "library",
       "bom-ref" : "pkg:maven/org.jetbrains/annotations@26.1.0?type=jar",
       "group" : "org.jetbrains",
       "name" : "annotations",
@@ -8902,6 +8841,67 @@
         {
           "type" : "vcs",
           "url" : "https://github.com/JetBrains/java-annotations"
+        }
+      ]
+    },
+    {
+      "type" : "library",
+      "bom-ref" : "pkg:maven/com.squareup.okio/okio-jvm@3.18.2?type=jar",
+      "group" : "com.squareup.okio",
+      "name" : "okio-jvm",
+      "version" : "3.18.2",
+      "description" : "A modern I/O library for Android, Java, and Kotlin Multiplatform.",
+      "scope" : "required",
+      "hashes" : [
+        {
+          "alg" : "MD5",
+          "content" : "15600a0c4a79bf929f22ee349148dd8c"
+        },
+        {
+          "alg" : "SHA-1",
+          "content" : "4cd37b59c55955e8706a9fd09e22a903efb47641"
+        },
+        {
+          "alg" : "SHA-256",
+          "content" : "681fed549d1d2c63710f42c9eab433d642c71af778babd67035c50f8c425aaff"
+        },
+        {
+          "alg" : "SHA-512",
+          "content" : "27270cd289f1079a3982d233e6ea126bde339cd103ac6d853c7176649dbb445fe1c00cd4115c53ee99ed281fd7a5d9cfb2b7b2359f92851a4cfcb9aca860e4ec"
+        },
+        {
+          "alg" : "SHA-384",
+          "content" : "c5b7ea1e2e56340790252c7a4496cd9ca43ff83064732f12bdddd8c506b5d46a06e647eb85886de6aa46a30f34a92512"
+        },
+        {
+          "alg" : "SHA3-384",
+          "content" : "2da4a95470ca6b8a0be66040cabe54f31da01cf1af1a092a3e2974dafea26192ee19641c10eb0971551fa2a6f9692bf3"
+        },
+        {
+          "alg" : "SHA3-256",
+          "content" : "10cffdae851cf7f8d72561d66260b5a84e4d89c4be3d61a516f750cbb825208a"
+        },
+        {
+          "alg" : "SHA3-512",
+          "content" : "3fdfb460f0e1b7fca8df7a065a4322b1714119bcc4f964e24ad6322de962cc04db0623deb3e907c285b861f671ba632ba086eb7d8f73b34fc463bf225d26b591"
+        }
+      ],
+      "licenses" : [
+        {
+          "license" : {
+            "id" : "Apache-2.0"
+          }
+        }
+      ],
+      "purl" : "pkg:maven/com.squareup.okio/okio-jvm@3.18.2?type=jar",
+      "externalReferences" : [
+        {
+          "type" : "website",
+          "url" : "https://github.com/lysine-dev/okio/"
+        },
+        {
+          "type" : "vcs",
+          "url" : "https://github.com/lysine-dev/okio/"
         }
       ]
     },
@@ -11277,6 +11277,137 @@
         {
           "type" : "vcs",
           "url" : "https://github.com/raphw/byte-buddy/byte-buddy"
+        }
+      ]
+    },
+    {
+      "type" : "library",
+      "bom-ref" : "pkg:maven/org.awaitility/awaitility@4.3.0?type=jar",
+      "group" : "org.awaitility",
+      "name" : "awaitility",
+      "version" : "4.3.0",
+      "description" : "A Java DSL for synchronizing asynchronous operations",
+      "scope" : "required",
+      "hashes" : [
+        {
+          "alg" : "MD5",
+          "content" : "a40a50a6b70ddd9e31c731ec6c8ed84a"
+        },
+        {
+          "alg" : "SHA-1",
+          "content" : "f0c0bc1e404e500bab3f498b922eaedeae1c0207"
+        },
+        {
+          "alg" : "SHA-256",
+          "content" : "ee58568ea5945dcf988551501655183dc184e23e45a8e013fdfd9036194e6f7b"
+        },
+        {
+          "alg" : "SHA-512",
+          "content" : "a92686428447e4a6350ec02c9526634d70941a990854a284ef42b67eb88fabe478fff4c61d5d63a8da56bac9e107f2259e7c862a03e740fd184fabd2b49b6a22"
+        },
+        {
+          "alg" : "SHA-384",
+          "content" : "9238d2506bbfc17092e190806cbd1ec97d5c79bbcaab43eda5ee6cbf25e5436eca5c6400257877ea0e80ede279b3ded1"
+        },
+        {
+          "alg" : "SHA3-384",
+          "content" : "e6d84469bef03a2575ee74c60d340a38bd92c08e509ff0ef3eb4c62b2ca04c818112b7a100a1a2aab4715e44ec06c556"
+        },
+        {
+          "alg" : "SHA3-256",
+          "content" : "9974bc82ffd674f3c35d6cb02182fb7a71a0ed3b49b157525a47a4f56159ff8b"
+        },
+        {
+          "alg" : "SHA3-512",
+          "content" : "d4be6c0f880d6f9d69dd3cc30ce9788d739a8a10ac712e5a4bcd524339840d1d9871ca74c7be456297af20ca877da9458735940fc8237e139597b03a071024ce"
+        }
+      ],
+      "licenses" : [
+        {
+          "license" : {
+            "id" : "Apache-2.0"
+          }
+        }
+      ],
+      "purl" : "pkg:maven/org.awaitility/awaitility@4.3.0?type=jar",
+      "externalReferences" : [
+        {
+          "type" : "website",
+          "url" : "http://awaitility.org"
+        },
+        {
+          "type" : "distribution-intake",
+          "url" : "https://oss.sonatype.org/service/local/staging/deploy/maven2/"
+        },
+        {
+          "type" : "mailing-list",
+          "url" : "http://groups.google.com/group/awaitility/topics"
+        },
+        {
+          "type" : "vcs",
+          "url" : "http://github.com/awaitility/awaitility/tree/master/awaitility"
+        }
+      ]
+    },
+    {
+      "type" : "library",
+      "bom-ref" : "pkg:maven/org.hamcrest/hamcrest@3.0?type=jar",
+      "group" : "org.hamcrest",
+      "name" : "hamcrest",
+      "version" : "3.0",
+      "description" : "Core API and libraries of hamcrest matcher framework.",
+      "scope" : "required",
+      "hashes" : [
+        {
+          "alg" : "MD5",
+          "content" : "781023c38b054e9cf1c818c77895e1eb"
+        },
+        {
+          "alg" : "SHA-1",
+          "content" : "8fd9b78a8e6a6510a078a9e30e9e86a6035cfaf7"
+        },
+        {
+          "alg" : "SHA-256",
+          "content" : "5d66b6a4a680755cb6ed7cb104fa7835ef644667586ff0737adeb977c39ecdbc"
+        },
+        {
+          "alg" : "SHA-512",
+          "content" : "c09968882d8467d43576444b3fab868e175f0826e1d6e2015d1efec8934cdd5ffce8f285a7fc072306711ee0645dea92783a97a9e1dd8206e5e1de5de1ea8e7f"
+        },
+        {
+          "alg" : "SHA-384",
+          "content" : "370f5960e0d1fd7b7729597f9412a388a1fca27a3f097767a11129f6d4487fda27488cc57e5c36eacb476bac12cd93b9"
+        },
+        {
+          "alg" : "SHA3-384",
+          "content" : "129266ff10191f1fd60ee5dd386df52ec10fb8f03a2dd3ec723c4e8455a77934f128b2a560e6a3f3d54a5390527c3d9f"
+        },
+        {
+          "alg" : "SHA3-256",
+          "content" : "750ad10b01940ab4cf06316a16e7ea8ca3f20db603bd844c40edf0b3c0c693b3"
+        },
+        {
+          "alg" : "SHA3-512",
+          "content" : "54da4107c4172ae0602261da2517c13962b8c2fe391348becb87295a831109155d603bec42c411e975fe1fc8b35981f7811dbc7d9dd4a26829902e174f4be307"
+        }
+      ],
+      "licenses" : [
+        {
+          "license" : {
+            "id" : "BSD-3-Clause",
+            "url" : "https://opensource.org/licenses/BSD-3-Clause"
+          }
+        }
+      ],
+      "purl" : "pkg:maven/org.hamcrest/hamcrest@3.0?type=jar",
+      "externalReferences" : [
+        {
+          "type" : "website",
+          "url" : "http://hamcrest.org/JavaHamcrest/"
+        },
+        {
+          "type" : "vcs",
+          "url" : "https://github.com/hamcrest/JavaHamcrest"
         }
       ]
     },
@@ -14233,7 +14364,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-test-support"
+          "url" : "https://github.com/pinpols/batch-platform/batch-test-support"
         },
         {
           "type" : "vcs",
@@ -14259,7 +14390,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-trigger"
+          "url" : "https://github.com/pinpols/batch-platform/batch-trigger"
         },
         {
           "type" : "vcs",
@@ -16672,7 +16803,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-orchestrator"
+          "url" : "https://github.com/pinpols/batch-platform/batch-orchestrator"
         },
         {
           "type" : "vcs",
@@ -20133,7 +20264,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-worker"
+          "url" : "https://github.com/pinpols/batch-platform/batch-worker"
         },
         {
           "type" : "vcs",
@@ -20159,7 +20290,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-worker/batch-worker-core"
+          "url" : "https://github.com/pinpols/batch-platform/batch-worker/batch-worker-core"
         },
         {
           "type" : "vcs",
@@ -20246,7 +20377,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-worker/batch-worker-import"
+          "url" : "https://github.com/pinpols/batch-platform/batch-worker/batch-worker-import"
         },
         {
           "type" : "vcs",
@@ -20342,7 +20473,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-worker/batch-worker-export"
+          "url" : "https://github.com/pinpols/batch-platform/batch-worker/batch-worker-export"
         },
         {
           "type" : "vcs",
@@ -20368,7 +20499,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-worker/batch-worker-process"
+          "url" : "https://github.com/pinpols/batch-platform/batch-worker/batch-worker-process"
         },
         {
           "type" : "vcs",
@@ -20394,7 +20525,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-worker/batch-worker-dispatch"
+          "url" : "https://github.com/pinpols/batch-platform/batch-worker/batch-worker-dispatch"
         },
         {
           "type" : "vcs",
@@ -20734,7 +20865,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-worker/batch-worker-atomic"
+          "url" : "https://github.com/pinpols/batch-platform/batch-worker/batch-worker-atomic"
         },
         {
           "type" : "vcs",
@@ -20760,7 +20891,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/sdk/java/batch-worker-sdk-spring-boot-starter"
+          "url" : "https://github.com/pinpols/batch-platform/sdk/java/batch-worker-sdk-spring-boot-starter"
         },
         {
           "type" : "vcs",
@@ -20852,7 +20983,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/sdk/java/batch-worker-sdk-testkit"
+          "url" : "https://github.com/pinpols/batch-platform/sdk/java/batch-worker-sdk-testkit"
         },
         {
           "type" : "vcs",
@@ -20878,7 +21009,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-console-api"
+          "url" : "https://github.com/pinpols/batch-platform/batch-console-api"
         },
         {
           "type" : "vcs",
@@ -26175,7 +26306,7 @@
       "externalReferences" : [
         {
           "type" : "website",
-          "url" : "https://spring.io/projects/spring-boot/batch-platform/batch-e2e-tests"
+          "url" : "https://github.com/pinpols/batch-platform/batch-e2e-tests"
         },
         {
           "type" : "vcs",
@@ -27543,6 +27674,7 @@
         "pkg:maven/org.springframework/spring-test@7.1.0?type=jar",
         "pkg:maven/org.junit.jupiter/junit-jupiter-api@6.1.3?type=jar",
         "pkg:maven/org.assertj/assertj-core@3.27.7?type=jar",
+        "pkg:maven/org.awaitility/awaitility@4.3.0?type=jar",
         "pkg:maven/com.tngtech.archunit/archunit@1.5.1?type=jar",
         "pkg:maven/org.testcontainers/testcontainers@2.0.5?type=jar",
         "pkg:maven/org.testcontainers/testcontainers-junit-jupiter@2.0.5?type=jar",
@@ -27590,6 +27722,16 @@
     },
     {
       "ref" : "pkg:maven/net.bytebuddy/byte-buddy@1.18.17?type=jar",
+      "dependsOn" : [ ]
+    },
+    {
+      "ref" : "pkg:maven/org.awaitility/awaitility@4.3.0?type=jar",
+      "dependsOn" : [
+        "pkg:maven/org.hamcrest/hamcrest@3.0?type=jar"
+      ]
+    },
+    {
+      "ref" : "pkg:maven/org.hamcrest/hamcrest@3.0?type=jar",
       "dependsOn" : [ ]
     },
     {

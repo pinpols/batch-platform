@@ -442,3 +442,16 @@
 | P1 | `BUG-1229-01` Compose 目标项目校验顺序 | `scripts/deploy/compose-release.sh` 拆分文件预检（`validate_release_env_profile`）与目标项目渲染校验（`validate_rendered_compose_profiles`）：在 `render_overlay` + `compose_args` 之后、`pull`/`run`/`up` 之前执行 `docker compose "${COMPOSE_ARGS[@]}" config --format json` 并经标准输入管道传入 Python 校验（不通过进程参数传递含凭据的渲染配置）；渲染失败、输出为空、缺必需服务（`activate_manifest` 核对全部 8 个后端服务，`migrate_command` 核对 `orchestrator`）或任意服务含非法/非生产 profile 均立即阻断。`test_compose_release.py`（含默认项目 `staging` / 目标项目 `local` 分叉、缺服务、渲染失败回归，均断言零 `pull`/`run`/`up`）与本机 OrbStack 真实 `docker compose --profile apps --profile replica` 8 服务管道校验全部通过。 |
 | P2 | `BUG-1229-16` Rust 通用 JSON 截断 | `sdk/rust/src/decide.rs` 新增 RFC 8259 递归值跳过器 `skip_json_value` 与通用对象解析 `parse_json_object_code_message` / `is_valid_json_value`：含额外数值/布尔/嵌套字段或任意结构的超长 JSON 均安全输出合法 `{"code":...,"message":...}` 摘要且严格 `<= 4096` UTF-16 单元；`fit_escaped_code` 对超长 `code` 按序列化后 UTF-16 长度二分截断至 `<= 512`。`cargo test --offline` **103/103 通过**（89 单测 + 1 常量对齐 + 4 契约 + 9 运行时）。 |
 | P2 | `BUG-1229-16` Python 超长错误码 | `sdk/python/src/batch_worker_sdk/dispatcher/dispatcher.py` 新增 `_fit_summary_code`（按 `json.dumps({"code":..., "message": ""})` 的 UTF-16 长度二分约束在 `<= 512`），确保含 1000 汉字/emoji 的自定义错误码序列化后 `resultSummary` 严格 `<= 4096` UTF-16 单元且合法 JSON；完整 `pytest sdk/python/tests/` **532 passed, 5 skipped, 0 failed**（含 `tests/test_dispatcher.py` 27/27 及 `httpx_mock` 真实失败上报链路回归）。 |
+
+---
+
+## 十二、PR `#1694` 首轮 CI 实跑反馈与收口修复（2026-12-29）
+
+PR `#1694` 首轮 GitHub Actions 运行（40+ 作业）中，`00b/01/03`、`CodeQL`、`Security Scan`、`Workflow lint`、`Go/Java/TS/live transport SDK` 以及 `Unit & IT / 01、03、04、05、06a、06b、07、08` 全部通过（确认 `#1693` 双分片已彻底修复），共检出 4 处根因并已全部定位、复现与修复：
+
+| CI 作业 | 根因 | 修复与本地复验 |
+| --- | --- | --- |
+| `Checks / 02 Supply Chain` (`PR_SBOM_SYNC`) | `CONV-1229-06` 新增 `awaitility` 依赖后未同步入库 SBOM 快照 | 执行 `./mvnw -q -P compliance cyclonedx:makeAggregateBom -DskipTests` 并同步 [`docs/compliance/sbom.json`](../compliance/sbom.json)。 |
+| `SDK tests / Python contract (3.12 / 3.14)` | Ruff 拦截 10 处全角标点与函数内导入（`RUF002`/`RUF003`/`PLC0415`）及 2 文件格式差异 | 清理 `dispatcher.py` / `test_dispatcher.py` 标点与顶层导入；本地 `ruff check`、`ruff format --check`、`mypy src`（68 文件 0 错误）与 `test_dispatcher.py`（27/27）全绿。 |
+| `SDK tests / Rust contract` | `sdk/rust/src/decide.rs` 新增测试 3 处换行未过 `cargo fmt --check` | 执行 `cargo fmt`；本地 `cargo fmt --check` 与 `cargo test --offline`（103/103）全绿。 |
+| `Unit & IT / 02 Orchestration Recovery` | `JobNodeDispatchIntegrationTest` 13 项暴露两层问题：① `convergeNodeRunToFailed` 遗漏 `duration_ms` 违反 `NOT NULL`；② 同事务内级联终止子 `job_instance` 反向获取 `instanceAdvisoryLock`，与 Worker 回报链路（`instanceAdvisoryLock → settlementFenceShared → workflow_run FOR UPDATE`）形成真实 AB-BA 死锁超时，且违背 R11 批日 `IN_FLIGHT` 结算不变量（在途 Worker 未停止前子 `job_instance` 须保持活跃）。 | 调整 [`WorkflowRunManagementApplicationService.java`](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/workflow/WorkflowRunManagementApplicationService.java) 保留 R11 锁序与批日不变量，在 `flipToTerminated` 事务提交后（`afterCommit`）向关联子作业下发协作取消信号（`requestCancelByInstance` 设置 `cancel_requested = true`）；反向「单取消子 `JobInstance` 推进父工作流」完整保留。本地 OrbStack PostgreSQL 17.11 复跑 `WorkflowRunManagementApplicationServiceTest`（5/5）+ `JobNodeDispatchIntegrationTest` 5 组 13 项终止集成测试 **18/18 全部通过**。 |

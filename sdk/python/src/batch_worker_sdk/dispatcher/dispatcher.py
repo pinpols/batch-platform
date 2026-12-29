@@ -645,8 +645,8 @@ class TaskDispatcher:
         if result is not None:
             if result.output:
                 body["outputs"] = dict(result.output)
-            # result_summary 是平台 jsonb 列(#{resultSummary}::jsonb)且 DTO 上界 4KB，
-            # 必须为合法 JSON 且长度 <= 4096，避免超长消息触发 report 400 丢终态。
+            # result_summary 是平台 jsonb 列(#{resultSummary}::jsonb)且 DTO 上界 4KB,
+            # 必须为合法 JSON 且长度 <= 4096,避免超长消息触发 report 400 丢终态。
             body["resultSummary"] = _build_result_summary_json(
                 ERROR_CODE_SUCCESS, result.message or ""
             )
@@ -759,14 +759,20 @@ def _truncate_text(text: str, max_utf16_units: int) -> str:
 
 
 def _fit_summary_code(code: str) -> str:
-    if _utf16_len(json.dumps({"code": code, "message": ""})) <= _MAX_ERROR_CODE_ENVELOPE_UTF16_UNITS:
+    if (
+        _utf16_len(json.dumps({"code": code, "message": ""}))
+        <= _MAX_ERROR_CODE_ENVELOPE_UTF16_UNITS
+    ):
         return code
     low, high = 0, len(code)
     best = _TRUNCATED_SUFFIX
     while low <= high:
         mid = (low + high) // 2
         candidate = code[:mid] + _TRUNCATED_SUFFIX
-        if _utf16_len(json.dumps({"code": candidate, "message": ""})) <= _MAX_ERROR_CODE_ENVELOPE_UTF16_UNITS:
+        if (
+            _utf16_len(json.dumps({"code": candidate, "message": ""}))
+            <= _MAX_ERROR_CODE_ENVELOPE_UTF16_UNITS
+        ):
             best = candidate
             low = mid + 1
         else:

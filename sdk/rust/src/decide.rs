@@ -1027,7 +1027,10 @@ mod tests {
 
     #[test]
     fn truncate_result_summary_preserves_valid_json_for_oversized_code_message_object() {
-        let raw = format!("{{\"code\":\"EXECUTION_FAILED\",\"message\":\"{}\"}}", "🚀".repeat(3_000));
+        let raw = format!(
+            "{{\"code\":\"EXECUTION_FAILED\",\"message\":\"{}\"}}",
+            "🚀".repeat(3_000)
+        );
         let truncated = truncate_result_summary(&raw);
         assert!(truncated.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
         assert!(is_valid_json_value(&truncated));
@@ -1072,7 +1075,8 @@ mod tests {
         let truncated_arb = truncate_result_summary(&arbitrary);
         assert!(truncated_arb.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
         assert!(is_valid_json_value(&truncated_arb));
-        let (arb_code, arb_msg) = parse_json_object_code_message(&truncated_arb).expect("valid JSON object");
+        let (arb_code, arb_msg) =
+            parse_json_object_code_message(&truncated_arb).expect("valid JSON object");
         assert_eq!(arb_code.as_deref(), Some("TRUNCATED"));
         assert!(arb_msg.as_deref().unwrap().ends_with("..."));
 
@@ -1088,7 +1092,8 @@ mod tests {
         let truncated_deep = truncate_result_summary(&deep_json);
         assert!(truncated_deep.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
         assert!(is_valid_json_value(&truncated_deep));
-        let (deep_code, deep_msg) = parse_json_object_code_message(&truncated_deep).expect("valid JSON object");
+        let (deep_code, deep_msg) =
+            parse_json_object_code_message(&truncated_deep).expect("valid JSON object");
         assert_eq!(deep_code.as_deref(), Some("TRUNCATED"));
         assert!(deep_msg.as_deref().unwrap().ends_with("..."));
     }
