@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import re
 import sys
 from pathlib import Path
@@ -42,11 +43,37 @@ def find_violations(root: Path, today: dt.date) -> list[str]:
     return violations
 
 
+def check_flaky_report(report_path: Path, max_failure_rate: float) -> list[str]:
+    """校验历史 flaky 统计报告中的失败率阈值与整改登记完整性。"""
+    if not report_path.is_file():
+        return [f"flaky 报告文件不存在: {report_path}"]
+    data = json.loads(report_path.read_text(encoding="utf-8"))
+    entries = data if isinstance(data, list) else data.get("tests", [])
+    violations: list[str] = []
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or item.get("class") or "unknown")
+        rate = float(item.get("failure_rate", 0.0))
+        if rate > max_failure_rate:
+            owner = str(item.get("owner") or "")
+            deadline = str(item.get("expiresOn") or item.get("deadline") or "")
+            if not owner.startswith("@") or not deadline:
+                violations.append(
+                    f"{name}: flaky 失败率 {rate:.2%} 超阈值 {max_failure_rate:.2%} 且缺少 @owner 或整改期限"
+                )
+    return violations
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--today", type=dt.date.fromisoformat, default=dt.date.today())
+    parser.add_argument("--flaky-report", default="", help="可选：JSON 格式 flaky 失败率统计报告路径")
+    parser.add_argument("--max-failure-rate", type=float, default=0.05, help="允许无整改登记的最大失败率")
     args = parser.parse_args()
     violations = find_violations(ROOT, args.today)
+    if args.flaky_report:
+        violations.extend(check_flaky_report(Path(args.flaky_report), args.max_failure_rate))
     if violations:
         print("flaky 测试隔离治理检查失败：", file=sys.stderr)
         for violation in violations:

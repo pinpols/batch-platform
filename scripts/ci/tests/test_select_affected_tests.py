@@ -237,6 +237,21 @@ class SelectAffectedTestsTest(unittest.TestCase):
                 )
             self.assertEqual(res["tia_mode"], "full")
 
+            # L2/L3 风险升档或显式 disable_tia_pruning 一律回退全模块
+            escalated = MODULE.plan_pr_shard(
+                event_name="pull_request",
+                base="a",
+                head="b",
+                shard="s",
+                modules=["batch-console-api"],
+                critical_file=None,
+                coverage_index={},
+                risk_tier="L3",
+                disable_tia_pruning=True,
+            )
+            self.assertEqual(escalated["tia_mode"], "full")
+            self.assertIn("risk-tier escalation", str(escalated["tia_reason"]))
+
 
 if __name__ == "__main__":
     unittest.main()

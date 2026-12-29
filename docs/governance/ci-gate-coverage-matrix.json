@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "description": "后端 PR Gate 与 Full CI Gate 覆盖映射矩阵及历史漏检回归测试登记清单。",
+  "p95_targets_seconds": {
+    "pr_normal": 480,
+    "pr_high_risk": 900,
+    "full_gate": 1500
+  },
+  "full_gate_jobs": {
+    "pr-reuse": {
+      "pr_coverage": "full-only",
+      "pr_jobs": [],
+      "trigger": "push(main) / workflow_dispatch",
+      "rationale": "仅用于判定 main Full CI 是否可安全复用 PR Gate 已通过分片。"
+    },
+    "static-checks": {
+      "pr_coverage": "required",
+      "pr_jobs": ["fast-format", "static-policy", "static-supply-chain", "static-java-quality", "static-checks"],
+      "trigger": "all PRs (scoped by change-scope & L0-L3 risk tier)",
+      "rationale": "PR 拆分为 4 路并行静态检查并在 Gate / Static Checks 汇总。"
+    },
+    "unit-it-a-main": {
+      "pr_coverage": "risk-tiered",
+      "pr_jobs": ["unit-it-a-main", "unit-it-a-extra", "unit-it-a"],
+      "trigger": "L1 按 TIA 类粒度选测，L2/L3 禁用 TIA 全模块运行",
+      "rationale": "编排与 Worker Core 单元测试在 PR 运行，Testcontainers 集成测试由 Full CI 与 L2/L3 回归覆盖。"
+    },
+    "unit-it-a-heavy": {
+      "pr_coverage": "full-only",
+      "pr_jobs": ["unit-it-a"],
+      "trigger": "main push / schedule / workflow_dispatch",
+      "rationale": "重型 PostgreSQL/Kafka Testcontainers 集成测试分片，PR 通过静态 DDL 漂移与单元测试快速前移拦截。"
+    },
+    "unit-it-a-heavy-b": {
+      "pr_coverage": "full-only",
+      "pr_jobs": ["unit-it-a"],
+      "trigger": "main push / schedule / workflow_dispatch",
+      "rationale": "编排重型集成测试二号分片，与 unit-it-a-heavy 并行保证主干与发布可信度。"
+    },
+    "unit-it-a": {
+      "pr_coverage": "required",
+      "pr_jobs": ["unit-it-a"],
+      "trigger": "all PRs (Ruleset required check: Gate / Orchestration & Core)",
+      "rationale": "Ruleset 必需检查汇聚门禁，PR 与 Full Gate 保持同名覆盖。"
+    },
+    "unit-it-b1": {
+      "pr_coverage": "required",
+      "pr_jobs": ["unit-it-b1-main", "unit-it-b1-extra", "unit-it-b1"],
+      "trigger": "all PRs (Ruleset required check: Gate / Trigger & Workers)",
+      "rationale": "Trigger / Process / Dispatch 模块单测与汇聚门禁，L2/L3 禁用 TIA 裁剪。"
+    },
+    "unit-it-b2-workers": {
+      "pr_coverage": "risk-tiered",
+      "pr_jobs": ["unit-it-b2-workers", "unit-it-b2"],
+      "trigger": "worker 模块或共享层改动触发，L2/L3 禁用 TIA 裁剪",
+      "rationale": "Import / Export / Atomic Worker 分片，PR 运行单测并在 Gate / Console & Workers 汇聚。"
+    },
+    "unit-it-b2": {
+      "pr_coverage": "required",
+      "pr_jobs": ["unit-it-b2-console", "unit-it-b2-console-delivery", "unit-it-b2-console-extra", "unit-it-b2"],
+      "trigger": "all PRs (Ruleset required check: Gate / Console & Workers)",
+      "rationale": "Console API 单元测试与汇聚门禁；Mapper 手写 DDL 漂移已在 PR static-policy 前移阻断。"
+    },
+    "java-governance": {
+      "pr_coverage": "required",
+      "pr_jobs": ["java-governance"],
+      "trigger": "Java / 迁移 / 配置 / API / 治理测试改动触发",
+      "rationale": "ArchUnit、约定与架构治理测试在 PR 与 Full Gate 成对覆盖。"
+    },
+    "security-scan": {
+      "pr_coverage": "required",
+      "pr_jobs": ["security-scan"],
+      "trigger": "all PRs (Ruleset required check: Gate / Security Scan)",
+      "rationale": "Gitleaks 与供应链安全扫描在 PR 与 Full Gate 均阻断。"
+    },
+    "e2e-maven-prepare": {
+      "pr_coverage": "full-only",
+      "pr_jobs": [],
+      "trigger": "main push / schedule / workflow_dispatch",
+      "rationale": "完整五类 Worker 打包与 E2E 依赖预热仅服务主干 E2E 分片，避免拖慢 PR 反馈。"
+    },
+    "e2e-shard": {
+      "pr_coverage": "full-only",
+      "pr_jobs": [],
+      "trigger": "main push / schedule / workflow_dispatch",
+      "rationale": "端到端多服务容器编排测试耗时较长，留在主干 Full CI 与 Staging Gate 验证。"
+    },
+    "scheduled-test-quality": {
+      "pr_coverage": "full-only",
+      "pr_jobs": [],
+      "trigger": "schedule / workflow_dispatch",
+      "rationale": "周期性变异测试与覆盖质量巡检，不在单次 PR 阻塞合入。"
+    },
+    "quality-trend": {
+      "pr_coverage": "full-only",
+      "pr_jobs": [],
+      "trigger": "main push / schedule",
+      "rationale": "主干质量趋势归档统计，仅在主干合并后产出趋势报表。"
+    },
+    "main-failure-triage": {
+      "pr_coverage": "full-only",
+      "pr_jobs": [],
+      "trigger": "main push failure",
+      "rationale": "主干 Full CI 失败后的归责与止损通知任务，仅主干失败时运行。"
+    }
+  },
+  "historical_regression_tests": [
+    {
+      "class": "WorkflowSingleJobPromotionMigrationIntegrationTest",
+      "path": "batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/integration/WorkflowSingleJobPromotionMigrationIntegrationTest.java",
+      "shard_job": "unit-it-a-main",
+      "incident": "PR #1693",
+      "reason": "单作业工作流迁移测试数据缺少完整节点关系，防止迁移夹具静默漏跑或改名脱离分片。"
+    },
+    {
+      "class": "JobMonitoringPolicyMapperIntegrationTest",
+      "path": "batch-console-api/src/test/java/io/github/pinpols/batch/console/domain/job/mapper/JobMonitoringPolicyMapperIntegrationTest.java",
+      "shard_job": "unit-it-b2",
+      "incident": "PR #1693",
+      "reason": "手写建表 DDL 缺少 Mapper 新增列导致主干 Full CI 失败，持续纳入回归与 DDL 漂移守护。"
+    }
+  ]
+}

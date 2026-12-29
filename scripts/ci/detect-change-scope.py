@@ -60,7 +60,40 @@ GOVERNANCE_CONTRACT_FILES = {
     "docs/governance/application-governance-contract.yaml",
     "docs/governance/direct-config-key-access-baseline.txt",
     "docs/governance/test-conventions-baseline.txt",
+    "docs/governance/ci-gate-coverage-matrix.json",
 }
+L3_HIGH_RISK_PATH_TOKENS = (
+    "/scheduler/",
+    "/lease/",
+    "/state/",
+    "/statemachine/",
+    "/retry/",
+    "/idempot",
+)
+L3_HIGH_RISK_NAME_TOKENS = (
+    "StateMachine",
+    "Lease",
+    "Retry",
+    "Idempot",
+    "Scheduler",
+)
+L2_CONTRACT_PATH_TOKENS = (
+    "/mapper/",
+    "/dto/",
+    "/param/",
+    "/query/",
+    "/view/",
+)
+L2_CONTRACT_NAME_SUFFIXES = (
+    "Mapper.java",
+    "Dto.java",
+    "DTO.java",
+    "Param.java",
+    "Query.java",
+    "View.java",
+    "Request.java",
+    "Response.java",
+)
 
 
 def under(path: str, prefix: str) -> bool:
@@ -197,6 +230,7 @@ def required_unit_shards(path: str) -> set[str]:
         return set()
     if (
         under(normalized, "db/migration")
+        or (normalized.endswith(".sql") and (under(normalized, "db") or under(normalized, "scripts/db")))
         or under(normalized, "scripts/db/business")
         or under(normalized, "scripts/db/test-seed")
         or normalized in {
@@ -277,6 +311,73 @@ def is_java_main_path(path: str) -> bool:
     return False
 
 
+def is_l3_high_risk_path(path: str) -> bool:
+    """判断路径是否属于 L3 核心高风险变更（公共层、迁移、Mapper XML、核心状态机/调度/租约/重试/幂等、OpenAPI/SDK 公共契约、POM）。"""
+    normalized = path.removeprefix("./")
+    name = PurePosixPath(normalized).name
+    if (
+        under(normalized, "batch-common/src")
+        or under(normalized, "batch-test-support/src")
+        or under(normalized, "db/migration")
+        or (normalized.endswith(".sql") and (under(normalized, "db") or under(normalized, "scripts/db")))
+        or "/src/main/resources/mapper/" in f"/{normalized}"
+        or normalized == "pom.xml"
+        or normalized.endswith("/pom.xml")
+        or under(normalized, ".mvn")
+        or normalized.startswith("mvnw")
+        or normalized.endswith(("openapi.yaml", "openapi.yml"))
+        or normalized == "docs/api/sdk-shared-constants.yaml"
+    ):
+        return True
+    if normalized.endswith(".java") and "/src/main/" in f"/{normalized}":
+        lowered = f"/{normalized.lower()}"
+        if any(token in lowered for token in L3_HIGH_RISK_PATH_TOKENS):
+            return True
+        if any(token in name for token in L3_HIGH_RISK_NAME_TOKENS):
+            return True
+    return False
+
+
+def is_l2_medium_risk_path(path: str) -> bool:
+    """判断路径是否属于 L2 契约/配置/数据访问变更（Mapper/SQL/DTO/配置/API/CI 脚本）。"""
+    normalized = path.removeprefix("./")
+    name = PurePosixPath(normalized).name
+    if (
+        normalized.endswith(".sql")
+        or under(normalized, "db")
+        or under(normalized, "scripts/db")
+        or under(normalized, "batch-worker/core/src")
+        or name.endswith(L2_CONTRACT_NAME_SUFFIXES)
+        or any(token in f"/{normalized.lower()}" for token in L2_CONTRACT_PATH_TOKENS)
+    ):
+        return True
+    return False
+
+
+def classify_risk_tier(
+    paths: list[str],
+    scopes: set[str],
+    docs_only: bool,
+    workflow_only: bool,
+) -> tuple[str, bool, bool]:
+    """计算 PR 风险等级（L0/L1/L2/L3）、是否禁止 TIA 裁剪与是否强制数据库契约检查。"""
+    if docs_only or workflow_only:
+        return ("L0", False, False)
+    db_contract_required = bool(scopes & {"database", "sql"}) or any(
+        "/src/main/resources/mapper/" in f"/{p.removeprefix('./')}" or p.endswith("Mapper.java")
+        for p in paths
+    )
+    if "unknown" in scopes or any(is_l3_high_risk_path(p) for p in paths):
+        return ("L3", True, db_contract_required or "unknown" in scopes)
+    if (
+        db_contract_required
+        or bool(scopes & {"api", "config", "docker", "helm", "governance"})
+        or any(is_l2_medium_risk_path(p) for p in paths)
+    ):
+        return ("L2", True, db_contract_required)
+    return ("L1", False, False)
+
+
 def classify_paths(paths: list[str]) -> dict[str, object]:
     scopes: set[str] = set()
     unit_shards: set[str] = set()
@@ -290,17 +391,24 @@ def classify_paths(paths: list[str]) -> dict[str, object]:
     if "unknown" in scopes:
         unit_shards.update(ALL_UNIT_SHARDS)
         java_main = True
+    docs_only = bool(paths) and not code_changed and "unknown" not in scopes
     workflow_only = bool(paths) and all(is_workflow_path(path) for path in paths)
+    risk_tier, disable_tia_pruning, db_contract_required = classify_risk_tier(
+        paths, scopes, docs_only, workflow_only
+    )
     return {
         "changed_files": len(paths),
         "scopes": sorted(scopes),
-        "docs-only": bool(paths) and not code_changed and "unknown" not in scopes,
+        "docs-only": docs_only,
         # 仅当全部改动都落在 workflow 定义文件时才收窄，任何混合或未知路径都回退重检查。
         "workflow-only": workflow_only,
         # 仅生产 Java / 质量规则 / Maven 构建输入（或未知路径）变更时为 true；纯测试 Java 改动为 false。
         "java-main": java_main,
         # 仅当 CI 治理脚本/共享 Action/契约文件变更（非纯 workflow 定义）时为 true。
         "ci-policy": ("ci" in scopes and not workflow_only) or "unknown" in scopes,
+        "risk-tier": risk_tier,
+        "disable-tia-pruning": disable_tia_pruning,
+        "db-contract-required": db_contract_required,
         "unit-required": bool(unit_shards),
         **{shard: shard in unit_shards for shard in UNIT_SHARD_NAMES},
         **{scope: scope in scopes for scope in SCOPE_NAMES},
@@ -315,6 +423,9 @@ def full_result() -> dict[str, object]:
         "workflow-only": False,
         "java-main": True,
         "ci-policy": True,
+        "risk-tier": "L3",
+        "disable-tia-pruning": True,
+        "db-contract-required": True,
         "unit-required": True,
         **{shard: True for shard in UNIT_SHARD_NAMES},
         **{scope: scope != "unknown" for scope in SCOPE_NAMES},
@@ -360,6 +471,9 @@ def write_summary(result: dict[str, object], summary_path: str | None, mode: str
         f"- mode: `{mode}`",
         f"- changed files: `{result['changed_files']}`",
         f"- scopes: `{scopes}`",
+        f"- risk-tier: `{result['risk-tier']}`",
+        f"- disable-tia-pruning: `{str(result['disable-tia-pruning']).lower()}`",
+        f"- db-contract-required: `{str(result['db-contract-required']).lower()}`",
         f"- docs-only: `{str(result['docs-only']).lower()}`",
         f"- workflow-only: `{str(result['workflow-only']).lower()}`",
     ]

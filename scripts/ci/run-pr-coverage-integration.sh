@@ -12,8 +12,15 @@ if [[ -n "$mode" && "$mode" != "--list" ]]; then
   exit 2
 fi
 
+scheduled_tests=""
+
 run_group() {
   local module="$1" tests="$2"
+  if [[ -n "$scheduled_tests" ]]; then
+    scheduled_tests="${scheduled_tests},${tests}"
+  else
+    scheduled_tests="$tests"
+  fi
   if [[ "$mode" == "--list" ]]; then
     printf '%s\t%s\n' "$module" "$tests"
     return
@@ -62,3 +69,25 @@ case "$shard" in
     exit 2
     ;;
 esac
+
+# L2/L3 风险升档或数据库/Mapper 变更时，按变更范围自动追加迁移与 Mapper 集成测试，防止 PR 阶段漏跑 IT。
+# 必须先捕获输出并显式传递退出码（避免进程替换 `< <(...)` 吞没选择器异常退出码导致假绿）。
+if [[ "${CHANGE_RISK_TIER:-}" == "L2" || "${CHANGE_RISK_TIER:-}" == "L3" || "${DB_CONTRACT_REQUIRED:-false}" == "true" ]]; then
+  selector_script="${HIGH_RISK_IT_SELECTOR:-$ROOT/scripts/ci/select-high-risk-integration-tests.py}"
+  extra_output="$(
+    python3 "$selector_script" \
+      --shard "$shard" \
+      --risk-tier "${CHANGE_RISK_TIER:-}" \
+      --db-contract-required "${DB_CONTRACT_REQUIRED:-false}" \
+      --base "${BASE_SHA:-}" \
+      --head "${HEAD_SHA:-}" \
+      --already-scheduled "$scheduled_tests"
+  )"
+  if [[ -n "$extra_output" ]]; then
+    while IFS=$'\t' read -r extra_module extra_tests; do
+      [[ -n "${extra_module:-}" && -n "${extra_tests:-}" ]] || continue
+      echo "[high-risk-it] shard=${shard} module=${extra_module} extra=${extra_tests}"
+      run_group "$extra_module" "$extra_tests"
+    done <<< "$extra_output"
+  fi
+fi

@@ -57,6 +57,23 @@ SHARED_FALLBACK_PREFIXES = (
     "batch-test-support/",
     "batch-worker/core/",
 )
+HIGH_RISK_JAVA_PATH_TOKENS = (
+    "/scheduler/",
+    "/lease/",
+    "/state/",
+    "/statemachine/",
+    "/retry/",
+    "/idempot",
+    "/mapper/",
+)
+HIGH_RISK_JAVA_NAME_TOKENS = (
+    "Mapper.java",
+    "StateMachine",
+    "Lease",
+    "Retry",
+    "Idempot",
+    "Scheduler",
+)
 JAVA_SCAN = runpy.run_path(str(Path(__file__).with_name("check-test-conventions.py")))
 
 
@@ -400,6 +417,8 @@ def plan_pr_shard(
     critical_file: Path | None,
     coverage_index: dict[str, list[str]],
     max_ratio: float = 0.5,
+    risk_tier: str = "",
+    disable_tia_pruning: bool = False,
 ) -> dict[str, object]:
     """为 PR 单测分片做安全类粒度选测；任一不安全条件一律 fail-closed 回退 full。"""
     def fallback(reason: str) -> dict[str, object]:
@@ -410,6 +429,9 @@ def plan_pr_shard(
             "tia_total_count": 0,
             "mvn_test_filter": DEFAULT_FULL_FILTER,
         }
+
+    if disable_tia_pruning or risk_tier.upper() in {"L2", "L3"}:
+        return fallback(f"risk-tier escalation ({risk_tier or 'disable-tia-pruning'})")
 
     if event_name != "pull_request" or not base or not head:
         return fallback(f"non-PR event ({event_name or 'unknown'})")
@@ -439,6 +461,13 @@ def plan_pr_shard(
     for p in java_paths:
         if any(p.startswith(prefix) for prefix in SHARED_FALLBACK_PREFIXES):
             return fallback(f"shared core module changed ({p})")
+        if "/src/main/" in f"/{p}":
+            lowered = f"/{p.lower()}"
+            name = Path(p).name
+            if any(tok in lowered for tok in HIGH_RISK_JAVA_PATH_TOKENS) or any(
+                tok in name for tok in HIGH_RISK_JAVA_NAME_TOKENS
+            ):
+                return fallback(f"high-risk core/mapper Java changed ({p})")
 
     changed_files: list[Path] = []
     for p in java_paths:
@@ -508,6 +537,11 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("TIA_COVERAGE_INDEX", ""),
     )
     parser.add_argument("--max-ratio", type=float, default=0.5)
+    parser.add_argument("--risk-tier", default=os.environ.get("CHANGE_RISK_TIER", ""))
+    parser.add_argument(
+        "--disable-tia-pruning",
+        default=os.environ.get("DISABLE_TIA_PRUNING", "false"),
+    )
     parser.add_argument("--github-output", default="")
     parser.add_argument("--summary", default="")
     args = parser.parse_args(argv)
@@ -525,6 +559,8 @@ def main(argv: list[str] | None = None) -> int:
             critical_file=Path(args.critical_file) if args.critical_file else None,
             coverage_index=coverage_index,
             max_ratio=args.max_ratio,
+            risk_tier=args.risk_tier,
+            disable_tia_pruning=str(args.disable_tia_pruning).strip().lower() == "true",
         )
         log(f"[tia:{args.shard}] mode={plan['tia_mode']} reason={plan['tia_reason']}")
         if args.github_output:

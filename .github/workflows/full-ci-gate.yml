@@ -192,6 +192,17 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_MYBATIS_GENERATED_KEYS "MyBatis generated key 列限制" -- python3 scripts/ci/check-mybatis-generated-key-columns.py
 
+      - name: Check manual test DDL drift against Mapper XML changes
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          BASE="$BEFORE_SHA"
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            BASE="$(git rev-parse HEAD^)"
+          fi
+          bash scripts/ci/run-gate.sh FULL_TEST_DDL_SCHEMA_DRIFT "测试手写 DDL 与 Schema 漂移" -- python3 scripts/ci/check-test-ddl-schema-drift.py --base "$BASE"
+
       - name: Verify yml ↔ docker-compose default sync
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_CONFIG_DEFAULTS_SYNC "配置默认值同步" -- python3 scripts/ci/check-config-defaults-sync.py --check
@@ -254,6 +265,7 @@ jobs:
           source scripts/lib/gate-result.sh
           gate_run FULL_SOFT_GATES "软门禁治理" python3 scripts/ci/check-soft-gate-governance.py
           gate_run FULL_FLAKY_QUARANTINE "flaky 测试隔离治理" python3 scripts/ci/check-flaky-test-governance.py
+          gate_run FULL_GATE_PARITY "PR 与 Full Gate 覆盖差异治理" python3 scripts/ci/check-pr-full-gate-parity.py
           # 自动发现全部 scripts/ci/tests/test_*.py（消灭手工清单遗漏）；仅排除依赖 oasdiff 的 2 项（PR Gate api/ci-policy 分支执行）
           ci_test_files=()
           for f in scripts/ci/tests/test_*.py; do
@@ -1469,6 +1481,28 @@ jobs:
       issues: write
       pull-requests: write
     steps:
+      - name: Checkout auto-merge stop-loss helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: |
+            scripts/ci/check-main-full-gate-health.py
+          persist-credentials: false
+
+      - name: Revoke auto-merge on open normal PRs immediately on main failure
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          prs_json="$RUNNER_TEMP/open-prs.json"
+          gh api "repos/${REPO}/pulls?state=open&base=main&per_page=100" > "$prs_json"
+          while IFS= read -r pr_num; do
+            [[ -n "$pr_num" ]] || continue
+            echo "::warning::主干 Full CI 失败，立即撤销普通 PR #${pr_num} 的自动合并。"
+            gh pr merge --disable-auto "$pr_num" --repo "${REPO}"
+          done < <(python3 scripts/ci/check-main-full-gate-health.py --mode revoke-candidates --input-json "$prs_json")
+
       - name: Label and notify associated PR
         shell: bash
         env:
