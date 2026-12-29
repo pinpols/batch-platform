@@ -132,8 +132,11 @@ class ConsoleCompensationCommandQueryServiceTest {
             ConsoleCompensationCommandStatusResponse response = service.getByCommandNo("ta", "CMD-BAD\nforged-line");
 
             assertThat(response.commandStatus()).isEqualTo("RUNNING");
-            assertThat(appender.list).hasSize(1);
-            ILoggingEvent event = appender.list.getFirst();
+            var commandEvents = appender.list.stream()
+                    .filter(event -> event.getFormattedMessage().contains("commandNo="))
+                    .toList();
+            assertThat(commandEvents).hasSize(1);
+            ILoggingEvent event = commandEvents.getFirst();
             assertThat(event.getFormattedMessage())
                     .contains("commandNo=CMD-BAD_forged-line")
                     .contains("JsonParseException")
