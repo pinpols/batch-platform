@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -491,11 +490,10 @@ public class HttpTaskExecutor implements BatchTaskExecutor {
     }
 
     private String resolveAuthCredential(String raw) {
-        Optional<String> envRefName = CredentialEnvResolver.extractEnvRefName(raw);
-        if (envRefName.isEmpty()) {
+        String envName = CredentialEnvResolver.extractEnvRefName(raw).orElse(null);
+        if (envName == null) {
             return raw;
         }
-        String envName = envRefName.get();
         if (!isAllowedCredentialEnvName(envName)) {
             throw new HttpValidationException("auth credential env reference is not allowed");
         }
