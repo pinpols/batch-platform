@@ -130,8 +130,11 @@ class JobDefinitionVersionServiceTest {
         ArgumentCaptor<JobDefinitionMaintenanceUpdateParam> updateCaptor =
                 ArgumentCaptor.forClass(JobDefinitionMaintenanceUpdateParam.class);
         verify(jobDefinitionMapper).updateJobDefinitionMaintenance(updateCaptor.capture());
-        // 红线：原 v5 处于停用态（enabled=false），回滚后必须保持停用态
-        assertThat(updateCaptor.getValue().getEnabled()).isFalse();
+        // 红线：回滚只更新执行配置字段（executionOnly=true），绝不回写 enabled/description，防止并发停用被重新启用
+        assertThat(updateCaptor.getValue().isExecutionOnly()).isTrue();
+        assertThat(updateCaptor.getValue().getEnabled()).isNull();
+        assertThat(updateCaptor.getValue().getDescription()).isNull();
+        assertThat(updateCaptor.getValue().getBizType()).isEqualTo("SETTLEMENT");
         assertThat(updateCaptor.getValue().getExpectedVersion()).isEqualTo(5);
         assertThat(updateCaptor.getValue().isBumpVersion()).isTrue();
         verify(cacheInvalidationService).evictJobDefinition("tenant-a", "JOB_SETTLE");

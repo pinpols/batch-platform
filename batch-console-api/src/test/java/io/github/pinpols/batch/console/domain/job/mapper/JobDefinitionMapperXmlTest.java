@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
@@ -30,6 +31,41 @@ class JobDefinitionMapperXmlTest {
                 .getSql();
 
         assertThat(sql).contains("param_schema = ?::jsonb");
+    }
+
+    @Test
+    @DisplayName("普通编辑未传 enabled 或回滚 executionOnly=true 时不写入 enabled 列，避免触发非空约束或覆盖并发停用")
+    void shouldOmitEnabledColumn_whenEnabledIsNullOrExecutionOnly() {
+        Configuration configuration = new Configuration();
+        parseMapper(configuration, "mapper/CommonFragments.xml");
+        parseMapper(configuration, "mapper/JobDefinitionMapper.xml");
+
+        Map<String, Object> ordinaryEditParams = new HashMap<>();
+        ordinaryEditParams.put("defaultParamsSpecified", false);
+        ordinaryEditParams.put("executionOnly", false);
+        ordinaryEditParams.put("enabled", null);
+        String ordinaryEditSql = configuration
+                .getMappedStatement(
+                        "io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper.updateJobDefinitionMaintenance")
+                .getBoundSql(ordinaryEditParams)
+                .getSql();
+        assertThat(ordinaryEditSql).doesNotContain("enabled = ?");
+        assertThat(ordinaryEditSql).contains("job_name = ?");
+        assertThat(ordinaryEditSql).contains("description = ?");
+        assertThat(ordinaryEditSql).contains("biz_type = coalesce(?, biz_type)");
+        assertThat(ordinaryEditSql).contains("dag_enabled = coalesce(?, dag_enabled)");
+
+        String rollbackSql = configuration
+                .getMappedStatement(
+                        "io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper.updateJobDefinitionMaintenance")
+                .getBoundSql(Map.of(
+                        "defaultParamsSpecified", false,
+                        "executionOnly", true,
+                        "enabled", true))
+                .getSql();
+        assertThat(rollbackSql).doesNotContain("enabled = ?");
+        assertThat(rollbackSql).doesNotContain("job_name = ?");
+        assertThat(rollbackSql).doesNotContain("description = ?");
     }
 
     private static void parseMapper(Configuration configuration, String resource) {

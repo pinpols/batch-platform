@@ -425,13 +425,11 @@
 
     <update id="updateJobDefinitionMaintenance">
         update batch.job_definition
-        set job_name = #{jobName},
-            depends_on_job_code = #{dependsOnJobCode},
-            trigger_mode = coalesce(#{triggerMode}, trigger_mode),
+        set depends_on_job_code = #{dependsOnJobCode},
+            biz_type = coalesce(#{bizType}, biz_type),
+            dag_enabled = coalesce(#{dagEnabled}, dag_enabled),
             queue_code = #{queueCode},
             worker_group = #{workerGroup},
-            schedule_expr = #{scheduleExpr},
-            calendar_code = #{calendarCode},
             window_code = #{windowCode},
             retry_policy = #{retryPolicy},
             retry_max_count = #{retryMaxCount},
@@ -445,8 +443,16 @@
             <if test="defaultParamsSpecified">
                 default_params = #{defaultParams}::jsonb,
             </if>
-            enabled = #{enabled},
-            description = #{description},
+            <if test="!executionOnly">
+                job_name = #{jobName},
+                trigger_mode = coalesce(#{triggerMode}, trigger_mode),
+                schedule_expr = #{scheduleExpr},
+                calendar_code = #{calendarCode},
+                <if test="enabled != null">
+                    enabled = #{enabled},
+                </if>
+                description = #{description},
+            </if>
             <if test="bumpVersion">
                 version = version + 1,
             </if>

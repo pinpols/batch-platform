@@ -1,7 +1,5 @@
 package io.github.pinpols.batch.orchestrator.infrastructure.scheduler;
 
-import java.util.Objects;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +22,7 @@ import io.github.pinpols.batch.orchestrator.application.ratelimit.TenantActionRa
 import io.github.pinpols.batch.orchestrator.application.scheduler.ResourceScheduler;
 import io.github.pinpols.batch.orchestrator.application.service.task.OrchestratorJobMappers;
 import io.github.pinpols.batch.orchestrator.application.service.task.PartitionLifecycleService;
+import io.github.pinpols.batch.orchestrator.application.service.workflow.JobExecutionSnapshotSupport;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.OrchestratorWorkflowMappers;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowRunExecutionSnapshot;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
@@ -74,9 +73,13 @@ class WaitingPartitionDispatcher {
         if (!tenantActionRateLimiter.tryConsume(currentInstance.getTenantId(), RateLimitAction.DISPATCH_RELEASE)) {
             return;
         }
-        JobDefinitionView jobDefinition = resolveJobDefinition(currentInstance, lockedParentRun);
-        ResourceSchedulingRequest request =
-                WaitingPartitionDispatchScheduler.buildRequest(currentInstance, partition, task, jobDefinition);
+        JobExecutionSnapshotSupport.FrozenJobResolution resolution =
+                resolveJobDefinition(currentInstance, lockedParentRun);
+        if (resolution.isVersionMismatch()) {
+            return;
+        }
+        ResourceSchedulingRequest request = WaitingPartitionDispatchScheduler.buildRequest(
+                currentInstance, partition, task, resolution.jobDefinition());
         // 使用事务内的最新父状态，只为尚未活跃的 Job 占 Job 槽位；准入锁持有到本次写入提交。
         ResourceSchedulingDecision admission = resourceScheduler.schedule(request);
         if (!admission.isDispatchable()) {
@@ -129,49 +132,52 @@ class WaitingPartitionDispatcher {
         return null;
     }
 
-    /** 供等待分片预览阶段复用：优先从父工作流冻结快照解析当前实例对应的作业版本。 */
-    JobDefinitionView resolveJobDefinitionForPreview(JobInstanceEntity instance) {
+    /** 供等待分片预览阶段复用：显式区分无快照、命中冻结快照与版本不匹配，版本不匹配时拒绝预览与派发。 */
+    JobExecutionSnapshotSupport.FrozenJobResolution resolveJobDefinitionForPreview(JobInstanceEntity instance) {
         if (instance == null) {
-            return null;
+            return JobExecutionSnapshotSupport.FrozenJobResolution.noFrozenSnapshot();
         }
         WorkflowRunEntity parentRun =
                 workflowMappers.workflowRunMapper.selectByNodeJobInstanceId(instance.getTenantId(), instance.getId());
-        return findFrozenJobDefinition(instance, parentRun);
+        return resolveJobDefinition(instance, parentRun);
     }
 
     /**
      * 优先从父工作流启动期冻结的 execution_snapshot 中匹配当前实例对应的作业版本快照，
      * 避免等待分片重派时读到中途修改或已停用的最新定义而破坏窗口/路由冻结语义。
+     * 若父工作流已存在冻结快照却未命中对应版本，严禁回退读取最新定义，并直接返回不匹配状态以拒绝派发。
      */
-    private JobDefinitionView resolveJobDefinition(JobInstanceEntity instance, WorkflowRunEntity parentRun) {
-        JobDefinitionView frozen = findFrozenJobDefinition(instance, parentRun);
-        if (frozen != null) {
-            return frozen;
+    private JobExecutionSnapshotSupport.FrozenJobResolution resolveJobDefinition(
+            JobInstanceEntity instance, WorkflowRunEntity parentRun) {
+        JobExecutionSnapshotSupport.FrozenJobResolution resolution = JobExecutionSnapshotSupport.resolveFrozenJob(
+                parentRun, instance.getJobDefinitionId(), instance.getJobCode(), instance.getJobDefinitionVersion());
+        if (resolution.isVersionMismatch()) {
+            log.warn(
+                    "frozen job definition snapshot mismatch for waiting partition; refusing dispatch and fallback:"
+                            + " tenantId={}, workflowRunId={}, jobInstanceId={}, jobCode={}, jobDefinitionVersion={}",
+                    instance.getTenantId(),
+                    parentRun.getId(),
+                    instance.getId(),
+                    instance.getJobCode(),
+                    instance.getJobDefinitionVersion());
+            return resolution;
         }
-        return configCacheService.findEnabledJobDefinition(instance.getTenantId(), instance.getJobCode());
+        if (resolution.isMatched()) {
+            return resolution;
+        }
+        JobDefinitionView fallback =
+                configCacheService.findEnabledJobDefinition(instance.getTenantId(), instance.getJobCode());
+        return new JobExecutionSnapshotSupport.FrozenJobResolution(
+                JobExecutionSnapshotSupport.FrozenJobMatchStatus.NO_FROZEN_SNAPSHOT, fallback);
     }
 
     static JobDefinitionView findFrozenJobDefinition(JobInstanceEntity instance, WorkflowRunEntity parentRun) {
         if (instance == null || parentRun == null) {
             return null;
         }
-        WorkflowRunExecutionSnapshot snapshot = WorkflowRunExecutionSnapshot.from(parentRun);
-        if (snapshot == null || snapshot.jobDefinitions() == null) {
-            return null;
-        }
-        for (JobDefinitionView candidate : snapshot.jobDefinitions().values()) {
-            if (candidate == null) {
-                continue;
-            }
-            boolean idMatches = Objects.equals(candidate.id(), instance.getJobDefinitionId());
-            boolean codeMatches = Objects.equals(candidate.jobCode(), instance.getJobCode());
-            boolean versionMatches = instance.getJobDefinitionVersion() == null
-                    || Objects.equals(candidate.version(), instance.getJobDefinitionVersion());
-            if (idMatches && codeMatches && versionMatches) {
-                return candidate;
-            }
-        }
-        return null;
+        WorkflowRunExecutionSnapshot snapshot = JobExecutionSnapshotSupport.parseWorkflowRunSnapshot(parentRun);
+        return JobExecutionSnapshotSupport.findFrozenJob(
+                snapshot, instance.getJobDefinitionId(), instance.getJobCode(), instance.getJobDefinitionVersion());
     }
 
     /**

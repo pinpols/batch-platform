@@ -14,7 +14,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import io.github.pinpols.batch.common.dto.ReplayExecutionGuard;
 import io.github.pinpols.batch.common.enums.ReplayOperationType;
 import io.github.pinpols.batch.common.enums.ResultCode;
-import io.github.pinpols.batch.common.enums.SystemPipelineCatalog;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.plugin.IdempotencyCapability;
@@ -23,6 +22,7 @@ import io.github.pinpols.batch.common.service.SecretPayloadProtector;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Hashes;
 import io.github.pinpols.batch.common.utils.JsonUtils;
+import io.github.pinpols.batch.orchestrator.application.service.workflow.JobExecutionSnapshotSupport;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowRunExecutionSnapshot;
 import io.github.pinpols.batch.orchestrator.domain.entity.ReplayOperationEntity;
 import io.github.pinpols.batch.orchestrator.domain.view.JobDefinitionView;
@@ -278,16 +278,7 @@ public class WorkflowRunReplaySnapshotResolver {
             if (replayDefinitionIdentityIsInvalid) {
                 throw invalidSnapshot();
             }
-            Map<String, Object> identity = new LinkedHashMap<>();
-            identity.put("jobDefinitionId", definition.id());
-            identity.put("jobCode", definition.jobCode());
-            identity.put("jobType", definition.jobType());
-            identity.put("jobDefinitionVersion", definition.version());
-            SystemPipelineCatalog.forJobType(definition.jobType()).ifPresent(pipeline -> {
-                identity.put("systemPipelineCode", pipeline.code());
-                identity.put("systemPipelineVersion", pipeline.semanticVersion());
-            });
-            identity.put("executionDefinition", definition);
+            Map<String, Object> identity = JobExecutionSnapshotSupport.freezeJobDefinitionEntry(definition);
             if (selectedFileTemplateSnapshots.containsKey(entry.getKey())) {
                 if (!supportsFileTemplateReplay(definition.jobType())) {
                     throw invalidSnapshot();

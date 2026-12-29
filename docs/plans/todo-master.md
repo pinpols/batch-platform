@@ -13,6 +13,17 @@
 
 ## 一、近期专项（待修复、联合验收、校准与演练）
 
+### 双仓七个 PR 合入复核（2026-12-29）
+
+证据与反例见 `batch-console/docs/reports/2026-12-29-paired-pr-review.md`。以下为原专项的补充验收条件。
+
+- [ ] P1 · BE-JOB-1227-01 · **08:39 复核。容器 PostgreSQL 17.11 临时表已复现普通更新 SQLSTATE 23502，回滚对照保留停用。** 08:24 历史记录　导入缺省字段比较已通过，待真实导入回读。普通编辑未传 enabled 时仍绑定 NULL，须省略该列并补数据库保存测试。 08:12 历史反例　租户配置和 Excel 更新需保证未传字段与持久值一致，防止误增版与错误快照。 原整改记录　回滚不得写回旧启停状态，覆盖并发停用后再提交回滚的时序。核对 bizType、dagEnabled 更新、快照与回读一致。（2026-12-29 本机代码与单测已修：`JobDefinitionVersionService#buildRollbackParam` 置 `executionOnly=true`、`JobDefinitionMapper.xml` 持久化 `biz_type`/`dag_enabled` 并隔离启停/描述列、`JobExecutionConfigCanonicalizer.fromMaintenance` 读入新值；`JobDefinitionVersionServiceTest` 4/4、`JobExecutionConfigCanonicalizerTest` 2/2 通过；⏳ 待双事务真实 PG 并发验证）
+- [ ] P1 · FE-JOB-1229-01 · **08:39 复核。本地编辑开关已修。浏览器模拟管理员验证编辑 0 个、新建 1 个，待合入。** 08:24 历史记录　请求已省略 enabled，编辑页仍有可写开关，须保留新建初始选择并收口编辑态启停入口。 08:12 历史反例　执行版本不覆盖启停并发，必须验证旧表单仅改超时不会重新启用作业。 原整改记录　两处作业编辑传入打开时的 expectedVersion，冲突保留草稿并提示重读。（2026-12-29 本机代码与单测已修：`jobEditFormRules.ts`、`useJobDefinitionEditDrawer.ts`、`JobDefinitionEditDrawer.vue` 透传 `expectedVersion`，409/CONFLICT 保留草稿并提示重读；Vitest/typecheck/i18n/ESLint 通过；⏳ 待双人真实联调）
+- [x] P1 · BE-WF-1227-02 · V405 回退拦截 PAUSED，并校验升格后原图是否已改，避免把已改编排重新绑定为单作业壳。（2026-12-29 本机已修：`scripts/db/rollback-workflow-single-job-promotion.sql` 拦截 `PAUSED` 并校验 3 节点/1 JOB 节点且匹配原 `job_code`；⏳ 待真实 PG 回滚集成回归）
+- [ ] P1 · BE-JOB-1228-01 · **08:24 复核。预览拒绝及无调度、释放、投递断言通过，待合入。** 08:12 历史反例　快照不匹配仍可按空窗口放行，预览及派发均需拒绝，并断言未释放、未投递。 原整改记录　区分旧实例无快照与父快照版本不匹配，验证等待分片预览和释放均不静默采用新版窗口；并已完成「作业执行快照公共组件」抽取重构 `JobExecutionSnapshotSupport`（统一 `WorkflowLaunchSnapshotSupport`、`WorkflowRunExecutionSnapshot`、`DefaultLaunchValidationService`、`RerunJobDefinitionResolver`、`WorkflowRunReplaySnapshotResolver`、`WaitingPartitionDispatcher`、`WaitingPartitionDispatchScheduler`；`batch-orchestrator` 60/60 通过）。
+- [ ] P2 · FE-IA-1229-01 · **08:39 复核。浏览器已复现发布 99 的审计地址下翻页仍请求 aggregateId=42，待修。** 08:24 历史记录　切租户标识清理模拟通过。同租户连续从发布 42、99 进入审计，刷新仍查 42，待修复缓存页的目标同步。 08:12 历史反例　审计页缓存筛选仍可携带旧对象，需检查切换后实际请求。 原整改记录　切租户清除配置发布 id 与审计 aggregateId，同步清除本地选中和关联筛选，保留适用页签。（2026-12-29 本机已修：`tenantSwitchRoutePolicy.ts` 与 `tenantSwitchRoutePolicy.test.ts` 3/3 通过；⏳ 待双租户实页联验）
+- [x] P2 · BE-CI-1229-01 · Daily 52408269855 基线不存在时回退全量运行，兼容 Daily / 02 sim and strict 作业名，补回归并核验实际执行。（2026-12-29 本机已修：`daily-validation-change-gate.py` 与 `test_daily_validation_change_gate.py` + `test_daily_validation_workflow.py` 19/19 通过；⏳ 待主干 Daily CI 实际运行验证）
+
 ### 全站菜单与操作职责复核（2026-12-28）
 
 前端证据与任务复验表见 `batch-console/docs/audits/ui-ux/2026-12-28-console-information-architecture.md`。前端 `#593` / `#594` 已合入一/二批核心缺陷与入口收敛，剩余架构与菜单项保留为第三批待办。
@@ -29,7 +40,7 @@
 - [x] P1 · FE-IA-1228-03 · M01 本地复测通过。六组缓存往返、24 次历史导航命中，Worker 路径已改为 /workers/management。线上与真机验收归 M07。
 - [ ] P1 · FE-IA-1228-04 · M06 配置发布指定 ID 不在当前页或不存在时回退到首行，审计和回滚面板随之指向其他记录。新旧地址均需按 ID 定位或明确未命中，禁止替代选择。模拟证据和验收见菜单审查 §9.1。
 - [x] P1 · BE-IA-1228-01 · Outbox 重试与投递列表服务端多状态查询（`retryStatuses` / `deliveryStatuses`）：已在 `batch-console-api`（`OutboxRetryLog*`、`OutboxDeliveryLog*`、`ConsoleOpsQueryService`、MyBatis XML 与 OpenAPI）实现逗号分隔多状态服务端过滤与准确总数统计（`ConsoleOpsQueryServiceTest` 7/7 通过）。⏳ 待重启 `batch-console-api` 后真实环境联验。
-- [ ] P1 · BE-IA-1228-02 · 工作流定义列表服务端排除内部托管单作业壳再统计分页（归口 `BE-WF-1227-02`）：**代码与测试已于 `feature/workflow-scheduling-migration` 完成**（`ConsoleWorkflowQueryService#workflowDefinitions` 未显式指定 `singleJobWorkflow` 与 `excludeSystemShell` 时默认 `excludeSystemShell=true` 在数据库分页前过滤内部托管壳，显式 `excludeSystemShell=false` 或 `singleJobWorkflow=true` 仍按需放行，并同步 OpenAPI）；⏳ 待 PR 合入及目标环境联验。
+- [ ] P1 · BE-IA-1228-02 · 工作流定义列表服务端排除内部托管单作业壳再统计分页（归口 `BE-WF-1227-02`）：**代码与测试已于 `feature/workflow-scheduling-migration` 完成**（`ConsoleWorkflowQueryService#workflowDefinitions` 未显式指定 `singleJobWorkflow` 与 `excludeSystemShell` 时默认 `excludeSystemShell=true` 在数据库分页前过滤内部托管壳，显式 `excludeSystemShell=false` 或 `singleJobWorkflow=true` 仍按需放行，并同步 OpenAPI）；⏳ PR #1688 已合入，待目标环境联验。
 - [x] P1 · BE-IA-1228-03 · 作业定义查询 OpenAPI 契约补齐：已在 `console-api.openapi.yaml` 声明 `jobName`、`workerGroup`、`queueCode` 并重新生成前端 `src/types/api.generated.ts`（`npm run gen:api && npm run typecheck` 通过）。
 - [x] P1 · BE-IA-1228-04 · 作业重跑命令回执状态查询：已在 `batch-console-api` 新增只读端点 `GET /api/console/jobs/compensations/{commandNo}`（`ConsoleCompensationCommandQueryController` / `Service` / `CompensationCommandReadMapper` / OpenAPI），按租户返回命令状态与新生成的 `newJobInstanceId` / `newInstanceNo`（`ConsoleCompensationCommandQueryServiceTest` 4/4 通过）。⏳ 待前端接入轮询定位及重启 `batch-console-api` 联验。
 
@@ -48,8 +59,8 @@
     4. **失败回滚方案**：单事务按 `workflow_single_job_promotion_log` 校验 `replacement_shell_workflow_id` 无活跃运行后解除并清理该壳，将原 `wd.single_job_definition_id` 恢复为 `original_single_job_definition_id` 并删除审计行；回滚同样不改变 Quartz `JobKey`，零重复触发。
   - **实施进度（2026-12-28，PR #1688 已合入 `9fa7853fa`）**：✅ 代码、迁移 `V405__promote_scheduled_single_job_workflows.sql`、安全回滚脚本 `scripts/db/rollback-workflow-single-job-promotion.sql`、三处写入口护栏（`DefaultSingleJobWorkflowProvisioner` / `DefaultWorkflowDefinitionService` / 配置包导入）、`TriggerDefinitionMapper.xml` 调度器侧托管壳拦截、`ConsoleWorkflowQueryService` 默认 `excludeSystemShell=true`、OpenAPI/协议/表结构文档与 `fresh-platform-schema-manifest.sha256`、单元测试及 Testcontainers PG 17.11 迁移/幂等/回滚/Quartz 无双注册集成测试均已通过；⏳ 配对前端同步生成类型及目标环境联验。
   - **后端护栏与数据口径收口**：收紧 `DefaultSingleJobWorkflowProvisioner`（托管壳固定 `MANUAL / schedule_enabled = FALSE`，不再复制 Job 调度字段）；`DefaultWorkflowDefinitionService#updateSchedule` / `toggleSchedule` 拒绝修改托管壳调度；`ConsoleWorkflowQueryService#listDefinitions` 默认过滤内部托管壳（`single_job_definition_id IS NULL`）；更新种子数据与配置包模板使定时单作业直接建档为标准 1 节点工作流；补全 PG 迁移集成测试（重复执行幂等、回滚恢复、Quartz `TriggerReconciler` 无双注册、历史 `workflow_run` / `job_instance` 完整可读）。
-- [ ] P2 · BE-JOB-1227-01 · 作业定义版本管理能力规划：**代码、迁移与测试已于 `feature/job-definition-versioning` 完成**——新增不可变版本快照表 `batch.job_definition_version`（`V406` 含存量基线幂等回填、租户 RLS 与策略；与已合入 PR #1688 的 `V405` 迁移顺序衔接）、规范化执行核心配置比较与乐观锁 CAS（非执行属性与等价 JSON 不递增版本）、版本列表/详情/字段级 Diff/追加式回滚 API（回滚生成 `v(current+1)` 并校验资源与依赖，绝不隐式改变 `enabled`）、API/配置初始化/Excel 导入/克隆覆盖统一版本快照边界、修复 `WaitingPartitionDispatcher`/`WaitingPartitionDispatchScheduler` 重派等待分片优先读取父工作流冻结快照，复核确认 `WorkflowLaunchSnapshotSupport` 及下游节点派发链路全程消费启动期冻结快照；⏳ 待 PR 合入及配对前端版本历史 UI 接入。
-- [ ] P2 · BE-JOB-1228-01 · 提取「作业执行快照公共组件」后续独立重构：将分散在 `WorkflowLaunchSnapshotSupport`、`WorkflowRunExecutionSnapshot`、`DefaultLaunchValidationService`、`RerunJobDefinitionResolver`、`WorkflowRunReplaySnapshotResolver` 及等待分片重派中的作业执行快照构建、序列化、解析、身份与版本一致性校验收敛为统一公共组件，同时保留正常执行、单作业、重跑、补跑、重放各自的版本选择策略与历史 v1/v2 快照兼容。
+- [ ] P2 · BE-JOB-1227-01 · 作业定义版本管理能力规划：**代码、迁移与测试已于 `feature/job-definition-versioning` 完成**——新增不可变版本快照表 `batch.job_definition_version`（`V406` 含存量基线幂等回填、租户 RLS 与策略；与已合入 PR #1688 的 `V405` 迁移顺序衔接）、规范化执行核心配置比较与乐观锁 CAS（非执行属性与等价 JSON 不递增版本）、版本列表/详情/字段级 Diff/追加式回滚 API（回滚生成 `v(current+1)` 并校验资源与依赖，绝不隐式改变 `enabled`）、API/配置初始化/Excel 导入/克隆覆盖统一版本快照边界、修复 `WaitingPartitionDispatcher`/`WaitingPartitionDispatchScheduler` 重派等待分片优先读取父工作流冻结快照，复核确认 `WorkflowLaunchSnapshotSupport` 及下游节点派发链路全程消费启动期冻结快照；⏳ 后端 #1689 与前端类型 #597 已合入，待版本历史 UI、并发保护与回读验收。
+- [x] P2 · BE-JOB-1228-01 · 提取「作业执行快照公共组件」后续独立重构：**已落地**（2026-12-29）——新增 `JobExecutionSnapshotSupport`，统一收口作业执行配置冻结、快照反序列化与历史 v1/v2 兼容、身份与版本一致性校验，复用至 `WorkflowLaunchSnapshotSupport`、`WorkflowRunExecutionSnapshot`、`DefaultLaunchValidationService`、`RerunJobDefinitionResolver`、`WorkflowRunReplaySnapshotResolver`、`WaitingPartitionDispatcher` 与 `WaitingPartitionDispatchScheduler`，保留各场景原有版本选择策略（`batch-orchestrator` 60/60 单元回归通过）。
 
 ### 后端代码与工程质量复核（2026-12-26，已落地修复）
 

@@ -10,7 +10,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 
 import io.github.pinpols.batch.common.dto.LaunchRequest;
 import io.github.pinpols.batch.common.enums.ResultCode;
-import io.github.pinpols.batch.common.enums.SystemPipelineCatalog;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.JsonUtils;
@@ -61,17 +60,7 @@ final class WorkflowLaunchSnapshotSupport {
             }
             job = rerunJobDefinitionResolver.resolve(request, node.getRelatedJobCode(), job);
             bundleValidator.accept(node, job);
-            Map<String, Object> identity = new LinkedHashMap<>();
-            identity.put("jobDefinitionId", job.id());
-            identity.put("jobCode", job.jobCode());
-            identity.put("jobType", job.jobType());
-            identity.put("jobDefinitionVersion", job.version());
-            SystemPipelineCatalog.forJobType(job.jobType()).ifPresent(pipeline -> {
-                identity.put("systemPipelineCode", pipeline.code());
-                identity.put("systemPipelineVersion", pipeline.semanticVersion());
-            });
-            identity.put("executionDefinition", job);
-            jobVersions.put(node.getNodeCode(), identity);
+            jobVersions.put(node.getNodeCode(), JobExecutionSnapshotSupport.freezeJobDefinitionEntry(job));
         }
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("schemaVersion", 2);

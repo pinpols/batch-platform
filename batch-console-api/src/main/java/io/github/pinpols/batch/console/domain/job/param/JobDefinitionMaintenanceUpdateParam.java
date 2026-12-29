@@ -11,6 +11,8 @@ public class JobDefinitionMaintenanceUpdateParam {
     private String jobCode;
     private String dependsOnJobCode;
     private String jobName;
+    private String bizType;
+    private Boolean dagEnabled;
     private String queueCode;
     private String workerGroup;
     private String scheduleExpr;
@@ -38,6 +40,7 @@ public class JobDefinitionMaintenanceUpdateParam {
     private boolean defaultParamsSpecified;
     private Boolean enabled;
     private String description;
+    private boolean executionOnly;
     private Integer expectedVersion;
     private boolean bumpVersion = true;
     private String updatedBy;

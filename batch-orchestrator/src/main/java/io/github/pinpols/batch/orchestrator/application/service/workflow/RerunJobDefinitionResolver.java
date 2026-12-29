@@ -1,7 +1,6 @@
 package io.github.pinpols.batch.orchestrator.application.service.workflow;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -95,14 +94,8 @@ public class RerunJobDefinitionResolver {
     }
 
     private JobDefinitionView jobDefinitionFromRun(WorkflowRunEntity run, String jobCode, Long jobDefinitionId) {
-        WorkflowRunExecutionSnapshot snapshot = WorkflowRunExecutionSnapshot.from(run);
-        if (snapshot == null) {
-            return null;
-        }
-        List<JobDefinitionView> matches = snapshot.jobDefinitions().values().stream()
-                .filter(job -> jobCode.equals(job.jobCode()) && jobDefinitionId.equals(job.id()))
-                .toList();
-        return matches.size() == 1 ? matches.get(0) : null;
+        WorkflowRunExecutionSnapshot snapshot = JobExecutionSnapshotSupport.parseWorkflowRunSnapshot(run);
+        return JobExecutionSnapshotSupport.findUniqueFrozenJob(snapshot, jobDefinitionId, jobCode);
     }
 
     private Long positiveLong(Object value) {
