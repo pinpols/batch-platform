@@ -351,6 +351,8 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
     /** 默认参数仍在监控值装配后解析，保留未提交、脱敏回传和显式覆盖的区别。 */
     private void applyUpdateExecutionSettings(
             JobDefinitionMaintenanceUpdateParam param, JobDefinitionUpdateRequest request, JobDefinitionView existing) {
+        param.setBizType(Nullables.coalesce(request.getBizType(), existing.getBizType()));
+        param.setDagEnabled(Nullables.coalesce(request.getDagEnabled(), existing.getDagEnabled()));
         param.setShardStrategy(Nullables.coalesce(request.getShardStrategy(), existing.getShardStrategy()));
         param.setExecutionMode(Nullables.coalesce(request.getExecutionMode(), existing.getExecutionMode()));
         param.setWatermarkField(Nullables.coalesce(request.getWatermarkField(), existing.getWatermarkField()));
@@ -362,7 +364,7 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
             param.setDefaultParams(defaultParams);
             param.setDefaultParamsSpecified(true);
         }
-        param.setEnabled(Nullables.coalesce(request.getEnabled(), existing.getEnabled()));
+        param.setEnabled(request.getEnabled());
         param.setDescription(Nullables.coalesce(request.getDescription(), existing.getDescription()));
     }
 

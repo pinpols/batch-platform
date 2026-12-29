@@ -117,7 +117,7 @@ class ConsoleMenuRegistryTest {
                 .collect(Collectors.toMap(ConsoleMenuRegistry.MenuItem::path, ConsoleMenuRegistry.MenuItem::title));
 
         Map<String, String> expectedGroupTitles = Map.of(
-                "alerting", "告警与通知", "definitions", "作业编排", "files", "文件管理", "scheduling", "调度资源", "system", "平台管理");
+                "alerting", "告警通知", "definitions", "作业编排", "files", "文件管理", "scheduling", "调度资源", "system", "平台管理");
         Map<String, String> expectedItemTitles = Map.ofEntries(
                 Map.entry("/ops/summary", "运行概览"),
                 Map.entry("/self-service", "我的服务"),
@@ -126,11 +126,11 @@ class ConsoleMenuRegistryTest {
                 Map.entry("/monitor/job-instances", "作业运行"),
                 Map.entry("/monitor/job-steps", "作业步骤"),
                 Map.entry("/monitor/workflow-runs", "工作流运行"),
-                Map.entry("/observability/queries", "日志与链路"),
+                Map.entry("/observability/queries", "日志链路"),
                 Map.entry("/observability/trace", "链路诊断"),
                 Map.entry("/ops/diagnostic", "平台诊断"),
                 Map.entry("/observability/outbox", "事件投递"),
-                Map.entry("/observability/usage", "用量与容量"),
+                Map.entry("/observability/usage", "用量容量"),
                 Map.entry("/observability/alerts", "告警事件"),
                 Map.entry("/observability/job-monitoring-policies", "告警策略"),
                 Map.entry("/observability/alert-routings", "告警路由（预留）"),
@@ -140,7 +140,7 @@ class ConsoleMenuRegistryTest {
                 Map.entry("/workflow/designer", "编排设计器"),
                 Map.entry("/config/tenant-package", "配置批量导入"),
                 Map.entry("/files/arrival-groups", "到达组治理"),
-                Map.entry("/files/templates", "模板与渠道"),
+                Map.entry("/files/templates", "模板渠道"),
                 Map.entry("/system/triggers", "触发器"),
                 Map.entry("/scheduler/snapshot", "调度概览"),
                 Map.entry("/scheduler/batch-days", "批次日管理"),

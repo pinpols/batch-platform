@@ -230,12 +230,10 @@ public class JobDefinitionVersionService {
         param.setTenantId(tenantId);
         param.setJobCode(existing.getJobCode());
         param.setDependsOnJobCode(firstUpstream);
-        param.setJobName(existing.getJobName());
+        param.setBizType(snapshot.bizType());
+        param.setDagEnabled(snapshot.dagEnabled());
         param.setQueueCode(snapshot.queueCode());
         param.setWorkerGroup(snapshot.workerGroup());
-        param.setScheduleExpr(existing.getScheduleExpr());
-        param.setTriggerMode(existing.getTriggerMode());
-        param.setCalendarCode(existing.getCalendarCode());
         param.setWindowCode(snapshot.windowCode());
         param.setRetryPolicy(snapshot.retryPolicy());
         param.setRetryMaxCount(snapshot.retryMaxCount());
@@ -248,9 +246,8 @@ public class JobDefinitionVersionService {
         param.setPriority(snapshot.priority());
         param.setDefaultParams(snapshot.defaultParams());
         param.setDefaultParamsSpecified(true);
-        // 红线：回滚绝不隐式改变启停状态，保留当前 enabled 与 description
-        param.setEnabled(existing.getEnabled());
-        param.setDescription(existing.getDescription());
+        // 红线：回滚只更新执行配置字段，SQL 层面彻底排除 enabled/description/job_name，防止并发停用被回滚重新启用
+        param.setExecutionOnly(true);
         param.setExpectedVersion(expectedVersion);
         param.setBumpVersion(true);
         param.setUpdatedBy(operator);

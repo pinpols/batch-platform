@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDependencyRuleRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDefinitionVersionDiffResponse.FieldDiff;
 import io.github.pinpols.batch.console.domain.job.entity.JobDefinitionEntity;
+import io.github.pinpols.batch.console.domain.job.param.JobDefinitionMaintenanceUpdateParam;
 import io.github.pinpols.batch.console.domain.job.support.JobExecutionConfigCanonicalizer.CanonicalizedConfig;
+import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 
 @DisplayName("作业执行核心配置规范化比较与脱敏 Diff")
 class JobExecutionConfigCanonicalizerTest {
@@ -67,6 +69,47 @@ class JobExecutionConfigCanonicalizerTest {
                 .orElseThrow();
         assertThat(String.valueOf(paramsDiff.fromValue())).doesNotContain("secret-old");
         assertThat(String.valueOf(paramsDiff.toValue())).doesNotContain("secret-new");
+    }
+
+    @Test
+    @DisplayName("配置导入或维护更新未传 bizType 与 dagEnabled 时沿用现有值，不产生错误快照或伪版本递增")
+    void shouldPreserveExistingBizTypeAndDagEnabledWhenMaintenanceOmitsThem() {
+        JobDefinitionView existing = new JobDefinitionView();
+        existing.setTenantId("tenant-a");
+        existing.setJobCode("BANK_SETTLE");
+        existing.setJobType("GENERAL");
+        existing.setBizType("BANK");
+        existing.setQueueCode("default_queue");
+        existing.setWorkerGroup("GENERAL");
+        existing.setWindowCode("always_open");
+        existing.setDagEnabled(true);
+        existing.setRetryPolicy("FIXED");
+        existing.setRetryMaxCount(2);
+        existing.setTimeoutSeconds(600);
+        existing.setShardStrategy("NONE");
+        existing.setExecutionMode("FULL");
+        existing.setExecutionHandler("com.example.BankSettleHandler");
+        existing.setPriority(5);
+
+        JobDefinitionMaintenanceUpdateParam param = new JobDefinitionMaintenanceUpdateParam();
+        param.setQueueCode("default_queue");
+        param.setWorkerGroup("GENERAL");
+        param.setWindowCode("always_open");
+        param.setRetryPolicy("FIXED");
+        param.setRetryMaxCount(2);
+        param.setTimeoutSeconds(600);
+        param.setShardStrategy("NONE");
+        param.setExecutionMode("FULL");
+        param.setExecutionHandler("com.example.BankSettleHandler");
+        param.setPriority(5);
+        param.setDescription("仅修改描述");
+
+        CanonicalizedConfig before = canonicalizer.fromEntity(existing, List.of());
+        CanonicalizedConfig after = canonicalizer.fromMaintenance(existing, param, List.of());
+
+        assertThat(after.snapshot().bizType()).isEqualTo("BANK");
+        assertThat(after.snapshot().dagEnabled()).isTrue();
+        assertThat(after.configHash()).isEqualTo(before.configHash());
     }
 
     private static JobDefinitionEntity baseJob() {

@@ -286,20 +286,7 @@ public record WorkflowRunExecutionSnapshot(
         if (jobSnapshotIdentityIsInvalid) {
             throw invalidSnapshot();
         }
-        Long jobDefinitionId = job.id();
-        Long snapshotJobDefinitionId = longNumber(metadata.get("jobDefinitionId"));
-        if (!Objects.equals(jobDefinitionId, snapshotJobDefinitionId)) {
-            throw invalidSnapshot();
-        }
-        if (!Objects.equals(job.jobCode(), metadata.get("jobCode"))) {
-            throw invalidSnapshot();
-        }
-        if (!Objects.equals(job.jobType(), metadata.get("jobType"))) {
-            throw invalidSnapshot();
-        }
-        Integer jobDefinitionVersion = job.version();
-        Integer snapshotJobDefinitionVersion = number(metadata.get("jobDefinitionVersion"));
-        if (!Objects.equals(jobDefinitionVersion, snapshotJobDefinitionVersion)) {
+        if (!JobExecutionSnapshotSupport.isJobMetadataConsistent(job, metadata)) {
             throw invalidSnapshot();
         }
         validatePipelineIdentity(job, node, metadata, definitions);

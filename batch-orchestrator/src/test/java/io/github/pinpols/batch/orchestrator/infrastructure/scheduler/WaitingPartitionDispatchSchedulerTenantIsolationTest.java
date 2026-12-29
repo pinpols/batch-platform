@@ -119,7 +119,6 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
         when(jobTaskMapper.selectByPartitionAndSeq("tenant-b", 102L, 1)).thenReturn(tenantBTask);
         when(jobInstanceMapper.selectById("tenant-a", 201L)).thenReturn(tenantAInstance);
         when(jobInstanceMapper.selectById("tenant-b", 202L)).thenReturn(tenantBInstance);
-        when(configCacheService.findEnabledJobDefinition(any(), any())).thenReturn(null);
         doAnswer(invocation -> {
                     ResourceSchedulingRequest request = invocation.getArgument(0);
                     assertThat(RlsTenantContextHolder.get()).isEqualTo(request.getTenantId());

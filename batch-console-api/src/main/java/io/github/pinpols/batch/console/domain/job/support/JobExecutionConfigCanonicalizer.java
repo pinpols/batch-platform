@@ -98,16 +98,18 @@ public class JobExecutionConfigCanonicalizer {
             List<JobDependencyRuleRequest> dependencyRules) {
         String effectiveDefaultParams =
                 param.isDefaultParamsSpecified() ? param.getDefaultParams() : existing.getDefaultParams();
+        String rawBizType = Nullables.coalesce(param.getBizType(), existing.getBizType());
+        Boolean rawDagEnabled = Nullables.coalesce(param.getDagEnabled(), existing.getDagEnabled());
         String retryPolicy = Nullables.coalesce(trimOrNull(param.getRetryPolicy()), NONE);
         String shardStrategy = Nullables.coalesce(trimOrNull(param.getShardStrategy()), NONE);
         String executionMode = Nullables.coalesce(trimOrNull(param.getExecutionMode()), "FULL");
         JobExecutionConfigSnapshot snapshot = new JobExecutionConfigSnapshot(
                 trimOrNull(existing.getJobType()),
-                trimOrNull(existing.getBizType()),
+                trimOrNull(rawBizType),
                 trimOrNull(param.getQueueCode()),
                 trimOrNull(param.getWorkerGroup()),
                 trimOrNull(param.getWindowCode()),
-                Boolean.TRUE.equals(existing.getDagEnabled()),
+                Boolean.TRUE.equals(rawDagEnabled),
                 retryPolicy,
                 Nullables.coalesce(param.getRetryMaxCount(), 0),
                 Nullables.coalesce(param.getTimeoutSeconds(), 0),

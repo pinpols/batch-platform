@@ -67,6 +67,10 @@ class SuccessfulValidationBaselineTest(unittest.TestCase):
         runs = [{"head_sha": "abc", "conclusion": "success", "jobs": [{"name": "Run simulation and strict validation", "conclusion": "success"}]}]
         self.assertEqual("abc", CHANGE_GATE.last_validated_sha(runs))
 
+    def test_daily_numbered_job_name_is_accepted(self) -> None:
+        runs = [{"head_sha": "def", "conclusion": "success", "jobs": [{"name": "Daily / 02 sim and strict", "conclusion": "success"}]}]
+        self.assertEqual("def", CHANGE_GATE.last_validated_sha(runs))
+
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "owner/repo"})
     @patch.object(CHANGE_GATE, "gh_json")
     def test_failed_startup_does_not_reuse_older_success(self, api) -> None:
@@ -112,6 +116,19 @@ class DailyValidationDecisionTest(unittest.TestCase):
     @patch.object(CHANGE_GATE, "successful_baseline", return_value="abc")
     def test_nonancestor_baseline_requires_validation(self, baseline, run, output, report) -> None:
         run.return_value = Mock(returncode=1)
+        self.assertEqual(0, CHANGE_GATE.main())
+        output.assert_has_calls([call("should_run", "true")])
+        self.assertEqual("DAILY_SIM_STRICT_RETRY_REQUIRED", report.call_args.args[1])
+
+    @patch.dict("os.environ", {"VALIDATION_EVENT": "workflow_dispatch"}, clear=True)
+    @patch.object(CHANGE_GATE, "report_gate_result")
+    @patch.object(CHANGE_GATE, "output")
+    @patch.object(CHANGE_GATE.subprocess, "run")
+    @patch.object(CHANGE_GATE, "successful_baseline", return_value="missing_sha")
+    def test_missing_baseline_commit_in_shallow_clone_falls_back_to_full_validation(
+        self, baseline, run, output, report
+    ) -> None:
+        run.side_effect = [Mock(returncode=128), Mock(returncode=1), Mock(returncode=128)]
         self.assertEqual(0, CHANGE_GATE.main())
         output.assert_has_calls([call("should_run", "true")])
         self.assertEqual("DAILY_SIM_STRICT_RETRY_REQUIRED", report.call_args.args[1])

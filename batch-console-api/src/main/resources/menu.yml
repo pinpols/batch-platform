@@ -37,13 +37,13 @@ batch:
             - { title: 作业运行, path: /monitor/job-instances, icon: Aim, minRole: VIEWER }
             - { title: 作业步骤, path: /monitor/job-steps, icon: Timer, minRole: VIEWER }
             - { title: 工作流运行, path: /monitor/workflow-runs, icon: Promotion, minRole: VIEWER }
-            - { title: 日志与链路, path: /observability/queries, icon: Reading, minRole: VIEWER }
+            - { title: 日志链路, path: /observability/queries, icon: Reading, minRole: VIEWER }
             - { title: 链路诊断, path: /observability/trace, icon: Search, minRole: VIEWER }
             - { title: 平台诊断, path: /ops/diagnostic, icon: Tools, minRole: ADMIN }
             - { title: 事件投递, path: /observability/outbox, icon: Box, minRole: TENANT_ADMIN }
             - { title: 血缘证据, path: /observability/lineage, icon: DataLine, minRole: VIEWER }
         - key: alerting
-          title: 告警与通知
+          title: 告警通知
           icon: Bell
           minRole: VIEWER
           children:
@@ -70,7 +70,7 @@ batch:
             - { title: 文件列表, path: /files/list, icon: Files, minRole: VIEWER }
             - { title: 到达组治理, path: /files/arrival-groups, icon: CollectionTag, minRole: VIEWER }
             - { title: 流水线观测, path: /files/pipeline-obs, icon: DataAnalysis, minRole: VIEWER }
-            - { title: 模板与渠道, path: /files/templates, icon: Document, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_AUDITOR] }
+            - { title: 模板渠道, path: /files/templates, icon: Document, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_AUDITOR] }
             - { title: 文件渠道, path: /files/channels, icon: Connection, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_TENANT_ADMIN, ROLE_AUDITOR] }
         - key: scheduling
           title: 调度资源
@@ -88,7 +88,7 @@ batch:
             - { title: 资源队列, path: /governance/queues, icon: Tools, minRole: ADMIN }
             - { title: 自定义任务类型, path: /ops/custom-task-types, icon: Grid, minRole: TENANT_ADMIN }
             - { title: Worker 指纹看板, path: /ops/worker-fingerprints, icon: Monitor, minRole: TENANT_ADMIN }
-            - { title: 用量与容量, path: /observability/usage, icon: DataAnalysis, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_AUDITOR, ROLE_TENANT_ADMIN] }
+            - { title: 用量容量, path: /observability/usage, icon: DataAnalysis, minRole: VIEWER, authorities: [ROLE_ADMIN, ROLE_AUDITOR, ROLE_TENANT_ADMIN] }
             - { title: 容量画像, path: /ops/capacity-profile, icon: PieChart, minRole: VIEWER }
         - key: system
           title: 平台管理

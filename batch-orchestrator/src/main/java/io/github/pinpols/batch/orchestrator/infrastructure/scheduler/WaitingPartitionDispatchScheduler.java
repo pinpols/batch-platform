@@ -23,6 +23,7 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.orchestrator.application.scheduler.ResourceScheduler;
 import io.github.pinpols.batch.orchestrator.application.service.task.OrchestratorJobMappers;
+import io.github.pinpols.batch.orchestrator.application.service.workflow.JobExecutionSnapshotSupport;
 import io.github.pinpols.batch.orchestrator.config.governance.BatchOrchestratorGovernanceProperties;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobPartitionEntity;
@@ -241,11 +242,15 @@ public class WaitingPartitionDispatchScheduler {
             log.debug("skip partitionId={}: job_instance missing", partition.getId());
             return null;
         }
-        JobDefinitionView jobDefinition = dispatcher.resolveJobDefinitionForPreview(jobInstance);
-        if (jobDefinition == null) {
-            jobDefinition =
-                    configCacheService.findEnabledJobDefinition(jobInstance.getTenantId(), jobInstance.getJobCode());
+        JobExecutionSnapshotSupport.FrozenJobResolution resolution =
+                dispatcher.resolveJobDefinitionForPreview(jobInstance);
+        if (resolution != null && resolution.isVersionMismatch()) {
+            log.warn(
+                    "skip partitionId={}: frozen parent workflow job snapshot version mismatch, refusing preview",
+                    partition.getId());
+            return null;
         }
+        JobDefinitionView jobDefinition = resolution == null ? null : resolution.jobDefinition();
         ResourceSchedulingRequest schedulingRequest = buildRequest(jobInstance, partition, task, jobDefinition);
         ResourceSchedulingDecision decision = resourceScheduler.preview(schedulingRequest);
         if (!decision.isDispatchable()) {

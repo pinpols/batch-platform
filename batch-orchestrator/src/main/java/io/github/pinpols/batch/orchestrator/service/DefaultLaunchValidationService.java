@@ -18,10 +18,10 @@ import io.github.pinpols.batch.common.persistence.entity.TriggerRequestEntity;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Preconditions;
+import io.github.pinpols.batch.orchestrator.application.service.workflow.JobExecutionSnapshotSupport;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowRunExecutionSnapshot;
 import io.github.pinpols.batch.orchestrator.domain.context.TriggerLaunchPersistenceContext;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
-import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeEntity;
 import io.github.pinpols.batch.orchestrator.domain.param.TriggerRequestIsValidParentWorkflowNodeLaunchParam;
 import io.github.pinpols.batch.orchestrator.domain.view.JobDefinitionView;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorConfigCacheService;
@@ -155,41 +155,10 @@ public class DefaultLaunchValidationService implements LaunchValidationService {
         }
         WorkflowRunEntity run =
                 workflowRunMapper.selectById(request.tenantId(), triggerRequest.getParentWorkflowRunId());
-        WorkflowRunExecutionSnapshot snapshot = WorkflowRunExecutionSnapshot.from(run);
-        if (snapshot == null) {
-            rejectInvalidExecutionSnapshot(request);
-        }
-        Integer schemaVersion = snapshot.schemaVersion();
-        if (schemaVersion == null || schemaVersion < 2) {
-            rejectInvalidExecutionSnapshot(request);
-        }
-        boolean snapshotTenantMatches = request.tenantId().equals(run.getTenantId());
-        if (!snapshotTenantMatches) {
-            rejectInvalidExecutionSnapshot(request);
-        }
-        boolean snapshotWorkflowMatches =
-                Objects.equals(run.getWorkflowDefinitionId(), snapshot.workflowDefinitionId());
-        if (!snapshotWorkflowMatches) {
-            rejectInvalidExecutionSnapshot(request);
-        }
-        WorkflowNodeEntity node = snapshot.node(triggerRequest.getParentNodeCode());
-        JobDefinitionView definition = snapshot.jobDefinition(triggerRequest.getParentNodeCode());
-        if (node == null) {
-            rejectInvalidExecutionSnapshot(request);
-        }
-        boolean nodeReferencesRequestedJob = Objects.equals(node.getRelatedJobCode(), request.jobCode());
-        if (!nodeReferencesRequestedJob) {
-            rejectInvalidExecutionSnapshot(request);
-        }
+        WorkflowRunExecutionSnapshot snapshot = JobExecutionSnapshotSupport.parseWorkflowRunSnapshot(run);
+        JobDefinitionView definition = JobExecutionSnapshotSupport.resolveNodeFrozenJob(
+                run, snapshot, triggerRequest.getParentNodeCode(), request.tenantId(), request.jobCode());
         if (definition == null) {
-            rejectInvalidExecutionSnapshot(request);
-        }
-        boolean definitionTenantMatches = request.tenantId().equals(definition.tenantId());
-        if (!definitionTenantMatches) {
-            rejectInvalidExecutionSnapshot(request);
-        }
-        boolean definitionJobMatches = request.jobCode().equals(definition.jobCode());
-        if (!definitionJobMatches) {
             rejectInvalidExecutionSnapshot(request);
         }
         WorkflowReplayExecutionBinding replayBinding = null;

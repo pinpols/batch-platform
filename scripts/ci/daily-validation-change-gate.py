@@ -68,10 +68,17 @@ def relevant_paths(paths: list[str]) -> list[str]:
     )
 
 
+SIMULATION_JOB_NAMES = {
+    "sim-and-strict",
+    "Run simulation and strict validation",
+    "Daily / 02 sim and strict",
+}
+
+
 def last_validated_sha(runs: list[dict]) -> str | None:
     for run in runs:
         for job in run["jobs"]:
-            if job["name"] in {"sim-and-strict", "Run simulation and strict validation"}:
+            if job["name"] in SIMULATION_JOB_NAMES:
                 result = job["conclusion"]
                 if result == "success":
                     return run["head_sha"]
@@ -96,7 +103,7 @@ def successful_baseline() -> str | None:
         candidate = {"head_sha": run["head_sha"], "jobs": jobs}
         simulation = [
             job for job in jobs
-            if job["name"] in {"sim-and-strict", "Run simulation and strict validation"}
+            if job["name"] in SIMULATION_JOB_NAMES
         ]
         if simulation and simulation[0]["conclusion"] != "skipped":
             return last_validated_sha([candidate])
@@ -128,15 +135,26 @@ def main() -> int:
         ancestor = subprocess.run(
             ["git", "merge-base", "--is-ancestor", baseline, "HEAD"], cwd=ROOT, check=False
         )
+        if ancestor.returncode not in (0, 1):
+            subprocess.run(
+                ["git", "fetch", "--no-tags", "--depth=1", "origin", baseline],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            ancestor = subprocess.run(
+                ["git", "merge-base", "--is-ancestor", baseline, "HEAD"], cwd=ROOT, check=False
+            )
         if ancestor.returncode == 0:
             result = subprocess.run(
                 ["git", "diff", "--name-only", "--no-renames", baseline, "HEAD"],
                 cwd=ROOT, check=True, capture_output=True, text=True,
             )
             code_paths = relevant_paths(result.stdout.splitlines())
-        elif ancestor.returncode != 1:
-            raise subprocess.CalledProcessError(ancestor.returncode, ancestor.args)
         else:
+            if ancestor.returncode != 1:
+                print(f"历史基线提交 {baseline} 在当前仓库中不可达（exit={ancestor.returncode}），降级为执行全量每日验证")
             baseline = None
     should_run = force or baseline is None or bool(code_paths)
     if force:
