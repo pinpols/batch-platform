@@ -42,7 +42,7 @@ Kafka 消费组优先沿用已提交位点；首次订阅或位点已过期时�
 
 ## 环境 / 构建
 
-- JDK：随平台根 pom(`<java.version>`,当前 JDK 21);运行兼容性见 `core/README.md`。
+- JDK：平台随根 pom(`<java.version>`,当前 JDK 25)，SDK 三模块锁定 `release=21` 兼容 JDK 21+；运行兼容性见 `core/README.md`。
 - 5 类 worker handler batteries 单测:`bash scripts/local/sdk-handler-tests.sh java`。
 - 真链路本地验证:`bash scripts/local/sdk-e2e-local.sh java`。
 

@@ -18,7 +18,7 @@
 #   sonar-report.md    — 摘要报告（各模块 BLOCKER/CRITICAL 分布 + 关键指标）
 #   reports/sonar/latest -> <timestamp>  （软链，始终指向最新一次）
 #
-# 依赖：docker、Java 21 JDK、仓库 Maven Wrapper、curl、Python 3
+# 依赖：docker、Java 25 JDK、仓库 Maven Wrapper、curl、Python 3
 # =============================================================================
 set -euo pipefail
 

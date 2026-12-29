@@ -54,8 +54,10 @@
         <!-- 构建来源版本。由 build-apps.sh / Dockerfile.app 注入实际 commit，
              让运行包能自证来源；直接执行 mvnw package 时保留 unknown，不得据此冒充已验证版本。 -->
         <build.revision>unknown</build.revision>
-        <java.version>21</java.version>
-        <maven.compiler.release>21</maven.compiler.release>
+        <java.version>25</java.version>
+        <maven.compiler.release>25</maven.compiler.release>
+        <!-- 为 surefire @{argLine} 提供空默认值：直接调用 pitest:mutationCoverage 等未先执行 jacoco:prepare-agent 的插件时，避免未展开的 @{argLine} 被 JVM 误判为 @argfile。 -->
+        <argLine/>
         <!-- Testcontainers 默认由 Ryuk 在测试 JVM 退出后清理；仅本地 profile 显式开启跨运行复用。 -->
         <testcontainers.reuse.enable>false</testcontainers.reuse.enable>
         <!-- Jackson 2/3 交给 Spring Boot 4.2 管理（2.21.8 / 3.1.8）；
@@ -118,7 +120,7 @@
              仅覆盖一个工件后依赖树再次漂移。 -->
         <httpcomponents-core5.version>5.4.4</httpcomponents-core5.version>
 
-        <!-- Resilience4j version validated against Spring Boot 4.1 and Java 21. -->
+        <!-- Resilience4j 版本已在 Spring Boot 4.2 与 Java 25 下验证。 -->
         <resilience4j.version>2.4.0</resilience4j.version>
         <pitest.version>1.30.1</pitest.version>
         <pitest-junit5-plugin.version>1.2.3</pitest-junit5-plugin.version>
@@ -345,6 +347,8 @@
                                 <requireMavenVersion>
                                     <version>[3.9.0,)</version>
                                 </requireMavenVersion>
+                                <!-- 根 POM 保持 [21,) 以允许 sdk/java/{core,spring,testkit} 在独立 JDK 21 CI/消费环境下通过 validate；
+                                     所有平台模块继承 maven.compiler.release=25，在 JDK 21 下编译阶段即快速失败。 -->
                                 <requireJavaVersion>
                                     <version>[21,)</version>
                                 </requireJavaVersion>
@@ -826,10 +830,8 @@ $1$2 $4 $5(</replacement>
                             <artifactId>spotbugs-maven-plugin</artifactId>
                             <version>4.10.5.0</version>
                             <!--
-                              注意:SpotBugs core 4.9.x 支持到 Java 23 (bytecode v67)。
-                              本项目 maven.compiler.release=21 (v65,2026-06 由 25 降级)在支持
-                              范围内 → profile 可正常运行。此前 release=25/v69 时 SpotBugs 无法
-                              解析("No classes found to analyze")的限制,降到 21 后已消除。
+                              已于 2026-12-30 在 OpenJDK 25.0.2 + release=25 (bytecode v69) 下实测验证：
+                              SpotBugs 4.10.5.0（core 4.10.5）可完整解析并扫描 major 69 字节码，无解析报错。
                             -->
                             <configuration>
                                 <effort>Max</effort>
@@ -858,8 +860,8 @@ $1$2 $4 $5(</replacement>
           先在 batch-common 试点(已加 @NullMarked package-info),逐模块推。
           启用方式:mvn -P nullaway -pl batch-common compile
           失败策略:initial -XepDisableAllChecks → -Xep:NullAway:ERROR 收敛。
-          Java 版本注:ErrorProne 2.36 支持到 Java 24;本项目 release=21 (v65,2026-06 由
-                    25 降级)在支持范围内,profile 可直接生效(此前 25/v69 需 2.37+ 的限制已消除)。
+          Java 版本注:ErrorProne 2.51.0 + NullAway 0.12.3 已于 2026-12-30 在 OpenJDK 25.0.2 +
+                    release=25 (v69) 下实测编译通过。
         -->
         <profile>
             <id>nullaway</id>

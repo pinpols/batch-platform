@@ -10,7 +10,7 @@
 [![OpenSSF Scorecard](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/scorecard.yml?branch=main&style=flat-square&logo=openssf&logoColor=white&label=Scorecard)](https://github.com/pinpols/batch-platform/actions/workflows/scorecard.yml)
 <br />
 [![License](https://img.shields.io/badge/license-Apache--2.0-3b82f6?style=flat-square)](LICENSE)
-![JDK 21](https://img.shields.io/badge/JDK-21%20LTS-f59e0b?style=flat-square)
+![JDK 25](https://img.shields.io/badge/JDK-25%20LTS-f59e0b?style=flat-square)
 ![SDKs](https://img.shields.io/badge/SDK-Java%20%7C%20Python%20%7C%20Go%20%7C%20TS%20%7C%20Rust-059669?style=flat-square)
 ![Storage](https://img.shields.io/badge/infra-PostgreSQL%20%C2%B7%20Kafka-555?style=flat-square)
 
@@ -90,7 +90,7 @@ Start with the [SDK hub](sdk/README.md) and [5-minute quickstart](docs/sdk/quick
 
 ## Quick start
 
-Requires **JDK 21 (LTS)**, **Maven 3.9+** (or `./mvnw`), and **Docker**.
+Requires **JDK 25 (LTS)**, **Maven 3.9+** (or `./mvnw`), and **Docker** (Java tenant SDK keeps JDK 21+ bytecode compatibility).
 
 ```bash
 # 1. Configure local env and start infrastructure (PostgreSQL / Valkey / Kafka / MinIO)

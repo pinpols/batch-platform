@@ -1,5 +1,10 @@
 # 工程基线规范条款变化日志
 
+## 2026-12-30 Java 25 LTS 平台技术栈升级
+
+- [工程基线 §4 固定技术栈](agent-baseline.md#4-固定技术栈) 与 [运行时兼容约束](architecture/runtime-compatibility-contract.md) 将平台服务端构建与运行基线由 JDK 21 升级至 **JDK 25 LTS**（`java.version=25`、`maven.compiler.release=25`，容器镜像固定 `maven:3.9.16-eclipse-temurin-25` 与 `eclipse-temurin:25-jre-jammy` 多架构 digest，CI `setup-build-env` 与 `sonar-gate` 切至 Temurin 25）；租户 Java SDK 三模块（`sdk/java/{core,spring,testkit}`）硬锁 `<release>21</release>`（major 65）并在 JDK 21 下持续验证。
+- Helm / Compose JVM 参数移除 JDK 24+ 已删除的 `-XX:+ZGenerational`（由 `check-production-overlay-safety.py` 门禁防回归），启用 `-XX:+UseCompactObjectHeaders`（JEP 519），并将 `RlsTenantContextHolder.runWithTenant` 升级为不可变 `ScopedValue` 作用域绑定（JEP 506）；详见 [JVM 调优手册](runbook/jvm-tuning-and-profiling.md) 与 [本地验证记录](verifications/jdk25-upgrade-verification-2026-12-30.md)。
+
 ## 2026-12-28 自动合并与主干验证
 
 - [自动合并](runbook/ci.md#pr-自动归并auto-merge)改用仓库限定的 GitHub App 令牌，避免内置令牌抑制主干 push。未设置客户端 ID 时需人工合并。

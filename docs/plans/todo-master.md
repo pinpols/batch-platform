@@ -13,6 +13,8 @@
 
 ## 一、近期专项（待修复、联合验收、校准与演练）
 
+- [ ] P2 · BE-JDK-1230-01 · [Java 25 LTS 平台升级方案](jdk25-upgrade-plan-2026-12-30.md) 已完成本地 JDK 25 升级、工具链兼容修复、SDK release 21 双版本验证及高价值技术改造（见 [验证记录](../verifications/jdk25-upgrade-verification-2026-12-30.md)），待建 PR 实跑远端 CI/E2E 与隔离环境三轮性能/灰度回退演练。
+
 ### 后端全系统深度审查（2026-12-29）
 
 三维完整证据、触发路径与验收标准见 [`../review/backend-full-system-deep-review-2026-12-29.md`](../review/backend-full-system-deep-review-2026-12-29.md)（基线 `f40fd2a4c` / `origin/main@3dff3b1b3`）。系统缺陷（`BUG-*`）、治理控制缺口（`GOV-*`）与代码规约（`CONV-*`）分开跟踪关闭：

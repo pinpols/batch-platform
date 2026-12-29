@@ -8,7 +8,7 @@
 
 | 组件 | 基线/范围 | 约束来源 | 说明 |
 |---|---|---|---|
-| 后端 JDK | Java 21 | 根 `pom.xml`、Docker、CI | `maven.compiler.release=21`，不支持 JDK 17 或更低版本 |
+| 后端 JDK | Java 25 | 根 `pom.xml`、Docker、CI | 平台服务端 `maven.compiler.release=25`；`sdk/java/{core,spring,testkit}` 独立锁定 `release=21` 保持下游 JDK 21+ 兼容 |
 | 后端框架 | Spring Boot 4.2.0 | 根 `pom.xml` | 依赖版本由 BOM 和集中属性管理 |
 | 测试框架 | JUnit Jupiter 6.1.3 | 根 `pom.xml`（Boot 4.2 管理） | JUnit 6 默认方法顺序与 JUnit 5 不同，测试不得依赖执行顺序 |
 | Maven | Maven Wrapper / Maven 3.x | `.mvn`、CI | 本地优先使用 `./mvnw`，避免宿主机 Maven 漂移 |
@@ -49,13 +49,13 @@
 
 | 阶段 | 后端 | 前端 | 同构结论 |
 |---|---|---|---|
-| 本地构建 | `./mvnw` + JDK 21 | Node 24 + `npm ci` | 前端仅维护 Node 24 构建基线 |
-| Docker 构建 | Maven 3.9.16 + Temurin 21 | Node 24 + 完整 `npm run build` | 与本地基线对齐 |
+| 本地构建 | `./mvnw` + JDK 25（SDK 兼容校验用 JDK 21） | Node 24 + `npm ci` | 前端仅维护 Node 24 构建基线 |
+| Docker 构建 | Maven 3.9.16 + Temurin 25 | Node 24 + 完整 `npm run build` | 与本地基线对齐 |
 | 单元验证 | Maven Surefire | Vitest | 构建与测试分开，均由 CI 执行 |
-| IT/E2E | JDK 21 + Testcontainers/Docker | Node 24 + Playwright | 依赖真实基础设施，不能改成无依赖假运行 |
-| 应用运行 | Temurin 21 JRE | nginx Alpine 静态服务 | 运行镜像不携带构建工具或开发依赖 |
+| IT/E2E | JDK 25 + Testcontainers/Docker | Node 24 + Playwright | 依赖真实基础设施，不能改成无依赖假运行 |
+| 应用运行 | Temurin 25 JRE | nginx Alpine 静态服务 | 运行镜像不携带构建工具或开发依赖 |
 | Compose 部署 | PG/Kafka/Valkey/MinIO 使用 `.env` tag | 前端通过 `BACKEND_UPSTREAM_HOST` 连接后端 | 容器服务名与宿主机地址严格分开 |
-| CI | setup-build-env 固定 Java 21，Docker/Testcontainers 镜像与 `.env` 对齐 | TypeScript SDK CI 覆盖 Node 22/24；前端仅使用 Node 24，锁文件用 `npm ci` | SDK 兼容矩阵与前端产品构建基线分别治理 |
+| CI | setup-build-env 固定 Java 25，SDK 工作流固定 Java 21，Docker/Testcontainers 镜像与 `.env` 对齐 | TypeScript SDK CI 覆盖 Node 22/24；前端仅使用 Node 24，锁文件用 `npm ci` | SDK 兼容矩阵与前端产品构建基线分别治理 |
 
 “同构”在本项目中指版本、镜像和地址契约一致，不要求 Docker 构建重复执行完整 IT。镜像构建跳过 IT 是时间和环境职责边界；IT/E2E 由 CI 在 Docker 环境中执行，不能据此宣称镜像构建本身完成了全量验证。
 

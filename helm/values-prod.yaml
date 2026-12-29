@@ -259,6 +259,7 @@ javaOpts: >-
   -XX:+ExitOnOutOfMemoryError
   -Xlog:gc*=info,gc+age=trace,safepoint=info:file=/var/log/app/gc-%t.log:time,uptime,level,tags:filecount=10,filesize=50M
   -XX:+UseStringDeduplication
+  -XX:+UseCompactObjectHeaders
   -Djava.security.egd=file:/dev/./urandom
   -Duser.timezone=UTC
   -Dfile.encoding=UTF-8

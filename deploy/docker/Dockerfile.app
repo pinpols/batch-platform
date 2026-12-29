@@ -17,7 +17,7 @@ ARG MAVEN_BUILD_FLAGS="-B -ntp -Dmaven.test.skip=true -DskipITs=true -Dspotless.
 
 # ───── Stage 1: Maven 依赖基层─────
 # Keep the tag for readability, pin the manifest digest for reproducible builds.
-FROM maven:3.9.16-eclipse-temurin-21@sha256:a972570be789ee5c9fa23446a8914ac7327560b5c022f662cfa9452aef829f18 AS maven-base
+FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS maven-base
 
 WORKDIR /workspace
 
@@ -120,7 +120,7 @@ RUN set -eux; \
 
 # ───── Stage 5: per-image runtime─────
 # Keep the tag for readability, pin the manifest digest for reproducible builds.
-FROM eclipse-temurin:21-jre-jammy@sha256:bce52ea7da1f72e6bf5bec505e63b6eb55ba79ad1226903579f77eab1a80139a
+FROM eclipse-temurin:25-jre-jammy@sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c82c8de7bc5a994b6d3cb32c9d0
 
 ARG MODULE
 ARG BUILD_REVISION=unknown
@@ -135,7 +135,7 @@ ENV BATCH_TIMEZONE_DEFAULT_ZONE="Asia/Shanghai" \
     LANG="C.UTF-8" \
     LC_ALL="C.UTF-8"
 
-# curl 不 pin 版本:容器基底 eclipse-temurin:21-jre-jammy 已 pin,curl 跟随 jammy 安全补丁。
+# curl 不 pin 版本:容器基底 eclipse-temurin:25-jre-jammy 已 pin,curl 跟随 jammy 安全补丁。
 # 默认走 HTTPS 镜像源（可通过 --build-arg APT_MIRROR=... 覆盖内网源），避免明文 HTTP 传输包索引与二进制。
 ARG APT_MIRROR=https://mirrors.aliyun.com
 # hadolint ignore=DL3008

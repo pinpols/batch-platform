@@ -27,9 +27,21 @@
     <description>Integration test kit for tenant SDK workers: FakeBatchPlatform + EmbeddedKafka + @BatchWorkerTest (SDK-P5-2)</description>
 
     <properties>
-        <!-- 对齐 core:SDK 编译目标锁 Java 21(LTS),不继承平台 release=25 -->
+        <!-- 对齐 core:SDK 编译目标锁 Java 21(LTS),不继承平台 release=25，且不受命令行 -Dmaven.compiler.release 覆盖 -->
         <maven.compiler.release>21</maven.compiler.release>
     </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <release>21</release>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 
     <dependencies>
         <dependency>
