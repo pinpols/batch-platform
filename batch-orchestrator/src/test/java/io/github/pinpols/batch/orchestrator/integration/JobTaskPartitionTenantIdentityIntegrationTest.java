@@ -2,12 +2,14 @@ package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
@@ -926,25 +928,21 @@ class JobTaskPartitionTenantIdentityIntegrationTest {
         }
     }
 
-    private void awaitLockWait(int backendPid, Future<String> operation) throws Exception {
+    private void awaitLockWait(int backendPid, Future<String> operation) {
         final String selectCoalesceSql = """
           select coalesce(wait_event_type = 'Lock', false)
             from pg_stat_activity
            where pid=?
           """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline && !operation.isDone()) {
-            Boolean waiting = jdbc.queryForObject(selectCoalesceSql, Boolean.class, backendPid);
-            if (Boolean.TRUE.equals(waiting)) {
-                return;
-            }
-            Thread.sleep(10);
-        }
+        await("database backend did not enter a lock wait")
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> operation.isDone()
+                        || Boolean.TRUE.equals(jdbc.queryForObject(selectCoalesceSql, Boolean.class, backendPid)));
         assertThat(operation.isDone())
                 .as("operation should block on the parent/child FK lock")
                 .isFalse();
-        throw new AssertionError("database backend did not enter a lock wait");
     }
 
     private long insertInstance(String ownerTenant) {

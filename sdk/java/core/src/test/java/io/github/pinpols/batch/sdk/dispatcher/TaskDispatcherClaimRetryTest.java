@@ -218,11 +218,9 @@ class TaskDispatcherClaimRetryTest {
         dispatcher.processInWorkerThread(msg());
         assertThat(dispatcher.isFatal()).isTrue();
 
-        // 第二条应被 onMessage drop(不进 executor)
-        dispatcher.onMessage(msg());
-
-        // 给线程池一点时间,确认确实没再被派单
-        Thread.sleep(50);
+        // 第二条应被 onMessage 同步拒收并返回 RETRY_LATER（不进 executor，不提交位点）
+        assertThat(dispatcher.onMessage(msg())).isEqualTo(TaskDispatcher.DispatchDecision.RETRY_LATER);
+        dispatcher.stop(Duration.ofSeconds(1));
         assertThat(executed).isFalse();
         // claim 仍只调过 1 次(第一条;onMessage drop 后不进 processCore)
         verify(http, times(1)).claim(anyLong(), anyString(), any());

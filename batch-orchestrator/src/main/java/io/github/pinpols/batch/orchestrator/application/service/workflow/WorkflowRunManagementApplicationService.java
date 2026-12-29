@@ -2,11 +2,14 @@ package io.github.pinpols.batch.orchestrator.application.service.workflow;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionStatus;
@@ -15,10 +18,10 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.enums.AlertSeverity;
+import io.github.pinpols.batch.common.enums.JobInstanceStatus;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeRunStatus;
@@ -33,11 +36,13 @@ import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.common.utils.Preconditions;
 import io.github.pinpols.batch.orchestrator.application.engine.WorkflowTerminalOutboxService;
 import io.github.pinpols.batch.orchestrator.application.service.governance.AlertEventService;
+import io.github.pinpols.batch.orchestrator.application.service.task.JobInstanceTerminalStatusApplicationService;
 import io.github.pinpols.batch.orchestrator.application.service.task.OrchestratorJobMappers;
 import io.github.pinpols.batch.orchestrator.application.service.task.WorkflowRunResumeProgressor;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowManagementResults.NodeAction;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowManagementResults.RunAction;
 import io.github.pinpols.batch.orchestrator.domain.command.AlertEmitCommand;
+import io.github.pinpols.batch.orchestrator.domain.command.JobInstanceTerminalStatusCommand;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobExecutionLogEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeRunEntity;
@@ -61,7 +66,6 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
  */
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class WorkflowRunManagementApplicationService {
 
     private static final Set<String> CANCELLABLE =
@@ -70,6 +74,10 @@ public class WorkflowRunManagementApplicationService {
     // ADR-044:仅 RUNNING 可暂停 DAG 推进;PAUSED 可恢复回 RUNNING。
     private static final Set<String> PAUSABLE = Set.of(WorkflowRunStatus.RUNNING.code());
     private static final Set<String> RESUMABLE = Set.of(WorkflowRunStatus.PAUSED.code());
+    private static final Set<String> NON_TERMINAL_NODE_STATUSES = Set.of(
+            WorkflowNodeRunStatus.READY.code(),
+            WorkflowNodeRunStatus.WAITING_DEPENDENCY.code(),
+            WorkflowNodeRunStatus.RUNNING.code());
 
     /** 恢复时同组唯一索引冲突的最大尝试次数（含首次）；保存点回滚后重选空槽。 */
     private static final int RESUME_SLOT_RETRY_MAX_ATTEMPTS = 3;
@@ -86,6 +94,62 @@ public class WorkflowRunManagementApplicationService {
     private final ObjectProvider<JobExecutionLogMapper> jobExecutionLogMapperProvider;
     private final ObjectProvider<AlertEventService> alertEventServiceProvider;
     private final WorkflowNodeTerminalFinalizer workflowNodeTerminalFinalizer;
+    private final ObjectProvider<JobInstanceTerminalStatusApplicationService> jobInstanceTerminalStatusProvider;
+
+    @Autowired
+    public WorkflowRunManagementApplicationService(
+            WorkflowRunMapper workflowRunMapper,
+            WorkflowDefinitionMapper workflowDefinitionMapper,
+            WorkflowNodeRunMapper workflowNodeRunMapper,
+            WorkflowTerminalOutboxService workflowTerminalOutboxService,
+            WorkflowDagService workflowDagService,
+            ObjectProvider<WorkflowNodeDispatchService> workflowNodeDispatchServiceProvider,
+            ObjectProvider<WorkflowRunResumeProgressor> resumeProgressorProvider,
+            OrchestratorJobMappers jobMappers,
+            ObjectProvider<JobExecutionLogMapper> jobExecutionLogMapperProvider,
+            ObjectProvider<AlertEventService> alertEventServiceProvider,
+            WorkflowNodeTerminalFinalizer workflowNodeTerminalFinalizer,
+            ObjectProvider<JobInstanceTerminalStatusApplicationService> jobInstanceTerminalStatusProvider) {
+        this.workflowRunMapper = workflowRunMapper;
+        this.workflowDefinitionMapper = workflowDefinitionMapper;
+        this.workflowNodeRunMapper = workflowNodeRunMapper;
+        this.workflowTerminalOutboxService = workflowTerminalOutboxService;
+        this.workflowDagService = workflowDagService;
+        this.workflowNodeDispatchServiceProvider = workflowNodeDispatchServiceProvider;
+        this.resumeProgressorProvider = resumeProgressorProvider;
+        this.jobMappers = jobMappers;
+        this.jobExecutionLogMapperProvider = jobExecutionLogMapperProvider;
+        this.alertEventServiceProvider = alertEventServiceProvider;
+        this.workflowNodeTerminalFinalizer = workflowNodeTerminalFinalizer;
+        this.jobInstanceTerminalStatusProvider = jobInstanceTerminalStatusProvider;
+    }
+
+    WorkflowRunManagementApplicationService(
+            WorkflowRunMapper workflowRunMapper,
+            WorkflowDefinitionMapper workflowDefinitionMapper,
+            WorkflowNodeRunMapper workflowNodeRunMapper,
+            WorkflowTerminalOutboxService workflowTerminalOutboxService,
+            WorkflowDagService workflowDagService,
+            ObjectProvider<WorkflowNodeDispatchService> workflowNodeDispatchServiceProvider,
+            ObjectProvider<WorkflowRunResumeProgressor> resumeProgressorProvider,
+            OrchestratorJobMappers jobMappers,
+            ObjectProvider<JobExecutionLogMapper> jobExecutionLogMapperProvider,
+            ObjectProvider<AlertEventService> alertEventServiceProvider,
+            WorkflowNodeTerminalFinalizer workflowNodeTerminalFinalizer) {
+        this(
+                workflowRunMapper,
+                workflowDefinitionMapper,
+                workflowNodeRunMapper,
+                workflowTerminalOutboxService,
+                workflowDagService,
+                workflowNodeDispatchServiceProvider,
+                resumeProgressorProvider,
+                jobMappers,
+                jobExecutionLogMapperProvider,
+                alertEventServiceProvider,
+                workflowNodeTerminalFinalizer,
+                null);
+    }
 
     @Transactional
     public RunAction cancel(String tenantId, Long id) {
@@ -361,8 +425,104 @@ public class WorkflowRunManagementApplicationService {
             throw BizException.of(
                     ResultCode.STATE_CONFLICT, "error.workflow.cancel_invalid_state", "<concurrent transition>");
         }
+        cascadeTerminateActiveChildren(run, finishedAt);
         workflowTerminalOutboxService.writeTerminalEvent(run, WorkflowRunStatus.TERMINATED.code(), finishedAt);
         return new RunAction(run.getId(), WorkflowRunStatus.TERMINATED.code());
+    }
+
+    private static final int MAX_CASCADE_CAS_ATTEMPTS = 3;
+
+    /** 级联收敛非终态节点运行及活跃子 JobInstance，避免释放同业务日槽位后旧运行遗留孤儿任务并发双写。 */
+    private void cascadeTerminateActiveChildren(WorkflowRunEntity run, Instant finishedAt) {
+        List<WorkflowNodeRunEntity> nodeRuns = workflowNodeRunMapper.selectByWorkflowRunId(run.getId());
+        Set<Long> childJobInstanceIds = new LinkedHashSet<>();
+        if (run.getRelatedJobInstanceId() != null) {
+            childJobInstanceIds.add(run.getRelatedJobInstanceId());
+        }
+        if (EmptyValues.isNotEmpty(nodeRuns)) {
+            for (WorkflowNodeRunEntity nodeRun : nodeRuns) {
+                if (nodeRun.getJobInstanceId() != null) {
+                    childJobInstanceIds.add(nodeRun.getJobInstanceId());
+                }
+                convergeNodeRunToFailed(run.getId(), nodeRun, finishedAt);
+            }
+        }
+        JobInstanceTerminalStatusApplicationService terminalService =
+                jobInstanceTerminalStatusProvider == null ? null : jobInstanceTerminalStatusProvider.getIfAvailable();
+        if (terminalService == null || jobMappers == null || jobMappers.jobInstanceMapper == null) {
+            return;
+        }
+        for (Long childJobInstanceId : childJobInstanceIds) {
+            convergeChildJobInstanceToTerminated(terminalService, run.getTenantId(), childJobInstanceId, finishedAt);
+        }
+    }
+
+    private void convergeNodeRunToFailed(Long workflowRunId, WorkflowNodeRunEntity initialNodeRun, Instant finishedAt) {
+        WorkflowNodeRunEntity current = initialNodeRun;
+        for (int attempt = 0; attempt < MAX_CASCADE_CAS_ATTEMPTS; attempt++) {
+            if (current == null || !NON_TERMINAL_NODE_STATUSES.contains(current.getNodeStatus())) {
+                return;
+            }
+            UpdateNodeRunStatusParam updateParam = UpdateNodeRunStatusParam.builder()
+                    .id(current.getId())
+                    .nodeStatus(WorkflowNodeRunStatus.FAILED.code())
+                    .expectedStatus(current.getNodeStatus())
+                    .finishedAt(finishedAt)
+                    .errorMessage("Workflow run terminated")
+                    .build();
+            int updated = workflowNodeRunMapper.updateStatus(updateParam);
+            if (updated > 0) {
+                return;
+            }
+            current = findNodeRunById(workflowRunId, current.getId());
+        }
+        if (current != null && NON_TERMINAL_NODE_STATUSES.contains(current.getNodeStatus())) {
+            throw BizException.of(
+                    ResultCode.STATE_CONFLICT, "error.workflow.cancel_invalid_state", current.getNodeStatus());
+        }
+    }
+
+    private WorkflowNodeRunEntity findNodeRunById(Long workflowRunId, Long nodeRunId) {
+        List<WorkflowNodeRunEntity> refreshed = workflowNodeRunMapper.selectByWorkflowRunId(workflowRunId);
+        if (EmptyValues.isEmpty(refreshed)) {
+            return null;
+        }
+        for (WorkflowNodeRunEntity candidate : refreshed) {
+            if (Objects.equals(candidate.getId(), nodeRunId)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private void convergeChildJobInstanceToTerminated(
+            JobInstanceTerminalStatusApplicationService terminalService,
+            String tenantId,
+            Long childJobInstanceId,
+            Instant finishedAt) {
+        JobInstanceEntity childInstance = null;
+        for (int attempt = 0; attempt < MAX_CASCADE_CAS_ATTEMPTS; attempt++) {
+            childInstance = jobMappers.jobInstanceMapper.selectById(tenantId, childJobInstanceId);
+            if (childInstance == null
+                    || JobInstanceStatus.terminalCodes().contains(childInstance.getInstanceStatus())) {
+                return;
+            }
+            JobInstanceTerminalStatusCommand terminateChildCommand = new JobInstanceTerminalStatusCommand(
+                    tenantId,
+                    childJobInstanceId,
+                    JobInstanceStatus.TERMINATED.code(),
+                    finishedAt,
+                    childInstance.getVersion());
+            int updated = terminalService.updateTerminalStatusAndReconcileChildren(terminateChildCommand);
+            if (updated > 0) {
+                return;
+            }
+        }
+        JobInstanceEntity latest = jobMappers.jobInstanceMapper.selectById(tenantId, childJobInstanceId);
+        if (latest != null && !JobInstanceStatus.terminalCodes().contains(latest.getInstanceStatus())) {
+            throw BizException.of(
+                    ResultCode.STATE_CONFLICT, "error.workflow.cancel_invalid_state", latest.getInstanceStatus());
+        }
     }
 
     /** 人工 skip 后沿可满足边推进，并持久化不会触发的分支。 */

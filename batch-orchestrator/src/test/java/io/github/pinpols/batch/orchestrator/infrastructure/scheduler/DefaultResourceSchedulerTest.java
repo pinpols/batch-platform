@@ -253,7 +253,7 @@ class DefaultResourceSchedulerTest {
     }
 
     @Test
-    @DisplayName("blocker reasonCode 含 _DEGRADED 后缀 → 决策 priority 降到 1 / band=LOW (fairness 沉到队尾)")
+    @DisplayName("blocker reasonCode 含 _DEGRADED 后缀 → 决策 priority 降到 9 / band=LOW (fairness 沉到队尾)")
     void shouldLowerPriorityToMinimum_whenBlockerDegraded() {
         when(workerSelector.select(any(), any(), any())).thenReturn(availableRoute());
         when(downstreamAdmissionGuard.check(any())).thenReturn(ResourceCheck.allow());
@@ -263,8 +263,38 @@ class DefaultResourceSchedulerTest {
 
         ResourceSchedulingDecision d = scheduler.schedule(req());
         assertThat(d.isDispatchable()).isFalse();
-        assertThat(d.getPriority()).isEqualTo(1);
+        assertThat(d.getPriority()).isEqualTo(9);
         assertThat(d.getPriorityBand()).isEqualTo("LOW");
+    }
+
+    @Test
+    @DisplayName("业务优先级 [1, 9] 数值越小优先级越高，同档内 P1 公平分高于 P3，P7 高于 P9")
+    void shouldScoreHigherUrgencyNumericPrioritiesAboveLowerOnes() {
+        when(workerSelector.select(any(), any(), any())).thenReturn(availableRoute());
+        when(downstreamAdmissionGuard.check(any())).thenReturn(ResourceCheck.allow());
+        when(dispatchAdmissionLimiter.check(any(), any())).thenReturn(ResourceCheck.allow());
+        when(concurrencyLimiter.check(any(), any()))
+                .thenReturn(ResourceCheck.waitForCapacity("CONCURRENCY_LIMIT", "busy"));
+
+        when(priorityScheduler.resolvePriority(any(), any())).thenReturn(1);
+        when(priorityScheduler.resolvePriorityBand(1)).thenReturn("HIGH");
+        long scoreP1 = scheduler.schedule(req()).getFairnessScore();
+
+        when(priorityScheduler.resolvePriority(any(), any())).thenReturn(3);
+        when(priorityScheduler.resolvePriorityBand(3)).thenReturn("HIGH");
+        long scoreP3 = scheduler.schedule(req()).getFairnessScore();
+
+        when(priorityScheduler.resolvePriority(any(), any())).thenReturn(7);
+        when(priorityScheduler.resolvePriorityBand(7)).thenReturn("LOW");
+        long scoreP7 = scheduler.schedule(req()).getFairnessScore();
+
+        when(priorityScheduler.resolvePriority(any(), any())).thenReturn(9);
+        when(priorityScheduler.resolvePriorityBand(9)).thenReturn("LOW");
+        long scoreP9 = scheduler.schedule(req()).getFairnessScore();
+
+        assertThat(scoreP1).isGreaterThan(scoreP3);
+        assertThat(scoreP3).isGreaterThan(scoreP7);
+        assertThat(scoreP7).isGreaterThan(scoreP9);
     }
 
     @Test

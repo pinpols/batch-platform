@@ -269,7 +269,9 @@ class ShellTaskExecutorTest {
             try {
                 Future<TaskResult> result = executorService.submit(
                         () -> executor.execute(ctxWithParams(Map.of("command", "/bin/sleep", "args", List.of("5")))));
-                Thread.sleep(150);
+                await().atMost(Duration.ofSeconds(3))
+                        .pollInterval(Duration.ofMillis(10))
+                        .until(() -> executor.isRunning("ti-1"));
                 executor.cancel("ti-1");
 
                 assertThat(result.get(3, TimeUnit.SECONDS).success()).isFalse();

@@ -2,6 +2,7 @@ package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -15,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -257,15 +259,14 @@ class OutboxReferenceIntegrityIntegrationTest extends AbstractIntegrationTest {
             )
             """;
 
-        long deadline = System.nanoTime() + timeout.toNanos();
-        while (System.nanoTime() < deadline) {
-            Boolean blocked = jdbcTemplate.queryForObject(selectExistsSql, Boolean.class);
-            if (Boolean.TRUE.equals(blocked)) {
-                return true;
-            }
-            Thread.sleep(25);
+        try {
+            await().atMost(timeout)
+                    .pollInterval(Duration.ofMillis(25))
+                    .until(() -> Boolean.TRUE.equals(jdbcTemplate.queryForObject(selectExistsSql, Boolean.class)));
+            return true;
+        } catch (ConditionTimeoutException timeoutException) {
+            return false;
         }
-        return false;
     }
 
     private static void awaitLatch(CountDownLatch latch) {

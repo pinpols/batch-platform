@@ -76,6 +76,15 @@ public class HttpExecutorProperties {
     private Set<String> allowedAuthTypes = Set.of("none", "basic", "bearer");
 
     /**
+     * 允许在 HTTP auth 中通过 {@code ${ENV_NAME}} 引用的环境变量名前缀白名单。
+     * 默认仅允许 {@code BATCH_HTTP_CRED_} 前缀，阻止读取平台内部密钥、数据库密码等进程环境变量。
+     */
+    private Set<String> allowedCredentialEnvPrefixes = Set.of("BATCH_HTTP_CRED_");
+
+    /** 允许在 HTTP auth 中通过 {@code ${ENV_NAME}} 引用的精确环境变量名白名单（默认空）。 */
+    private Set<String> allowedCredentialEnvKeys = Set.of();
+
+    /**
      * 是否在 glob 校验之后,把 host 解析为 IP 并拒绝内网 / 回环 / link-local / metadata 网段(SSRF 加固)。 默认 true:glob
      * 黑名单只能字面匹配,无法挡住 octal / decimal IP literal、IPv4-mapped IPv6 ({@code ::ffff:169.254.169.254})、DNS
      * rebinding 等绕过。

@@ -15,43 +15,67 @@
 # IMAGE_TAG 必须显式指定已验证的 sha-<full> 或正式版本标签。
 # 外部托管基础设施请改用 app.external.deploy.yml，且不要叠加根 docker-compose.yml。
 
+x-deploy-runtime-env: &deploy-runtime-env
+  # 生产/预发布部署覆盖层强制要求显式指定 SPRING_PROFILES_ACTIVE（禁止静默回落到 local 开发配置）。
+  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?Set SPRING_PROFILES_ACTIVE to prod or staging}
+
 services:
   console-api:
     build: !reset null
     image: ghcr.io/pinpols/console-api:${IMAGE_TAG:?Set IMAGE_TAG to a verified immutable image tag}
     pull_policy: always
+    environment:
+      <<: *deploy-runtime-env
+      BATCH_CONSOLE_JWT_SECRET: ${BATCH_CONSOLE_JWT_SECRET:?Set BATCH_CONSOLE_JWT_SECRET for production deployment}
+      BATCH_CONSOLE_COOKIE_SECURE: ${BATCH_CONSOLE_COOKIE_SECURE:-true}
+      BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_ENABLED: ${BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_ENABLED:-true}
+      BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED: ${BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED:-true}
 
   trigger:
     build: !reset null
     image: ghcr.io/pinpols/trigger:${IMAGE_TAG:?Set IMAGE_TAG to a verified immutable image tag}
     pull_policy: always
+    environment:
+      <<: *deploy-runtime-env
 
   orchestrator:
     build: !reset null
     image: ghcr.io/pinpols/orchestrator:${IMAGE_TAG:?Set IMAGE_TAG to a verified immutable image tag}
     pull_policy: always
+    environment:
+      <<: *deploy-runtime-env
 
   worker-import:
     build: !reset null
     image: ghcr.io/pinpols/worker-import:${IMAGE_TAG:?Set IMAGE_TAG to a verified immutable image tag}
     pull_policy: always
+    environment:
+      <<: *deploy-runtime-env
 
   worker-export:
     build: !reset null
     image: ghcr.io/pinpols/worker-export:${IMAGE_TAG:?Set IMAGE_TAG to a verified immutable image tag}
     pull_policy: always
+    environment:
+      <<: *deploy-runtime-env
 
   worker-process:
     build: !reset null
     image: ghcr.io/pinpols/worker-process:${IMAGE_TAG:?Set IMAGE_TAG to a verified immutable image tag}
     pull_policy: always
+    environment:
+      <<: *deploy-runtime-env
 
   worker-dispatch:
     build: !reset null
     image: ghcr.io/pinpols/worker-dispatch:${IMAGE_TAG:?Set IMAGE_TAG to a verified immutable image tag}
     pull_policy: always
-  # ADR-029 专用 atomic worker(原子任务);服务定义在 app.yml,这里只覆盖镜像
+    environment:
+      <<: *deploy-runtime-env
+  # ADR-029 专用 atomic worker(原子任务);服务定义在 app.yml,这里只覆盖镜像与部署 profile 约束
   worker-atomic:
     build: !reset null
     image: ghcr.io/pinpols/worker-atomic:${IMAGE_TAG:?Set IMAGE_TAG to a verified immutable image tag}
     pull_policy: always
+    environment:
+      <<: *deploy-runtime-env

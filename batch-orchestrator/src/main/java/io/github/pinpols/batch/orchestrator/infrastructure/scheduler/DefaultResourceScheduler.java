@@ -183,10 +183,10 @@ public class DefaultResourceScheduler implements ResourceScheduler {
             Integer priority,
             String priorityBand,
             ResourceCheck check) {
-        // V89 DEGRADE_PRIORITY: limiter 在 reasonCode 末尾打 _DEGRADED 标记，这里把决策 priority/band 降到最低，
-        // 让 enrichFairnessScore 给出最低分，WaitingPartitionDispatchScheduler 的 fairness 排序自然把它沉到队尾
+        // V89 DEGRADE_PRIORITY: limiter 在 reasonCode 末尾打 _DEGRADED 标记，这里把决策 priority/band 降到最低
+        // （业务口径 1-3 HIGH / 4-6 MEDIUM / 7-9 LOW，数值 9 为最低优先级），使 fairnessScore 沉到 WAITING 队尾。
         boolean degraded = check.reasonCode() != null && check.reasonCode().endsWith("_DEGRADED");
-        Integer effectivePriority = degraded ? 1 : priority;
+        Integer effectivePriority = degraded ? 9 : priority;
         String effectiveBand = degraded ? "LOW" : priorityBand;
         ResourceSchedulingDecision decision = new ResourceSchedulingDecision();
         decision.setAdmissionAction(check.failFast() ? ResourceAdmissionAction.REJECT : ResourceAdmissionAction.DEFER);
@@ -402,8 +402,10 @@ public class DefaultResourceScheduler implements ResourceScheduler {
                 + load.tenantActivePartitions()
                 + load.queueActiveJobs()
                 + load.queueActivePartitions();
+        // DefaultPriorityScheduler 约定 [1, 9] 越小优先级越高（1 最高、9 最低），
+        // 换算为 (10 - normalizedPriority) 使高优始终获得更高公平分。
         return bandWeight * 10_000L
-                + normalizedPriority * 1_000L
+                + (10 - normalizedPriority) * 1_000L
                 + weights.tenantWeight() * 100L
                 + weights.queueWeight() * 10L
                 - loadPenalty;

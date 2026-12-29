@@ -25,13 +25,16 @@ import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.orchestrator.application.engine.WorkflowTerminalOutboxService;
 import io.github.pinpols.batch.orchestrator.application.service.governance.AlertEventService;
+import io.github.pinpols.batch.orchestrator.application.service.task.JobInstanceTerminalStatusApplicationService;
 import io.github.pinpols.batch.orchestrator.application.service.task.OrchestratorJobMappers;
 import io.github.pinpols.batch.orchestrator.application.service.task.WorkflowRunResumeProgressor;
 import io.github.pinpols.batch.orchestrator.domain.command.AlertEmitCommand;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobExecutionLogEntity;
+import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeRunEntity;
 import io.github.pinpols.batch.orchestrator.domain.param.UpdateNodeRunStatusParam;
 import io.github.pinpols.batch.orchestrator.mapper.JobExecutionLogMapper;
+import io.github.pinpols.batch.orchestrator.mapper.JobInstanceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowDefinitionMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeRunMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
@@ -73,6 +76,199 @@ class WorkflowRunManagementApplicationServiceTest {
         assertThat(service.skipNode("tenant-A", 1L, "NODE", "operator-1", "manual review"))
                 .extracting(WorkflowManagementResults.NodeAction::nodeStatus)
                 .isEqualTo("SKIPPED");
+    }
+
+    @Test
+    @DisplayName("取消或终止工作流运行时级联结束活跃节点运行与子作业实例")
+    void shouldCascadeTerminateActiveNodeRunsAndChildJobInstances_whenCancellingWorkflowRun() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper workflowNodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        WorkflowTerminalOutboxService terminalOutbox = mock(WorkflowTerminalOutboxService.class);
+        JobInstanceMapper jobInstanceMapper = mock(JobInstanceMapper.class);
+        JobInstanceTerminalStatusApplicationService terminalStatusService =
+                mock(JobInstanceTerminalStatusApplicationService.class);
+        OrchestratorJobMappers jobMappers = new OrchestratorJobMappers(jobInstanceMapper, null, null, null, null);
+
+        WorkflowRunEntity run = new WorkflowRunEntity();
+        run.setId(10L);
+        run.setTenantId("tenant-A");
+        run.setRunStatus("RUNNING");
+        WorkflowNodeRunEntity runningNode = new WorkflowNodeRunEntity();
+        runningNode.setId(20L);
+        runningNode.setNodeCode("STEP_1");
+        runningNode.setNodeStatus("RUNNING");
+        runningNode.setJobInstanceId(30L);
+
+        JobInstanceEntity activeChild = new JobInstanceEntity();
+        activeChild.setId(30L);
+        activeChild.setTenantId("tenant-A");
+        activeChild.setInstanceStatus("RUNNING");
+        activeChild.setVersion(2L);
+
+        when(workflowRunMapper.selectById("tenant-A", 10L)).thenReturn(run);
+        when(workflowRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(workflowNodeRunMapper.selectByWorkflowRunId(10L)).thenReturn(List.of(runningNode));
+        when(workflowNodeRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(jobInstanceMapper.selectById("tenant-A", 30L)).thenReturn(activeChild);
+        when(terminalStatusService.updateTerminalStatusAndReconcileChildren(ArgumentMatchers.any()))
+                .thenReturn(1);
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                mock(WorkflowDefinitionMapper.class),
+                workflowNodeRunMapper,
+                terminalOutbox,
+                mock(WorkflowDagService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowRunResumeProgressor.class),
+                jobMappers,
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class),
+                new StaticListableBeanFactory(Map.of("terminalStatusService", terminalStatusService))
+                        .getBeanProvider(JobInstanceTerminalStatusApplicationService.class));
+
+        WorkflowManagementResults.RunAction action = service.cancel("tenant-A", 10L);
+
+        assertThat(action.status()).isEqualTo("TERMINATED");
+        verify(workflowNodeRunMapper)
+                .updateStatus(ArgumentMatchers.argThat(
+                        p -> p != null && Long.valueOf(20L).equals(p.getId()) && "FAILED".equals(p.getNodeStatus())));
+        verify(terminalStatusService)
+                .updateTerminalStatusAndReconcileChildren(ArgumentMatchers.argThat(cmd -> cmd != null
+                        && Long.valueOf(30L).equals(cmd.id())
+                        && "TERMINATED".equals(cmd.terminalInstanceStatus())
+                        && Long.valueOf(2L).equals(cmd.expectedVersion())));
+        verify(terminalOutbox)
+                .writeTerminalEvent(
+                        ArgumentMatchers.eq(run), ArgumentMatchers.eq("TERMINATED"), ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("级联终止遇到子作业并发版本冲突时重读最新版本重试并收敛")
+    void shouldRetryCascadeTerminateWithLatestVersion_whenChildJobInstanceAdvancesConcurrently() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper workflowNodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        WorkflowTerminalOutboxService terminalOutbox = mock(WorkflowTerminalOutboxService.class);
+        JobInstanceMapper jobInstanceMapper = mock(JobInstanceMapper.class);
+        JobInstanceTerminalStatusApplicationService terminalStatusService =
+                mock(JobInstanceTerminalStatusApplicationService.class);
+        OrchestratorJobMappers jobMappers = new OrchestratorJobMappers(jobInstanceMapper, null, null, null, null);
+
+        WorkflowRunEntity run = new WorkflowRunEntity();
+        run.setId(11L);
+        run.setTenantId("tenant-A");
+        run.setRunStatus("RUNNING");
+        WorkflowNodeRunEntity runningNode = new WorkflowNodeRunEntity();
+        runningNode.setId(21L);
+        runningNode.setNodeCode("STEP_1");
+        runningNode.setNodeStatus("RUNNING");
+        runningNode.setJobInstanceId(31L);
+
+        JobInstanceEntity pausedV7 = new JobInstanceEntity();
+        pausedV7.setId(31L);
+        pausedV7.setTenantId("tenant-A");
+        pausedV7.setInstanceStatus("PAUSED");
+        pausedV7.setVersion(7L);
+
+        JobInstanceEntity resumedRunningV8 = new JobInstanceEntity();
+        resumedRunningV8.setId(31L);
+        resumedRunningV8.setTenantId("tenant-A");
+        resumedRunningV8.setInstanceStatus("RUNNING");
+        resumedRunningV8.setVersion(8L);
+
+        when(workflowRunMapper.selectById("tenant-A", 11L)).thenReturn(run);
+        when(workflowRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(workflowNodeRunMapper.selectByWorkflowRunId(11L)).thenReturn(List.of(runningNode));
+        when(workflowNodeRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(jobInstanceMapper.selectById("tenant-A", 31L)).thenReturn(pausedV7, resumedRunningV8);
+        when(terminalStatusService.updateTerminalStatusAndReconcileChildren(ArgumentMatchers.argThat(
+                        cmd -> cmd != null && Long.valueOf(7L).equals(cmd.expectedVersion()))))
+                .thenReturn(0);
+        when(terminalStatusService.updateTerminalStatusAndReconcileChildren(ArgumentMatchers.argThat(
+                        cmd -> cmd != null && Long.valueOf(8L).equals(cmd.expectedVersion()))))
+                .thenReturn(1);
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                mock(WorkflowDefinitionMapper.class),
+                workflowNodeRunMapper,
+                terminalOutbox,
+                mock(WorkflowDagService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowRunResumeProgressor.class),
+                jobMappers,
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class),
+                new StaticListableBeanFactory(Map.of("terminalStatusService", terminalStatusService))
+                        .getBeanProvider(JobInstanceTerminalStatusApplicationService.class));
+
+        WorkflowManagementResults.RunAction action = service.cancel("tenant-A", 11L);
+
+        assertThat(action.status()).isEqualTo("TERMINATED");
+        verify(terminalStatusService)
+                .updateTerminalStatusAndReconcileChildren(ArgumentMatchers.argThat(
+                        cmd -> cmd != null && Long.valueOf(8L).equals(cmd.expectedVersion())));
+        verify(terminalOutbox)
+                .writeTerminalEvent(
+                        ArgumentMatchers.eq(run), ArgumentMatchers.eq("TERMINATED"), ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("级联终止在子作业持续并发冲突未能收敛时抛出状态冲突并阻断终态事件")
+    void shouldFailAndNotEmitTerminalEvent_whenChildJobInstanceRemainsActiveAfterCasRetries() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper workflowNodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        WorkflowTerminalOutboxService terminalOutbox = mock(WorkflowTerminalOutboxService.class);
+        JobInstanceMapper jobInstanceMapper = mock(JobInstanceMapper.class);
+        JobInstanceTerminalStatusApplicationService terminalStatusService =
+                mock(JobInstanceTerminalStatusApplicationService.class);
+        OrchestratorJobMappers jobMappers = new OrchestratorJobMappers(jobInstanceMapper, null, null, null, null);
+
+        WorkflowRunEntity run = new WorkflowRunEntity();
+        run.setId(12L);
+        run.setTenantId("tenant-A");
+        run.setRunStatus("RUNNING");
+        WorkflowNodeRunEntity runningNode = new WorkflowNodeRunEntity();
+        runningNode.setId(22L);
+        runningNode.setNodeCode("STEP_1");
+        runningNode.setNodeStatus("RUNNING");
+        runningNode.setJobInstanceId(32L);
+
+        JobInstanceEntity stillRunning = new JobInstanceEntity();
+        stillRunning.setId(32L);
+        stillRunning.setTenantId("tenant-A");
+        stillRunning.setInstanceStatus("RUNNING");
+        stillRunning.setVersion(9L);
+
+        when(workflowRunMapper.selectById("tenant-A", 12L)).thenReturn(run);
+        when(workflowRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(workflowNodeRunMapper.selectByWorkflowRunId(12L)).thenReturn(List.of(runningNode));
+        when(workflowNodeRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(jobInstanceMapper.selectById("tenant-A", 32L)).thenReturn(stillRunning);
+        when(terminalStatusService.updateTerminalStatusAndReconcileChildren(ArgumentMatchers.any()))
+                .thenReturn(0);
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                mock(WorkflowDefinitionMapper.class),
+                workflowNodeRunMapper,
+                terminalOutbox,
+                mock(WorkflowDagService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowRunResumeProgressor.class),
+                jobMappers,
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class),
+                new StaticListableBeanFactory(Map.of("terminalStatusService", terminalStatusService))
+                        .getBeanProvider(JobInstanceTerminalStatusApplicationService.class));
+
+        assertThatThrownBy(() -> service.cancel("tenant-A", 12L))
+                .isInstanceOf(BizException.class)
+                .satisfies(error -> assertThat(((BizException) error).getCode()).isEqualTo(ResultCode.STATE_CONFLICT));
+        verifyNoInteractions(terminalOutbox);
     }
 
     @Test

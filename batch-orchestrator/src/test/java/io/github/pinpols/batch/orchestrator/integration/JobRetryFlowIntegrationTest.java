@@ -1,11 +1,13 @@
 package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -512,21 +515,15 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
      * 幂等忽略”，把认领未成功误报成“重试计划没落库”。
      */
     private JobTaskEntity claimUntilRunning(JobTaskEntity task, String workerCode) {
-        JobTaskEntity claimed = null;
-        for (int attempt = 1; attempt <= CLAIM_MAX_ATTEMPTS; attempt++) {
-            claimed = taskAssignmentService.assignWorker(TENANT, task.getId(), workerCode);
-            if (claimed != null && TaskStatus.RUNNING.code().equals(claimed.getTaskStatus())) {
-                return claimed;
-            }
-            if (attempt < CLAIM_MAX_ATTEMPTS) {
-                try {
-                    Thread.sleep(CLAIM_RETRY_INTERVAL_MILLIS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
-        }
+        AtomicReference<JobTaskEntity> claimedRef = new AtomicReference<>();
+        await().atMost(Duration.ofMillis(CLAIM_MAX_ATTEMPTS * CLAIM_RETRY_INTERVAL_MILLIS + 1_000L))
+                .pollInterval(Duration.ofMillis(CLAIM_RETRY_INTERVAL_MILLIS))
+                .until(() -> {
+                    JobTaskEntity claimed = taskAssignmentService.assignWorker(TENANT, task.getId(), workerCode);
+                    claimedRef.set(claimed);
+                    return claimed != null && TaskStatus.RUNNING.code().equals(claimed.getTaskStatus());
+                });
+        JobTaskEntity claimed = claimedRef.get();
         assertThat(claimed)
                 .as("claim must leave the task RUNNING before an outcome report is applied")
                 .isNotNull()
@@ -562,17 +559,17 @@ class JobRetryFlowIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private void awaitBlockedBy(int blockerPid, int waiterCount) throws Exception {
+    private void awaitBlockedBy(int blockerPid, int waiterCount) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
-            if (waiting != null && waiting >= waiterCount) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Batch-day settlement did not reach its advisory-lock barrier");
+        await("Batch-day settlement did not reach its advisory-lock barrier")
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
+                    return waiting != null && waiting >= waiterCount;
+                });
     }
 }

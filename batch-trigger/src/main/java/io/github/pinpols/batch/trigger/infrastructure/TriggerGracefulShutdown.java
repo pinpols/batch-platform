@@ -114,22 +114,40 @@ public class TriggerGracefulShutdown
         return BatchLifecyclePhases.FIRST_TO_STOP_RELAY;
     }
 
+    private final Object drainLock = new Object();
+
     public void startDraining(String source) throws SchedulerException {
-        if (drainState.startDraining(source)) {
-            publishReadiness(ReadinessState.REFUSING_TRAFFIC);
-            log.info("Trigger graceful shutdown — switching scheduler to standby, source={}", source);
-            scheduler.standby();
+        synchronized (drainLock) {
+            if (drainState.startDraining(source)) {
+                publishReadiness(ReadinessState.REFUSING_TRAFFIC);
+                log.info("Trigger graceful shutdown — switching scheduler to standby, source={}", source);
+                try {
+                    scheduler.standby();
+                } catch (SchedulerException | RuntimeException ex) {
+                    drainState.stopDraining(source + "-rollback");
+                    publishReadiness(ReadinessState.ACCEPTING_TRAFFIC);
+                    throw ex;
+                }
+            }
         }
     }
 
     public void stopDraining(String source) throws SchedulerException {
-        if (scheduler.isShutdown()) {
-            return;
-        }
-        if (drainState.stopDraining(source)) {
-            log.info("Trigger drain cancelled — restarting scheduler, source={}", source);
-            scheduler.start();
-            publishReadiness(ReadinessState.ACCEPTING_TRAFFIC);
+        synchronized (drainLock) {
+            if (scheduler.isShutdown()) {
+                return;
+            }
+            if (drainState.stopDraining(source)) {
+                log.info("Trigger drain cancelled — restarting scheduler, source={}", source);
+                try {
+                    scheduler.start();
+                } catch (SchedulerException | RuntimeException ex) {
+                    drainState.startDraining(source + "-rollback");
+                    publishReadiness(ReadinessState.REFUSING_TRAFFIC);
+                    throw ex;
+                }
+                publishReadiness(ReadinessState.ACCEPTING_TRAFFIC);
+            }
         }
     }
 

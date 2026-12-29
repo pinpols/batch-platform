@@ -292,10 +292,8 @@ class SpringAiDiagnosisRankingAdapterTest {
             assertThat(outcome.result()).isEmpty();
             releaseBuild.countDown();
             assertThat(workerDone.await(2, TimeUnit.SECONDS)).isTrue();
-            // 给后台线程短暂时间走完 CAS 分支
-            Thread.sleep(50L);
-            assertThat(remoteCalls.get()).isZero();
         }
+        assertThat(remoteCalls.get()).isZero();
     }
 
     @Test

@@ -7,7 +7,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -49,6 +48,7 @@ import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
+import io.github.pinpols.batch.common.dto.EffectiveTaskConfig;
 import io.github.pinpols.batch.common.dto.LaunchEnvelope;
 import io.github.pinpols.batch.common.dto.LaunchRequest;
 import io.github.pinpols.batch.common.enums.TriggerType;
@@ -63,6 +63,8 @@ import io.github.pinpols.batch.e2e.support.E2eBusinessSchema;
 import io.github.pinpols.batch.e2e.support.E2eScenarioFixture;
 import io.github.pinpols.batch.e2e.support.E2eScenarioFixture.LaunchSeed;
 import io.github.pinpols.batch.e2e.support.E2eTestSql;
+import io.github.pinpols.batch.orchestrator.application.service.task.TaskControlPayloads.TaskClaimCommand;
+import io.github.pinpols.batch.orchestrator.application.service.task.TaskControllerApplicationService;
 import io.github.pinpols.batch.orchestrator.application.service.task.TaskOutcomeService;
 import io.github.pinpols.batch.orchestrator.config.OrchestratorKafkaConsumerConfiguration;
 import io.github.pinpols.batch.orchestrator.domain.command.TaskOutcomeCommand;
@@ -167,6 +169,8 @@ class TriggerAsyncLaunchFullChainE2eIT extends AbstractIntegrationTest {
 
     private final KafkaListenerEndpointRegistry kafkaListenerEndpointRegistry;
 
+    private final TaskControllerApplicationService taskControllerApplicationService;
+
     private final TaskOutcomeService taskOutcomeService;
 
     private final TriggerLaunchConsumer triggerLaunchConsumer;
@@ -178,12 +182,14 @@ class TriggerAsyncLaunchFullChainE2eIT extends AbstractIntegrationTest {
             MeterRegistry meterRegistry,
             BatchKafkaTopicNamespace topicNamespace,
             KafkaListenerEndpointRegistry kafkaListenerEndpointRegistry,
+            TaskControllerApplicationService taskControllerApplicationService,
             TaskOutcomeService taskOutcomeService,
             TriggerLaunchConsumer triggerLaunchConsumer,
             @Qualifier("importBusinessDataSource") DataSource importBusinessDataSource) {
         this.meterRegistry = meterRegistry;
         this.topicNamespace = topicNamespace;
         this.kafkaListenerEndpointRegistry = kafkaListenerEndpointRegistry;
+        this.taskControllerApplicationService = taskControllerApplicationService;
         this.taskOutcomeService = taskOutcomeService;
         this.triggerLaunchConsumer = triggerLaunchConsumer;
         this.importBusinessDataSource = importBusinessDataSource;
@@ -423,11 +429,11 @@ class TriggerAsyncLaunchFullChainE2eIT extends AbstractIntegrationTest {
                     jdbcTemplate.queryForObject(selectCountSql2, Integer.class, TENANT, workflowRunId);
             assertThat(selectedTriggerOutboxEventCount).isEqualTo(1);
 
-            reportSuccessfulTask(jobAInstanceId);
+            reportSuccessfulTask(jobAInstanceId, seed.workerACode());
             String selectedRunStatus =
                     jdbcTemplate.queryForObject(selectRunStatusSql, String.class, TENANT, workflowRunId);
             assertThat(selectedRunStatus).isEqualTo("RUNNING");
-            reportSuccessfulTask(jobBInstanceId);
+            reportSuccessfulTask(jobBInstanceId, seed.workerBCode());
             String selectedRunStatusRead2 =
                     jdbcTemplate.queryForObject(selectRunStatusSql, String.class, TENANT, workflowRunId);
             assertThat(selectedRunStatusRead2).isEqualTo("SUCCESS");
@@ -476,8 +482,10 @@ class TriggerAsyncLaunchFullChainE2eIT extends AbstractIntegrationTest {
         LaunchSeed second = E2eScenarioFixture.prepareLaunchWithoutPreSeededWorker(
                 jdbcTemplate, TENANT, "GENERAL", "E2E_WG_B_" + suffix, TriggerType.API);
         jdbcTemplate.update(deleteTriggerRequestSql, TENANT, first.requestId(), second.requestId());
-        insertWorker("E2E_WORKER_A_" + suffix, "E2E_WG_A_" + suffix);
-        insertWorker("E2E_WORKER_B_" + suffix, "E2E_WG_B_" + suffix);
+        String workerACode = "E2E_WORKER_A_" + suffix;
+        String workerBCode = "E2E_WORKER_B_" + suffix;
+        insertWorker(workerACode, "E2E_WG_A_" + suffix);
+        insertWorker(workerBCode, "E2E_WG_B_" + suffix);
 
         String workflowCode = "E2E_COMPOSITE_" + suffix;
         Long workflowDefinitionId = jdbcTemplate.queryForObject(
@@ -504,7 +512,7 @@ class TriggerAsyncLaunchFullChainE2eIT extends AbstractIntegrationTest {
                 workflowDefinitionId,
                 TENANT,
                 workflowDefinitionId);
-        return new CompositeSeed(workflowCode, workflowDefinitionId);
+        return new CompositeSeed(workflowCode, workflowDefinitionId, workerACode, workerBCode);
     }
 
     private void insertWorker(String workerCode, String workerGroup) {
@@ -517,25 +525,26 @@ class TriggerAsyncLaunchFullChainE2eIT extends AbstractIntegrationTest {
         jdbcTemplate.update(insertWorkerRegistrySql, TENANT, workerCode, workerGroup);
     }
 
-    private void reportSuccessfulTask(Long jobInstanceId) {
+    private void reportSuccessfulTask(Long jobInstanceId, String workerCode) {
         final String selectIdSql = """
         select id from batch.job_task where tenant_id = ? and job_instance_id = ? order by id limit 1
     """;
-        final String updateJobTaskSql = """
-        update batch.job_task set task_status = 'RUNNING', started_at = ? where id = ?
-    """;
 
         Long taskId = jdbcTemplate.queryForObject(selectIdSql, Long.class, TENANT, jobInstanceId);
-        jdbcTemplate.update(updateJobTaskSql, Timestamp.from(BatchDateTimeSupport.utcNow()), taskId);
+        EffectiveTaskConfig claimed =
+                taskControllerApplicationService.claim(taskId, new TaskClaimCommand(TENANT, workerCode, null));
         taskOutcomeService.applyTaskOutcome(TaskOutcomeCommand.builder()
                 .tenantId(TENANT)
                 .taskId(taskId)
+                .workerId(workerCode)
+                .partitionInvocationId(claimed.partitionInvocationId())
                 .success(true)
                 .resultSummary("{}")
                 .build());
     }
 
-    private record CompositeSeed(String workflowCode, Long workflowDefinitionId) {}
+    private record CompositeSeed(
+            String workflowCode, Long workflowDefinitionId, String workerACode, String workerBCode) {}
 
     @ParameterizedTest
     @EnumSource(

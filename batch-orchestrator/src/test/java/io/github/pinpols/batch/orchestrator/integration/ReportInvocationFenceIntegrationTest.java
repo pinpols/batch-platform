@@ -2,13 +2,17 @@ package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
+import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -342,21 +346,21 @@ class ReportInvocationFenceIntegrationTest extends AbstractIntegrationTest {
 
     /** 复刻 lifecycle 测试的 CAS 抖动重试:延长重试 + 每拍刷新 worker 可见性,直至 task RUNNING。 */
     private JobTaskEntity assignWorkerWithRetry(Long taskId, String workerCode) {
-        long deadline = System.currentTimeMillis() + 20_000L;
-        JobTaskEntity claimed = null;
-        while (System.currentTimeMillis() < deadline) {
-            LaunchIntegrationFixture.refreshAssignableWorkersForTenant(jdbcTemplate, TENANT);
-            claimed = taskAssignmentService.assignWorker(TENANT, taskId, workerCode);
-            if (claimed != null && TaskStatus.RUNNING.code().equals(claimed.getTaskStatus())) {
-                return claimed;
-            }
-            try {
-                Thread.sleep(50L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
+        AtomicReference<JobTaskEntity> claimedRef = new AtomicReference<>();
+        try {
+            await().atMost(Duration.ofSeconds(20))
+                    .pollInterval(Duration.ofMillis(50))
+                    .until(() -> {
+                        LaunchIntegrationFixture.refreshAssignableWorkersForTenant(jdbcTemplate, TENANT);
+                        JobTaskEntity claimed = taskAssignmentService.assignWorker(TENANT, taskId, workerCode);
+                        claimedRef.set(claimed);
+                        return claimed != null && TaskStatus.RUNNING.code().equals(claimed.getTaskStatus());
+                    });
+            return claimedRef.get();
+        } catch (ConditionTimeoutException ignored) {
+            // 落入下方完整诊断快照输出
         }
+        JobTaskEntity claimed = claimedRef.get();
         JobTaskEntity latest = jobTaskMapper.selectById(TENANT, taskId);
         JobPartitionEntity latestPartition = latest == null || latest.getJobPartitionId() == null
                 ? null

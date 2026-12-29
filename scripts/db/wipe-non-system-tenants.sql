@@ -123,6 +123,11 @@ DELETE FROM batch.file_record               WHERE tenant_id IN (SELECT tenant_id
 DELETE FROM batch.file_channel_health       WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 
 -- ── 触发 / 批次日 / 配额状态 / 快照 ──────────────────────────────────
+DELETE FROM batch.trigger_launch_recovery       WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.readiness_wait                WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.batch_day_catchup_operation   WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.scheduled_occurrence_fire     WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.scheduled_occurrence          WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.job_dependency_waiting_launch WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.workflow_launch_wait          WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.batch_day_waiting_launch     WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
@@ -131,22 +136,39 @@ DELETE FROM batch.batch_day_instance        WHERE tenant_id IN (SELECT tenant_id
 DELETE FROM batch.quota_runtime_state       WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.tenant_scheduler_snapshot WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 
--- ── 日志 / 通知 / 告警 ────────────────────────────────────────────────
+-- ── 日志 / 通知 / 告警 / 归档 / AI ─────────────────────────────────────
+DELETE FROM batch.alert_notification_receipt WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.alert_event               WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.notification_delivery_log WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.job_execution_log         WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.console_ai_diagnosis_feedback WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_ai_attachment     WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_ai_turn           WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_ai_conversation_share WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_ai_conversation   WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_ai_monthly_usage  WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_ai_object_cleanup WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.console_ai_audit_log          WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.webhook_delivery_log      WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 -- 回执删除在两个接收方表清理之后执行（V328 的 NO ACTION 引用）。
 DELETE FROM batch.console_push_job_delivery WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.workflow_terminal_notification_receipt WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM archive.webhook_delivery_log_archive      WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM archive.notification_delivery_log_archive WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM archive.console_push_job_delivery_archive WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM archive.workflow_terminal_notification_receipt_archive WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.config_cache_invalidation_outbox WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.config_sync_target_receipt WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.config_change_log         WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.config_sync_log           WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.config_approval           WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.config_release            WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 
 -- ── Workflow 配置(edge / node 无 tenant_id,走 workflow_definition 子查询) ──
+DELETE FROM batch.workflow_single_job_promotion_log WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.workflow_monitoring_policy WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.workflow_definition_version
+ WHERE workflow_definition_id IN (SELECT id FROM batch.workflow_definition WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants));
 DELETE FROM batch.workflow_edge
  WHERE workflow_definition_id IN (SELECT id FROM batch.workflow_definition WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants));
 DELETE FROM batch.workflow_node
@@ -156,6 +178,7 @@ DELETE FROM batch.workflow_definition       WHERE tenant_id IN (SELECT tenant_id
 -- ── Pipeline 配置 ──────────────────────────────────────────────────────
 
 -- ── Job 定义 ──────────────────────────────────────────────────────────
+DELETE FROM batch.job_definition_version    WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.job_definition            WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 
 -- ── 资源 / 日历 / 窗口 / 配额策略 ───────────────────────────────────
@@ -176,6 +199,7 @@ DELETE FROM batch.notification_channel      WHERE tenant_id IN (SELECT tenant_id
 DELETE FROM batch.webhook_subscription      WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 
 -- ── 文件通道 / 模板 / 归档策略 ────────────────────────────────────────
+DELETE FROM batch.import_ingress_ownership_binding WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.file_channel_config       WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.file_template_config      WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.archive_policy            WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
@@ -184,6 +208,11 @@ DELETE FROM batch.archive_policy            WHERE tenant_id IN (SELECT tenant_id
 DELETE FROM batch.secret_version            WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.worker_registry           WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.api_key                   WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_user_trusted_device WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_user_recovery_code  WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_user_totp           WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_user_passkey        WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
+DELETE FROM batch.console_external_identity   WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.console_user_account      WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.system_parameter          WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.tenant                    WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);

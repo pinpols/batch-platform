@@ -612,7 +612,7 @@ public class DefaultConsoleConfigApplicationService implements ConsoleConfigAppl
         Integer versionNo = entity.getVersionNo();
         String confirmationStatus = applyConfirmationStatus(entity.getConfigStatus());
         String grayScope = jsonResponse(entity.getGrayScope());
-        String configPayload = jsonResponse(entity.getConfigPayload());
+        String configPayload = safeMaskSensitiveJson(jsonResponse(entity.getConfigPayload()));
         Instant effectiveFromAt = entity.getEffectiveFromAt();
         Instant effectiveToAt = entity.getEffectiveToAt();
         Instant publishedAt = entity.getPublishedAt();
@@ -660,6 +660,20 @@ public class DefaultConsoleConfigApplicationService implements ConsoleConfigAppl
     /** JSON 字符串由 Jackson 负责传输转义；HTML 转义会把引号改成实体并破坏客户端解析。 */
     private static String jsonResponse(String value) {
         return EmptyValues.hasText(value) ? value : EMPTY_JSON_OBJECT;
+    }
+
+    private static final String REDACTED_MALFORMED_JSON = "{\"redacted\":true,\"reason\":\"malformed_json\"}";
+
+    /** 历史坏 JSON 无法按结构脱敏时隐藏原文返回脱敏占位，避免疑似凭据明文泄露。 */
+    private static String safeMaskSensitiveJson(String raw) {
+        if (!EmptyValues.hasText(raw)) {
+            return raw;
+        }
+        try {
+            return SecretMasking.maskSensitiveJson(raw);
+        } catch (IllegalArgumentException ignored) {
+            return REDACTED_MALFORMED_JSON;
+        }
     }
 
     private ConsoleSecretVersionResponse toSecretVersionResponse(SecretVersionEntity entity) {
@@ -757,10 +771,15 @@ public class DefaultConsoleConfigApplicationService implements ConsoleConfigAppl
         String resolved = tenantGuard.resolveTenant(tenantId);
         ConfigReleaseEntity a = loadRelease(resolved, releaseIdA);
         ConfigReleaseEntity b = loadRelease(resolved, releaseIdB);
-        // JSON payload diff:容忍历史坏 JSON,坏数据按 null 比较(否则穿透 500)。
+        // JSON payload diff:容忍历史坏 JSON,坏数据按 null 比较(否则穿透 500)；
+        // 比较基于原始值以感知密钥轮换，响应返回前做敏感字段脱敏避免明文凭据外泄。
         Object payloadA = safeParseJson(a.getConfigPayload());
         Object payloadB = safeParseJson(b.getConfigPayload());
         boolean payloadChanged = !Objects.equals(payloadA, payloadB);
+        Object maskedPayloadA =
+                payloadChanged && payloadA != null ? safeParseJson(safeMaskSensitiveJson(a.getConfigPayload())) : null;
+        Object maskedPayloadB =
+                payloadChanged && payloadB != null ? safeParseJson(safeMaskSensitiveJson(b.getConfigPayload())) : null;
         // 灰度范围差异
         Object grayA = safeParseJson(a.getGrayScope());
         Object grayB = safeParseJson(b.getGrayScope());
@@ -769,13 +788,7 @@ public class DefaultConsoleConfigApplicationService implements ConsoleConfigAppl
         ConsoleConfigReleaseResponse releaseB = toConfigReleaseResponse(b);
         boolean statusChanged = !Objects.equals(a.getConfigStatus(), b.getConfigStatus());
         return new ConfigReleaseDiffResponse(
-                releaseA,
-                releaseB,
-                payloadChanged,
-                payloadChanged ? payloadA : null,
-                payloadChanged ? payloadB : null,
-                grayChanged,
-                statusChanged);
+                releaseA, releaseB, payloadChanged, maskedPayloadA, maskedPayloadB, grayChanged, statusChanged);
     }
 
     private ConsoleConfigChangeLogResponse toConfigChangeLogResponse(ConfigChangeLogEntity entity) {
@@ -790,7 +803,7 @@ public class DefaultConsoleConfigApplicationService implements ConsoleConfigAppl
         String operatorId = ConsoleTextSanitizer.safeDisplay(entity.getOperatorId());
         String traceId = ConsoleTextSanitizer.safeDisplay(entity.getTraceId());
         String rawChangeSummary = entity.getChangeSummary();
-        String maskedChangeSummary = SecretMasking.maskSensitiveJson(rawChangeSummary);
+        String maskedChangeSummary = safeMaskSensitiveJson(rawChangeSummary);
         String safeChangeSummary = ConsoleTextSanitizer.safeDisplay(maskedChangeSummary);
         Instant createdAt = entity.getCreatedAt();
         return ConsoleConfigChangeLogResponse.builder()

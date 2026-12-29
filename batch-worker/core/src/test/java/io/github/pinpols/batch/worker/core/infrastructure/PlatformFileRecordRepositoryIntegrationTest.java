@@ -3,6 +3,7 @@ package io.github.pinpols.batch.worker.core.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -422,20 +424,18 @@ class PlatformFileRecordRepositoryIntegrationTest {
         return new ConcurrentFileRegistration(historicalId, firstId, secondId, versions);
     }
 
-    private static void awaitGenerationLockWait() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    private static void awaitGenerationLockWait() {
         String waitingTransactionSql = """
         select count(*) from pg_stat_activity
         where application_name = 'file-generation-contender' and wait_event_type = 'Lock'
         """;
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(waitingTransactionSql, Integer.class);
-            if (waiting != null && waiting > 0) {
-                return;
-            }
-            Thread.sleep(20);
-        }
-        throw new AssertionError("generation contender did not wait for a database lock");
+        await("generation contender did not wait for a database lock")
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(20))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(waitingTransactionSql, Integer.class);
+                    return waiting != null && waiting > 0;
+                });
     }
 
     private record ConcurrentFileRegistration(Long historicalId, Long firstId, Long secondId, List<String> versions) {}

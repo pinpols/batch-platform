@@ -112,13 +112,21 @@ public final class EncodingUtils {
         }
         PushbackInputStream pb = in instanceof PushbackInputStream p ? p : new PushbackInputStream(in, 3);
         byte[] prefix = new byte[3];
-        int read = pb.read(prefix);
-        if (read <= 0) {
+        int totalRead = 0;
+        while (totalRead < prefix.length) {
+            int n = pb.read(prefix, totalRead, prefix.length - totalRead);
+            if (n < 0) {
+                break;
+            }
+            totalRead += n;
+        }
+        if (totalRead <= 0) {
             return pb;
         }
-        boolean isBom = read == 3 && prefix[0] == UTF8_BOM[0] && prefix[1] == UTF8_BOM[1] && prefix[2] == UTF8_BOM[2];
+        boolean isBom =
+                totalRead == 3 && prefix[0] == UTF8_BOM[0] && prefix[1] == UTF8_BOM[1] && prefix[2] == UTF8_BOM[2];
         if (!isBom) {
-            pb.unread(prefix, 0, read);
+            pb.unread(prefix, 0, totalRead);
         }
         return pb;
     }

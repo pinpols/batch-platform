@@ -34,7 +34,7 @@ class ConsolePlatformOverviewServiceTest {
         when(cacheService.getOrLoad(any(), any(), eq(ConsolePlatformOverviewResponse.class), any()))
                 .thenAnswer(inv -> ((Supplier<?>) inv.getArgument(3)).get());
 
-        when(tenantMapper.selectByQuery(eq(null), eq(null), any()))
+        when(tenantMapper.selectByQuery(eq(null), eq(null), any(), any()))
                 .thenReturn(List.of(
                         new TenantRow(1L, "system", "System", "ACTIVE", null, "sys", null, null),
                         new TenantRow(2L, "ta", "租户 A", "ACTIVE", null, "admin", null, null),

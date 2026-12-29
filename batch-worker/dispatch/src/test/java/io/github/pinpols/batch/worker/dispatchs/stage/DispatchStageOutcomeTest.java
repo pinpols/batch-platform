@@ -49,4 +49,18 @@ class DispatchStageOutcomeTest {
         assertThat(DispatchStageOutcome.failure(List.of(failed, unknown), false))
                 .isEqualTo(unknown);
     }
+
+    @Test
+    @DisplayName("回读校验不一致后的重试完成确认与收尾时应视为已恢复成功")
+    void failure_shouldRecoverReadbackMismatch_whenRetryAndFinalizeSucceed() {
+        DispatchStageResult readbackFailed =
+                DispatchStageResult.failure(DispatchStage.DISPATCH, "DISPATCH_READBACK_MISMATCH", "回读不一致");
+        List<DispatchStageResult> results = List.of(
+                readbackFailed,
+                DispatchStageResult.success(DispatchStage.RETRY),
+                DispatchStageResult.success(DispatchStage.ACK),
+                DispatchStageResult.success(DispatchStage.COMPLETE));
+
+        assertThat(DispatchStageOutcome.failure(results, true)).isNull();
+    }
 }

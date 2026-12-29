@@ -76,12 +76,31 @@ final class SqlTransformComputeSqlBuilder {
         return appendConflictClause(sql, spec);
     }
 
+    /** 判定当前发布 SQL 是否使用 ON CONFLICT DO NOTHING（允许重复/重放跳过冲突行）。 */
+    static boolean ignoresConflicts(SqlTransformComputeSpec spec) {
+        return spec.writeMode() != SqlTransformComputeSpec.WriteMode.UPSERT
+                || spec.columns().stream()
+                        .allMatch(column -> spec.conflictColumns().contains(column.target()));
+    }
+
+    /** 构建 JSONB 暂存表水位线最大值查询：通过目标表类型投影支持数值、时间戳、日期及文本水位列。 */
+    static String buildStagingMaxWatermarkSql(SqlTransformComputeSpec spec) {
+        String watermarkColumn = JdbcMappedSqlValidator.quotePg(spec.watermarkColumn());
+        return """
+        SELECT max((jsonb_populate_record(NULL::%s, payload)).%s)
+        FROM %s
+        WHERE batch_key = :batchKey
+          AND staging_generation_id = :stagingGenerationId
+          AND tenant_id = :tenantId
+          AND target_schema = :targetSchema
+          AND target_table = :targetTable
+        """.formatted(targetName(spec), watermarkColumn, SqlTransformComputeConstants.STAGING_TABLE);
+    }
+
     /** 通过一条 DIRECT 写入语句返回发布行数和水位值。 */
     static String buildDirectPublishMetricsSql(SqlTransformComputeSpec spec) {
         String watermarkColumn = JdbcMappedSqlValidator.quotePg(spec.watermarkColumn());
-        boolean ignoresConflicts = spec.writeMode() != SqlTransformComputeSpec.WriteMode.UPSERT
-                || spec.columns().stream()
-                        .allMatch(column -> spec.conflictColumns().contains(column.target()));
+        boolean ignoresConflicts = ignoresConflicts(spec);
         SqlTransformComputeSpec.ColumnMapping watermarkMapping = spec.columns().stream()
                 .filter(column -> column.target().equals(spec.watermarkColumn()))
                 .findFirst()

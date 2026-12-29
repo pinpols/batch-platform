@@ -373,7 +373,10 @@ public class SqlTransformComputePlugin implements ProcessComputePlugin {
         int publishedRows = jdbc.update(publishSql, params);
         Object rawStagedRowCount = context.getAttributes().get(ProcessRuntimeKeys.PROCESS_STAGED_COUNT);
         int expectedRows = toIntegerOrZero(rawStagedRowCount);
-        if (publishedRows != expectedRows) {
+        boolean ignoresConflicts = SqlTransformComputeSqlBuilder.ignoresConflicts(spec);
+        boolean unexpectedPublishedRows =
+                ignoresConflicts ? (publishedRows < 0 || publishedRows > expectedRows) : publishedRows != expectedRows;
+        if (unexpectedPublishedRows) {
             throw BizException.of(
                     ResultCode.STATE_CONFLICT, "error.process.staging.changed", batchKey, expectedRows, publishedRows);
         }
@@ -764,16 +767,7 @@ public class SqlTransformComputePlugin implements ProcessComputePlugin {
         params.put(PARAM_TENANT_ID, context.getTenantId());
         params.put(PARAM_TARGET_SCHEMA, spec.targetSchema());
         params.put(PARAM_TARGET_TABLE, spec.targetTable());
-        params.put("watermarkColumn", spec.watermarkColumn());
-        String sql = """
-        SELECT max((payload ->> :watermarkColumn)::numeric)
-        FROM %s
-        WHERE batch_key = :batchKey
-          AND staging_generation_id = :stagingGenerationId
-          AND tenant_id = :tenantId
-          AND target_schema = :targetSchema
-          AND target_table = :targetTable
-        """.formatted(STAGING_TABLE);
+        String sql = SqlTransformComputeSqlBuilder.buildStagingMaxWatermarkSql(spec);
         return jdbc.queryForObject(sql, params, Object.class);
     }
 

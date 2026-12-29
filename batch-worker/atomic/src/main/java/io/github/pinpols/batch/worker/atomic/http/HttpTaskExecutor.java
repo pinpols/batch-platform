@@ -18,9 +18,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -122,6 +124,11 @@ public class HttpTaskExecutor implements BatchTaskExecutor {
     private final AtomicReference<OkHttpClient> sharedClient = new AtomicReference<>();
 
     private final AtomicBoolean stopping = new AtomicBoolean();
+    private volatile UnaryOperator<String> credentialEnvLookup = System::getenv;
+
+    void setCredentialEnvLookupForTest(UnaryOperator<String> lookup) {
+        this.credentialEnvLookup = Objects.requireNonNull(lookup, "lookup");
+    }
 
     private OkHttpClient client() {
         if (stopping.get()) {
@@ -464,16 +471,16 @@ public class HttpTaskExecutor implements BatchTaskExecutor {
             }
             case AUTH_TYPE_BASIC -> {
                 String user = Objects.toString(auth.get("username"), "");
-                // ADR-039 P1:password 若是 ${ENV_NAME} envRef,解出部署侧真实值;明文原样放行。
+                // ADR-039 P1:password 若是 ${ENV_NAME} envRef,仅允许白名单前缀/精确键名解析;明文原样放行。
                 String configuredPassword = Objects.toString(auth.get("password"), "");
-                String pass = CredentialEnvResolver.resolve(configuredPassword);
+                String pass = resolveAuthCredential(configuredPassword);
                 String token = Base64.getEncoder().encodeToString((user + ":" + pass).getBytes(StandardCharsets.UTF_8));
                 headers.put("Authorization", "Basic " + token);
             }
             case AUTH_TYPE_BEARER -> {
-                // ADR-039 P1:token 若是 ${ENV_NAME} envRef,解出部署侧真实值;明文原样放行。
+                // ADR-039 P1:token 若是 ${ENV_NAME} envRef,仅允许白名单前缀/精确键名解析;明文原样放行。
                 String configuredToken = Objects.toString(auth.get("token"), "");
-                String token = CredentialEnvResolver.resolve(configuredToken);
+                String token = resolveAuthCredential(configuredToken);
                 if (token.isEmpty()) {
                     throw new HttpValidationException("auth.token required for bearer");
                 }
@@ -481,6 +488,39 @@ public class HttpTaskExecutor implements BatchTaskExecutor {
             }
             default -> throw new HttpValidationException("unsupported auth.type: " + type);
         }
+    }
+
+    private String resolveAuthCredential(String raw) {
+        Optional<String> envRefName = CredentialEnvResolver.extractEnvRefName(raw);
+        if (envRefName.isEmpty()) {
+            return raw;
+        }
+        String envName = envRefName.get();
+        if (!isAllowedCredentialEnvName(envName)) {
+            throw new HttpValidationException("auth credential env reference is not allowed");
+        }
+        try {
+            return CredentialEnvResolver.resolve(raw, credentialEnvLookup);
+        } catch (BizException ex) {
+            throw new HttpValidationException("auth credential env reference is unresolved");
+        }
+    }
+
+    private boolean isAllowedCredentialEnvName(String envName) {
+        Set<String> allowedKeys = props.getAllowedCredentialEnvKeys();
+        if (allowedKeys != null && allowedKeys.contains(envName)) {
+            return true;
+        }
+        Set<String> allowedPrefixes = props.getAllowedCredentialEnvPrefixes();
+        if (allowedPrefixes == null) {
+            return false;
+        }
+        for (String prefix : allowedPrefixes) {
+            if (EmptyValues.isNotBlank(prefix) && envName.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Map<String, String> toStringMap(Map<?, ?> m) {

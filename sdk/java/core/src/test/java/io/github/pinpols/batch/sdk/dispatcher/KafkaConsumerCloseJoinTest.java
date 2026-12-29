@@ -99,9 +99,12 @@ class KafkaConsumerCloseJoinTest {
         when(consumer.assignment()).thenReturn(Set.of());
         doNothing().when(consumer).pause(anyCollection());
         doNothing().when(consumer).resume(anyCollection());
-        // poll 长 sleep —— 模拟卡在 broker 不响应,wakeup 也"假装"被忽略(测 join 超时路径)
+        // poll 阻塞在 latch —— 模拟卡在 broker 不响应,wakeup 也"假装"被忽略(测 join 超时路径)
+        CountDownLatch pollEntered = new CountDownLatch(1);
+        CountDownLatch releasePoll = new CountDownLatch(1);
         doAnswer(inv -> {
-                    Thread.sleep(2_000);
+                    pollEntered.countDown();
+                    releasePoll.await(2, TimeUnit.SECONDS);
                     return ConsumerRecords.<String, byte[]>empty();
                 })
                 .when(consumer)
@@ -112,7 +115,7 @@ class KafkaConsumerCloseJoinTest {
             runner = new Thread(kafka, "test-kafka-stuck");
             runner.setDaemon(true);
             runner.start();
-            Thread.sleep(150); // 让 poll loop 进入 sleep
+            assertThat(pollEntered.await(2, TimeUnit.SECONDS)).isTrue();
 
             long t0 = System.nanoTime();
             kafka.close(Duration.ofMillis(500));
@@ -125,6 +128,8 @@ class KafkaConsumerCloseJoinTest {
             assertThat(warnMessages())
                     .anySatisfy(
                             m -> assertThat(m).contains("did not exit within").contains("500"));
+        } finally {
+            releasePoll.countDown();
         }
     }
 
@@ -136,9 +141,10 @@ class KafkaConsumerCloseJoinTest {
         doNothing().when(consumer).subscribe(any(Pattern.class), any(ConsumerRebalanceListener.class));
         when(consumer.assignment()).thenReturn(Set.of());
         CountDownLatch pollEntered = new CountDownLatch(1);
+        CountDownLatch releasePoll = new CountDownLatch(1);
         doAnswer(invocation -> {
                     pollEntered.countDown();
-                    Thread.sleep(5_000L);
+                    releasePoll.await(5, TimeUnit.SECONDS);
                     return ConsumerRecords.<String, byte[]>empty();
                 })
                 .when(consumer)
@@ -156,8 +162,11 @@ class KafkaConsumerCloseJoinTest {
 
             assertThat(elapsedMillis).isLessThan(100L);
             verify(consumer).wakeup();
+            releasePoll.countDown();
             runner.interrupt();
             runner.join(1_000L);
+        } finally {
+            releasePoll.countDown();
         }
     }
 
@@ -172,15 +181,20 @@ class KafkaConsumerCloseJoinTest {
         when(consumer.assignment()).thenReturn(Set.of());
         doNothing().when(consumer).pause(anyCollection());
         doNothing().when(consumer).resume(anyCollection());
-        // 正常 wakeup 联动 —— poll 抛 WakeupException 让 run() 退出
+        // 正常 wakeup 联动 —— poll 等待 wakeup 后抛 WakeupException 让 run() 退出
+        CountDownLatch pollEntered = new CountDownLatch(1);
+        CountDownLatch wakeupSignal = new CountDownLatch(1);
         doAnswer(inv -> {
-                    Thread.sleep(50);
+                    pollEntered.countDown();
+                    if (wakeupSignal.await(2, TimeUnit.SECONDS)) {
+                        throw new WakeupException();
+                    }
                     return ConsumerRecords.<String, byte[]>empty();
                 })
                 .when(consumer)
                 .poll(any());
         doAnswer(inv -> {
-                    when(consumer.poll(any())).thenThrow(new WakeupException());
+                    wakeupSignal.countDown();
                     return null;
                 })
                 .when(consumer)
@@ -190,7 +204,7 @@ class KafkaConsumerCloseJoinTest {
             runner = new Thread(kafka, "test-kafka-clean");
             runner.setDaemon(true);
             runner.start();
-            Thread.sleep(100);
+            assertThat(pollEntered.await(2, TimeUnit.SECONDS)).isTrue();
 
             long t0 = System.nanoTime();
             kafka.close(Duration.ofMillis(1_000));
@@ -200,6 +214,8 @@ class KafkaConsumerCloseJoinTest {
             runner.join(1_000);
             assertThat(runner.isAlive()).isFalse();
             assertThat(warnMessages()).noneSatisfy(m -> assertThat(m).contains("did not exit within"));
+        } finally {
+            wakeupSignal.countDown();
         }
     }
 

@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.worker.atomic.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -189,6 +190,48 @@ class HttpTaskExecutorTest {
                     ctxWithParams(Map.of("url", "http://api.example.com", "auth", Map.of("type", "bearer"))));
             assertThat(r.success()).isFalse();
             assertThat(r.message()).contains("auth.token required");
+        }
+
+        @Test
+        @DisplayName("未在凭据白名单前缀或键名中的环境变量引用被拒绝, 不得外泄进程敏感变量")
+        void shouldRejectDisallowedCredentialEnvRefWithoutSendingRequest() {
+            AtomicInteger requests = new AtomicInteger();
+            server.createContext("/exfil", ex -> {
+                requests.incrementAndGet();
+                ex.sendResponseHeaders(200, -1);
+                ex.close();
+            });
+            executor.setCredentialEnvLookupForTest(
+                    name -> "BATCH_INTERNAL_SECRET".equals(name) ? "top-secret-hmac" : null);
+
+            TaskResult r = executor.execute(ctxWithParams(Map.of(
+                    "url", url("/exfil"),
+                    "auth", Map.of("type", "bearer", "token", "${BATCH_INTERNAL_SECRET}"))));
+
+            assertThat(r.success()).isFalse();
+            assertThat(r.message()).contains("auth credential env reference is not allowed");
+            assertThat(r.message()).doesNotContain("top-secret-hmac").doesNotContain("BATCH_INTERNAL_SECRET");
+            assertThat(requests).hasValue(0);
+        }
+
+        @Test
+        @DisplayName("命中默认凭据前缀白名单的环境变量引用可正常解析并发送认证头")
+        void shouldResolveAllowedPrefixCredentialEnvRef() {
+            AtomicReference<String> authHeader = new AtomicReference<>();
+            server.createContext("/allowed-cred", ex -> {
+                authHeader.set(ex.getRequestHeaders().getFirst("Authorization"));
+                ex.sendResponseHeaders(200, -1);
+                ex.close();
+            });
+            executor.setCredentialEnvLookupForTest(
+                    name -> "BATCH_HTTP_CRED_PARTNER_A".equals(name) ? "partner-token-42" : null);
+
+            TaskResult r = executor.execute(ctxWithParams(Map.of(
+                    "url", url("/allowed-cred"),
+                    "auth", Map.of("type", "bearer", "token", "${BATCH_HTTP_CRED_PARTNER_A}"))));
+
+            assertThat(r.success()).isTrue();
+            assertThat(authHeader.get()).isEqualTo("Bearer partner-token-42");
         }
 
         @Test
@@ -680,10 +723,9 @@ class HttpTaskExecutorTest {
                     .start(() -> result.set(executor.execute(ctxWithParams(Map.of("url", url("/interrupted-retry"))))));
             try {
                 assertThat(firstRequest.await(5, TimeUnit.SECONDS)).isTrue();
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                while (worker.isAlive() && !isRetryBackoff(worker) && System.nanoTime() < deadline) {
-                    Thread.sleep(10);
-                }
+                await().atMost(Duration.ofSeconds(5))
+                        .pollInterval(Duration.ofMillis(10))
+                        .until(() -> !worker.isAlive() || isRetryBackoff(worker));
                 assertThat(isRetryBackoff(worker)).isTrue();
                 worker.interrupt();
                 worker.join(3000);

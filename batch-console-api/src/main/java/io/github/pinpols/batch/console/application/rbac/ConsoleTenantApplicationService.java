@@ -134,14 +134,12 @@ public class ConsoleTenantApplicationService {
                             .toList();
             return new PageResponse<>(scoped.size(), pageRequest.pageNo(), pageRequest.pageSize(), scoped);
         }
-        List<TenantRow> rows = tenantMapper.selectByQuery(keyword, status, pageRequest);
-        long total = tenantMapper.countByQuery(keyword, status);
+        List<TenantRow> rows = tenantMapper.selectByQuery(keyword, status, HIDDEN_TENANT_IDS, pageRequest);
+        long total = tenantMapper.countByQuery(keyword, status, HIDDEN_TENANT_IDS);
         List<ConsoleTenantResponse> items = rows.stream()
                 .map(this::toResponse)
                 .filter(t -> !HIDDEN_TENANT_IDS.contains(t.tenantId()))
                 .toList();
-        // total 不精确扣 1:filter 后量级影响 ≤ HIDDEN_TENANT_IDS.size(),分页显示可接受,
-        // 避免再发一次 count 查询。
         return new PageResponse<>(total, pageRequest.pageNo(), pageRequest.pageSize(), items);
     }
 

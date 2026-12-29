@@ -115,11 +115,45 @@ restore_business_rls() {
 }
 
 check() { # $1=名称 $2=期望 $3=实际
+  if [[ -z "$2" || -z "$3" ]]; then
+    checks+=("  ${RED}✗${RESET} $1: 校验值缺失 (期望='${2}' 实际='${3}')")
+    fails=$((fails+1))
+    KEEP=1
+    return 1
+  fi
   if [[ "$2" == "$3" ]]; then
     checks+=("  ${GREEN}✓${RESET} $1: $3")
+    return 0
   else
-    checks+=("  ${RED}✗${RESET} $1: 期望=$2 实际=$3"); fails=$((fails+1))
+    checks+=("  ${RED}✗${RESET} $1: 期望=$2 实际=$3")
+    fails=$((fails+1))
+    KEEP=1
+    return 1
   fi
+}
+
+capture_baseline_metric() { # $1=名称 $2=库名 $3=sql 文件
+  local label="$1" db="$2" sql_file="$3" val rc
+  val="$(q_file "$db" "$sql_file")" && rc=0 || rc=$?
+  val="$(printf '%s' "$val" | tr -d '[:space:]')"
+  if [[ "$rc" -ne 0 || -z "$val" ]]; then
+    echo "${RED}✗ 基线快照查询失败: ${label} (db=${db}, sql=${sql_file}, exit=${rc}, output='${val}')；已中止，未触动任何现有库${RESET}" >&2
+    return 1
+  fi
+  printf '%s' "$val"
+}
+
+verify_restored_metric() { # $1=名称 $2=期望 $3=目标库 $4=sql 文件
+  local label="$1" expected="$2" target_db="$3" sql_file="$4" actual rc
+  actual="$(q_file "$target_db" "$sql_file")" && rc=0 || rc=$?
+  actual="$(printf '%s' "$actual" | tr -d '[:space:]')"
+  if [[ "$rc" -ne 0 || -z "$actual" ]]; then
+    checks+=("  ${RED}✗${RESET} ${label}: 恢复后校验查询失败 (db=${target_db}, exit=${rc}, 实际='${actual}')")
+    fails=$((fails+1))
+    KEEP=1
+    return 1
+  fi
+  check "$label" "$expected" "$actual"
 }
 
 echo "${BOLD}== 本地灾备演练 ($MODE 模式) ==${RESET}"
@@ -130,35 +164,61 @@ batch_require_compose_container "$PG_CONTAINER" || exit $?
 if ! docker exec "$PG_CONTAINER" pg_isready -U "$PG_USER" >/dev/null 2>&1; then
   echo "${RED}前置失败:$PG_CONTAINER 不可用(docker compose up?)${RESET}"; exit 1
 fi
-HAS_BUSINESS=$([[ -n "$(adm_file database-exists.sql -v database_name="$BUSINESS_DB")" ]] && echo 1 || echo 0)
+has_business_out=""
+if ! has_business_out="$(adm_file database-exists.sql -v database_name="$BUSINESS_DB")"; then
+  echo "${RED}前置失败:无法查询业务库 $BUSINESS_DB 是否存在；已中止，未触动任何现有库${RESET}" >&2
+  exit 1
+fi
+HAS_BUSINESS=$([[ -n "$has_business_out" ]] && echo 1 || echo 0)
 
 # ---- 1. 事故前快照(§2.3 比对基线)----
 echo "${BLUE}[1/5] 采集事故前快照...${RESET}"
-SNAP_JOB=$(q_file "$PLATFORM_DB" count-job-instances.sql)
-SNAP_OUTBOX=$(q_file "$PLATFORM_DB" count-outbox-events.sql)
-SNAP_FLYWAY=$(q_file "$PLATFORM_DB" select-flyway-version.sql)
+SNAP_JOB="$(capture_baseline_metric "job_instance 行数" "$PLATFORM_DB" count-job-instances.sql)" || exit 1
+SNAP_OUTBOX="$(capture_baseline_metric "outbox_event 行数" "$PLATFORM_DB" count-outbox-events.sql)" || exit 1
+SNAP_FLYWAY="$(capture_baseline_metric "Flyway 最高版本" "$PLATFORM_DB" select-flyway-version.sql)" || exit 1
 SNAP_BIZ=0; SNAP_POLICIES=0
 if [[ "$HAS_BUSINESS" == "1" ]]; then
-  SNAP_BIZ=$(q_file "$BUSINESS_DB" count-customer-accounts.sql)
-  SNAP_POLICIES=$(q_file "$BUSINESS_DB" count-biz-policies.sql)
+  SNAP_BIZ="$(capture_baseline_metric "biz.customer_account 行数" "$BUSINESS_DB" count-customer-accounts.sql)" || exit 1
+  SNAP_POLICIES="$(capture_baseline_metric "biz RLS policy 数" "$BUSINESS_DB" count-biz-policies.sql)" || exit 1
 fi
 echo "  job_instance=$SNAP_JOB outbox_event=$SNAP_OUTBOX flyway=$SNAP_FLYWAY biz.customer_account=$SNAP_BIZ policies=$SNAP_POLICIES"
 
 # ---- 2. 备份(pg_dump -Fc,§1.2)----
 echo "${BLUE}[2/5] 备份(pg_dump custom format)...${RESET}"
-docker exec "$PG_CONTAINER" mkdir -p "$INDB_DIR"
+abort_before_disaster() {
+  echo "${RED}✗ 备份校验失败：$1（已中止，未触动任何现有库）${RESET}" >&2
+  docker exec "$PG_CONTAINER" rm -rf "$INDB_DIR" 2>/dev/null || true
+  exit 1
+}
+verify_dump_file() {
+  local db_name="$1" dump_path="$2"
+  docker exec "$PG_CONTAINER" test -s "$dump_path" \
+    || abort_before_disaster "$db_name 备份文件缺失或为空 ($dump_path)"
+  docker exec "$PG_CONTAINER" pg_restore --list "$dump_path" >/dev/null 2>&1 \
+    || abort_before_disaster "$db_name 备份文件损坏（pg_restore --list 校验失败）"
+}
+docker exec "$PG_CONTAINER" mkdir -p "$INDB_DIR" \
+  || abort_before_disaster "无法在容器内创建临时备份目录 $INDB_DIR"
 docker exec -e PGPASSWORD="$PG_PASSWORD" "$PG_CONTAINER" \
-  pg_dump -U "$PG_USER" -Fc -f "$INDB_DIR/$PLATFORM_DB.dump" "$PLATFORM_DB"
+  pg_dump -U "$PG_USER" -Fc -f "$INDB_DIR/$PLATFORM_DB.dump" "$PLATFORM_DB" \
+  || abort_before_disaster "pg_dump $PLATFORM_DB 退出非零"
+verify_dump_file "$PLATFORM_DB" "$INDB_DIR/$PLATFORM_DB.dump"
 echo "  ✓ $PLATFORM_DB → $INDB_DIR/$PLATFORM_DB.dump"
 if [[ "$HAS_BUSINESS" == "1" ]]; then
   docker exec -e PGPASSWORD="$PG_PASSWORD" "$PG_CONTAINER" \
-    pg_dump -U "$PG_USER" -Fc -f "$INDB_DIR/$BUSINESS_DB.dump" "$BUSINESS_DB"
+    pg_dump -U "$PG_USER" -Fc -f "$INDB_DIR/$BUSINESS_DB.dump" "$BUSINESS_DB" \
+    || abort_before_disaster "pg_dump $BUSINESS_DB 退出非零"
+  verify_dump_file "$BUSINESS_DB" "$INDB_DIR/$BUSINESS_DB.dump"
   echo "  ✓ $BUSINESS_DB → $INDB_DIR/$BUSINESS_DB.dump"
 fi
 if [[ -n "$BACKUP_DIR" ]]; then
-  mkdir -p "$BACKUP_DIR"
-  docker cp "$PG_CONTAINER:$INDB_DIR/$PLATFORM_DB.dump" "$BACKUP_DIR/$PLATFORM_DB-$TS.dump"
-  [[ "$HAS_BUSINESS" == "1" ]] && docker cp "$PG_CONTAINER:$INDB_DIR/$BUSINESS_DB.dump" "$BACKUP_DIR/$BUSINESS_DB-$TS.dump"
+  mkdir -p "$BACKUP_DIR" || abort_before_disaster "无法创建宿主机备份目录 $BACKUP_DIR"
+  docker cp "$PG_CONTAINER:$INDB_DIR/$PLATFORM_DB.dump" "$BACKUP_DIR/$PLATFORM_DB-$TS.dump" \
+    || abort_before_disaster "docker cp $PLATFORM_DB dump 失败"
+  if [[ "$HAS_BUSINESS" == "1" ]]; then
+    docker cp "$PG_CONTAINER:$INDB_DIR/$BUSINESS_DB.dump" "$BACKUP_DIR/$BUSINESS_DB-$TS.dump" \
+      || abort_before_disaster "docker cp $BUSINESS_DB dump 失败"
+  fi
   echo "  ✓ dump 已落宿主:$BACKUP_DIR"
 fi
 
@@ -178,37 +238,41 @@ if [[ "$MODE" == "in-place" ]]; then
   echo "${YELLOW}[3/5] 模拟灾难:DROP + 重建现有库(真实 RTO 演练)...${RESET}"
   TGT_PLATFORM="$PLATFORM_DB"; TGT_BUSINESS="$BUSINESS_DB"
   adm_file terminate-database-connections.sql \
-    -v platform_database="$PLATFORM_DB" -v business_database="$BUSINESS_DB" >/dev/null
-  adm_file recreate-database.sql -v database_name="$PLATFORM_DB" >/dev/null
+    -v platform_database="$PLATFORM_DB" -v business_database="$BUSINESS_DB" >/dev/null || exit 1
+  adm_file recreate-database.sql -v database_name="$PLATFORM_DB" >/dev/null || exit 1
   if [[ "$HAS_BUSINESS" == "1" ]]; then
-    adm_file recreate-database.sql -v database_name="$BUSINESS_DB" >/dev/null
+    adm_file recreate-database.sql -v database_name="$BUSINESS_DB" >/dev/null || exit 1
   fi
 else
   echo "${BLUE}[3/5] 恢复到旁路库 *_dr(不动现有数据)...${RESET}"
   TGT_PLATFORM="${PLATFORM_DB}_dr"; TGT_BUSINESS="${BUSINESS_DB}_dr"
-  adm_file recreate-database.sql -v database_name="$TGT_PLATFORM" >/dev/null
+  adm_file recreate-database.sql -v database_name="$TGT_PLATFORM" >/dev/null || exit 1
   if [[ "$HAS_BUSINESS" == "1" ]]; then
-    adm_file recreate-database.sql -v database_name="$TGT_BUSINESS" >/dev/null
+    adm_file recreate-database.sql -v database_name="$TGT_BUSINESS" >/dev/null || exit 1
   fi
 fi
 
 # ---- 4. 恢复(§2.1)+ 量 RTO ----
 echo "${BLUE}[4/5] 恢复(pg_restore -j4)...${RESET}"
 T0=$(date +%s)
-# 不再 2>/dev/null||true 静默吞错:--no-owner 下 role/acl 告警可忽略(故不用 ON_ERROR 直接退出),
-# 但真失败(dump 损坏 / 磁盘满)必须可见,否则会被 §5 粗粒度行数校验掩盖。捕获退出码 + 失败打 stderr。
+# 使用 --no-owner --no-privileges 排除跨角色 ACL 噪音；任何非零退出码均视为真实恢复失败并保留目标库供诊断。
 restore_db() { # $1=目标库 $2=dump 路径
   local out rc
   out="$(docker exec -e PGPASSWORD="$PG_PASSWORD" "$PG_CONTAINER" \
-    pg_restore -U "$PG_USER" -d "$1" -j4 --no-owner "$2" 2>&1)" && rc=0 || rc=$?
+    pg_restore -U "$PG_USER" -d "$1" -j4 --no-owner --no-privileges "$2" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne 0 ]]; then
-    echo "  ${YELLOW}⚠ pg_restore $1 退出码 $rc(--no-owner 的 role/acl 告警可忽略;真失败详情↓,§5 校验为最终关卡)${RESET}"
+    echo "  ${RED}✗ pg_restore $1 失败（退出码 ${rc}），保留恢复库供诊断${RESET}" >&2
     printf '%s\n' "$out" | tail -20 >&2
+    fails=$((fails+1))
+    KEEP=1
+    checks+=("  ${RED}✗${RESET} pg_restore $1 失败 (exit=$rc)")
+    return "$rc"
   fi
+  return 0
 }
-restore_db "$TGT_PLATFORM" "$INDB_DIR/$PLATFORM_DB.dump"
+restore_db "$TGT_PLATFORM" "$INDB_DIR/$PLATFORM_DB.dump" || true
 if [[ "$HAS_BUSINESS" == "1" ]]; then
-  restore_db "$TGT_BUSINESS" "$INDB_DIR/$BUSINESS_DB.dump"
+  restore_db "$TGT_BUSINESS" "$INDB_DIR/$BUSINESS_DB.dump" || true
   # §2.1 step4:business 恢复后重跑 RLS(逻辑 dump 不保证 role/policy 完整)
   if ! restore_business_rls; then
     fails=$((fails+1))
@@ -220,14 +284,14 @@ RTO=$(( $(date +%s) - T0 ))
 
 # ---- 5. 校验(§2.3 清单)----
 echo "${BLUE}[5/5] 校验恢复结果(§2.3)...${RESET}"
-check "job_instance 行数" "$SNAP_JOB" "$(q_file "$TGT_PLATFORM" count-job-instances.sql)"
-check "outbox_event 行数" "$SNAP_OUTBOX" "$(q_file "$TGT_PLATFORM" count-outbox-events.sql)"
-check "Flyway 最高版本" "$SNAP_FLYWAY" "$(q_file "$TGT_PLATFORM" select-flyway-version.sql)"
+verify_restored_metric "job_instance 行数" "$SNAP_JOB" "$TGT_PLATFORM" count-job-instances.sql || true
+verify_restored_metric "outbox_event 行数" "$SNAP_OUTBOX" "$TGT_PLATFORM" count-outbox-events.sql || true
+verify_restored_metric "Flyway 最高版本" "$SNAP_FLYWAY" "$TGT_PLATFORM" select-flyway-version.sql || true
 if [[ "$HAS_BUSINESS" == "1" ]]; then
-  check "biz.customer_account 行数" "$SNAP_BIZ" "$(q_file "$TGT_BUSINESS" count-customer-accounts.sql)"
+  verify_restored_metric "biz.customer_account 行数" "$SNAP_BIZ" "$TGT_BUSINESS" count-customer-accounts.sql || true
   # RLS policy 校验对齐"事故前快照"(恢复后==恢复前),而非硬编码阈值;
   # 另做一个 >0 的下限回退(防恢复后 RLS 整个丢失也算"匹配 0")。
-  check "biz RLS policy 数(对齐基线)" "$SNAP_POLICIES" "$(q_file "$TGT_BUSINESS" count-biz-policies.sql)"
+  verify_restored_metric "biz RLS policy 数(对齐基线)" "$SNAP_POLICIES" "$TGT_BUSINESS" count-biz-policies.sql || true
   if [[ "${SNAP_POLICIES:-0}" -le 0 ]]; then
     checks+=("  ${YELLOW}⚠${RESET} 基线 biz policy=0 —— 源库 RLS 未启用?恢复无从比对"); fi
 fi
@@ -238,7 +302,11 @@ if [[ "$MODE" == "safe" && "$KEEP" != "1" ]]; then
   [[ "$HAS_BUSINESS" == "1" ]] \
     && adm_file drop-database.sql -v database_name="$TGT_BUSINESS" >/dev/null
 fi
-docker exec "$PG_CONTAINER" rm -rf "$INDB_DIR" 2>/dev/null || true
+if [[ "$fails" -eq 0 && "$KEEP" != "1" ]]; then
+  docker exec "$PG_CONTAINER" rm -rf "$INDB_DIR" 2>/dev/null || true
+else
+  echo "  ${YELLOW}⚠ 恢复/校验未通过或已指定保留，保留容器内备份目录供恢复与排查: ${PG_CONTAINER}:${INDB_DIR}${RESET}" >&2
+fi
 
 # ---- RTO SLO 断言(对齐 backup-and-pitr.md §SLO 的 RTO≤30min 目标)----
 # 恢复耗时超阈值 → 默认 WARN(本地逻辑恢复≠生产真实 RTO);--strict-rto 时计入失败。

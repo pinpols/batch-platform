@@ -288,12 +288,15 @@ class TriggerMisfirePendingMapperIntegrationTest extends AbstractIntegrationTest
     }
 
     @Test
-    @DisplayName("统一审批批准会同步批准 pending 并把 occurrence 推进到 REQUESTED")
+    @DisplayName("统一审批仅在 EXECUTED 后才收敛 pending 并把 occurrence 推进到 REQUESTED；过渡态 APPROVED 不提前消费")
     void approveCentrallyApproved_convergesLinkedRows() {
         final String insertApprovalCommandSql = """
         insert into batch.approval_command (tenant_id, approval_no, approval_type, action_type, target_type,\s\
         target_id, payload_json, approval_status, approver_id, approved_at)\s\
-        values (?, ?, 'CATCH_UP', 'CATCH_UP', 'CATCH_UP', ?, '{}'::jsonb, 'APPROVED', ?, now())\
+        values (?, ?, 'CATCH_UP', 'CATCH_UP', 'CATCH_UP', ?, '{}'::jsonb, ?, ?, now())\
+        """;
+        final String markExecutedSql = """
+        update batch.approval_command set approval_status = 'EXECUTED' where tenant_id = ? and target_id = ?\
         """;
 
         Instant fireTime = BatchDateTimeSupport.utcNow().minusSeconds(180);
@@ -303,8 +306,18 @@ class TriggerMisfirePendingMapperIntegrationTest extends AbstractIntegrationTest
         mapper.linkCatchUpRequest(pending.getId(), requestRowId);
         insertOccurrence(fireTime, "MISFIRE_PENDING", "approved-request");
         jdbcTemplate.update(
-                insertApprovalCommandSql, tenantId, "apr-" + System.nanoTime(), "approved-request", "ops-user");
+                insertApprovalCommandSql,
+                tenantId,
+                "apr-" + System.nanoTime(),
+                "approved-request",
+                "APPROVED",
+                "ops-user");
 
+        assertThat(mapper.approveCentrallyApproved()).isZero();
+        assertThat(mapper.selectById(pending.getId()).getStatus()).isEqualTo("PENDING");
+        assertThat(occurrenceStatus(fireTime)).isEqualTo("MISFIRE_PENDING");
+
+        jdbcTemplate.update(markExecutedSql, tenantId, "approved-request");
         int changed = mapper.approveCentrallyApproved();
 
         assertThat(changed).isEqualTo(1);
@@ -322,7 +335,7 @@ class TriggerMisfirePendingMapperIntegrationTest extends AbstractIntegrationTest
         final String insertApprovalCommandSql = """
         insert into batch.approval_command (tenant_id, approval_no, approval_type, action_type, target_type,\s\
         target_id, payload_json, approval_status, approver_id, approved_at)\s\
-        values (?, ?, 'CATCH_UP', 'CATCH_UP', 'CATCH_UP', ?, '{}'::jsonb, 'APPROVED', ?, now())\
+        values (?, ?, 'CATCH_UP', 'CATCH_UP', 'CATCH_UP', ?, '{}'::jsonb, 'EXECUTED', ?, now())\
         """;
         final String selectLockUntilSql = """
         select lock_until > timezone('utc', current_timestamp) from batch.shedlock where name = ?

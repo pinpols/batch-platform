@@ -488,26 +488,22 @@ class OutboxForwarderE2eIT extends AbstractIntegrationTest {
      * 只重试这次清理，不改变故障注入本身。
      */
     private void executeCleanupSql(String sql) {
-        DataAccessException lastFailure = null;
-        for (int attempt = 1; attempt <= 5; attempt++) {
-            try {
-                jdbcTemplate.execute(sql);
-                return;
-            } catch (DataAccessException exception) {
-                lastFailure = exception;
-                boolean retryableDeadlock = attempt < 5 && isDeadlock(exception);
-                if (!retryableDeadlock) {
-                    throw exception;
-                }
-                try {
-                    Thread.sleep(200L * attempt);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw exception;
-                }
-            }
-        }
-        throw lastFailure;
+        AtomicInteger attempts = new AtomicInteger();
+        await("cleanup SQL deadlocked repeatedly: " + sql)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(200))
+                .until(() -> {
+                    int attempt = attempts.incrementAndGet();
+                    try {
+                        jdbcTemplate.execute(sql);
+                        return true;
+                    } catch (DataAccessException exception) {
+                        if (attempt >= 5 || !isDeadlock(exception)) {
+                            throw exception;
+                        }
+                        return false;
+                    }
+                });
     }
 
     private static boolean isDeadlock(Throwable failure) {

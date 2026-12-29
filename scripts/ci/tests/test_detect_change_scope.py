@@ -203,15 +203,33 @@ class DetectChangeScopeTest(unittest.TestCase):
         for shard in MODULE.UNIT_SHARD_NAMES:
             self.assertFalse(result[shard])
 
-    def test_openapi_is_api_and_not_docs_only(self) -> None:
+    def test_openapi_is_api_and_triggers_console_shard(self) -> None:
         result = MODULE.classify_paths(["docs/api/console-api.openapi.yaml"])
 
         self.assertFalse(result["docs-only"])
-        self.assertFalse(result["unit-required"])
+        self.assertTrue(result["unit-required"])
+        self.assertTrue(result["unit-b2-console-required"])
         self.assertTrue(result["docs"])
         self.assertTrue(result["api"])
 
-    def test_excel_test_fixture_is_test_scope(self) -> None:
+    def test_console_contract_dto_triggers_api_scope(self) -> None:
+        for path in (
+            "batch-console-api/src/main/java/io/github/pinpols/batch/console/application/contract/request/job/JobRequest.java",
+            "batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/rbac/application/contract/response/TenantResponse.java",
+        ):
+            with self.subTest(path=path):
+                result = MODULE.classify_paths([path])
+                self.assertTrue(result["api"])
+                self.assertTrue(result["unit-b2-console-required"])
+
+    def test_business_sql_and_seed_require_all_unit_shards(self) -> None:
+        for path in ("scripts/db/business/001-biz.sql", "scripts/db/test-seed/seed.sql"):
+            with self.subTest(path=path):
+                result = MODULE.classify_paths([path])
+                self.assertTrue(result["database"])
+                self.assertTrue(all(result[name] for name in MODULE.UNIT_SHARD_NAMES))
+
+    def test_excel_test_fixture_is_test_scope_and_triggers_console_shard(self) -> None:
         result = MODULE.classify_paths(
             ["test-data/tenant-config-packages/ta-tenant-config-package-test.xlsx"]
         )
@@ -219,7 +237,8 @@ class DetectChangeScopeTest(unittest.TestCase):
         self.assertFalse(result["docs"])
         self.assertTrue(result["tests"])
         self.assertFalse(result["docs-only"])
-        self.assertFalse(result["unit-required"])
+        self.assertTrue(result["unit-required"])
+        self.assertTrue(result["unit-b2-console-required"])
 
     def test_shared_sim_fixtures_are_test_scope(self) -> None:
         for path in ("test-data/sim/probe.sql", "test-data/sim/probe.json"):

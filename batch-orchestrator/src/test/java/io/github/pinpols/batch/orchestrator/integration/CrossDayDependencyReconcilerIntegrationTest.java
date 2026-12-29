@@ -1,9 +1,11 @@
 package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.Connection;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Month;
@@ -1080,13 +1082,13 @@ class CrossDayDependencyReconcilerIntegrationTest extends AbstractIntegrationTes
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
-            if (waiting != null && waiting >= expectedWaiters) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Expected " + expectedWaiters + " PostgreSQL transactions blocked by " + blockerPid);
+        await().atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .alias("Expected " + expectedWaiters + " PostgreSQL transactions blocked by " + blockerPid)
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
+                    return waiting != null && waiting >= expectedWaiters;
+                });
     }
 
     // ── helpers (复用 ResultVersion / Workflow 最小桩) ──────────────────────

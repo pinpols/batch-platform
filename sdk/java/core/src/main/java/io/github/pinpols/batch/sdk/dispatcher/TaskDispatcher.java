@@ -678,7 +678,7 @@ public class TaskDispatcher {
             body.put(KEY_WORKER_ID, config.getWorkerCode());
             putPartitionInvocation(body, msg);
             body.put("success", false);
-            body.put(KEY_MESSAGE, message);
+            body.put(KEY_MESSAGE, truncateText(message, MAX_MESSAGE_CHARS));
             // errorCode 统一收敛到 protocol 常量 EXECUTION_FAILED(no-handler / dispatcher 级失败的默认分类),
             // 不再用异常类 SimpleName —— 否则平台按 errorCode 聚合告警时跨语言 SDK 碎片化(#P2 errorCode 词表统一)。
             String code = SdkErrorCode.EXECUTION_FAILED;
@@ -706,7 +706,7 @@ public class TaskDispatcher {
         body.put(KEY_WORKER_ID, config.getWorkerCode());
         putPartitionInvocation(body, msg); // 平台 R3-P0-5 late-report CAS 防覆盖守卫依赖该字段
         body.put("success", result.success());
-        body.put(KEY_MESSAGE, result.message());
+        body.put(KEY_MESSAGE, truncateText(result.message(), MAX_MESSAGE_CHARS));
         body.put("outputs", result.output()); // 对齐 TaskExecutionReportDto.outputs
         String code = resolveErrorCode(result);
         // 失败时一律带 errorCode(protocol 常量或 handler 显式业务码);成功不下发(平台读 success=true)。
@@ -761,23 +761,63 @@ public class TaskDispatcher {
         return base + " (" + cls + ")";
     }
 
+    private static final int MAX_RESULT_SUMMARY_CHARS = 4 * 1024;
+    private static final int MAX_MESSAGE_CHARS = 8 * 1024;
+    private static final String TRUNCATED_SUFFIX = "...";
+
     /**
-     * 平台 {@code result_summary} 是 JSONB 列(mapper {@code #{resultSummary}::jsonb}):必须是合法 JSON,
-     * 如果发送普通文本("boom")会触发 {@code invalid input syntax for type json} → report 500。统一序列化成 {@code
-     * {code,message}} 对象(对齐内建 worker DefaultTaskExecutionWrapper 契约)。
-     *
-     * <p>把 {@code (code,message)} 序列化成 JSONB 列要求的合法 JSON 字符串。序列化失败时返回一个最小合法 JSON 对象(永不发普通文本,否则平台 JSONB 解析
-     * 500)。
+     * 平台 {@code result_summary} 是 JSONB 列(mapper {@code #{resultSummary}::jsonb})且服务端 DTO 上界为 4KB:
+     * 必须是合法 JSON 且总字符数 {@code <= 4096}, 避免超长异常栈触发 report 400 导致终态回执丢失。
      */
-    private static String resultSummaryJson(String code, String message) {
+    static String resultSummaryJson(String code, String message) {
+        String safeCode = code == null ? "UNKNOWN" : code;
+        String safeMessage = message == null ? "" : message;
         try {
-            Map<String, Object> summary = new HashMap<>();
-            summary.put("code", code == null ? "UNKNOWN" : code);
-            summary.put(KEY_MESSAGE, message == null ? "" : message);
-            return RESULT_SUMMARY_MAPPER.writeValueAsString(summary);
+            String json = serializeSummary(safeCode, safeMessage);
+            if (json.length() <= MAX_RESULT_SUMMARY_CHARS) {
+                return json;
+            }
+            int low = 0;
+            int high = safeMessage.length();
+            String best = serializeSummary(safeCode, "");
+            while (low <= high) {
+                int mid = (low + high) >>> 1;
+                String candidate = safePrefix(safeMessage, mid) + TRUNCATED_SUFFIX;
+                String encoded = serializeSummary(safeCode, candidate);
+                if (encoded.length() <= MAX_RESULT_SUMMARY_CHARS) {
+                    best = encoded;
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            return best;
         } catch (Exception e) {
             return "{\"code\":\"UNKNOWN\",\"message\":\"\"}";
         }
+    }
+
+    private static String serializeSummary(String code, String message) throws Exception {
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("code", code);
+        summary.put(KEY_MESSAGE, message);
+        return RESULT_SUMMARY_MAPPER.writeValueAsString(summary);
+    }
+
+    private static String truncateText(String text, int maxChars) {
+        if (text == null || text.length() <= maxChars) {
+            return text;
+        }
+        int keep = Math.max(0, maxChars - TRUNCATED_SUFFIX.length());
+        return safePrefix(text, keep) + TRUNCATED_SUFFIX;
+    }
+
+    private static String safePrefix(String text, int length) {
+        int clamped = Math.min(length, text.length());
+        if (clamped > 0 && Character.isHighSurrogate(text.charAt(clamped - 1))) {
+            clamped--;
+        }
+        return text.substring(0, clamped);
     }
 
     private static void rethrowFatal(Throwable throwable) {

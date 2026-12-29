@@ -110,6 +110,7 @@ main() {
       [[ $# -eq 1 ]] || usage
       method=POST
       local tenant_id="$1"
+      [[ "$tenant_id" =~ ^[A-Za-z0-9._-]+$ ]] || usage
       if [[ "$action" == "pause-tenant" ]]; then
         path="/api/triggers/management/pause-tenant?tenantId=$tenant_id"
       else
@@ -120,13 +121,13 @@ main() {
     *) usage ;;
   esac
 
-  require_secret
   if [[ "$TRIGGER_MANAGEMENT_DRY_RUN" == "true" ]]; then
     log "DRY-RUN: $method $TRIGGER_URL$path"
     log "Set BATCH_TRIGGER_MANAGEMENT_DRY_RUN=false to execute."
     return 0
   fi
 
+  require_secret
   request "$method" "$path"
 }
 

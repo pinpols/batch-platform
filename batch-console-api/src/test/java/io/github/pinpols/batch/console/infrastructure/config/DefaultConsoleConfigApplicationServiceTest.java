@@ -150,6 +150,59 @@ class DefaultConsoleConfigApplicationServiceTest {
         assertThat(response.configPayloadJson()).isEqualTo("{\"jobCode\":\"job-1\"}");
     }
 
+    @Test
+    @DisplayName("配置发布单回读与差异对比必须脱敏敏感凭据字段，同时保留轮换变更判定")
+    void shouldMaskSecretsInConfigReleaseResponseAndDiff() {
+        ConfigReleaseEntity v1 = release(1L, "FILE_CHANNEL", "ch-1", 1);
+        v1.setConfigPayload("{\"host\":\"sftp.example.com\",\"password\":\"old-secret-pw\",\"apiToken\":\"tok-1\"}");
+        ConfigReleaseEntity v2 = release(2L, "FILE_CHANNEL", "ch-1", 2);
+        v2.setConfigPayload("{\"host\":\"sftp.example.com\",\"password\":\"new-secret-pw\",\"apiToken\":\"tok-2\"}");
+        when(configReleaseMapper.selectById(TENANT, 1L)).thenReturn(v1);
+        when(configReleaseMapper.selectById(TENANT, 2L)).thenReturn(v2);
+
+        ConfigReleaseDiffResponse diff = service.diffConfigReleases(TENANT, 1L, 2L);
+
+        assertThat(diff.payloadChanged()).isTrue();
+        assertThat(diff.releaseA().configPayloadJson())
+                .doesNotContain("old-secret-pw")
+                .doesNotContain("tok-1");
+        assertThat(diff.releaseB().configPayloadJson())
+                .doesNotContain("new-secret-pw")
+                .doesNotContain("tok-2");
+        assertThat(String.valueOf(diff.payloadA()))
+                .doesNotContain("old-secret-pw")
+                .doesNotContain("tok-1");
+        assertThat(String.valueOf(diff.payloadB()))
+                .doesNotContain("new-secret-pw")
+                .doesNotContain("tok-2");
+    }
+
+    @Test
+    @DisplayName("历史配置发布单载荷为损坏 JSON 时也必须 fail-closed 脱敏，禁止回退明文")
+    void shouldFailClosedMaskMalformedConfigPayloadJson() {
+        ConfigReleaseEntity malformed = release(11L, "FILE_CHANNEL", "ch-bad", 1);
+        malformed.setConfigPayload("{\"password\":\"super-secret-123\", broken");
+        ConfigReleaseEntity valid = release(12L, "FILE_CHANNEL", "ch-bad", 2);
+        valid.setConfigPayload("{\"host\":\"sftp.example.com\",\"password\":\"next-secret-456\"}");
+        when(configReleaseMapper.selectByQuery(any())).thenReturn(List.of(malformed));
+        when(configReleaseMapper.selectById(TENANT, 11L)).thenReturn(malformed);
+        when(configReleaseMapper.selectById(TENANT, 12L)).thenReturn(valid);
+
+        ConfigReleaseQueryRequest query = new ConfigReleaseQueryRequest();
+        query.setTenantId(TENANT);
+        ConsoleConfigReleaseResponse item = service.configReleases(query).getFirst();
+        assertThat(item.configPayloadJson())
+                .isEqualTo("{\"redacted\":true,\"reason\":\"malformed_json\"}")
+                .doesNotContain("super-secret-123");
+
+        ConfigReleaseDiffResponse diff = service.diffConfigReleases(TENANT, 11L, 12L);
+        assertThat(diff.releaseA().configPayloadJson())
+                .isEqualTo("{\"redacted\":true,\"reason\":\"malformed_json\"}")
+                .doesNotContain("super-secret-123");
+        assertThat(diff.payloadA()).isNull();
+        assertThat(String.valueOf(diff.payloadB())).doesNotContain("next-secret-456");
+    }
+
     // ── 创建配置发布单 ─────────────────────────────────────────────────────
 
     @Test

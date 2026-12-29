@@ -73,17 +73,9 @@ func NewReportRequest(taskID, tenantID, workerID, partitionInvocationID string, 
 	if !result.IsSuccess() {
 		code = string(result.ErrorCode)
 	}
-	// result_summary is a JSONB column on the platform (`#{resultSummary}::jsonb`), so it
-	// must be VALID JSON — a bare human string ("echoed 0 param(s)") fails with
-	// "invalid input syntax for type json" and the report 500s. Mirror the built-in
-	// worker contract: a {"code","message"} JSON object (DefaultTaskExecutionWrapper).
-	summaryJSON, err := json.Marshal(map[string]string{"code": code, "message": result.ResultSummary})
-	if err != nil {
-		// map[string]string 的 json.Marshal 实际不会失败;兜底 payload 同样取自规范常量,
-		// 不另写一份字面量。
-		fallbackSummaryJSONText := fmt.Sprintf(`{"code":%q,"message":""}`, protocol.ErrorCodeSuccess)
-		summaryJSON = []byte(fallbackSummaryJSONText)
-	}
+	// 平台侧 result_summary 为 JSONB 列且 DTO 上限 4KB；此处安全截断内部 message，
+	// 避免超长堆栈或错误摘要触发 HTTP 400 导致终态回执丢失。
+	summaryJSON := buildResultSummaryJSON(code, result.ResultSummary)
 	return ReportRequest{
 		TaskID:                taskID,
 		TenantID:              tenantID,
@@ -91,9 +83,43 @@ func NewReportRequest(taskID, tenantID, workerID, partitionInvocationID string, 
 		Success:               result.IsSuccess(),
 		ErrorCode:             result.ErrorCode,
 		Outputs:               result.Outputs,
-		ResultSummary:         string(summaryJSON),
+		ResultSummary:         summaryJSON,
 		PartitionInvocationID: partitionInvocationID,
 	}
+}
+
+const maxResultSummaryChars = 4 * 1024
+
+func buildResultSummaryJSON(code, message string) string {
+	marshalSummary := func(msg string) (string, error) {
+		raw, err := json.Marshal(map[string]string{"code": code, "message": msg})
+		if err != nil {
+			return "", err
+		}
+		return string(raw), nil
+	}
+	encoded, err := marshalSummary(message)
+	if err != nil {
+		return fmt.Sprintf(`{"code":%q,"message":""}`, protocol.ErrorCodeSuccess)
+	}
+	if len(encoded) <= maxResultSummaryChars {
+		return encoded
+	}
+	runes := []rune(message)
+	low, high := 0, len(runes)
+	best, _ := marshalSummary("")
+	for low <= high {
+		mid := (low + high) / 2
+		candidate := string(runes[:mid]) + "..."
+		tryEncoded, mErr := marshalSummary(candidate)
+		if mErr == nil && len(tryEncoded) <= maxResultSummaryChars {
+			best = tryEncoded
+			low = mid + 1
+		} else {
+			high = mid - 1
+		}
+	}
+	return best
 }
 
 // RenewResult carries the decoded renew response plus the Revoked flag, set when
@@ -131,12 +157,12 @@ type RegisterResult struct {
 	Idempotent bool
 }
 
-// HeartbeatRequest is the periodic liveness ping body.
+// HeartbeatRequest 为周期存活心跳请求体，JSON 字段名对齐 batch-common WorkerHeartbeatDto（currentLoad / status）。
 type HeartbeatRequest struct {
 	WorkerCode string `json:"workerCode"`
 	TenantID   string `json:"tenantId"`
-	InFlight   int    `json:"inFlight"`
-	State      string `json:"state"`
+	InFlight   int    `json:"currentLoad"`
+	State      string `json:"status"`
 }
 
 // ClaimResult carries the EffectiveTaskConfig snapshot + lease bound.
@@ -498,8 +524,10 @@ func (t *HTTPTransport) call(ctx context.Context, method, path string, body any,
 		decision := protocol.ClassifyHTTP(status, clientErrorCount, baseMs, attempts)
 		switch decision.Action {
 		case "success":
+			t.clientErrorCount.Store(0)
 			return raw, false, nil
 		case "idempotent-success":
+			t.clientErrorCount.Store(0)
 			return raw, true, nil
 		case "fail-fast":
 			if status == 401 || status == 403 {

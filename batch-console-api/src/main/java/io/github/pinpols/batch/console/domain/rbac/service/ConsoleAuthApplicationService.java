@@ -186,27 +186,41 @@ public class ConsoleAuthApplicationService {
                 caps != null && caps.isTrustedDeviceEnabled());
     }
 
-    // S2259 无法识别 authorities(Authentication) 中 EmptyValues 提供的空值契约。
-    /** 普通换票透传既有会话创建时间、实际认证时间与最近强认证时间，绝不刷新强认证时间。 */
+    /**
+     * 普通换票先回查数据库有效账号，拒绝已禁用/已删除/跨租户失配主体，并以最新角色签发令牌；
+     * 同时透传既有会话创建时间、实际认证时间与最近强认证时间，绝不刷新强认证时间。
+     */
     public ConsoleAuthTokenResponse issueToken(Authentication authentication) {
         String username = username(authentication);
         String tenantId = tenantId(authentication);
-        long sessionVersion = sessionRegistry.nextSessionVersion(username, tenantId);
-        Set<String> resolvedAuthorities = authorities(authentication);
+        if (EmptyValues.isBlank(username) || EmptyValues.isBlank(tenantId)) {
+            throw BizException.of(ResultCode.UNAUTHORIZED, "error.auth.invalid_credentials");
+        }
+        ConsoleUserAccount account = userAccountService
+                .findByUsername(username)
+                .filter(ConsoleUserAccount::enabled)
+                .filter(user -> tenantId.equals(user.tenantId()))
+                .orElseThrow(() -> BizException.of(ResultCode.UNAUTHORIZED, "error.auth.invalid_credentials"));
+        Set<String> resolvedAuthorities = account.authorities();
+        if (!ConsoleRoles.isFormalRoleSet(resolvedAuthorities)) {
+            throw BizException.of(ResultCode.UNAUTHORIZED, "error.auth.invalid_credentials");
+        }
+        long sessionVersion = sessionRegistry.nextSessionVersion(account.username(), account.tenantId());
         ConsolePrincipal principal = consolePrincipal(authentication);
         Instant sessionCreatedAt = principal == null ? null : principal.sessionCreatedAt();
         Instant authenticatedAt = principal == null ? null : principal.authenticatedAt();
         Instant lastStrongAuthAt = principal == null ? null : principal.lastStrongAuthAt();
         Set<String> authMethods = principal == null ? Set.of() : principal.authMethods();
-        return jwtService.issueToken(new ConsoleJwtService.TokenIssueSpec(
-                username,
-                tenantId,
+        ConsoleJwtService.TokenIssueSpec tokenIssueSpec = new ConsoleJwtService.TokenIssueSpec(
+                account.username(),
+                account.tenantId(),
                 resolvedAuthorities,
                 sessionVersion,
                 sessionCreatedAt,
                 authenticatedAt,
                 lastStrongAuthAt,
-                authMethods));
+                authMethods);
+        return jwtService.issueToken(tokenIssueSpec);
     }
 
     /** OIDC 只负责证明外部身份；签发平台会话时仍重新读取本地账号状态和角色，并走统一完成管道。 */

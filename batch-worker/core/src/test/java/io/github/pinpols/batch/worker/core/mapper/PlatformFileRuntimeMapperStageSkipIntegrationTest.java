@@ -1,11 +1,13 @@
 package io.github.pinpols.batch.worker.core.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.sql.DataSource;
@@ -325,18 +328,24 @@ class PlatformFileRuntimeMapperStageSkipIntegrationTest {
                             .insertPipelineInstance(pipelineParams(null, 100L));
                 }
             });
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            boolean blocked = false;
-            while (System.nanoTime() < deadline && !insert.isDone()) {
-                Integer pid = writerPid.get();
-                Boolean waiting =
-                        pid == null ? false : jdbcTemplate.queryForObject(blockersSql, Boolean.class, archivePid, pid);
-                if (Boolean.TRUE.equals(waiting)) {
-                    blocked = true;
-                    break;
-                }
-                Thread.sleep(10);
-            }
+            AtomicBoolean blockedRef = new AtomicBoolean(false);
+            await().atMost(Duration.ofSeconds(5))
+                    .pollInterval(Duration.ofMillis(10))
+                    .until(() -> {
+                        if (insert.isDone()) {
+                            return true;
+                        }
+                        Integer pid = writerPid.get();
+                        Boolean waiting = pid == null
+                                ? false
+                                : jdbcTemplate.queryForObject(blockersSql, Boolean.class, archivePid, pid);
+                        if (Boolean.TRUE.equals(waiting)) {
+                            blockedRef.set(true);
+                            return true;
+                        }
+                        return false;
+                    });
+            boolean blocked = blockedRef.get();
             try (PreparedStatement delete = archive.prepareStatement(deleteParentSql)) {
                 assertThat(delete.executeUpdate()).isEqualTo(1);
             }
@@ -871,20 +880,18 @@ class PlatformFileRuntimeMapperStageSkipIntegrationTest {
         assertThat(selectedRunSeqValues).containsExactly(1, 2);
     }
 
-    private void awaitAdvisoryLockWait() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            final String selectPgStatActivitySql = """
+    private void awaitAdvisoryLockWait() {
+        final String selectPgStatActivitySql = """
           select count(*) from pg_stat_activity where application_name = 'step-run-seq-contender'\s\
           and wait_event_type = 'Lock'\
           """;
-            Integer waiting = jdbcTemplate.queryForObject(selectPgStatActivitySql, Integer.class);
-            if (waiting != null && waiting > 0) {
-                return;
-            }
-            Thread.sleep(20);
-        }
-        throw new AssertionError("contender did not block on the advisory transaction lock");
+        await("contender did not block on the advisory transaction lock")
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(20))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectPgStatActivitySql, Integer.class);
+                    return waiting != null && waiting > 0;
+                });
     }
 
     private PlatformStepRunInsertParam stepRunParams(long pipelineInstanceId) {

@@ -2,7 +2,9 @@ package io.github.pinpols.batch.console.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -112,10 +115,12 @@ class ConsoleTotpConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
         CountDownLatch tx1Locked = new CountDownLatch(1);
         CountDownLatch releaseTx1 = new CountDownLatch(1);
+        AtomicInteger tx1Pid = new AtomicInteger();
 
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             Future<List<String>> first = pool.submit(() -> txTemplate.execute(status -> {
                 totpMapper.findByAccountForUpdate(tenantId, accountId).orElseThrow();
+                tx1Pid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
                 tx1Locked.countDown();
                 try {
                     assertThat(releaseTx1.await(5, TimeUnit.SECONDS)).isTrue();
@@ -133,8 +138,7 @@ class ConsoleTotpConcurrencyIntegrationTest extends AbstractIntegrationTest {
             Future<List<String>> second = pool.submit(() ->
                     totpService.regenerateRecoveryCodes(username, TEST_PASSWORD).recoveryCodes());
 
-            // 留出短暂窗口让事务 2 阻塞在 FOR UPDATE 行锁上，随后放行事务 1
-            Thread.sleep(150);
+            awaitBlockedBy(tx1Pid.get());
             releaseTx1.countDown();
 
             List<String> batch1 = first.get(10, TimeUnit.SECONDS);
@@ -175,10 +179,12 @@ class ConsoleTotpConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
         CountDownLatch disableLocked = new CountDownLatch(1);
         CountDownLatch releaseDisable = new CountDownLatch(1);
+        AtomicInteger disablePid = new AtomicInteger();
 
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             Future<ConsoleTotpResponses.DisableResult> disableFuture = pool.submit(() -> txTemplate.execute(status -> {
                 totpMapper.findByAccountForUpdate(tenantId, accountId).orElseThrow();
+                disablePid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
                 disableLocked.countDown();
                 try {
                     assertThat(releaseDisable.await(5, TimeUnit.SECONDS)).isTrue();
@@ -202,7 +208,7 @@ class ConsoleTotpConcurrencyIntegrationTest extends AbstractIntegrationTest {
                 }
             });
 
-            Thread.sleep(150);
+            awaitBlockedBy(disablePid.get());
             releaseDisable.countDown();
 
             ConsoleTotpResponses.DisableResult disableResult = disableFuture.get(10, TimeUnit.SECONDS);
@@ -218,6 +224,17 @@ class ConsoleTotpConcurrencyIntegrationTest extends AbstractIntegrationTest {
             assertThat(totpMapper.findByAccount(tenantId, accountId)).isEmpty();
             assertThat(totpMapper.countUnusedRecoveryCodes(tenantId, accountId)).isZero();
         }
+    }
+
+    private void awaitBlockedBy(int blockerPid) {
+        final String sql = "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))";
+        await("second transaction did not block on FOR UPDATE row lock")
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiters = jdbcTemplate.queryForObject(sql, Integer.class, blockerPid);
+                    return waiters != null && waiters > 0;
+                });
     }
 
     private long insertAccount(String tenantId, String username) {

@@ -1,9 +1,11 @@
 package io.github.pinpols.batch.orchestrator.infrastructure.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -575,32 +577,32 @@ class BundleArrivalLauncherConcurrencyIntegrationTest extends AbstractIntegratio
         }
     }
 
-    private void awaitBlockedBy(int blockerPid) throws Exception {
+    private void awaitBlockedBy(int blockerPid) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
-            if (waiting != null && waiting > 0) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("bundle arrival did not wait on the PostgreSQL batch-day fence");
+        await("bundle arrival did not wait on the PostgreSQL batch-day fence")
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
+                    return waiting != null && waiting > 0;
+                });
     }
 
-    private void awaitBlockedByCount(int blockerPid, int expectedCount) throws Exception {
+    private void awaitBlockedByCount(int blockerPid, int expectedCount) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
-            if (waiting != null && waiting >= expectedCount) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("expected " + expectedCount + " bundle/settlement transactions to wait on the fence");
+        await("expected " + expectedCount + " bundle/settlement transactions to wait on the fence")
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
+                    return waiting != null && waiting >= expectedCount;
+                });
     }
 
     private static String bundleRequestId(

@@ -14,9 +14,13 @@ public interface TenantMapper {
     List<TenantRow> selectByQuery(
             @Param("keyword") String keyword,
             @Param("status") String status,
+            @Param("excludedTenantIds") Collection<String> excludedTenantIds,
             @Param("pageRequest") PageRequest pageRequest);
 
-    long countByQuery(@Param("keyword") String keyword, @Param("status") String status);
+    long countByQuery(
+            @Param("keyword") String keyword,
+            @Param("status") String status,
+            @Param("excludedTenantIds") Collection<String> excludedTenantIds);
 
     TenantRow selectByTenantId(@Param("tenantId") String tenantId);
 

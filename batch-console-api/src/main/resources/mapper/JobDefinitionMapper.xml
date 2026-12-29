@@ -426,7 +426,14 @@
     <update id="updateJobDefinitionMaintenance">
         update batch.job_definition
         set depends_on_job_code = #{dependsOnJobCode},
-            biz_type = coalesce(#{bizType}, biz_type),
+            <choose>
+                <when test="executionOnly">
+                    biz_type = #{bizType},
+                </when>
+                <otherwise>
+                    biz_type = coalesce(#{bizType}, biz_type),
+                </otherwise>
+            </choose>
             dag_enabled = coalesce(#{dagEnabled}, dag_enabled),
             queue_code = #{queueCode},
             worker_group = #{workerGroup},

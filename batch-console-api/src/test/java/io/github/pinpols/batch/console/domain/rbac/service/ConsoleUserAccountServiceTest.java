@@ -295,6 +295,43 @@ class ConsoleUserAccountServiceTest {
             service.resetPassword(99L, "new-pw");
             verify(userAccountMapper).updatePasswordHashAndMustChange(99L, "hashed", true);
         }
+
+        @Test
+        @DisplayName("更新非系统租户账号授予平台管理员角色被拒, 且不写库")
+        void shouldRejectPlatformRoleOnTenantAccountUpdate() {
+            asPrincipal("system", ConsoleRoles.ADMIN);
+            when(userAccountMapper.selectById(99L)).thenReturn(accountRow(99L, "tenant-b", "victim"));
+
+            assertThatThrownBy(() -> service.update(99L, "Victim", ConsoleRoles.ADMIN))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.INVALID_ARGUMENT);
+            verify(userAccountMapper, never()).updateProfile(eq(99L), any(), any());
+        }
+
+        @Test
+        @DisplayName("更新账号角色发生变更时立即失效旧会话")
+        void shouldInvalidateSessionWhenAuthoritiesChangeOnUpdate() {
+            asPrincipal("system", ConsoleRoles.ADMIN);
+            activeTenant("tenant-b");
+            when(userAccountMapper.selectById(99L))
+                    .thenReturn(accountRow(99L, "tenant-b", "victim"))
+                    .thenReturn(new ConsoleUserAccountRow(
+                            99L,
+                            "tenant-b",
+                            "victim",
+                            "Victim",
+                            ConsoleRoles.TENANT_ADMIN,
+                            Boolean.TRUE,
+                            null,
+                            null,
+                            null));
+
+            service.update(99L, "Victim", ConsoleRoles.TENANT_ADMIN);
+
+            verify(userAccountMapper).updateProfile(99L, "Victim", ConsoleRoles.TENANT_ADMIN);
+            verify(sessionRegistry).invalidateSession("victim", "tenant-b");
+        }
     }
 
     @Nested

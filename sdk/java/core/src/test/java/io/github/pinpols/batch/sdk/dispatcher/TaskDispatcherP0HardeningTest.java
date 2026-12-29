@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -246,10 +247,7 @@ class TaskDispatcherP0HardeningTest {
 
         // 放行 msg1 → permit 释放,容量恢复
         gate.countDown();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (dispatcher.submittedCount() != 0 && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
+        dispatcher.stop(Duration.ofSeconds(2));
         assertThat(dispatcher.submittedCount()).isZero();
     }
 

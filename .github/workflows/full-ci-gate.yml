@@ -30,10 +30,13 @@ on:
       - '.gitignore'
       - '.editorconfig'
       - '.agents/**'
-      # BYO 多语言 SDK(sdk/{python,go,rust,typescript})不进 Java reactor,由
-      # sdk-contract-parity.yml 自验；纯 SDK 改动不触发 Java reactor + E2E。
-      # 注意:Java SDK 模块 batch-worker-sdk* 是 reactor 模块,不在此列(照常跑)。
-      - 'sdk/**'
+      # BYO 多语言 SDK(sdk/{go,python,rust,typescript})不进 Java reactor,由
+      # sdk-contract-parity.yml 自验；显式列举 4 个非 Java SDK 目录而非 paths-ignore 反选，
+      # 确保 sdk/java/** 始终触发 Full CI（符合 GitHub Actions paths-ignore 官方语义）。
+      - 'sdk/go/**'
+      - 'sdk/python/**'
+      - 'sdk/rust/**'
+      - 'sdk/typescript/**'
 
 permissions:
   contents: read
@@ -251,11 +254,11 @@ jobs:
           source scripts/lib/gate-result.sh
           gate_run FULL_SOFT_GATES "软门禁治理" python3 scripts/ci/check-soft-gate-governance.py
           gate_run FULL_FLAKY_QUARANTINE "flaky 测试隔离治理" python3 scripts/ci/check-flaky-test-governance.py
-          # 自动发现全部 scripts/ci/tests/test_*.py（消灭手工清单遗漏）；仅显式排除慢部署模拟与待同步 git-stub 的 3 个历史用例
+          # 自动发现全部 scripts/ci/tests/test_*.py（消灭手工清单遗漏）；仅排除依赖 oasdiff 的 2 项（PR Gate api/ci-policy 分支执行）
           ci_test_files=()
           for f in scripts/ci/tests/test_*.py; do
             case "$(basename "$f")" in
-              test_compose_release.py|test_openapi_approved_request_constraints.py|test_openapi_skip_reason_cutover.py)
+              test_openapi_approved_request_constraints.py|test_openapi_skip_reason_cutover.py)
                 continue
                 ;;
             esac
@@ -447,7 +450,12 @@ jobs:
 
       - name: Verify structured Java multiline strings
         shell: bash
-        run: bash scripts/ci/run-gate.sh FULL_JAVA_STRUCTURED_STRING_CONCAT "Java 结构化多行字符串" -- python3 scripts/ci/check-java-structured-string-concat.py --base-ref origin/main
+        run: |
+          BASE="${{ github.event.before }}"
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            BASE="$(git rev-parse HEAD^)"
+          fi
+          bash scripts/ci/run-gate.sh FULL_JAVA_STRUCTURED_STRING_CONCAT "Java 结构化多行字符串" -- python3 scripts/ci/check-java-structured-string-concat.py --base-ref "$BASE"
 
       - name: Test structured Java multiline string checker
         shell: bash
@@ -496,7 +504,7 @@ jobs:
         run: |
           BASE="${{ github.event.before }}"
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
-            BASE="origin/main"
+            BASE="$(git rev-parse HEAD^)"
           fi
           bash scripts/ci/run-gate.sh FULL_DB_COMMENT_COVERAGE "数据库注释覆盖" -- bash scripts/ci/check-db-comment-coverage.sh "$BASE"
 
@@ -505,7 +513,7 @@ jobs:
         run: |
           BASE="${{ github.event.before }}"
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
-            BASE="origin/main"
+            BASE="$(git rev-parse HEAD^)"
           fi
           bash scripts/ci/run-gate.sh FULL_NEW_TABLE_DOC_COVERAGE "新增数据库表文档登记" -- python3 scripts/ci/check-new-table-doc-coverage.py --base "$BASE"
 
@@ -1008,9 +1016,12 @@ jobs:
         shell: bash
         run: |
           GITLEAKS_VERSION=8.30.1
+          GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
           curl -fsSL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+          rm -f /tmp/gitleaks.tar.gz
           gitleaks version
 
       - name: Security scan — secrets
@@ -1022,9 +1033,12 @@ jobs:
         shell: bash
         run: |
           TRIVY_VERSION=0.74.0
+          TRIVY_SHA256=2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a
           curl -fsSL -o /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  /tmp/trivy.tar.gz" | sha256sum -c -
           tar -xzf /tmp/trivy.tar.gz -C /tmp trivy
           sudo mv /tmp/trivy /usr/local/bin/trivy
+          rm -f /tmp/trivy.tar.gz
           trivy --version
 
       - name: License compliance + SBOM

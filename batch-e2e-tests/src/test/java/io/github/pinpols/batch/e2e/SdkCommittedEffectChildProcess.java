@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -51,7 +52,7 @@ public final class SdkCommittedEffectChildProcess {
                 try {
                     Files.writeString(Path.of(properties.getProperty("committed")), "committed");
                     if (Boolean.parseBoolean(properties.getProperty("block-after-commit"))) {
-                        while (true) Thread.sleep(1000L);
+                        new CountDownLatch(1).await();
                     }
                 } catch (Exception failure) {
                     throw new IllegalStateException("SDK child failed after business commit", failure);
@@ -74,6 +75,6 @@ public final class SdkCommittedEffectChildProcess {
                 BatchPlatformClient.builder(configuration).register(handler).build();
         client.start();
         Files.writeString(Path.of(properties.getProperty("ready")), "ready");
-        while (true) Thread.sleep(1000L);
+        new CountDownLatch(1).await();
     }
 }

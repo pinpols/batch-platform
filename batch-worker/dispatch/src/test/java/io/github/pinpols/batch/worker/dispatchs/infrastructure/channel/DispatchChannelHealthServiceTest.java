@@ -191,7 +191,7 @@ class DispatchChannelHealthServiceTest {
         }
         when(repository.findEnabledProbeChannels(anyList(), anyInt(), any())).thenReturn(channels);
         when(repository.findHealth(eq("tenant-a"), any())).thenAnswer(invocation -> {
-            Thread.sleep(300);
+            new CountDownLatch(1).await(300, TimeUnit.MILLISECONDS);
             return DispatchChannelHealthSnapshot.builder()
                     .nextProbeAt(Instant.now().plusSeconds(60))
                     .build();

@@ -2,6 +2,7 @@ package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -10,6 +11,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -21,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -1108,17 +1111,10 @@ class BatchDayMetricsMapperIntegrationTest extends AbstractIntegrationTest {
             }
             Future<Long> waiting = executor.submit(() -> acquireFence(contender, tenantId, calendarCode, bizDate));
 
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            boolean waitingOnLock = false;
-            while (System.nanoTime() < deadline) {
-                Boolean lockWait = jdbcTemplate.queryForObject(selectWaitEventTypeSql, Boolean.class, contenderPid);
-                if (Boolean.TRUE.equals(lockWait)) {
-                    waitingOnLock = true;
-                    break;
-                }
-                Thread.sleep(10);
-            }
-            assertThat(waitingOnLock).isTrue();
+            await().atMost(Duration.ofSeconds(5))
+                    .pollInterval(Duration.ofMillis(10))
+                    .until(() -> Boolean.TRUE.equals(
+                            jdbcTemplate.queryForObject(selectWaitEventTypeSql, Boolean.class, contenderPid)));
             assertThat(waiting.isDone()).isFalse();
 
             owner.commit();
@@ -2109,14 +2105,13 @@ class BatchDayMetricsMapperIntegrationTest extends AbstractIntegrationTest {
         where chain.depth < 8) select count(distinct waiting_pid) from lock_chain where blocking_pid = ?\
         """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(withLockChainSql, Integer.class, blockerPid);
-            if (waiting != null && waiting >= expectedCount) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError(
-                "PostgreSQL did not show " + expectedCount + " transactions blocked by the parent row lock");
+        await().atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .alias("PostgreSQL did not show " + expectedCount + " transactions blocked by the parent row lock")
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(withLockChainSql, Integer.class, blockerPid);
+                    return waiting != null && waiting >= expectedCount;
+                });
     }
 
     private void acquireSettlementFence(Connection connection, String tenantId, String calendarCode, LocalDate bizDate)
@@ -2167,27 +2162,27 @@ class BatchDayMetricsMapperIntegrationTest extends AbstractIntegrationTest {
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
-            if (waiting != null && waiting > 0) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("PostgreSQL transaction did not reach the expected lock barrier");
+        await().atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .alias("PostgreSQL transaction did not reach the expected lock barrier")
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
+                    return waiting != null && waiting > 0;
+                });
     }
 
-    private void awaitBlockedByCount(int blockerPid, int expectedCount) throws Exception {
+    private void awaitBlockedByCount(int blockerPid, int expectedCount) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
-            if (waiting != null && waiting >= expectedCount) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Expected " + expectedCount + " PostgreSQL transactions to reach the lock barrier");
+        await().atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .alias("Expected " + expectedCount + " PostgreSQL transactions to reach the lock barrier")
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
+                    return waiting != null && waiting >= expectedCount;
+                });
     }
 
     private String dayStatus(String tenantId, String calendarCode, LocalDate bizDate) {
@@ -2401,18 +2396,22 @@ class BatchDayMetricsMapperIntegrationTest extends AbstractIntegrationTest {
         and lower(query) like '%%insert into batch.trigger_request%%'\
         """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            if (admission.isDone()) {
-                return false;
-            }
-            Integer blocked = jdbcTemplate.queryForObject(selectCountSql, Integer.class, operationPid);
-            if (blocked != null && blocked > 0) {
-                return true;
-            }
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Trigger admission neither waited for terminalization nor completed");
+        AtomicBoolean blockedByOperation = new AtomicBoolean(false);
+        await().atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .alias("Trigger admission neither waited for terminalization nor completed")
+                .until(() -> {
+                    if (admission.isDone()) {
+                        return true;
+                    }
+                    Integer blocked = jdbcTemplate.queryForObject(selectCountSql, Integer.class, operationPid);
+                    if (blocked != null && blocked > 0) {
+                        blockedByOperation.set(true);
+                        return true;
+                    }
+                    return false;
+                });
+        return blockedByOperation.get();
     }
 
     private int backendPid(Connection connection) throws SQLException {
@@ -2432,15 +2431,11 @@ class BatchDayMetricsMapperIntegrationTest extends AbstractIntegrationTest {
         select wait_event_type = 'Lock' from pg_stat_activity where pid = ?
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            Boolean waiting = jdbcTemplate.queryForObject(selectWaitEventTypeSql, Boolean.class, backendPid);
-            if (Boolean.TRUE.equals(waiting)) {
-                return;
-            }
-            Thread.sleep(10);
-        }
-        throw new AssertionError("PostgreSQL transaction did not reach the expected lock barrier");
+        await().atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(10))
+                .alias("PostgreSQL transaction did not reach the expected lock barrier")
+                .until(() -> Boolean.TRUE.equals(
+                        jdbcTemplate.queryForObject(selectWaitEventTypeSql, Boolean.class, backendPid)));
     }
 
     @Test

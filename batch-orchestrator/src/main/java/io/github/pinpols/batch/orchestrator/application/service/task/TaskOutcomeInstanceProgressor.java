@@ -279,6 +279,28 @@ public final class TaskOutcomeInstanceProgressor implements TimedOutWorkflowNode
      */
     @Override
     public void advanceTimedOutWorkflowNode(String tenantId, Long jobInstanceId, Instant finishedAt) {
+        advanceTerminalWorkflowNode(
+                tenantId,
+                jobInstanceId,
+                "JOB_INSTANCE_TIMEOUT",
+                "Job instance exceeded its configured timeout",
+                finishedAt);
+    }
+
+    @Override
+    public void advanceTerminatedWorkflowNode(
+            String tenantId, Long jobInstanceId, String terminalStatus, Instant finishedAt) {
+        String normalizedStatus = EmptyValues.isBlank(terminalStatus) ? "TERMINATED" : terminalStatus;
+        advanceTerminalWorkflowNode(
+                tenantId,
+                jobInstanceId,
+                "JOB_INSTANCE_" + normalizedStatus,
+                "Job instance transitioned to terminal status " + normalizedStatus,
+                finishedAt);
+    }
+
+    private void advanceTerminalWorkflowNode(
+            String tenantId, Long jobInstanceId, String errorCode, String errorMessage, Instant finishedAt) {
         JobInstanceEntity jobInstance = jobMappers.jobInstanceMapper.selectById(tenantId, jobInstanceId);
         if (jobInstance == null) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.job.instance_progress_conflict");
@@ -297,7 +319,7 @@ public final class TaskOutcomeInstanceProgressor implements TimedOutWorkflowNode
             return;
         }
         JobTaskEntity task = findLinkedNodeTask(tenantId, jobInstanceId, linkedNode);
-        TaskOutcomeCommand command = timedOutNodeOutcome(tenantId, task);
+        TaskOutcomeCommand command = terminalNodeOutcome(tenantId, task, errorCode, errorMessage);
         WorkflowNodeProgress node = loadTimedOutNodeProgress(tenantId, jobInstanceId, workflowRun, linkedNode);
         JobPartitionQuery instancePartitionQuery = JobPartitionQuery.ofJobInstance(tenantId, jobInstanceId);
         List<JobPartitionEntity> partitions = jobMappers.jobPartitionMapper.selectByQuery(instancePartitionQuery);
@@ -328,15 +350,15 @@ public final class TaskOutcomeInstanceProgressor implements TimedOutWorkflowNode
                 .orElseThrow(() -> BizException.of(ResultCode.STATE_CONFLICT, "error.job.instance_progress_conflict"));
     }
 
-    private TaskOutcomeCommand timedOutNodeOutcome(String tenantId, JobTaskEntity task) {
-        TaskOutcomeCommand command = TaskOutcomeCommand.builder()
+    private TaskOutcomeCommand terminalNodeOutcome(
+            String tenantId, JobTaskEntity task, String errorCode, String errorMessage) {
+        return TaskOutcomeCommand.builder()
                 .tenantId(tenantId)
                 .taskId(task.getId())
                 .success(false)
-                .errorCode("JOB_INSTANCE_TIMEOUT")
-                .errorMessage("Job instance exceeded its configured timeout")
+                .errorCode(errorCode)
+                .errorMessage(errorMessage)
                 .build();
-        return command;
     }
 
     private WorkflowNodeProgress loadTimedOutNodeProgress(

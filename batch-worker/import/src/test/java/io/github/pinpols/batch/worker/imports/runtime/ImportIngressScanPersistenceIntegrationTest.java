@@ -2,6 +2,7 @@ package io.github.pinpols.batch.worker.imports.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -12,6 +13,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Date;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -1286,23 +1288,20 @@ class ImportIngressScanPersistenceIntegrationTest {
                     executor.scheduleWithFixedDelay(() -> runScheduled(second, failure), 0, 20, TimeUnit.MILLISECONDS);
             String waitingSql =
                     "SELECT count(*) FROM batch.import_ingress_scan_state WHERE scope_id = ? AND waiting_since IS NOT NULL";
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (System.nanoTime() < deadline
-                    && jdbc.queryForObject(waitingSql, Integer.class, second.scanScope()) == 0) {
-                Thread.sleep(20);
-            }
+            await().atMost(Duration.ofSeconds(5))
+                    .pollInterval(Duration.ofMillis(20))
+                    .until(() -> jdbc.queryForObject(waitingSql, Integer.class, second.scanScope()) == 1);
             assertThat(jdbc.queryForObject(waitingSql, Integer.class, second.scanScope()))
                     .isEqualTo(1);
             release.countDown();
             String firstKey = firstPrefix + "a.csv";
             String secondKey = secondPrefix + "b.csv";
-            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (System.nanoTime() < deadline
-                    && failure.get() == null
-                    && (!fileRecords.existsFileRecordByStoragePath("t1", storage.getBucket(), firstKey)
-                            || !fileRecords.existsFileRecordByStoragePath("t1", storage.getBucket(), secondKey))) {
-                Thread.sleep(20);
-            }
+            await().atMost(Duration.ofSeconds(10))
+                    .pollInterval(Duration.ofMillis(20))
+                    .until(() -> failure.get() != null
+                            || (fileRecords.existsFileRecordByStoragePath("t1", storage.getBucket(), firstKey)
+                                    && fileRecords.existsFileRecordByStoragePath(
+                                            "t1", storage.getBucket(), secondKey)));
             assertThat(failure.get()).isNull();
             assertThat(fileRecords.existsFileRecordByStoragePath("t1", storage.getBucket(), firstKey))
                     .isTrue();

@@ -18,12 +18,20 @@ public interface ConsoleAiBudgetGatePort {
     /** 为单次模型调用预留预算额度；超预算时抛出业务拒绝异常。 */
     BigDecimal reserve(String tenantId, YearMonth month, BigDecimal estimatedCostUsd);
 
-    /** 按单次调用实际用量完成结算并释放多余预留；失败或取消时传 0 完成预留释放。 */
-    void settle(
+    /** 单次 AI 调用费用结算参数；失败或取消释放预留时使用 {@link #release(String, YearMonth, BigDecimal)}。 */
+    record AiBudgetSettlement(
             String tenantId,
             YearMonth month,
             BigDecimal reservedCostUsd,
             int promptTokens,
             int completionTokens,
-            BigDecimal actualCostUsd);
+            BigDecimal actualCostUsd) {
+
+        public static AiBudgetSettlement release(String tenantId, YearMonth month, BigDecimal reservedCostUsd) {
+            return new AiBudgetSettlement(tenantId, month, reservedCostUsd, 0, 0, BigDecimal.ZERO);
+        }
+    }
+
+    /** 按单次调用实际用量完成结算并释放多余预留。 */
+    void settle(AiBudgetSettlement settlement);
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -19,6 +20,8 @@ import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.awaitility.Awaitility;
+import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -308,18 +311,21 @@ class PlatformProcessInvocationFenceIntegrationTest {
         }
     }
 
-    private boolean awaitAdvisoryLockWait() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            final String selectPgLocksSql = """
+    private boolean awaitAdvisoryLockWait() {
+        final String selectPgLocksSql = """
           select count(*) from pg_locks where locktype = 'advisory' and not granted
       """;
-            Integer waiting = jdbcTemplate.queryForObject(selectPgLocksSql, Integer.class);
-            if (waiting != null && waiting > 0) {
-                return true;
-            }
-            Thread.sleep(20);
+        try {
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .pollInterval(Duration.ofMillis(20))
+                    .until(() -> {
+                        Integer waiting = jdbcTemplate.queryForObject(selectPgLocksSql, Integer.class);
+                        return waiting != null && waiting > 0;
+                    });
+            return true;
+        } catch (ConditionTimeoutException ex) {
+            return false;
         }
-        return false;
     }
 }

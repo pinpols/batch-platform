@@ -160,13 +160,33 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
             assertThatThrownBy(() -> executeSql(dataSource, rollbackSql))
                     .hasMessageContaining("Cannot rollback V405 promotion");
 
+            // 8b. 回滚守卫验证：PAUSED 状态的替换壳运行同样必须阻断回滚
+            String updateRunStatusSql = "UPDATE batch.workflow_run SET run_status = ? WHERE tenant_id = ? AND id = ?";
+            jdbc.update(updateRunStatusSql, "PAUSED", "promo-t1", 9502L);
+            assertThatThrownBy(() -> executeSql(dataSource, rollbackSql))
+                    .hasMessageContaining("active or paused workflow_run");
+
+            // 8c. 回滚守卫验证：已升格工作流若已被改造为多节点编排，必须阻断回滚
+            jdbc.update(updateRunStatusSql, "SUCCESS", "promo-t1", 9502L);
+            String insertExtraNodeSql = """
+                    INSERT INTO batch.workflow_node (
+                        tenant_id, workflow_definition_id, node_code, node_name, node_type,
+                        related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+                    ) VALUES ('promo-t1', 9101, 'EXTRA_JOB', 'Extra Step', 'JOB', 'poll_sync_job', 2, 'NONE', 0, 0, TRUE)
+                    """;
+            jdbc.update(insertExtraNodeSql);
+            assertThatThrownBy(() -> executeSql(dataSource, rollbackSql))
+                    .hasMessageContaining("modified into multi-node or rebound orchestrations");
+            String deleteExtraNodeSql = """
+                    DELETE FROM batch.workflow_node
+                     WHERE tenant_id = 'promo-t1' AND workflow_definition_id = 9101 AND node_code = 'EXTRA_JOB'
+                    """;
+            jdbc.update(deleteExtraNodeSql);
+
             // 9. 活跃运行完成后执行回滚：
             //    - 9001 的替换壳有历史运行引用，应被归档停用且清空 single_job_definition_id；
             //    - 9002 的替换壳无任何引用，应被彻底清理；
             //    - 原工作流 9101 / 9102 精确恢复 single_job_definition_id 且不改 workflow_code。
-            String finishRunSql = "UPDATE batch.workflow_run SET run_status = 'SUCCESS' WHERE tenant_id = ? AND id = ?";
-            jdbc.update(finishRunSql, "promo-t1", 9502L);
-
             executeSql(dataSource, rollbackSql);
 
             Map<String, Object> restored9101 = jdbc.queryForMap(selectWorkflowSql, "promo-t1", 9101L);
@@ -220,6 +240,32 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
                     (9102, 'promo-t1', 'JOB-WF-9002', 'poll_sync_job 单作业工作流', 'DAG', 1, TRUE, 9002, FALSE, 'FIXED_RATE', '300', 'Asia/Shanghai', 'SCHEDULED', 'default_calendar'),
                     (9103, 'promo-t1', 'JOB-WF-9003', 'manual_adhoc_job 单作业工作流', 'DAG', 1, TRUE, 9003, FALSE, 'MANUAL', NULL, 'Asia/Shanghai', 'MANUAL', 'default_calendar')
                 """;
+        String insertWorkflowNodesSql = """
+                INSERT INTO batch.workflow_node (
+                    tenant_id, workflow_definition_id, node_code, node_name, node_type,
+                    related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+                ) VALUES
+                    ('promo-t1', 9101, 'START', '开始', 'START', NULL, 0, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9101, 'JOB', 'Daily Recon Job', 'JOB', 'daily_recon_job', 1, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9101, 'END', '结束', 'END', NULL, 2, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9102, 'START', '开始', 'START', NULL, 0, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9102, 'JOB', 'Poll Sync Job', 'JOB', 'poll_sync_job', 1, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9102, 'END', '结束', 'END', NULL, 2, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9103, 'START', '开始', 'START', NULL, 0, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9103, 'JOB', 'Manual Adhoc Job', 'JOB', 'manual_adhoc_job', 1, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9103, 'END', '结束', 'END', NULL, 2, 'NONE', 0, 0, TRUE)
+                """;
+        String insertWorkflowEdgesSql = """
+                INSERT INTO batch.workflow_edge (
+                    tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
+                ) VALUES
+                    ('promo-t1', 9101, 'START', 'JOB', 'SUCCESS', TRUE),
+                    ('promo-t1', 9101, 'JOB', 'END', 'SUCCESS', TRUE),
+                    ('promo-t1', 9102, 'START', 'JOB', 'SUCCESS', TRUE),
+                    ('promo-t1', 9102, 'JOB', 'END', 'SUCCESS', TRUE),
+                    ('promo-t1', 9103, 'START', 'JOB', 'SUCCESS', TRUE),
+                    ('promo-t1', 9103, 'JOB', 'END', 'SUCCESS', TRUE)
+                """;
         String insertHistoryRunSql = """
                 INSERT INTO batch.workflow_run (
                     id, tenant_id, workflow_definition_id, single_job_definition_id,
@@ -230,6 +276,8 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
         jdbc.update(insertCalendarSql);
         jdbc.update(insertJobsSql);
         jdbc.update(insertWorkflowsSql);
+        jdbc.update(insertWorkflowNodesSql);
+        jdbc.update(insertWorkflowEdgesSql);
         jdbc.update(insertHistoryRunSql);
     }
 

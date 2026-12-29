@@ -9,8 +9,38 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=scripts/lib/env-common.sh
 source "$ROOT/scripts/lib/env-common.sh"
+# shellcheck source=scripts/lib/destructive-ops.sh
+source "$ROOT/scripts/lib/destructive-ops.sh"
 SQL="${ROOT}/scripts/db/reset_platform_flyway_history.sql"
 PGDATABASE="${PGDATABASE:-$PLATFORM_DB}"
+
+CONFIRM=0
+CONFIRM_DATABASE=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --yes) CONFIRM=1 ;;
+    --confirm-database)
+      [[ -n "${2:-}" ]] || { echo "--confirm-database 缺少值" >&2; exit 2; }
+      CONFIRM_DATABASE="$2"; shift ;;
+    --confirm-database=*) CONFIRM_DATABASE="${1#*=}" ;;
+    -h|--help)
+      echo "用法: bash scripts/db/reset_platform_flyway_history.sh --yes --confirm-database <db>"
+      exit 0 ;;
+    *) echo "未知参数: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+batch_require_local_host "$PGHOST" || exit $?
+case "${PGDATABASE}" in
+  *prod*|*staging*|*uat*)
+    echo "破坏性操作拒绝执行:禁止对生产/预发布库 (${PGDATABASE}) 重置 Flyway 历史。" >&2
+    exit 2 ;;
+esac
+if [[ "$CONFIRM" != "1" || "$CONFIRM_DATABASE" != "$PGDATABASE" ]]; then
+  echo "破坏性操作拒绝执行:请显式传入 --yes --confirm-database '${PGDATABASE}' 确认清空 batch.flyway_schema_history。" >&2
+  exit 2
+fi
 
 if [[ ! -f "${SQL}" ]]; then
   echo "missing ${SQL}" >&2

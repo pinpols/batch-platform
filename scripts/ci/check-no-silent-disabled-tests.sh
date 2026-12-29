@@ -31,7 +31,8 @@ while IFS= read -r file; do
       violations=$((violations + 1))
     fi
   done < <(grep -nE '^[[:space:]]*@Disabled([[:space:](]|$)' "$file" || true)
-done < <(grep -rlE '^[[:space:]]*@Disabled' --include='*.java' batch-*/src/test 2>/dev/null || true)
+done < <(find . -type d -path '*/src/test' -not -path './.git/*' -print0 \
+  | xargs -0 -I{} grep -rlE '^[[:space:]]*@Disabled' --include='*.java' "{}" 2>/dev/null || true)
 
 if [[ "$violations" -ne 0 ]]; then
   echo

@@ -444,3 +444,36 @@ test("超大控制面响应立即失败且不重试", async () => {
     await srv.close();
   }
 });
+
+test("超长 resultSummary 自动安全截断至 4KB 内且保持合法 JSON", async () => {
+  let receivedBody = "";
+  const srv = await startServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      receivedBody = Buffer.concat(chunks).toString("utf8");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end("{}");
+    });
+  });
+  const transport = new HttpTransport({
+    baseUrl: srv.url,
+    tenantId: "tenant-A",
+    workerCode: "w1",
+  });
+  try {
+    await transport.report(
+      "task-9",
+      { success: false, errorCode: "EXECUTION_FAILED", resultSummary: "e".repeat(10_000) },
+      "idem-9",
+    );
+    const payload = JSON.parse(receivedBody) as { resultSummary: string };
+    assert.ok(payload.resultSummary.length <= 4096, `length=${payload.resultSummary.length}`);
+    const parsedSummary = JSON.parse(payload.resultSummary) as { code: string; message: string };
+    assert.equal(parsedSummary.code, "EXECUTION_FAILED");
+    assert.ok(parsedSummary.message.endsWith("..."));
+  } finally {
+    transport.close();
+    await srv.close();
+  }
+});

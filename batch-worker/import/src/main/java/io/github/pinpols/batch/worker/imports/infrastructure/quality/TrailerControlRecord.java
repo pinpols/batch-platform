@@ -18,28 +18,12 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
  *
  * 解析失败 / 缺字段对应值返回 null(不抛),由校验侧(controlRecordCheck / controlTotalCheck)决定告警或拒绝。
  */
-public final class TrailerControlRecord {
+public record TrailerControlRecord(Long declaredRecordCount, BigDecimal declaredControlTotal) {
 
     /** ParseStep 剥离 trailer 后,把声明笔数 / 控制总额 stash 进 context attributes 的键。 */
     public static final String ATTR_DECLARED_RECORD_COUNT = "declaredRecordCount";
 
     public static final String ATTR_DECLARED_CONTROL_TOTAL = "declaredControlTotal";
-
-    private final Long declaredRecordCount;
-    private final BigDecimal declaredControlTotal;
-
-    private TrailerControlRecord(Long declaredRecordCount, BigDecimal declaredControlTotal) {
-        this.declaredRecordCount = declaredRecordCount;
-        this.declaredControlTotal = declaredControlTotal;
-    }
-
-    public Long declaredRecordCount() {
-        return declaredRecordCount;
-    }
-
-    public BigDecimal declaredControlTotal() {
-        return declaredControlTotal;
-    }
 
     public boolean isPresent() {
         return declaredRecordCount != null || declaredControlTotal != null;

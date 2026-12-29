@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -138,20 +140,27 @@ class TriggerRecoveryKafkaOffsetIntegrationTest extends AbstractIntegrationTest 
                 try (KafkaProducer<String, String> producer = new KafkaProducer<>(producerConfig)) {
                     producer.send(new ProducerRecord<>(topic, "key", payload)).get(20, TimeUnit.SECONDS);
                 }
-                long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
-                OffsetAndMetadata committed = null;
-                while (System.nanoTime() < deadline) {
-                    var exhausted = meters.find("batch.trigger.launch.failed.total")
-                            .tag("reason", "retries_exhausted")
-                            .counter();
-                    committed = admin.listConsumerGroupOffsets(group)
-                            .partitionsToOffsetAndMetadata()
-                            .get(5, TimeUnit.SECONDS)
-                            .get(new TopicPartition(topic, 0));
-                    if (shouldCommit && committed != null && committed.offset() == 1) break;
-                    if (!shouldCommit && exhausted != null && exhausted.count() >= 2 && deliveries.get() >= 2) break;
-                    Thread.sleep(100);
-                }
+                AtomicReference<OffsetAndMetadata> committedRef = new AtomicReference<>();
+                await().atMost(Duration.ofSeconds(15))
+                        .pollInterval(Duration.ofMillis(100))
+                        .until(() -> {
+                            var exhausted = meters.find("batch.trigger.launch.failed.total")
+                                    .tag("reason", "retries_exhausted")
+                                    .counter();
+                            OffsetAndMetadata committed = admin.listConsumerGroupOffsets(group)
+                                    .partitionsToOffsetAndMetadata()
+                                    .get(5, TimeUnit.SECONDS)
+                                    .get(new TopicPartition(topic, 0));
+                            committedRef.set(committed);
+                            if (shouldCommit && committed != null && committed.offset() == 1) {
+                                return true;
+                            }
+                            return !shouldCommit
+                                    && exhausted != null
+                                    && exhausted.count() >= 2
+                                    && deliveries.get() >= 2;
+                        });
+                OffsetAndMetadata committed = committedRef.get();
                 if (shouldCommit) {
                     assertThat(committed).isNotNull();
                     assertThat(committed.offset()).isEqualTo(1);

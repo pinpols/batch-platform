@@ -1,5 +1,7 @@
 package io.github.pinpols.batch.e2e;
 
+import static org.awaitility.Awaitility.await;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -55,9 +57,9 @@ public final class ShedLockLeaseHolderChildProcess {
         String leaseSnapshot = new JdbcTemplate(dataSource).queryForObject(selectConcatSql, String.class, LOCK_NAME);
         Files.writeString(readyMarker, "lease-acquired; " + leaseSnapshot);
         try {
-            while (!Files.exists(stopMarker)) {
-                Thread.sleep(100L);
-            }
+            await().atMost(Duration.ofMinutes(10))
+                    .pollInterval(Duration.ofMillis(100))
+                    .until(() -> Files.exists(stopMarker));
         } finally {
             heldLock.unlock();
         }

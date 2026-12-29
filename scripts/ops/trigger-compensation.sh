@@ -5,7 +5,7 @@
 # trigger-compensation.sh - 手工触发补偿（Console API）
 #
 # 说明：
-# 1) 直接调用 console-api：POST /api/console/jobs/compensate
+# 1) 直接调用 console-api：POST /api/console/jobs/compensations
 # 2) 由你提供补偿请求 JSON（BATCH_COMPENSATION_JSON），避免脚本复杂的字段拼装差异
 #
 # 使用方法：
@@ -57,7 +57,7 @@ if [[ -z "${BATCH_COMPENSATION_JSON}" ]]; then
   exit 1
 fi
 
-path="/api/console/jobs/compensate"
+path="/api/console/jobs/compensations"
 
 if [[ "${BATCH_COMPENSATION_DRY_RUN}" == "true" ]]; then
   log "DRY-RUN: 将调用 ${BATCH_CONSOLE_URL%/}${path}"
