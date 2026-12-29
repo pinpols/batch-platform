@@ -203,6 +203,9 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
                 new TenantConfigInitApplyHandlers(jobs, manager, files, operational, workflows);
         service = new DefaultConsoleTenantConfigInitApplicationService(
                 new TenantConfigInitTenantExecutor(handlers, cacheInvalidationService, operationMapper));
+        lenient()
+                .when(jobDefinitionMapper.updateJobDefinitionMaintenance(any()))
+                .thenReturn(1);
     }
 
     // ------------------------------------------------------------------ job definitions

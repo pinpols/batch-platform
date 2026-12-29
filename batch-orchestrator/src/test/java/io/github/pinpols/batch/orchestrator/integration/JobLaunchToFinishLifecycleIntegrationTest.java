@@ -2,13 +2,16 @@ package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -502,36 +505,20 @@ class JobLaunchToFinishLifecycleIntegrationTest extends AbstractIntegrationTest 
         select partition_status from batch.job_partition where tenant_id = ? and id = ?
     """;
 
-        JobTaskEntity claimed = task;
-        long deadline = System.currentTimeMillis() + 5_000L;
-        while (System.currentTimeMillis() < deadline) {
-            String partitionStatus = jdbcTemplate.queryForObject(
-                    selectPartitionStatusSql, String.class, TENANT, task.getJobPartitionId());
-            if (!PartitionStatus.READY.code().equals(partitionStatus)) {
-                if (!sleepBeforeClaimRetry()) {
-                    return claimed;
-                }
-                continue;
-            }
-            LaunchIntegrationFixture.refreshAssignableWorkersForTenant(jdbcTemplate, TENANT);
-            claimed = taskAssignmentService.assignWorker(TENANT, task.getId(), workerCode);
-            if (claimed != null && TaskStatus.RUNNING.code().equals(claimed.getTaskStatus())) {
-                return claimed;
-            }
-            if (!sleepBeforeClaimRetry()) {
-                return claimed;
-            }
-        }
-        return claimed;
-    }
-
-    private boolean sleepBeforeClaimRetry() {
-        try {
-            Thread.sleep(50L);
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
+        AtomicReference<JobTaskEntity> claimedRef = new AtomicReference<>(task);
+        await().atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(50))
+                .until(() -> {
+                    String partitionStatus = jdbcTemplate.queryForObject(
+                            selectPartitionStatusSql, String.class, TENANT, task.getJobPartitionId());
+                    if (!PartitionStatus.READY.code().equals(partitionStatus)) {
+                        return false;
+                    }
+                    LaunchIntegrationFixture.refreshAssignableWorkersForTenant(jdbcTemplate, TENANT);
+                    JobTaskEntity claimed = taskAssignmentService.assignWorker(TENANT, task.getId(), workerCode);
+                    claimedRef.set(claimed);
+                    return claimed != null && TaskStatus.RUNNING.code().equals(claimed.getTaskStatus());
+                });
+        return claimedRef.get();
     }
 }

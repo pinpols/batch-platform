@@ -1,7 +1,10 @@
 package io.github.pinpols.batch.e2e;
 
+import static org.awaitility.Awaitility.await;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Properties;
 
 import org.springframework.boot.WebApplicationType;
@@ -34,9 +37,9 @@ public final class WorkflowStuckReconcilerChildProcess {
                 .web(WebApplicationType.NONE)
                 .run(applicationArgs)) {
             Files.writeString(readyMarker, "started");
-            while (!Files.exists(stopMarker)) {
-                Thread.sleep(100L);
-            }
+            await().atMost(Duration.ofMinutes(10))
+                    .pollInterval(Duration.ofMillis(100))
+                    .until(() -> Files.exists(stopMarker));
         }
     }
 }

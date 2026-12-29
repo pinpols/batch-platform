@@ -51,47 +51,44 @@ public class FlexibleInstantDeserializer extends StdScalarDeserializer<Instant> 
         if (EmptyValues.isBlank(raw)) {
             return null;
         }
+        Instant parsed = parseFlexibleInstant(raw, timezoneProvider.defaultZone());
+        if (parsed != null) {
+            return parsed;
+        }
+        return (Instant) ctxt.handleWeirdStringValue(Instant.class, raw.trim(), "Value cannot be parsed as an Instant");
+    }
+
+    /** Jackson 2 与 Jackson 3 共享的宽松 Instant 解析实现，保证业务层与 Spring MVC/RestClient 行为一致。 */
+    static Instant parseFlexibleInstant(String raw, ZoneId zone) {
         String text = raw.trim();
-        // 1) 数字字符串 → epoch ms
         boolean containsOnlyDigits = text.chars().allMatch(Character::isDigit);
         if (containsOnlyDigits) {
             try {
-                long epochMillis = Long.parseLong(text);
-                return Instant.ofEpochMilli(epochMillis);
+                return Instant.ofEpochMilli(Long.parseLong(text));
             } catch (NumberFormatException ignored) {
                 // 继续尝试下一种解析方式
             }
         }
-        // 2) 含 Z / offset 的 ISO
         try {
             return Instant.parse(text);
         } catch (DateTimeParseException ignored) {
             // 继续尝试下一种解析方式
         }
         try {
-            OffsetDateTime parsedOffsetDateTime = OffsetDateTime.parse(text);
-            Instant offsetInstant = parsedOffsetDateTime.toInstant();
-            return offsetInstant;
+            return OffsetDateTime.parse(text).toInstant();
         } catch (DateTimeParseException ignored) {
             // 继续尝试下一种解析方式
         }
-        // 3) naive LocalDateTime + 默认时区
-        ZoneId zone = timezoneProvider.defaultZone();
         try {
-            LocalDateTime localDateTime = LocalDateTime.parse(text);
-            Instant resolvedInstant = localDateTime.atZone(zone).toInstant();
-            return resolvedInstant;
+            return LocalDateTime.parse(text).atZone(zone).toInstant();
         } catch (DateTimeParseException ignored) {
             // 继续尝试下一种解析方式
         }
-        // 4) 仅日期 (YYYY-MM-DD)
         try {
-            LocalDate localDate = LocalDate.parse(text);
-            Instant startOfDayInstant = localDate.atStartOfDay(zone).toInstant();
-            return startOfDayInstant;
+            return LocalDate.parse(text).atStartOfDay(zone).toInstant();
         } catch (DateTimeParseException ignored) {
             // 继续尝试下一种解析方式
         }
-        return (Instant) ctxt.handleWeirdStringValue(Instant.class, text, "Value cannot be parsed as an Instant");
+        return null;
     }
 }

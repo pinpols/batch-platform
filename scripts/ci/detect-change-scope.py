@@ -171,6 +171,12 @@ def classify_path(path: str) -> set[str]:
         scopes.add("api")
     if under(normalized, "scripts/codegen") or name.endswith("Controller.java"):
         scopes.add("api")
+    if (
+        under(normalized, "batch-console-api/src/main/java")
+        and normalized.endswith(".java")
+        and ("/contract/request/" in f"/{normalized}" or "/contract/response/" in f"/{normalized}")
+    ):
+        scopes.add("api")
 
     if is_config(normalized):
         scopes.add("config")
@@ -191,6 +197,8 @@ def required_unit_shards(path: str) -> set[str]:
         return set()
     if (
         under(normalized, "db/migration")
+        or under(normalized, "scripts/db/business")
+        or under(normalized, "scripts/db/test-seed")
         or normalized in {
             "scripts/ci/run-pr-coverage-integration.sh",
             "scripts/ci/check-diff-coverage.py",
@@ -233,7 +241,11 @@ def required_unit_shards(path: str) -> set[str]:
         )
     ):
         return {"unit-b2-workers-required"}
-    if under(normalized, "batch-console-api/src"):
+    if (
+        under(normalized, "batch-console-api/src")
+        or normalized == "docs/api/console-api.openapi.yaml"
+        or under(normalized, "test-data/tenant-config-packages")
+    ):
         return {"unit-b2-console-required"}
 
     # 新增 reactor 模块在显式登记前保守全跑，避免范围路由漏掉测试。

@@ -29,6 +29,12 @@
             <if test="status != null and status != ''">
                 and status = #{status}
             </if>
+            <if test="excludedTenantIds != null and !excludedTenantIds.isEmpty()">
+                and tenant_id not in
+                <foreach collection="excludedTenantIds" item="excludedTenantId" open="(" separator="," close=")">
+                    #{excludedTenantId}
+                </foreach>
+            </if>
         </where>
         order by id desc
         <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.offsetPageClause"/>
@@ -44,6 +50,12 @@
             </if>
             <if test="status != null and status != ''">
                 and status = #{status}
+            </if>
+            <if test="excludedTenantIds != null and !excludedTenantIds.isEmpty()">
+                and tenant_id not in
+                <foreach collection="excludedTenantIds" item="excludedTenantId" open="(" separator="," close=")">
+                    #{excludedTenantId}
+                </foreach>
             </if>
         </where>
     </select>

@@ -12,7 +12,14 @@ from aiohttp import web
 from pytest_httpx import HTTPXMock
 
 from batch_worker_sdk import BatchPlatformClientConfig, TaskDispatcher, WorkerRuntimeState
-from batch_worker_sdk.dispatcher.dispatcher import DispatchDisposition
+from batch_worker_sdk.dispatcher.dispatcher import (
+    _MAX_MESSAGE_UTF16_UNITS,
+    _MAX_RESULT_SUMMARY_UTF16_UNITS,
+    DispatchDisposition,
+    _build_result_summary_json,
+    _truncate_text,
+    _utf16_len,
+)
 from batch_worker_sdk.exceptions import PlatformError
 from batch_worker_sdk.internal._http import PlatformHttpClient
 from batch_worker_sdk.scheduler._directive import parse_directive
@@ -563,4 +570,57 @@ async def test_claim_disposition_waits_for_persisted_ownership() -> None:
     finally:
         release_claim.set()
         await asyncio.gather(pending, *list(dispatcher._in_flight.values()), return_exceptions=True)
+        await http.close()
+
+
+def test_build_result_summary_json_truncates_oversized_message() -> None:
+    """超长失败摘要(含补充平面多字节字符)按 UTF-16 单元安全截断至 4096 内且保持合法 JSON。"""
+    raw_json = _build_result_summary_json("EXECUTION_FAILED", "🚀" * 5_000)
+    assert _utf16_len(raw_json) <= _MAX_RESULT_SUMMARY_UTF16_UNITS
+    parsed = json.loads(raw_json)
+    assert parsed["code"] == "EXECUTION_FAILED"
+    assert parsed["message"].endswith("...")
+    truncated_msg = _truncate_text("🚀" * 5_000, _MAX_MESSAGE_UTF16_UNITS)
+    assert _utf16_len(truncated_msg) <= _MAX_MESSAGE_UTF16_UNITS
+    assert truncated_msg.endswith("...")
+
+    # 超长自定义错误码(含汉字 / 补充平面字符,ensure_ascii 转义后可能膨胀 6-12 倍)也必须严格 <= 4096 UTF-16 单元
+    long_cjk_code_json = _build_result_summary_json("汉" * 1_000, "")
+    assert _utf16_len(long_cjk_code_json) <= _MAX_RESULT_SUMMARY_UTF16_UNITS
+    parsed_cjk = json.loads(long_cjk_code_json)
+    assert parsed_cjk["code"].endswith("...")
+
+    long_emoji_both_json = _build_result_summary_json("🚀" * 1_000, "错" * 2_000)
+    assert _utf16_len(long_emoji_both_json) <= _MAX_RESULT_SUMMARY_UTF16_UNITS
+    parsed_both = json.loads(long_emoji_both_json)
+    assert parsed_both["code"].endswith("...")
+    assert parsed_both["message"].endswith("...")
+
+
+async def test_dispatcher_failure_report_bounds_oversized_custom_error_code(
+    httpx_mock: HTTPXMock,
+) -> None:
+    """handler 返回超长自定义 errorCode 时,真实失败上报链路产出的 resultSummary 必须合法且 <= 4096 UTF-16 单元。"""
+    config = _cfg()
+    http = PlatformHttpClient(config)
+    handler = _RecordingHandler("echo", SdkTaskResult.fail("汉" * 1_000, ""))
+    dispatcher = TaskDispatcher(config, http, handlers={"echo": handler})
+    httpx_mock.add_response(
+        url=config.base_url + "/internal/tasks/9901/claim", json={"payload": "{}"}
+    )
+    httpx_mock.add_response(
+        url=config.base_url + "/internal/tasks/9901/renew", json={"cancelRequested": False}
+    )
+    httpx_mock.add_response(url=config.base_url + "/internal/tasks/9901/report", json={})
+    try:
+        assert await dispatcher.on_message(_msg(task_id=9901)) is DispatchDisposition.ACCEPTED
+        await dispatcher.shutdown(timeout=5)
+        reports = [r for r in httpx_mock.get_requests() if r.url.path.endswith("/report")]
+        assert len(reports) == 1
+        body = json.loads(reports[0].content)
+        summary = body["resultSummary"]
+        assert _utf16_len(summary) <= _MAX_RESULT_SUMMARY_UTF16_UNITS
+        parsed = json.loads(summary)
+        assert parsed["code"].endswith("...")
+    finally:
         await http.close()

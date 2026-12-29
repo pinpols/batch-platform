@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.worker.dispatchs.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.io.InputStream;
 import java.net.URI;
@@ -33,7 +34,6 @@ import org.testcontainers.utility.DockerImageName;
 import com.icegreen.greenmail.util.GreenMail;
 import com.icegreen.greenmail.util.ServerSetupTest;
 
-import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.testing.OrchestratorWireMockSupport;
 import io.github.pinpols.batch.testing.TestContainerLabels;
@@ -292,15 +292,10 @@ class DispatchExternalChannelIntegrationTest extends AbstractIntegrationTest {
                 .build();
     }
 
-    private static Message[] waitForMessages(int expectedCount) throws InterruptedException {
-        long deadline = BatchDateTimeSupport.utcEpochMillis() + MAIL_WAIT_TIMEOUT_MILLIS;
-        while (BatchDateTimeSupport.utcEpochMillis() < deadline) {
-            Message[] messages = GREEN_MAIL.getReceivedMessages();
-            if (messages.length >= expectedCount) {
-                return messages;
-            }
-            Thread.sleep(200L);
-        }
+    private static Message[] waitForMessages(int expectedCount) {
+        await().atMost(Duration.ofMillis(MAIL_WAIT_TIMEOUT_MILLIS))
+                .pollInterval(Duration.ofMillis(200))
+                .until(() -> GREEN_MAIL.getReceivedMessages().length >= expectedCount);
         return GREEN_MAIL.getReceivedMessages();
     }
 

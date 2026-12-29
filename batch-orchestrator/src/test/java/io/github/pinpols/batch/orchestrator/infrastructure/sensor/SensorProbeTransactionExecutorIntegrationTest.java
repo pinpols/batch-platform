@@ -2,6 +2,7 @@ package io.github.pinpols.batch.orchestrator.infrastructure.sensor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
@@ -1137,17 +1138,17 @@ class SensorProbeTransactionExecutorIntegrationTest extends AbstractIntegrationT
         jdbcTemplate.update(insertBusinessCalendarSql, TENANT);
     }
 
-    private void awaitBlockedBy(int blockerPid, int expectedWaiters) throws Exception {
+    private void awaitBlockedBy(int blockerPid, int expectedWaiters) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
-            if (waiting != null && waiting >= expectedWaiters) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Expected " + expectedWaiters + " PostgreSQL transactions blocked by " + blockerPid);
+        await("Expected " + expectedWaiters + " PostgreSQL transactions blocked by " + blockerPid)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
+                    return waiting != null && waiting >= expectedWaiters;
+                });
     }
 }

@@ -511,7 +511,7 @@ export class HttpTransport implements Transport {
       tenantId: this.#tenantId,
       workerId: this.#workerCode,
       ...body,
-      resultSummary: JSON.stringify({ code, message: body.resultSummary ?? "" }),
+      resultSummary: buildResultSummaryJson(code, body.resultSummary ?? ""),
     };
     await this.#call(
       "report",
@@ -532,4 +532,36 @@ export class HttpTransport implements Transport {
     );
     return HttpTransport.#parse<RenewResponse>(raw);
   }
+}
+
+const MAX_RESULT_SUMMARY_CHARS = 4 * 1024;
+const TRUNCATED_SUFFIX = "...";
+
+export function buildResultSummaryJson(code: string, message: string): string {
+  const encoded = JSON.stringify({ code, message });
+  if (encoded.length <= MAX_RESULT_SUMMARY_CHARS) {
+    return encoded;
+  }
+  let low = 0;
+  let high = message.length;
+  let best = JSON.stringify({ code, message: "" });
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    let cut = mid;
+    if (cut > 0) {
+      const ch = message.charCodeAt(cut - 1);
+      if (ch >= 0xd800 && ch <= 0xdbff) {
+        cut -= 1;
+      }
+    }
+    const candidate = message.slice(0, cut) + TRUNCATED_SUFFIX;
+    const attempt = JSON.stringify({ code, message: candidate });
+    if (attempt.length <= MAX_RESULT_SUMMARY_CHARS) {
+      best = attempt;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return best;
 }

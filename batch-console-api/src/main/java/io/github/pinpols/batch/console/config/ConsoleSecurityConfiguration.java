@@ -68,7 +68,6 @@ public class ConsoleSecurityConfiguration {
         "/api/console/auth/passkeys/login/verify",
         "/api/console/auth/logout",
         "/api/console/auth/public-key",
-        "/api/console/auth/token",
         "/api/console/push/vapid-public-key",
         "/api/console/files/fs-download",
         "/console-login.html",

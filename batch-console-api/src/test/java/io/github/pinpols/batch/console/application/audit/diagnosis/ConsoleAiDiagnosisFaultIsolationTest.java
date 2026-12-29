@@ -330,7 +330,7 @@ class ConsoleAiDiagnosisFaultIsolationTest {
                 throw new IllegalStateException("HTTP 503 upstream overloaded");
             }
             try {
-                Thread.sleep(500);
+                new CountDownLatch(1).await(500, TimeUnit.MILLISECONDS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             }

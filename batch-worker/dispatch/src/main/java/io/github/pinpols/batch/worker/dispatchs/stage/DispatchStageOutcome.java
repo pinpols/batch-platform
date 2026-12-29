@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.worker.dispatchs.stage;
 
 import java.util.List;
+import java.util.Set;
 
 import io.github.pinpols.batch.common.enums.TaskErrorCodes;
 import io.github.pinpols.batch.common.utils.EmptyValues;
@@ -9,6 +10,9 @@ import io.github.pinpols.batch.worker.dispatchs.domain.DispatchStageResult;
 
 /** 判定分发重试后的最终结果，同时保留每个阶段的原始记录。 */
 public final class DispatchStageOutcome {
+
+    private static final Set<String> RECOVERABLE_DISPATCH_FAILURE_CODES =
+            Set.of("DISPATCH_SEND_FAILED", "DISPATCH_READBACK_MISMATCH");
 
     private DispatchStageOutcome() {}
 
@@ -63,7 +67,8 @@ public final class DispatchStageOutcome {
             for (int prior = index - 1; prior >= 0; prior--) {
                 DispatchStageResult result = results.get(prior);
                 if (!result.success()) {
-                    return result.stage() == DispatchStage.DISPATCH && "DISPATCH_SEND_FAILED".equals(result.code())
+                    return result.stage() == DispatchStage.DISPATCH
+                                    && RECOVERABLE_DISPATCH_FAILURE_CODES.contains(result.code())
                             ? prior
                             : -1;
                 }

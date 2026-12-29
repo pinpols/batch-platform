@@ -645,13 +645,11 @@ class TaskDispatcher:
         if result is not None:
             if result.output:
                 body["outputs"] = dict(result.output)
-            # result_summary 是平台 jsonb 列(#{resultSummary}::jsonb),必须是合法 JSON,
-            # 不能是裸人读串(否则 invalid input syntax for type json → report 500)。发
-            # {code,message} JSON 对象,对齐内建 worker DefaultTaskExecutionWrapper 的契约。
-            result_summary_json = json.dumps(
-                {"code": ERROR_CODE_SUCCESS, "message": result.message or ""}
+            # result_summary 是平台 jsonb 列(#{resultSummary}::jsonb)且 DTO 上界 4KB,
+            # 必须为合法 JSON 且长度 <= 4096,避免超长消息触发 report 400 丢终态。
+            body["resultSummary"] = _build_result_summary_json(
+                ERROR_CODE_SUCCESS, result.message or ""
             )
-            body["resultSummary"] = result_summary_json
         self._attach_report_meta(body, msg, task_id)
         try:
             await self._http.report(task_id, _new_idempotency_key(), body)
@@ -683,11 +681,10 @@ class TaskDispatcher:
             "tenantId": msg.get("tenantId"),
             "workerId": self._config.worker_code,
             "success": False,
-            "message": reason,
+            "message": _truncate_text(reason, _MAX_MESSAGE_UTF16_UNITS),
         }
-        # jsonb 列:发 {code,message} JSON 对象(见 success 路径同理)。
-        result_summary = {"code": error_code, "message": reason}
-        body["resultSummary"] = json.dumps(result_summary)
+        # jsonb 列:发 {code,message} JSON 对象并满足服务端 4KB DTO 长度上限。
+        body["resultSummary"] = _build_result_summary_json(error_code, reason)
         body["errorCode"] = error_code
         if outputs:
             body["outputs"] = outputs
@@ -732,3 +729,71 @@ class TaskDispatcher:
                 timeout,
                 len(self._in_flight),
             )
+
+
+_MAX_RESULT_SUMMARY_UTF16_UNITS = 4 * 1024
+_MAX_ERROR_CODE_ENVELOPE_UTF16_UNITS = 512
+_MAX_MESSAGE_UTF16_UNITS = 8 * 1024
+_TRUNCATED_SUFFIX = "..."
+
+
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _truncate_text(text: str, max_utf16_units: int) -> str:
+    if _utf16_len(text) <= max_utf16_units:
+        return text
+    suffix_units = _utf16_len(_TRUNCATED_SUFFIX)
+    budget = max(0, max_utf16_units - suffix_units)
+    low, high = 0, len(text)
+    best = 0
+    while low <= high:
+        mid = (low + high) // 2
+        if _utf16_len(text[:mid]) <= budget:
+            best = mid
+            low = mid + 1
+        else:
+            high = mid - 1
+    return text[:best] + _TRUNCATED_SUFFIX
+
+
+def _fit_summary_code(code: str) -> str:
+    if (
+        _utf16_len(json.dumps({"code": code, "message": ""}))
+        <= _MAX_ERROR_CODE_ENVELOPE_UTF16_UNITS
+    ):
+        return code
+    low, high = 0, len(code)
+    best = _TRUNCATED_SUFFIX
+    while low <= high:
+        mid = (low + high) // 2
+        candidate = code[:mid] + _TRUNCATED_SUFFIX
+        if (
+            _utf16_len(json.dumps({"code": candidate, "message": ""}))
+            <= _MAX_ERROR_CODE_ENVELOPE_UTF16_UNITS
+        ):
+            best = candidate
+            low = mid + 1
+        else:
+            high = mid - 1
+    return best
+
+
+def _build_result_summary_json(code: str, message: str) -> str:
+    safe_code = _fit_summary_code(code)
+    encoded = json.dumps({"code": safe_code, "message": message})
+    if _utf16_len(encoded) <= _MAX_RESULT_SUMMARY_UTF16_UNITS:
+        return encoded
+    low, high = 0, len(message)
+    best = json.dumps({"code": safe_code, "message": ""})
+    while low <= high:
+        mid = (low + high) // 2
+        candidate = message[:mid] + _TRUNCATED_SUFFIX
+        attempt = json.dumps({"code": safe_code, "message": candidate})
+        if _utf16_len(attempt) <= _MAX_RESULT_SUMMARY_UTF16_UNITS:
+            best = attempt
+            low = mid + 1
+        else:
+            high = mid - 1
+    return best

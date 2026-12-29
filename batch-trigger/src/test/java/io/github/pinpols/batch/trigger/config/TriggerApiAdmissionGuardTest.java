@@ -366,7 +366,7 @@ class TriggerApiAdmissionGuardTest {
 
     private static void sleep(long millis) {
         try {
-            Thread.sleep(millis);
+            new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new AssertionError("test sleep interrupted", exception);

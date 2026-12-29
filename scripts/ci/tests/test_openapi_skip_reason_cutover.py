@@ -19,7 +19,7 @@ CONSOLE_SPEC = "docs/api/console-api.openapi.yaml"
 ORCHESTRATOR_SPEC = "docs/api/orchestrator-internal.openapi.yaml"
 APPROVED_PATH = "/api/console/workflow-runs/{id}/skip-node"
 
-GIT_BASELINE_STUB = r'''import json, os, sys
+GIT_BASELINE_STUB = r'''import hashlib, json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
 with open(os.environ['GIT_CALL_LOG'], 'a') as log:
@@ -34,6 +34,9 @@ elif len(args) == 3 and args[:2] == ['cat-file', '-e']:
 elif len(args) == 2 and args[0] == 'show' and args[1].startswith('origin/main:'):
     relative = args[1].removeprefix('origin/main:')
     print((Path(os.environ['BASELINE_DIR']) / relative).read_text(), end='')
+elif len(args) == 2 and args[0] == 'hash-object':
+    data = Path(args[1]).read_bytes()
+    print(hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest())
 else:
     raise SystemExit('unexpected Git operation: ' + repr(args))
 '''
@@ -108,7 +111,7 @@ class OpenApiSkipReasonCutoverTest(unittest.TestCase):
             result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=20)
             git_calls = [json.loads(line) for line in git_log.read_text().splitlines()]
             self.assertTrue(git_calls)
-            self.assertTrue(all(args[0] in ("rev-parse", "rev-list", "cat-file", "show")
+            self.assertTrue(all(args[0] in ("rev-parse", "rev-list", "cat-file", "show", "hash-object")
                                 for args in git_calls))
             current_gate_sha = hashlib.sha256(self.gate_source.read_bytes()).hexdigest()
             self.assertEqual(self.gate_sha, current_gate_sha, "source gate changed during test")

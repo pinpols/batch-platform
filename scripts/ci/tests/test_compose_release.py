@@ -39,7 +39,9 @@ def _make_fake_docker(bin_dir: Path, log_file: Path, manifest_path: Path) -> Non
     docker_bin.write_text(
         f"""#!/usr/bin/env python3
 import json
+import os
 import pathlib
+import re
 import sys
 
 log_file = pathlib.Path({str(log_file)!r})
@@ -48,7 +50,57 @@ args = sys.argv[1:]
 with log_file.open("a", encoding="utf-8") as fh:
     fh.write(" ".join(args) + "\\n")
 
+BACKEND_SERVICES = [
+    "orchestrator",
+    "trigger",
+    "worker-import",
+    "worker-export",
+    "worker-process",
+    "worker-dispatch",
+    "worker-atomic",
+    "console-api",
+]
+
+
+def _resolve_profile(compose_args):
+    host = os.environ.get("SPRING_PROFILES_ACTIVE", "")
+    if host:
+        return host
+    if "--env-file" in compose_args:
+        idx = compose_args.index("--env-file")
+        if idx + 1 < len(compose_args):
+            ef = pathlib.Path(compose_args[idx + 1])
+            if ef.is_file():
+                profile = ""
+                for raw in ef.read_text(encoding="utf-8").splitlines():
+                    line = raw.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    if k.strip() != "SPRING_PROFILES_ACTIVE":
+                        continue
+                    val = v.lstrip()
+                    if val.startswith("'") and "'" in val[1:]:
+                        profile = val[1 : val.index("'", 1)]
+                    elif val.startswith('"') and '"' in val[1:]:
+                        profile = val[1 : val.index('"', 1)]
+                    else:
+                        profile = re.sub(r"\\s+#.*$", "", val).strip()
+                return profile
+    return "local"
+
+
 if args[:1] == ["compose"]:
+    if "config" in args and "--format" in args:
+        prof = _resolve_profile(args)
+        payload = {{
+            "services": {{
+                svc: {{"environment": {{"SPRING_PROFILES_ACTIVE": prof}}}}
+                for svc in BACKEND_SERVICES
+            }}
+        }}
+        print(json.dumps(payload))
+        sys.exit(0)
     if "ps" in args and "-q" in args:
         svc = args[-1]
         print(f"cid-{{svc}}")
@@ -81,7 +133,7 @@ class ComposeReleaseStagedRolloutTest(unittest.TestCase):
         _make_fake_docker(bin_dir, log_file, SAMPLE_MANIFEST)
 
         env_file = tmp / ".env.release"
-        env_file.write_text("POSTGRES_PASSWORD=test\n", encoding="utf-8")
+        env_file.write_text("POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=staging\n", encoding="utf-8")
         fe_compose = tmp / "fe-compose.yml"
         fe_compose.write_text("services: {}\n", encoding="utf-8")
         fe_deploy = tmp / "fe-deploy.yml"
@@ -136,6 +188,175 @@ class ComposeReleaseStagedRolloutTest(unittest.TestCase):
             self.assertEqual(state["state"], "COMPLETED")
             self.assertEqual(state["mode"], "STANDARD")
             self.assertEqual(state["rolloutOrder"], "control-first")
+
+    def test_precheck_rejects_missing_or_local_spring_profile(self) -> None:
+        for content, expected_msg in (
+            ("POSTGRES_PASSWORD=test\n", "SPRING_PROFILES_ACTIVE must be explicitly set"),
+            ("POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=local\n", "non-production SPRING_PROFILES_ACTIVE"),
+            ("POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=prod,dev\n", "non-production SPRING_PROFILES_ACTIVE"),
+            ("POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=prod,\n", "empty profile token"),
+            ("POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=custom\n", "must include prod, production, or staging"),
+            ("POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=p r o d\n", "invalid profile token"),
+            ("POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=prod#notcomment\n", "invalid profile token"),
+            ('POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE="prod" bogus\n', "unexpected trailing characters"),
+        ):
+            with tempfile.TemporaryDirectory() as td:
+                tmp = Path(td)
+                log_file = tmp / "docker.log"
+                env = self._base_env(tmp, log_file)
+                env.pop("SPRING_PROFILES_ACTIVE", None)
+                Path(env["BATCH_RELEASE_ENV_FILE"]).write_text(content, encoding="utf-8")
+
+                proc = subprocess.run(
+                    ["bash", str(COMPOSE_RELEASE), "deploy", str(SAMPLE_MANIFEST), "staging"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0, msg=f"expected failure for {content!r}")
+                self.assertIn(expected_msg, proc.stderr)
+
+    def test_precheck_rejects_host_env_override_and_accepts_inline_comment_and_multi_profile(self) -> None:
+        # 宿主环境将 .env 的 prod 覆盖为 local 时必须 fail-closed（Docker Compose 优先采用宿主环境变量）
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            log_file = tmp / "docker.log"
+            env = self._base_env(tmp, log_file)
+            Path(env["BATCH_RELEASE_ENV_FILE"]).write_text(
+                "POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=prod\n",
+                encoding="utf-8",
+            )
+            env["SPRING_PROFILES_ACTIVE"] = "local"
+            proc = subprocess.run(
+                ["bash", str(COMPOSE_RELEASE), "deploy", str(SAMPLE_MANIFEST), "production"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("conflicting SPRING_PROFILES_ACTIVE", proc.stderr)
+
+        # 行尾注释、引号包裹加行尾注释与多 profile（prod,metrics）均应校验通过
+        for content in (
+            "POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=prod # production overlay\n",
+            'POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE="prod" # quoted comment\n',
+            "POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE='prod' # single quoted comment\n",
+            'POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE="prod,metrics"   # trailing\n',
+            "POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=prod,metrics\n",
+        ):
+            with tempfile.TemporaryDirectory() as td:
+                tmp = Path(td)
+                log_file = tmp / "docker.log"
+                env = self._base_env(tmp, log_file)
+                env.pop("SPRING_PROFILES_ACTIVE", None)
+                Path(env["BATCH_RELEASE_ENV_FILE"]).write_text(content, encoding="utf-8")
+                proc = subprocess.run(
+                    ["bash", str(COMPOSE_RELEASE), "deploy", str(SAMPLE_MANIFEST), "production"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 0, msg=f"expected pass for {content!r}: {proc.stderr}")
+
+    def test_precheck_validates_final_rendered_compose_service_profiles(self) -> None:
+        # 默认项目渲染为 staging，但带 --env-file 的目标项目渲染为 local 时，deploy 与 migrate 均须在拉取/迁移/启动前中止
+        for subcmd in ("migrate", "deploy"):
+            with tempfile.TemporaryDirectory() as td:
+                tmp = Path(td)
+                log_file = tmp / "docker.log"
+                env = self._base_env(tmp, log_file)
+                env.pop("SPRING_PROFILES_ACTIVE", None)
+                Path(env["BATCH_RELEASE_ENV_FILE"]).write_text(
+                    "POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=prod\n",
+                    encoding="utf-8",
+                )
+                fake_docker = tmp / "bin/docker"
+                default_payload = json.dumps(
+                    {"services": {"orchestrator": {"environment": {"SPRING_PROFILES_ACTIVE": "staging"}}}}
+                )
+                target_payload = json.dumps(
+                    {"services": {"orchestrator": {"environment": {"SPRING_PROFILES_ACTIVE": "local"}}}}
+                )
+                fake_docker.write_text(
+                    f"""#!/usr/bin/env python3
+import pathlib
+import sys
+log_file = pathlib.Path({str(log_file)!r})
+args = sys.argv[1:]
+with log_file.open("a", encoding="utf-8") as fh:
+    fh.write(" ".join(args) + "\\n")
+if args[:1] == ["compose"] and "config" in args and "--format" in args:
+    if "--env-file" in args:
+        print({target_payload!r})
+    else:
+        print({default_payload!r})
+    sys.exit(0)
+sys.exit(0)
+""",
+                    encoding="utf-8",
+                )
+                fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
+                proc = subprocess.run(
+                    ["bash", str(COMPOSE_RELEASE), subcmd, str(SAMPLE_MANIFEST), "production"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0, msg=f"{subcmd} should fail when target renders local")
+                self.assertIn("rendered service orchestrator", proc.stderr)
+                logged = log_file.read_text(encoding="utf-8").splitlines()
+                self.assertFalse(any(" pull " in line for line in logged), msg=f"unexpected pull in {logged}")
+                self.assertFalse(any(" run " in line for line in logged), msg=f"unexpected run in {logged}")
+                self.assertFalse(any(" up " in line for line in logged), msg=f"unexpected up in {logged}")
+
+    def test_rendered_compose_missing_service_or_config_error_fails_closed(self) -> None:
+        # 渲染 JSON 缺少必需服务或 config --format json 失败时均须阻断，不得进入 pull/run
+        for mode_label, exit_code, payload in (
+            ("missing-service", 0, json.dumps({"services": {"trigger": {"environment": {"SPRING_PROFILES_ACTIVE": "prod"}}}})),
+            ("config-error", 1, ""),
+        ):
+            with tempfile.TemporaryDirectory() as td:
+                tmp = Path(td)
+                log_file = tmp / "docker.log"
+                env = self._base_env(tmp, log_file)
+                env.pop("SPRING_PROFILES_ACTIVE", None)
+                Path(env["BATCH_RELEASE_ENV_FILE"]).write_text(
+                    "POSTGRES_PASSWORD=test\nSPRING_PROFILES_ACTIVE=prod\n",
+                    encoding="utf-8",
+                )
+                fake_docker = tmp / "bin/docker"
+                fake_docker.write_text(
+                    f"""#!/usr/bin/env python3
+import pathlib
+import sys
+log_file = pathlib.Path({str(log_file)!r})
+args = sys.argv[1:]
+with log_file.open("a", encoding="utf-8") as fh:
+    fh.write(" ".join(args) + "\\n")
+if args[:1] == ["compose"] and "config" in args and "--format" in args:
+    if {payload!r}:
+        print({payload!r})
+    sys.exit({exit_code})
+sys.exit(0)
+""",
+                    encoding="utf-8",
+                )
+                fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
+                proc = subprocess.run(
+                    ["bash", str(COMPOSE_RELEASE), "migrate", str(SAMPLE_MANIFEST), "production"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0, msg=f"{mode_label} must fail closed")
+                logged = log_file.read_text(encoding="utf-8").splitlines()
+                self.assertFalse(any(" pull " in line for line in logged), msg=f"{mode_label}: unexpected pull")
+                self.assertFalse(any(" run " in line for line in logged), msg=f"{mode_label}: unexpected run")
 
     def test_worker_first_and_coordinated_mode_transitions(self) -> None:
         seen_calls: list[tuple[str, str]] = []

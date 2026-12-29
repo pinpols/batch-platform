@@ -28,6 +28,7 @@ import org.apache.kafka.common.GroupState;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -164,15 +165,17 @@ class KafkaTaskConsumerHeartbeatIntegrationTest {
                 assertThat(claimEntered.await(20, TimeUnit.SECONDS))
                         .as("首个 CLAIM 已进入 HTTP 服务")
                         .isTrue();
-                long until = System.nanoTime() + Duration.ofSeconds(9).toNanos();
-                while (System.nanoTime() < until) {
-                    ConsumerGroupDescription description = groupDescription(admin, group);
-                    assertThat(description.groupState()).isEqualTo(GroupState.STABLE);
-                    assertThat(description.members()).hasSize(1);
-                    assertThat(description.members().iterator().next().consumerId())
-                            .isEqualTo(originalMember.get());
-                    Thread.sleep(250);
-                }
+                Awaitility.await()
+                        .during(Duration.ofSeconds(9))
+                        .atMost(Duration.ofSeconds(12))
+                        .pollInterval(Duration.ofMillis(250))
+                        .untilAsserted(() -> {
+                            ConsumerGroupDescription description = groupDescription(admin, group);
+                            assertThat(description.groupState()).isEqualTo(GroupState.STABLE);
+                            assertThat(description.members()).hasSize(1);
+                            assertThat(description.members().iterator().next().consumerId())
+                                    .isEqualTo(originalMember.get());
+                        });
                 Map<TopicPartition, OffsetAndMetadata> blocked = admin.listConsumerGroupOffsets(group)
                         .partitionsToOffsetAndMetadata()
                         .get(10, TimeUnit.SECONDS);
@@ -224,13 +227,11 @@ class KafkaTaskConsumerHeartbeatIntegrationTest {
                 .get(5, TimeUnit.SECONDS);
     }
 
-    private static void await(BooleanSupplier condition, Duration timeout) throws InterruptedException {
-        long deadline = System.nanoTime() + timeout.toNanos();
-        while (System.nanoTime() < deadline) {
-            if (condition.getAsBoolean()) return;
-            Thread.sleep(200);
-        }
-        throw new AssertionError("等待 Kafka 状态超时");
+    private static void await(BooleanSupplier condition, Duration timeout) {
+        Awaitility.await("等待 Kafka 状态超时")
+                .atMost(timeout)
+                .pollInterval(Duration.ofMillis(200))
+                .until(condition::getAsBoolean);
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {

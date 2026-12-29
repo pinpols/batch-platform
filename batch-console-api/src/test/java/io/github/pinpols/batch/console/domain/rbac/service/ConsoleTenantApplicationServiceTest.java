@@ -22,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.env.Environment;
 import org.springframework.mock.env.MockEnvironment;
 
+import io.github.pinpols.batch.common.constants.CommonConstants;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.model.PageRequest;
@@ -294,22 +295,26 @@ class ConsoleTenantApplicationServiceTest {
 
             assertThat(page.items()).hasSize(1);
             assertThat(page.items().get(0).tenantId()).isEqualTo("tenant-a");
-            verify(tenantMapper, never()).selectByQuery(any(), any(), any());
-            verify(tenantMapper, never()).countByQuery(any(), any());
+            verify(tenantMapper, never()).selectByQuery(any(), any(), any(), any());
+            verify(tenantMapper, never()).countByQuery(any(), any(), any());
         }
 
         @Test
-        @DisplayName("全局角色走全量分页查询, 返回全部租户")
+        @DisplayName("全局角色走全量分页查询时将隐藏租户下推 SQL 过滤，保证 total 与分页条数一致")
         void listTenants_globalRole_returnsFullQuery() {
-            // 全局角色:scope 为 null → 走原全量分页查询
+            // 全局角色:scope 为 null → 走 SQL 级隐藏租户过滤 + 精确分页计数
             when(tenantGuard.currentTenantScopeOrNull()).thenReturn(null);
-            when(tenantMapper.selectByQuery(any(), any(), any())).thenReturn(List.of(ACTIVE_TENANT, ACME_TENANT));
-            when(tenantMapper.countByQuery(any(), any())).thenReturn(2L);
+            when(tenantMapper.selectByQuery(any(), any(), eq(CommonConstants.HIDDEN_TENANT_IDS), any()))
+                    .thenReturn(List.of(ACTIVE_TENANT, ACME_TENANT));
+            when(tenantMapper.countByQuery(any(), any(), eq(CommonConstants.HIDDEN_TENANT_IDS)))
+                    .thenReturn(2L);
 
             var page = service.listTenants(null, null, new PageRequest(1, 20));
 
             assertThat(page.items()).hasSize(2);
-            verify(tenantMapper).selectByQuery(any(), any(), any());
+            assertThat(page.total()).isEqualTo(2L);
+            verify(tenantMapper).selectByQuery(any(), any(), eq(CommonConstants.HIDDEN_TENANT_IDS), any());
+            verify(tenantMapper).countByQuery(any(), any(), eq(CommonConstants.HIDDEN_TENANT_IDS));
         }
     }
 

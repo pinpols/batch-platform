@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import java.util.Map;
@@ -77,8 +78,6 @@ class TaskDispatcherTenantMismatchTest {
 
         dispatcher.onMessage(own);
 
-        // 给 executor 异步任务一点点时间走到 claim
-        Thread.sleep(200);
-        verify(http).claim(anyLong(), anyString(), any());
+        verify(http, timeout(1_000)).claim(anyLong(), anyString(), any());
     }
 }

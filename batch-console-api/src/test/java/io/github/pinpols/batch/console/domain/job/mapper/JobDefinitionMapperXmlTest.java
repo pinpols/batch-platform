@@ -66,6 +66,8 @@ class JobDefinitionMapperXmlTest {
         assertThat(rollbackSql).doesNotContain("enabled = ?");
         assertThat(rollbackSql).doesNotContain("job_name = ?");
         assertThat(rollbackSql).doesNotContain("description = ?");
+        assertThat(rollbackSql).contains("biz_type = ?");
+        assertThat(rollbackSql).doesNotContain("biz_type = coalesce(?, biz_type)");
     }
 
     private static void parseMapper(Configuration configuration, String resource) {

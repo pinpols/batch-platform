@@ -1,9 +1,10 @@
 package io.github.pinpols.batch.e2e.support;
 
+import static org.awaitility.Awaitility.await;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Properties;
 
 import org.springframework.boot.WebApplicationType;
@@ -38,13 +39,10 @@ public final class BatchDaySettlementChildProcess {
             Path readyPath = Path.of(properties.getProperty("batch.r11.ready-file"));
             Path releasePath = Path.of(properties.getProperty("batch.r11.release-file"));
             Files.writeString(readyPath, "ready");
-            Instant deadline = Instant.now().plus(Duration.ofSeconds(90));
-            while (!Files.exists(releasePath) && Instant.now().isBefore(deadline)) {
-                Thread.sleep(50);
-            }
-            if (!Files.exists(releasePath)) {
-                throw new IllegalStateException("timed out waiting for the R11 settlement release signal");
-            }
+            await("timed out waiting for the R11 settlement release signal")
+                    .atMost(Duration.ofSeconds(90))
+                    .pollInterval(Duration.ofMillis(50))
+                    .until(() -> Files.exists(releasePath));
             application.getBean(BatchDaySettleScheduler.class).settle();
         }
     }

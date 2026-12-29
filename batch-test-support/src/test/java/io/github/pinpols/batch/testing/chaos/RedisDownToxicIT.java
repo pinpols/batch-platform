@@ -2,8 +2,10 @@ package io.github.pinpols.batch.testing.chaos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,19 +87,18 @@ class RedisDownToxicIT extends AbstractChaosIntegrationTest {
         }
     }
 
-    private SimpleLock pollUntilLockSucceeds(LockProvider provider, LockConfiguration cfg, Duration timeout)
-            throws InterruptedException {
-        long deadline = System.nanoTime() + timeout.toNanos();
-        RuntimeException last = null;
-        while (System.nanoTime() < deadline) {
-            try {
-                return provider.lock(cfg).orElseThrow();
-            } catch (RuntimeException ex) {
-                last = ex;
-                Thread.sleep(100);
-            }
-        }
-        throw new AssertionError("RedisLockProvider 未在恢复窗口内自愈", last);
+    private SimpleLock pollUntilLockSucceeds(LockProvider provider, LockConfiguration cfg, Duration timeout) {
+        AtomicReference<SimpleLock> lockRef = new AtomicReference<>();
+        await("RedisLockProvider 未在恢复窗口内自愈")
+                .atMost(timeout)
+                .pollInterval(Duration.ofMillis(100))
+                .ignoreExceptions()
+                .until(() -> {
+                    SimpleLock lock = provider.lock(cfg).orElseThrow();
+                    lockRef.set(lock);
+                    return true;
+                });
+        return lockRef.get();
     }
 
     private LettuceConnectionFactory newLettuceFactory() {

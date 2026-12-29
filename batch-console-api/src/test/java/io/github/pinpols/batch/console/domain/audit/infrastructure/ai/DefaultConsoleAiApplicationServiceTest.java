@@ -28,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -878,13 +879,19 @@ class DefaultConsoleAiApplicationServiceTest {
     void shouldDegradeGracefully_whenModelCallTimesOut() {
         aiProperties.setRequestTimeout(Duration.ofMillis(150));
         ChatClient.CallResponseSpec callSpec = stubApprovedChatClientChain();
+        CountDownLatch slowCallRelease = new CountDownLatch(1);
         when(callSpec.chatResponse()).thenAnswer(invocation -> {
-            Thread.sleep(2000);
+            slowCallRelease.await(2, TimeUnit.SECONDS);
             return chatResponseWithUsage("迟到的答复", 1, 1);
         });
 
         long start = System.currentTimeMillis();
-        AiChatResponse response = service.chat(request("tenant-1", "查询失败作业"), "idem-1");
+        AiChatResponse response;
+        try {
+            response = service.chat(request("tenant-1", "查询失败作业"), "idem-1");
+        } finally {
+            slowCallRelease.countDown();
+        }
         long elapsed = System.currentTimeMillis() - start;
 
         assertThat(response.getPromptDecision()).isEqualTo(AiPromptDecision.FAILED.code());

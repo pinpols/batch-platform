@@ -17,7 +17,11 @@ x-external-dependency-env: &external-dependency-env
 services:
   console-api:
     depends_on: !reset []
-    environment: *external-dependency-env
+    environment:
+      <<: *external-dependency-env
+      BATCH_CONSOLE_PRIMARY_URL: ${BATCH_CONSOLE_PRIMARY_URL:-${BATCH_PLATFORM_DB_URL:?Set the platform PostgreSQL JDBC URL}}
+      BATCH_CONSOLE_REPLICA_URL: ${BATCH_CONSOLE_REPLICA_URL:-${BATCH_PLATFORM_DB_URL:?Set the platform PostgreSQL JDBC URL}}
+      BATCH_CONSOLE_READ_REPLICA_ENABLED: ${BATCH_CONSOLE_READ_REPLICA_ENABLED:-false}
   trigger:
     depends_on: !reset []
     environment: *external-dependency-env

@@ -585,7 +585,10 @@ pub fn build_request(spec: &RequestSpec, cfg: &RequestBuildConfig) -> OutgoingRe
                 body.insert("errorCode".into(), BodyValue::Str(c.clone()));
             }
             if let Some(rs) = report.result_summary.as_ref() {
-                body.insert("resultSummary".into(), BodyValue::Str(rs.clone()));
+                body.insert(
+                    "resultSummary".into(),
+                    BodyValue::Str(truncate_result_summary(rs)),
+                );
             }
             if let Some(fc) = report.failure_class.as_ref() {
                 body.insert("failureClass".into(), BodyValue::Str(fc.clone()));
@@ -596,6 +599,415 @@ pub fn build_request(spec: &RequestSpec, cfg: &RequestBuildConfig) -> OutgoingRe
     OutgoingRequest { body, headers }
 }
 
+const MAX_RESULT_SUMMARY_UTF16_UNITS: usize = 4 * 1024;
+const MAX_CODE_ENVELOPE_UTF16_UNITS: usize = 512;
+const TRUNCATED_SUFFIX: &str = "...";
+
+/// Truncates a report `resultSummary` to at most 4096 UTF-16 code units
+/// (matching Java `@Size(max = 4 * 1024)` on `TaskExecutionReportDto`) while
+/// guaranteeing valid JSON for any valid JSON input (including objects with
+/// extra non-string fields, arrays, and escaped UTF-16 surrogate pairs).
+pub fn truncate_result_summary(raw: &str) -> String {
+    if utf16_len(raw) <= MAX_RESULT_SUMMARY_UTF16_UNITS {
+        return raw.to_string();
+    }
+    if let Some((code_opt, msg_opt)) = parse_json_object_code_message(raw) {
+        let code = code_opt.as_deref().unwrap_or("TRUNCATED");
+        let message = msg_opt.as_deref().unwrap_or(raw);
+        return build_result_summary_json(code, message);
+    }
+    if is_valid_json_value(raw) {
+        return build_result_summary_json("TRUNCATED", raw);
+    }
+    truncate_utf16_str(raw, MAX_RESULT_SUMMARY_UTF16_UNITS)
+}
+
+/// Builds a `{"code":"...","message":"..."}` JSON string whose UTF-16 length is
+/// guaranteed `<= 4096` code units even when `code` or `message` contains
+/// multi-byte or escaped characters.
+pub fn build_result_summary_json(code: &str, message: &str) -> String {
+    let escaped_code = fit_escaped_code(code);
+    let full = format!(
+        "{{\"code\":\"{}\",\"message\":\"{}\"}}",
+        escaped_code,
+        escape_json_str(message)
+    );
+    if utf16_len(&full) <= MAX_RESULT_SUMMARY_UTF16_UNITS {
+        return full;
+    }
+    let chars: Vec<char> = message.chars().collect();
+    let mut low: usize = 0;
+    let mut high: usize = chars.len();
+    let mut best = format!("{{\"code\":\"{}\",\"message\":\"\"}}", escaped_code);
+    while low <= high {
+        let mid = (low + high) / 2;
+        let mut prefix: String = chars[..mid].iter().collect();
+        prefix.push_str(TRUNCATED_SUFFIX);
+        let candidate = format!(
+            "{{\"code\":\"{}\",\"message\":\"{}\"}}",
+            escaped_code,
+            escape_json_str(&prefix)
+        );
+        if utf16_len(&candidate) <= MAX_RESULT_SUMMARY_UTF16_UNITS {
+            best = candidate;
+            low = mid + 1;
+        } else if mid == 0 {
+            break;
+        } else {
+            high = mid - 1;
+        }
+    }
+    best
+}
+
+fn fit_escaped_code(code: &str) -> String {
+    let escaped = escape_json_str(code);
+    let envelope = format!("{{\"code\":\"{}\",\"message\":\"\"}}", escaped);
+    if utf16_len(&envelope) <= MAX_CODE_ENVELOPE_UTF16_UNITS {
+        return escaped;
+    }
+    let chars: Vec<char> = code.chars().collect();
+    let mut low: usize = 0;
+    let mut high: usize = chars.len();
+    let mut best = escape_json_str(TRUNCATED_SUFFIX);
+    while low <= high {
+        let mid = (low + high) / 2;
+        let mut prefix: String = chars[..mid].iter().collect();
+        prefix.push_str(TRUNCATED_SUFFIX);
+        let esc = escape_json_str(&prefix);
+        let candidate = format!("{{\"code\":\"{}\",\"message\":\"\"}}", esc);
+        if utf16_len(&candidate) <= MAX_CODE_ENVELOPE_UTF16_UNITS {
+            best = esc;
+            low = mid + 1;
+        } else if mid == 0 {
+            break;
+        } else {
+            high = mid - 1;
+        }
+    }
+    best
+}
+
+fn utf16_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+fn truncate_utf16_str(s: &str, max_units: usize) -> String {
+    if utf16_len(s) <= max_units {
+        return s.to_string();
+    }
+    let budget = max_units.saturating_sub(utf16_len(TRUNCATED_SUFFIX));
+    let mut out = String::new();
+    let mut used = 0usize;
+    for ch in s.chars() {
+        let w = ch.len_utf16();
+        if used + w > budget {
+            break;
+        }
+        out.push(ch);
+        used += w;
+    }
+    out.push_str(TRUNCATED_SUFFIX);
+    out
+}
+
+fn escape_json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Parses any valid RFC 8259 JSON object and extracts top-level string `code`
+/// and `message` fields if present while validating and skipping arbitrary
+/// extra fields (numbers, booleans, nulls, nested arrays/objects).
+fn parse_json_object_code_message(raw: &str) -> Option<(Option<String>, Option<String>)> {
+    let trimmed = raw.trim();
+    if !trimmed.starts_with('{') || !trimmed.ends_with('}') {
+        return None;
+    }
+    let bytes = trimmed.as_bytes();
+    let mut i = 1usize;
+    let mut code: Option<String> = None;
+    let mut message: Option<String> = None;
+    let mut expect_entry = false;
+    loop {
+        i = skip_ws(bytes, i);
+        if i >= bytes.len() {
+            return None;
+        }
+        if bytes[i] == b'}' {
+            if expect_entry || i + 1 != bytes.len() {
+                return None;
+            }
+            break;
+        }
+        let (key, next) = read_json_string(trimmed, i)?;
+        i = skip_ws(bytes, next);
+        if i >= bytes.len() || bytes[i] != b':' {
+            return None;
+        }
+        i = skip_ws(bytes, i + 1);
+        if i >= bytes.len() {
+            return None;
+        }
+        if (key == "code" || key == "message") && bytes[i] == b'"' {
+            let (val, next) = read_json_string(trimmed, i)?;
+            i = next;
+            if key == "code" {
+                code = Some(val);
+            } else {
+                message = Some(val);
+            }
+        } else {
+            i = skip_json_value(trimmed, i)?;
+        }
+        i = skip_ws(bytes, i);
+        if i >= bytes.len() {
+            return None;
+        }
+        if bytes[i] == b',' {
+            i += 1;
+            expect_entry = true;
+        } else if bytes[i] == b'}' {
+            if i + 1 != bytes.len() {
+                return None;
+            }
+            break;
+        } else {
+            return None;
+        }
+    }
+    Some((code, message))
+}
+
+fn is_valid_json_value(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    matches!(skip_json_value(trimmed, 0), Some(end) if end == trimmed.len())
+}
+
+fn skip_ws(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\r' | b'\n') {
+        i += 1;
+    }
+    i
+}
+
+/// Iterative RFC 8259 JSON value skipper with an explicit heap stack, supporting
+/// arbitrarily deep nesting without recursion depth limits or stack overflow.
+fn skip_json_value(s: &str, start: usize) -> Option<usize> {
+    #[derive(Clone, Copy)]
+    enum Container {
+        Object,
+        Array,
+    }
+
+    let bytes = s.as_bytes();
+    let mut i = skip_ws(bytes, start);
+    let mut stack: Vec<Container> = Vec::new();
+
+    'value: loop {
+        i = skip_ws(bytes, i);
+        if i >= bytes.len() {
+            return None;
+        }
+        match bytes[i] {
+            b'"' => {
+                let (_, next) = read_json_string(s, i)?;
+                i = next;
+            }
+            b'{' => {
+                i = skip_ws(bytes, i + 1);
+                if i >= bytes.len() {
+                    return None;
+                }
+                if bytes[i] == b'}' {
+                    i += 1;
+                } else {
+                    stack.push(Container::Object);
+                    let (_, next) = read_json_string(s, i)?;
+                    i = skip_ws(bytes, next);
+                    if i >= bytes.len() || bytes[i] != b':' {
+                        return None;
+                    }
+                    i += 1;
+                    continue 'value;
+                }
+            }
+            b'[' => {
+                i = skip_ws(bytes, i + 1);
+                if i >= bytes.len() {
+                    return None;
+                }
+                if bytes[i] == b']' {
+                    i += 1;
+                } else {
+                    stack.push(Container::Array);
+                    continue 'value;
+                }
+            }
+            b't' if s[i..].starts_with("true") => i += 4,
+            b'f' if s[i..].starts_with("false") => i += 5,
+            b'n' if s[i..].starts_with("null") => i += 4,
+            b'-' | b'0'..=b'9' => i = skip_json_number(bytes, i)?,
+            _ => return None,
+        }
+
+        loop {
+            let Some(&top) = stack.last() else {
+                return Some(i);
+            };
+            i = skip_ws(bytes, i);
+            if i >= bytes.len() {
+                return None;
+            }
+            match top {
+                Container::Object => {
+                    if bytes[i] == b',' {
+                        i = skip_ws(bytes, i + 1);
+                        let (_, next) = read_json_string(s, i)?;
+                        i = skip_ws(bytes, next);
+                        if i >= bytes.len() || bytes[i] != b':' {
+                            return None;
+                        }
+                        i += 1;
+                        continue 'value;
+                    } else if bytes[i] == b'}' {
+                        i += 1;
+                        stack.pop();
+                    } else {
+                        return None;
+                    }
+                }
+                Container::Array => {
+                    if bytes[i] == b',' {
+                        i += 1;
+                        continue 'value;
+                    } else if bytes[i] == b']' {
+                        i += 1;
+                        stack.pop();
+                    } else {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn skip_json_number(bytes: &[u8], mut i: usize) -> Option<usize> {
+    if i < bytes.len() && bytes[i] == b'-' {
+        i += 1;
+    }
+    if i >= bytes.len() {
+        return None;
+    }
+    if bytes[i] == b'0' {
+        i += 1;
+    } else if bytes[i].is_ascii_digit() {
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+    } else {
+        return None;
+    }
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        let frac_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == frac_start {
+            return None;
+        }
+    }
+    if i < bytes.len() && matches!(bytes[i], b'e' | b'E') {
+        i += 1;
+        if i < bytes.len() && matches!(bytes[i], b'+' | b'-') {
+            i += 1;
+        }
+        let exp_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == exp_start {
+            return None;
+        }
+    }
+    Some(i)
+}
+
+fn read_hex4(iter: &mut std::str::CharIndices<'_>) -> Option<u32> {
+    let mut hex = String::with_capacity(4);
+    for _ in 0..4 {
+        hex.push(iter.next()?.1);
+    }
+    u32::from_str_radix(&hex, 16).ok()
+}
+
+fn read_json_string(s: &str, start: usize) -> Option<(String, usize)> {
+    let bytes = s.as_bytes();
+    if start >= bytes.len() || bytes[start] != b'"' {
+        return None;
+    }
+    let mut out = String::new();
+    let mut iter = s[start + 1..].char_indices();
+    while let Some((off, ch)) = iter.next() {
+        match ch {
+            '"' => return Some((out, start + 1 + off + 1)),
+            '\\' => {
+                let (_, esc) = iter.next()?;
+                match esc {
+                    '"' => out.push('"'),
+                    '\\' => out.push('\\'),
+                    '/' => out.push('/'),
+                    'n' => out.push('\n'),
+                    'r' => out.push('\r'),
+                    't' => out.push('\t'),
+                    'b' => out.push('\u{0008}'),
+                    'f' => out.push('\u{000C}'),
+                    'u' => {
+                        let cp = read_hex4(&mut iter)?;
+                        if (0xD800..=0xDBFF).contains(&cp) {
+                            let (_, slash) = iter.next()?;
+                            let (_, u_ch) = iter.next()?;
+                            if slash != '\\' || u_ch != 'u' {
+                                return None;
+                            }
+                            let low = read_hex4(&mut iter)?;
+                            if !(0xDC00..=0xDFFF).contains(&low) {
+                                return None;
+                            }
+                            let combined = 0x10000 + (((cp - 0xD800) << 10) | (low - 0xDC00));
+                            out.push(char::from_u32(combined)?);
+                        } else if (0xDC00..=0xDFFF).contains(&cp) {
+                            return None;
+                        } else {
+                            out.push(char::from_u32(cp)?);
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            c if (c as u32) < 0x20 => return None,
+            c => out.push(c),
+        }
+    }
+    None
+}
+
 // ---------------------------------------------------------------------------
 // Unit tests — edge cases ported from the TS/Go reference (decide parity).
 // ---------------------------------------------------------------------------
@@ -604,6 +1016,87 @@ pub fn build_request(spec: &RequestSpec, cfg: &RequestBuildConfig) -> OutgoingRe
 mod tests {
     use super::*;
     use crate::protocol::HeartbeatHint;
+
+    #[test]
+    fn truncate_result_summary_caps_oversized_payload_at_4096_utf16_units() {
+        let oversized = "🚀".repeat(3_000);
+        let truncated = truncate_result_summary(&oversized);
+        assert!(truncated.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
+        assert!(truncated.ends_with("..."));
+    }
+
+    #[test]
+    fn truncate_result_summary_preserves_valid_json_for_oversized_code_message_object() {
+        let raw = format!(
+            "{{\"code\":\"EXECUTION_FAILED\",\"message\":\"{}\"}}",
+            "🚀".repeat(3_000)
+        );
+        let truncated = truncate_result_summary(&raw);
+        assert!(truncated.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
+        assert!(is_valid_json_value(&truncated));
+        let (code, msg) = parse_json_object_code_message(&truncated).expect("valid JSON object");
+        assert_eq!(code.as_deref(), Some("EXECUTION_FAILED"));
+        assert!(msg.as_deref().unwrap().ends_with("..."));
+    }
+
+    #[test]
+    fn truncate_result_summary_decodes_json_surrogate_pairs_and_preserves_valid_json() {
+        let escaped_rocket = "\\uD83D\\uDE80";
+        let raw = format!(
+            "{{\"code\":\"EXECUTION_FAILED\",\"message\":\"{}\"}}",
+            escaped_rocket.repeat(3_000)
+        );
+        let truncated = truncate_result_summary(&raw);
+        assert!(truncated.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
+        assert!(is_valid_json_value(&truncated));
+        let (code, msg) = parse_json_object_code_message(&truncated).expect("valid JSON object");
+        assert_eq!(code.as_deref(), Some("EXECUTION_FAILED"));
+        let msg = msg.unwrap();
+        assert!(msg.starts_with('🚀'));
+        assert!(msg.ends_with("..."));
+    }
+
+    #[test]
+    fn truncate_result_summary_keeps_valid_json_when_object_has_extra_fields_or_long_code() {
+        // 带额外数值与嵌套字段的超长 JSON 不得退化为截断残缺文本
+        let with_extra = format!(
+            "{{\"code\":\"EXECUTION_FAILED\",\"count\":42,\"nested\":{{\"ok\":true,\"items\":[1,2.5,-3e2,null]}},\"message\":\"{}\"}}",
+            "x".repeat(5_000)
+        );
+        let truncated = truncate_result_summary(&with_extra);
+        assert!(truncated.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
+        assert!(is_valid_json_value(&truncated));
+        let (code, msg) = parse_json_object_code_message(&truncated).expect("valid JSON object");
+        assert_eq!(code.as_deref(), Some("EXECUTION_FAILED"));
+        assert!(msg.as_deref().unwrap().ends_with("..."));
+
+        // 无 code/message 字段的任意超长 JSON 同样转为合法 JSON 摘要
+        let arbitrary = format!("{{\"detail\":\"{}\",\"count\":7}}", "a".repeat(5_000));
+        let truncated_arb = truncate_result_summary(&arbitrary);
+        assert!(truncated_arb.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
+        assert!(is_valid_json_value(&truncated_arb));
+        let (arb_code, arb_msg) =
+            parse_json_object_code_message(&truncated_arb).expect("valid JSON object");
+        assert_eq!(arb_code.as_deref(), Some("TRUNCATED"));
+        assert!(arb_msg.as_deref().unwrap().ends_with("..."));
+
+        // 超长 code 也必须被安全截断在 4096 UTF-16 单元内
+        let long_code = build_result_summary_json(&"汉".repeat(2_000), "");
+        assert!(long_code.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
+        assert!(is_valid_json_value(&long_code));
+
+        // 超过 64 层嵌套（例如 100 层）的超长 JSON 同样必须迭代解析并输出合法 JSON 摘要
+        let deep_open = "{\"a\":".repeat(100);
+        let deep_close = "}".repeat(100);
+        let deep_json = format!("{}\"{}\"{}", deep_open, "z".repeat(5_000), deep_close);
+        let truncated_deep = truncate_result_summary(&deep_json);
+        assert!(truncated_deep.encode_utf16().count() <= MAX_RESULT_SUMMARY_UTF16_UNITS);
+        assert!(is_valid_json_value(&truncated_deep));
+        let (deep_code, deep_msg) =
+            parse_json_object_code_message(&truncated_deep).expect("valid JSON object");
+        assert_eq!(deep_code.as_deref(), Some("TRUNCATED"));
+        assert!(deep_msg.as_deref().unwrap().ends_with("..."));
+    }
 
     #[test]
     fn classify_http_404_not_found() {

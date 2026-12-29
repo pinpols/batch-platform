@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.worker.core.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.argThat;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -646,7 +648,7 @@ class DefaultTaskExecutionWrapperTest {
         when(stepExecutionAdapter.execute(any(StepExecutionRequest.class))).thenAnswer(invocation -> {
             started.countDown();
             try {
-                Thread.sleep(10_000); // 远超超时
+                new CountDownLatch(1).await(10, TimeUnit.SECONDS); // 远超超时
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 released.countDown();
@@ -738,7 +740,7 @@ class DefaultTaskExecutionWrapperTest {
         when(stepExecutionAdapter.execute(any(StepExecutionRequest.class))).thenAnswer(invocation -> {
             started.countDown();
             try {
-                Thread.sleep(30_000);
+                new CountDownLatch(1).await(30, TimeUnit.SECONDS);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 interrupted.countDown();
@@ -835,12 +837,10 @@ class DefaultTaskExecutionWrapperTest {
         return properties;
     }
 
-    private static Runnable waitForCancellationCallback(AtomicReference<Runnable> callback)
-            throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (callback.get() == null && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
+    private static Runnable waitForCancellationCallback(AtomicReference<Runnable> callback) {
+        await().atMost(Duration.ofSeconds(2))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> callback.get() != null);
         assertThat(callback.get()).isNotNull();
         return callback.get();
     }

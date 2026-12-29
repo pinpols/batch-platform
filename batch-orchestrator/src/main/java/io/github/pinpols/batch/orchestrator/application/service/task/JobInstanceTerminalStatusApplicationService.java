@@ -37,6 +37,17 @@ public class JobInstanceTerminalStatusApplicationService {
         return updateTerminalStatusAndReconcileChildren(command, false);
     }
 
+    /** 运维直接取消/终止 JobInstance 后，同步推进其所属 Workflow 节点与父运行，避免父工作流永久悬停。 */
+    @Transactional
+    public int terminateInstanceAndReconcileWorkflow(JobInstanceTerminalStatusCommand command) {
+        int rows = updateTerminalStatusAndReconcileChildren(command, false);
+        if (rows > 0) {
+            timedOutWorkflowNodeProgression.advanceTerminatedWorkflowNode(
+                    command.tenantId(), command.id(), command.terminalInstanceStatus(), command.finishedAt());
+        }
+        return rows;
+    }
+
     private int updateTerminalStatusAndReconcileChildren(
             JobInstanceTerminalStatusCommand command, boolean requireRunningTask) {
         // 与 report 共用实例锁，必须在实例/分区/任务的任何行锁之前获取，避免父子锁序反转。

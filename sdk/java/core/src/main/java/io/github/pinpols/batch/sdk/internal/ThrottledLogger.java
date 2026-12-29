@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.sdk.internal;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -21,19 +22,25 @@ public final class ThrottledLogger {
 
     private final Logger delegate;
     private final Duration throttleWindow;
+    private final Clock clock;
     private final Map<String, State> states = new ConcurrentHashMap<>();
 
-    private ThrottledLogger(Logger delegate, Duration throttleWindow) {
+    private ThrottledLogger(Logger delegate, Duration throttleWindow, Clock clock) {
         if (delegate == null) throw new IllegalArgumentException("delegate logger required");
         if (throttleWindow == null || throttleWindow.isNegative() || throttleWindow.isZero()) {
             throw new IllegalArgumentException("throttleWindow must be positive");
         }
         this.delegate = delegate;
         this.throttleWindow = throttleWindow;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
     public static ThrottledLogger create(Logger delegate, Duration throttleWindow) {
-        return new ThrottledLogger(delegate, throttleWindow);
+        return new ThrottledLogger(delegate, throttleWindow, Clock.systemUTC());
+    }
+
+    static ThrottledLogger create(Logger delegate, Duration throttleWindow, Clock clock) {
+        return new ThrottledLogger(delegate, throttleWindow, clock);
     }
 
     /** 按 key 节流的 INFO。同 key 在窗口内首条放行,其余压制(只累加计数,下一次放行时附 suppressed 提示)。 */
@@ -56,7 +63,7 @@ public final class ThrottledLogger {
     }
 
     private void log(Level level, String key, String format, Object... args) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         long windowMillis = throttleWindow.toMillis();
         long[] decisionHolder = new long[] {-1L}; // [0] = -1 抑制,≥0 放行(数值为本轮 suppressed 计数)
         states.compute(key, (k, state) -> {

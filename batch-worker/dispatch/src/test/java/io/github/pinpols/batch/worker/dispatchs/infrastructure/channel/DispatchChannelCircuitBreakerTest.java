@@ -2,10 +2,15 @@ package io.github.pinpols.batch.worker.dispatchs.infrastructure.channel;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,15 +84,17 @@ class DispatchChannelCircuitBreakerTest {
 
     @Test
     @DisplayName("冷却期结束之后重新放行,开路计数随之归零")
-    void shouldAllowAfterCooldownExpires() throws InterruptedException {
-        // 本测试使用很短的冷却时间。
+    void shouldAllowAfterCooldownExpires() {
+        // 本测试使用可控时钟验证冷却期到期。
         properties.setCooldownMillis(10L);
-        DispatchChannelCircuitBreaker shortCooldown = new DispatchChannelCircuitBreaker(properties);
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        DispatchChannelCircuitBreaker shortCooldown =
+                new DispatchChannelCircuitBreaker(properties, new SimpleMeterRegistry(), mutableClock(now));
 
         triggerOpenWith(shortCooldown, CHANNEL);
         assertThat(shortCooldown.allow(CHANNEL)).isFalse();
 
-        Thread.sleep(50); // wait for cooldown
+        now.set(now.get().plusMillis(50)); // wait for cooldown
         assertThat(shortCooldown.allow(CHANNEL)).isTrue();
         assertThat(shortCooldown.currentOpenCircuits()).isZero();
     }
@@ -132,13 +139,15 @@ class DispatchChannelCircuitBreakerTest {
 
     @Test
     @DisplayName("半开态只放行固定次数的试探,超出试探预算的请求被拒绝")
-    void shouldLimitProbeCallsInHalfOpenState() throws InterruptedException {
+    void shouldLimitProbeCallsInHalfOpenState() {
         properties.setCooldownMillis(30L);
-        DispatchChannelCircuitBreaker cb = new DispatchChannelCircuitBreaker(properties);
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        DispatchChannelCircuitBreaker cb =
+                new DispatchChannelCircuitBreaker(properties, new SimpleMeterRegistry(), mutableClock(now));
         triggerOpenWith(cb, CHANNEL);
         assertThat(cb.allow(CHANNEL)).isFalse(); // OPEN
 
-        Thread.sleep(60); // 越过冷却期 → HALF_OPEN
+        now.set(now.get().plusMillis(60)); // 越过冷却期 → HALF_OPEN
 
         // HALF_OPEN 仅放行受限试探(3 个),之后未 record 前继续 allow 被拒绝
         assertThat(cb.allow(CHANNEL)).isTrue();
@@ -151,12 +160,14 @@ class DispatchChannelCircuitBreakerTest {
 
     @Test
     @DisplayName("半开试探全部成功时恢复闭合,开路计数归零并恢复正常放行")
-    void shouldCloseAfterSuccessfulHalfOpenProbes() throws InterruptedException {
+    void shouldCloseAfterSuccessfulHalfOpenProbes() {
         properties.setCooldownMillis(30L);
-        DispatchChannelCircuitBreaker cb = new DispatchChannelCircuitBreaker(properties);
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        DispatchChannelCircuitBreaker cb =
+                new DispatchChannelCircuitBreaker(properties, new SimpleMeterRegistry(), mutableClock(now));
         triggerOpenWith(cb, CHANNEL);
 
-        Thread.sleep(60); // → HALF_OPEN
+        now.set(now.get().plusMillis(60)); // → HALF_OPEN
 
         // 3 次试探全成功 → CLOSED
         for (int i = 0; i < 3; i++) {
@@ -169,12 +180,14 @@ class DispatchChannelCircuitBreakerTest {
 
     @Test
     @DisplayName("半开试探失败达到阈值后重新熔断,开路计数回到一")
-    void shouldReopenWhenHalfOpenProbeFails() throws InterruptedException {
+    void shouldReopenWhenHalfOpenProbeFails() {
         properties.setCooldownMillis(30L);
-        DispatchChannelCircuitBreaker cb = new DispatchChannelCircuitBreaker(properties);
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        DispatchChannelCircuitBreaker cb =
+                new DispatchChannelCircuitBreaker(properties, new SimpleMeterRegistry(), mutableClock(now));
         triggerOpenWith(cb, CHANNEL);
 
-        Thread.sleep(60); // → HALF_OPEN
+        now.set(now.get().plusMillis(60)); // → HALF_OPEN
 
         // 试探失败(达半开失败阈值)→ 重新 OPEN
         for (int i = 0; i < 3; i++) {
@@ -275,13 +288,15 @@ class DispatchChannelCircuitBreakerTest {
 
     @Test
     @DisplayName("渠道恢复健康被驱逐后,其状态指标一并消失,注册表不残留")
-    void shouldRemoveMeterWhenBreakerEvictedOnRecovery() throws InterruptedException {
+    void shouldRemoveMeterWhenBreakerEvictedOnRecovery() {
         // 完整生命周期 + 无 meter 泄漏(简报第 4 点验收):OPEN → HALF_OPEN 成功探测 → CLOSED 且 0 残留失败触发
         // recordSuccess 驱逐 → 断言该 key 的 state meter 从 meterRegistry 消失。这是"基数受控依赖驱逐→onEntryRemoved
         // →removeMetrics"核心机制的直接回归兜底:resilience4j 升级改事件语义时此测试会红,而非静默泄漏 meter。
         properties.setCooldownMillis(30L);
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-        DispatchChannelCircuitBreaker cb = new DispatchChannelCircuitBreaker(properties, meterRegistry);
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        DispatchChannelCircuitBreaker cb =
+                new DispatchChannelCircuitBreaker(properties, meterRegistry, mutableClock(now));
 
         String key = "ch-lifecycle";
         triggerOpenWith(cb, key); // → OPEN
@@ -293,7 +308,7 @@ class DispatchChannelCircuitBreakerTest {
                 .as("OPEN breaker 必须已被 metered")
                 .isNotEmpty();
 
-        Thread.sleep(60); // 越过冷却期 → HALF_OPEN
+        now.set(now.get().plusMillis(60)); // 越过冷却期 → HALF_OPEN
 
         // 半开受限探测全成功 → CLOSED;末次 recordSuccess 时 CLOSED 且窗口内 0 失败 → registry.remove 驱逐
         for (int i = 0; i < 3; i++) {
@@ -308,6 +323,25 @@ class DispatchChannelCircuitBreakerTest {
                         .meters())
                 .as("breaker 恢复健康被驱逐后,其 tagged state meter 必须随 onEntryRemoved 一并消失(无泄漏)")
                 .isEmpty();
+    }
+
+    private static Clock mutableClock(AtomicReference<Instant> now) {
+        return new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
     }
 
     @Test

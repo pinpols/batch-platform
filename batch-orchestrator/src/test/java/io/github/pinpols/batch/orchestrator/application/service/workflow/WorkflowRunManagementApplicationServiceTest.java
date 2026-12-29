@@ -32,6 +32,7 @@ import io.github.pinpols.batch.orchestrator.domain.entity.JobExecutionLogEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeRunEntity;
 import io.github.pinpols.batch.orchestrator.domain.param.UpdateNodeRunStatusParam;
 import io.github.pinpols.batch.orchestrator.mapper.JobExecutionLogMapper;
+import io.github.pinpols.batch.orchestrator.mapper.JobTaskMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowDefinitionMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeRunMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
@@ -73,6 +74,134 @@ class WorkflowRunManagementApplicationServiceTest {
         assertThat(service.skipNode("tenant-A", 1L, "NODE", "operator-1", "manual review"))
                 .extracting(WorkflowManagementResults.NodeAction::nodeStatus)
                 .isEqualTo("SKIPPED");
+    }
+
+    @Test
+    @DisplayName("取消或终止工作流运行时向关联子作业下发协作取消信号且不篡改子实例生命周期")
+    void shouldRequestCooperativeCancelForChildJobInstances_whenCancellingWorkflowRun() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper workflowNodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        WorkflowTerminalOutboxService terminalOutbox = mock(WorkflowTerminalOutboxService.class);
+        JobTaskMapper jobTaskMapper = mock(JobTaskMapper.class);
+        OrchestratorJobMappers jobMappers = new OrchestratorJobMappers(null, null, jobTaskMapper, null, null);
+
+        WorkflowRunEntity run = new WorkflowRunEntity();
+        run.setId(10L);
+        run.setTenantId("tenant-A");
+        run.setRunStatus("RUNNING");
+        run.setRelatedJobInstanceId(29L);
+        WorkflowNodeRunEntity runningNode = new WorkflowNodeRunEntity();
+        runningNode.setId(20L);
+        runningNode.setNodeCode("STEP_1");
+        runningNode.setNodeStatus("RUNNING");
+        runningNode.setJobInstanceId(30L);
+
+        when(workflowRunMapper.selectById("tenant-A", 10L)).thenReturn(run);
+        when(workflowRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(workflowNodeRunMapper.selectByWorkflowRunId(10L)).thenReturn(List.of(runningNode));
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                mock(WorkflowDefinitionMapper.class),
+                workflowNodeRunMapper,
+                terminalOutbox,
+                mock(WorkflowDagService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowRunResumeProgressor.class),
+                jobMappers,
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class));
+
+        WorkflowManagementResults.RunAction action = service.cancel("tenant-A", 10L);
+
+        assertThat(action.status()).isEqualTo("TERMINATED");
+        verify(jobTaskMapper).requestCancelByInstance("tenant-A", 29L);
+        verify(jobTaskMapper).requestCancelByInstance("tenant-A", 30L);
+        verify(terminalOutbox)
+                .writeTerminalEvent(
+                        ArgumentMatchers.eq(run), ArgumentMatchers.eq("TERMINATED"), ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("工作流终止 CAS 失利时抛出状态冲突且不发终态事件或协作取消信号")
+    void shouldFailAndNotRequestCancel_whenWorkflowRunCasLosesRace() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper workflowNodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        WorkflowTerminalOutboxService terminalOutbox = mock(WorkflowTerminalOutboxService.class);
+        JobTaskMapper jobTaskMapper = mock(JobTaskMapper.class);
+        OrchestratorJobMappers jobMappers = new OrchestratorJobMappers(null, null, jobTaskMapper, null, null);
+
+        WorkflowRunEntity run = new WorkflowRunEntity();
+        run.setId(12L);
+        run.setTenantId("tenant-A");
+        run.setRunStatus("RUNNING");
+
+        when(workflowRunMapper.selectById("tenant-A", 12L)).thenReturn(run);
+        when(workflowRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(0);
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                mock(WorkflowDefinitionMapper.class),
+                workflowNodeRunMapper,
+                terminalOutbox,
+                mock(WorkflowDagService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowRunResumeProgressor.class),
+                jobMappers,
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class));
+
+        assertThatThrownBy(() -> service.cancel("tenant-A", 12L))
+                .isInstanceOf(BizException.class)
+                .satisfies(error -> assertThat(((BizException) error).getCode()).isEqualTo(ResultCode.STATE_CONFLICT));
+        verifyNoInteractions(terminalOutbox, jobTaskMapper);
+    }
+
+    @Test
+    @DisplayName("工作流终止后协作取消异常或无关联子作业时仍保持已提交终态返回")
+    void shouldReturnTerminated_whenCooperativeCancelThrowsOrNoChildren() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper workflowNodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        WorkflowTerminalOutboxService terminalOutbox = mock(WorkflowTerminalOutboxService.class);
+        JobTaskMapper jobTaskMapper = mock(JobTaskMapper.class);
+        OrchestratorJobMappers jobMappers = new OrchestratorJobMappers(null, null, jobTaskMapper, null, null);
+
+        WorkflowRunEntity runWithChild = new WorkflowRunEntity();
+        runWithChild.setId(13L);
+        runWithChild.setTenantId("tenant-A");
+        runWithChild.setRunStatus("RUNNING");
+        runWithChild.setRelatedJobInstanceId(33L);
+
+        WorkflowRunEntity runWithoutChild = new WorkflowRunEntity();
+        runWithoutChild.setId(14L);
+        runWithoutChild.setTenantId("tenant-A");
+        runWithoutChild.setRunStatus("RUNNING");
+
+        when(workflowRunMapper.selectById("tenant-A", 13L)).thenReturn(runWithChild);
+        when(workflowRunMapper.selectById("tenant-A", 14L)).thenReturn(runWithoutChild);
+        when(workflowRunMapper.updateStatus(ArgumentMatchers.any())).thenReturn(1);
+        when(workflowNodeRunMapper.selectByWorkflowRunId(13L)).thenReturn(List.of());
+        when(workflowNodeRunMapper.selectByWorkflowRunId(14L)).thenReturn(List.of());
+        when(jobTaskMapper.requestCancelByInstance("tenant-A", 33L)).thenThrow(new IllegalStateException("transient"));
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                mock(WorkflowDefinitionMapper.class),
+                workflowNodeRunMapper,
+                terminalOutbox,
+                mock(WorkflowDagService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowRunResumeProgressor.class),
+                jobMappers,
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class));
+
+        assertThat(service.cancel("tenant-A", 13L).status()).isEqualTo("TERMINATED");
+        assertThat(service.cancel("tenant-A", 14L).status()).isEqualTo("TERMINATED");
+        verify(jobTaskMapper).requestCancelByInstance("tenant-A", 33L);
     }
 
     @Test

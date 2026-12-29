@@ -85,8 +85,8 @@ public class WaitingPartitionDispatchScheduler {
         Comparator<WaitingDispatchCandidate> comparator = Comparator.comparing(WaitingDispatchCandidate::dryRun)
                 .thenComparing(Comparator.comparingLong(WaitingDispatchCandidate::fairnessScore)
                         .reversed())
-                .thenComparing(Comparator.comparingInt(WaitingDispatchCandidate::priority)
-                        .reversed())
+                // 优先级 [1, 9] 数值越小越高，平分时按升序让 P1 优先于 P9。
+                .thenComparingInt(WaitingDispatchCandidate::priority)
                 .thenComparingLong(WaitingDispatchCandidate::partitionId);
         // 逐个 partition 走独立 REQUIRES_NEW 事务：release + outbox + instance/workflow 状态推进作为原子单元。
         // 一个 partition 出错（例如乐观锁冲突）只回滚它自己，其他候选继续；事务协作者开新事务。

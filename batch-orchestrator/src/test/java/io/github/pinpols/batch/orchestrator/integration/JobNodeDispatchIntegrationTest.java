@@ -5994,54 +5994,55 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         awaitBlockedBy(blockerPid, 1);
     }
 
-    private void awaitBlockedBy(int blockerPid, int expectedWaiters) throws Exception {
+    private void awaitBlockedBy(int blockerPid, int expectedWaiters) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))
     """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
-            if (waiting != null && waiting >= expectedWaiters) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Expected " + expectedWaiters + " PostgreSQL transactions blocked by " + blockerPid);
+        await("Expected " + expectedWaiters + " PostgreSQL transactions blocked by " + blockerPid)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid);
+                    return waiting != null && waiting >= expectedWaiters;
+                });
     }
 
-    private void awaitBlockedBySql(int blockerPid, String sqlFragment) throws Exception {
+    private void awaitBlockedBySql(int blockerPid, String sqlFragment) {
         awaitBlockedBySql(blockerPid, sqlFragment, 1);
     }
 
-    private void awaitBlockedBySql(int blockerPid, String sqlFragment, int expectedWaiters) throws Exception {
+    private void awaitBlockedBySql(int blockerPid, String sqlFragment, int expectedWaiters) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))\s\
         and lower(query) like '%%' || lower(?) || '%%'\
         """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid, sqlFragment);
-            if (waiting != null && waiting >= expectedWaiters) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Expected " + expectedWaiters + " PostgreSQL transactions blocked by " + blockerPid
-                + " executing " + sqlFragment);
+        await("Expected " + expectedWaiters + " PostgreSQL transactions blocked by " + blockerPid + " executing "
+                        + sqlFragment)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting =
+                            jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid, sqlFragment);
+                    return waiting != null && waiting >= expectedWaiters;
+                });
     }
 
-    private void awaitSqlWaiting(String sqlFragment) throws Exception {
+    private void awaitSqlWaiting(String sqlFragment) {
         final String selectWaitingCountSql = """
         select count(*) from pg_stat_activity
         where state = 'active' and wait_event_type = 'Lock'
           and lower(query) like '%%' || lower(?) || '%%'
         """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectWaitingCountSql, Integer.class, sqlFragment);
-            if (waiting != null && waiting > 0) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Expected a PostgreSQL transaction waiting on " + sqlFragment);
+        await("Expected a PostgreSQL transaction waiting on " + sqlFragment)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectWaitingCountSql, Integer.class, sqlFragment);
+                    return waiting != null && waiting > 0;
+                });
     }
 
     private static int backendPid(Connection connection) throws Exception {

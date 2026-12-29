@@ -153,6 +153,15 @@ class ConsoleSecurityConfigurationTest {
         assertThat(resolved).isEqualTo(tokenValue);
     }
 
+    @Test
+    @DisplayName("令牌换票接口必须受 CSRF 双提交保护，不得出现在非旁路豁免列表中")
+    void shouldRequireCsrfForTokenRefreshEndpoint() throws Exception {
+        var field = ConsoleSecurityConfiguration.class.getDeclaredField("CSRF_IGNORED_MATCHERS");
+        field.setAccessible(true);
+        String[] ignored = (String[]) field.get(null);
+        assertThat(ignored).doesNotContain("/api/console/auth/token");
+    }
+
     private MockHttpServletRequest baseRequest() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("GET");

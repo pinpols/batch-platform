@@ -19,6 +19,7 @@
 
 | 文件 | 范围 | 一句话 |
 |---|---|---|
+| [后端全系统深度审查](backend-full-system-deep-review-2026-12-29.md) | 后端全模块、迁移、五语言 SDK、脚本与 CI | 基线 `f40fd2a4c` 三维审查：4 项 P0、9 项 P1、5 项 P2/P3 系统问题，9 项治理缺口（含 `2026-12-31` 软门禁到期预警）与 25+6 规约核查 |
 | [Console 登录认证历次复核](../plans/console-auth-development-design-2026-12-26.md#history) | 双仓与 OttoK | 2026-12-26 阶段 A 与三轮因子复核原始证据，当前进度见设计正文 |
 | [SIM 批次隔离二次复核](sim-batch-recheck-2026-12-26.md) | 6c/6d | 上轮三项定向通过，6c 等待仍会混批 |
 | [Trigger Outbox 与 SIM 修复复核](backend-quality-recheck-2026-12-26.md) | BUG-1226-01 至 04 | Java 两项通过，SIM 仍有三条失败路径 |

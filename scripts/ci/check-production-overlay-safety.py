@@ -114,6 +114,17 @@ def main() -> int:
         errors.append("Compose business Redis port must use the same COMPOSE_REDIS_PORT")
 
     external_compose = (ROOT / "deploy/docker/compose/app.external.deploy.yml").read_text(encoding="utf-8")
+    deploy_compose = (ROOT / "deploy/docker/compose/app.deploy.yml").read_text(encoding="utf-8")
+    if "SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?" not in deploy_compose:
+        errors.append("Compose deployment overlay must require explicit SPRING_PROFILES_ACTIVE (no local fallback)")
+    if deploy_compose.count("<<: *deploy-runtime-env") != 8:
+        errors.append("Compose deployment overlay must apply *deploy-runtime-env to all 8 backend services")
+    if "BATCH_CONSOLE_JWT_SECRET: ${BATCH_CONSOLE_JWT_SECRET:?" not in deploy_compose:
+        errors.append("Compose deployment overlay must require BATCH_CONSOLE_JWT_SECRET for console-api")
+    if "BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED: ${BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED:-true}" not in deploy_compose:
+        errors.append("Compose deployment overlay must default BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED=true")
+    if "BATCH_CONSOLE_PRIMARY_URL:" not in external_compose:
+        errors.append("External Compose deployment must bind BATCH_CONSOLE_PRIMARY_URL from the external platform DB URL")
     for endpoint in (
         "BATCH_PLATFORM_DB_URL",
         "COMPOSE_REDIS_HOST",

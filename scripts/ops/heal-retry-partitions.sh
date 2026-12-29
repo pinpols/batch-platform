@@ -104,15 +104,15 @@ log "Total to replay: ${total} (batch_size=${BATCH_HEAL_RETRY_BATCH_SIZE})"
 
 replayed=0
 failed=0
-offset=0
+last_id=0
 
 while true; do
   batch="$(psql_file \
       -v batch_size="$BATCH_HEAL_RETRY_BATCH_SIZE" \
-      -v batch_offset="$offset" \
+      -v last_id="$last_id" \
       -f "$OPS_SQL_DIR/heal-retry-partitions-batch.sql")" || {
       query_status=$?
-      log "ERROR: cannot query job_partition at offset ${offset}"
+      log "ERROR: cannot query job_partition after id ${last_id}"
       exit "$query_status"
     }
 
@@ -122,6 +122,7 @@ while true; do
   while IFS='|' read -r partition_id tenant_id; do
     [[ -z "${partition_id}" ]] && continue
     batch_count=$((batch_count + 1))
+    last_id="$partition_id"
 
     if [[ "${BATCH_HEAL_RETRY_DRY_RUN}" == "true" ]]; then
       log "DRY-RUN: Would POST /internal/recoveries/partitions/${partition_id}/replay tenant=${tenant_id}"
@@ -142,7 +143,6 @@ while true; do
   done <<<"${batch}"
 
   [[ "${batch_count}" -lt "${BATCH_HEAL_RETRY_BATCH_SIZE}" ]] && break
-  offset=$((offset + BATCH_HEAL_RETRY_BATCH_SIZE))
 
   if [[ "${BATCH_HEAL_RETRY_DRY_RUN}" != "true" && "${BATCH_HEAL_RETRY_SLEEP_MS}" -gt 0 ]]; then
     sleep_ms "${BATCH_HEAL_RETRY_SLEEP_MS}"

@@ -156,9 +156,21 @@ public class ConsoleUserAccountService {
         assertSameTenantOrGlobal(row.tenantId());
         String normalizedAuthorities = normalizeAuthorities(authoritiesCsv);
         enforceGrantableAuthorities(normalizedAuthorities);
+        enforceRoleTenantBinding(row.tenantId(), normalizedAuthorities);
         userAccountMapper.updateProfile(id, displayName, normalizedAuthorities);
+        if (authoritiesChanged(row.authoritiesCsv(), normalizedAuthorities)) {
+            sessionRegistry.invalidateSession(row.username(), row.tenantId());
+            revokeTrustedDevicesIfAvailable(row.tenantId(), row.id());
+        }
         ConsoleUserAccountRow updatedAccount = userAccountMapper.selectById(id);
         return toResponse(updatedAccount);
+    }
+
+    private boolean authoritiesChanged(String existingCsv, String normalizedAuthorities) {
+        Set<String> previous =
+                EmptyValues.isBlank(existingCsv) ? Set.of() : parseAuthorities(existingCsv.toUpperCase());
+        Set<String> current = parseAuthorities(normalizedAuthorities);
+        return !previous.equals(current);
     }
 
     /** 管理员重置他人密码:置 must_change_password=true,提醒被重置者尽快改密;并踢掉其现有会话。 */

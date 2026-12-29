@@ -46,7 +46,8 @@ public class ConsolePlatformOverviewService {
     }
 
     private ConsolePlatformOverviewResponse loadOverview() {
-        List<TenantRow> allRows = tenantMapper.selectByQuery(null, null, new PageRequest(1, MAX_OVERVIEW_TENANTS));
+        List<TenantRow> allRows =
+                tenantMapper.selectByQuery(null, null, HIDDEN_TENANTS, new PageRequest(1, MAX_OVERVIEW_TENANTS));
         List<TenantRow> businessTenants = allRows.stream()
                 .filter(row -> row.tenantId() != null && !HIDDEN_TENANTS.contains(row.tenantId()))
                 .toList();

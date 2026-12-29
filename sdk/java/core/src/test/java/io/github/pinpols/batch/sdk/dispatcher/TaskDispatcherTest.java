@@ -583,6 +583,26 @@ class TaskDispatcherTest {
         verify(http, never()).claim(anyLong(), anyString(), any());
     }
 
+    @Test
+    @DisplayName("超长失败摘要在客户端截断至 4KB 内且保持合法 JSON，避免触发服务端 DTO 400")
+    void shouldTruncateOversizedResultSummaryToValidJsonWithin4KB() {
+        String oversized = "e".repeat(10_000);
+        String summaryJson = TaskDispatcher.resultSummaryJson("EXECUTION_FAILED", oversized);
+
+        assertThat(summaryJson.length()).isLessThanOrEqualTo(4 * 1024);
+        assertThat(summaryJson)
+                .startsWith("{")
+                .endsWith("}")
+                .contains("EXECUTION_FAILED")
+                .contains("...");
+
+        String oversizedCode = "E".repeat(600);
+        String surrogateBoundaryMsg = "a" + "\uD83D\uDE80".repeat(2_500);
+        String surrogateSummary = TaskDispatcher.resultSummaryJson(oversizedCode, surrogateBoundaryMsg);
+        assertThat(surrogateSummary.length()).isLessThanOrEqualTo(4 * 1024);
+        assertThat(surrogateSummary).startsWith("{").endsWith("}").contains("...");
+    }
+
     // ─── helpers ───────────────────────────────────────────────────────────────
 
     private static SdkTaskHandler noopHandler() {

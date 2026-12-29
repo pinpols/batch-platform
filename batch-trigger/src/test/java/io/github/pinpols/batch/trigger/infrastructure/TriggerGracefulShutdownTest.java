@@ -1,9 +1,20 @@
 package io.github.pinpols.batch.trigger.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -113,5 +124,87 @@ class TriggerGracefulShutdownTest {
         shutdown.stop();
 
         verify(scheduler).standby();
+    }
+
+    @Test
+    @DisplayName("开始排水时 Quartz standby 抛异常应回滚内存排水状态,防止准入与调度器状态分裂")
+    void shouldRollbackDrainState_whenStandbyThrows() throws SchedulerException {
+        doThrow(new SchedulerException("standby failed")).when(scheduler).standby();
+
+        assertThatThrownBy(() -> shutdown.startDraining("maintenance"))
+                .isInstanceOf(SchedulerException.class)
+                .hasMessageContaining("standby failed");
+
+        assertThat(shutdown.isDraining()).isFalse();
+        assertThat(shutdown.status().reason()).isEqualTo("maintenance-rollback");
+    }
+
+    @Test
+    @DisplayName("取消排水时 Quartz start 抛异常应恢复排水状态,防止误对外恢复流量")
+    void shouldRestoreDrainState_whenStartThrows() throws SchedulerException {
+        when(scheduler.isShutdown()).thenReturn(false);
+        shutdown.startDraining("maintenance");
+        doThrow(new SchedulerException("start failed")).when(scheduler).start();
+
+        assertThatThrownBy(() -> shutdown.stopDraining("resume"))
+                .isInstanceOf(SchedulerException.class)
+                .hasMessageContaining("start failed");
+
+        assertThat(shutdown.isDraining()).isTrue();
+        assertThat(shutdown.status().reason()).isEqualTo("resume-rollback");
+    }
+
+    @Test
+    @DisplayName("并发调用 startDraining 与 stopDraining 时按锁串行执行，不出现准入开放但调度器停派的状态分裂")
+    void shouldSerializeConcurrentStartAndStopDraining() throws Exception {
+        when(scheduler.isShutdown()).thenReturn(false);
+        CountDownLatch enteredStandby = new CountDownLatch(1);
+        CountDownLatch releaseStandby = new CountDownLatch(1);
+        List<String> schedulerOps = new CopyOnWriteArrayList<>();
+
+        doAnswer(invocation -> {
+                    schedulerOps.add("standby");
+                    enteredStandby.countDown();
+                    assertThat(releaseStandby.await(5, TimeUnit.SECONDS)).isTrue();
+                    return null;
+                })
+                .when(scheduler)
+                .standby();
+        doAnswer(invocation -> {
+                    schedulerOps.add("start");
+                    return null;
+                })
+                .when(scheduler)
+                .start();
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> startDrainFuture = pool.submit(() -> {
+                try {
+                    shutdown.startDraining("maintenance");
+                } catch (SchedulerException ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            assertThat(enteredStandby.await(5, TimeUnit.SECONDS)).isTrue();
+
+            Future<?> stopDrainFuture = pool.submit(() -> {
+                try {
+                    shutdown.stopDraining("resume");
+                } catch (SchedulerException ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+
+            // 释放 standby 后，stopDraining 必须在 startDraining 彻底完成后才执行 start()
+            releaseStandby.countDown();
+            startDrainFuture.get(5, TimeUnit.SECONDS);
+            stopDrainFuture.get(5, TimeUnit.SECONDS);
+
+            assertThat(schedulerOps).containsExactly("standby", "start");
+            assertThat(shutdown.isDraining()).isFalse();
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

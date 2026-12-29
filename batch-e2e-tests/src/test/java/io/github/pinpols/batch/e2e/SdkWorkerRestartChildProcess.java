@@ -1,10 +1,14 @@
 package io.github.pinpols.batch.e2e;
 
+import static org.awaitility.Awaitility.await;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -53,9 +57,7 @@ public final class SdkWorkerRestartChildProcess {
                 try {
                     Files.writeString(entered, "task=" + context.taskId());
                     if ("block".equals(mode)) {
-                        while (true) {
-                            Thread.sleep(1000L);
-                        }
+                        new CountDownLatch(1).await();
                     }
                     if (!properties
                             .getProperty("root-marker")
@@ -100,9 +102,9 @@ public final class SdkWorkerRestartChildProcess {
         client.start();
         Files.writeString(ready, "started");
         try {
-            while (!Files.exists(stop)) {
-                Thread.sleep(100L);
-            }
+            await().atMost(Duration.ofMinutes(10))
+                    .pollInterval(Duration.ofMillis(100))
+                    .until(() -> Files.exists(stop));
         } finally {
             client.stop();
         }

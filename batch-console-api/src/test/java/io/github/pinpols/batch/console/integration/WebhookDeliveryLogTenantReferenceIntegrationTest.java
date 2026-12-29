@@ -2,10 +2,13 @@ package io.github.pinpols.batch.console.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -138,13 +141,28 @@ class WebhookDeliveryLogTenantReferenceIntegrationTest extends AbstractIntegrati
                         PreparedStatement ps = conn.prepareStatement(
                                 "delete from batch.webhook_subscription where tenant_id = ? and id = ?")) {
                     conn.setAutoCommit(false);
+                    int parentPid;
+                    try (PreparedStatement pidPs = conn.prepareStatement("select pg_backend_pid()");
+                            ResultSet rs = pidPs.executeQuery()) {
+                        assertThat(rs.next()).isTrue();
+                        parentPid = rs.getInt(1);
+                    }
                     ps.setString(1, tenantId);
                     ps.setLong(2, subscriptionId);
                     assertThat(ps.executeUpdate()).isEqualTo(1);
                     parentDeletedUncommitted.countDown();
                     assertThat(childStarted.await(5, TimeUnit.SECONDS)).isTrue();
-                    // 给子事务短暂时间进入 FK 行锁等待，随后提交父删除
-                    Thread.sleep(150);
+                    // 等待子事务确定进入 FK 行锁阻塞后再提交父删除
+                    await("child insert did not block on parent subscription delete FK lock")
+                            .atMost(Duration.ofSeconds(5))
+                            .pollInterval(Duration.ofMillis(10))
+                            .until(() -> {
+                                Integer waiters = jdbcTemplate.queryForObject(
+                                        "select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))",
+                                        Integer.class,
+                                        parentPid);
+                                return waiters != null && waiters > 0;
+                            });
                     conn.commit();
                 } catch (Exception ex) {
                     throw new RuntimeException(ex);

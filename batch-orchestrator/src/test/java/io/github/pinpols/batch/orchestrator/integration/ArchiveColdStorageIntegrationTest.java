@@ -2,6 +2,7 @@ package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.mock;
 
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
@@ -229,20 +232,24 @@ class ArchiveColdStorageIntegrationTest extends AbstractIntegrationTest {
                             });
                         });
                         update.set(future);
-                        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                        boolean waiting = false;
-                        while (System.nanoTime() < deadline && !future.isDone()) {
-                            Integer pid = backendPid.get();
-                            Integer blockers = pid == null
-                                    ? 0
-                                    : jdbcTemplate.queryForObject(selectStatementSql8, Integer.class, pid);
-                            if (blockers != null && blockers > 0) {
-                                waiting = true;
-                                break;
-                            }
-                            Thread.sleep(10);
-                        }
-                        assertThat(waiting)
+                        AtomicBoolean waiting = new AtomicBoolean(false);
+                        await().atMost(Duration.ofSeconds(5))
+                                .pollInterval(Duration.ofMillis(10))
+                                .until(() -> {
+                                    if (future.isDone()) {
+                                        return true;
+                                    }
+                                    Integer pid = backendPid.get();
+                                    Integer blockers = pid == null
+                                            ? 0
+                                            : jdbcTemplate.queryForObject(selectStatementSql8, Integer.class, pid);
+                                    if (blockers != null && blockers > 0) {
+                                        waiting.set(true);
+                                        return true;
+                                    }
+                                    return false;
+                                });
+                        assertThat(waiting.get())
                                 .as("compensation association waits for archive")
                                 .isTrue();
                         return mismatches;
@@ -339,19 +346,24 @@ class ArchiveColdStorageIntegrationTest extends AbstractIntegrationTest {
                             });
                         });
                         update.set(future);
-                        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                        boolean waiting = false;
-                        while (System.nanoTime() < deadline && !future.isDone()) {
-                            Integer pid = updateBackendPid.get();
-                            Integer blockers =
-                                    pid == null ? 0 : jdbcTemplate.queryForObject(blockedSql, Integer.class, pid);
-                            if (blockers != null && blockers > 0) {
-                                waiting = true;
-                                break;
-                            }
-                            Thread.sleep(10);
-                        }
-                        assertThat(waiting)
+                        AtomicBoolean waiting = new AtomicBoolean(false);
+                        await().atMost(Duration.ofSeconds(5))
+                                .pollInterval(Duration.ofMillis(10))
+                                .until(() -> {
+                                    if (future.isDone()) {
+                                        return true;
+                                    }
+                                    Integer pid = updateBackendPid.get();
+                                    Integer blockers = pid == null
+                                            ? 0
+                                            : jdbcTemplate.queryForObject(blockedSql, Integer.class, pid);
+                                    if (blockers != null && blockers > 0) {
+                                        waiting.set(true);
+                                        return true;
+                                    }
+                                    return false;
+                                });
+                        assertThat(waiting.get())
                                 .as("concurrent update waits on the archive row lock")
                                 .isTrue();
                         return mismatches;
@@ -1599,24 +1611,24 @@ class ArchiveColdStorageIntegrationTest extends AbstractIntegrationTest {
                             return changed;
                         });
                     }));
-                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                    boolean blocked = false;
-                    try {
-                        while (System.nanoTime() < deadline && !update.get().isDone()) {
-                            Integer pid = writerPid.get();
-                            Boolean isBlocked = pid == null
-                                    ? false
-                                    : jdbcTemplate.queryForObject(blockedBySql, Boolean.class, archivePid, pid);
-                            if (Boolean.TRUE.equals(isBlocked)) {
-                                blocked = true;
-                                break;
-                            }
-                            Thread.sleep(10);
-                        }
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                        throw new AssertionError("lock verification interrupted", ex);
-                    }
+                    AtomicBoolean blockedFlag = new AtomicBoolean(false);
+                    await().atMost(Duration.ofSeconds(5))
+                            .pollInterval(Duration.ofMillis(10))
+                            .until(() -> {
+                                if (update.get().isDone()) {
+                                    return true;
+                                }
+                                Integer pid = writerPid.get();
+                                Boolean isBlocked = pid == null
+                                        ? false
+                                        : jdbcTemplate.queryForObject(blockedBySql, Boolean.class, archivePid, pid);
+                                if (Boolean.TRUE.equals(isBlocked)) {
+                                    blockedFlag.set(true);
+                                    return true;
+                                }
+                                return false;
+                            });
+                    boolean blocked = blockedFlag.get();
                     assertThat(blocked).as(updateHotSql).isTrue();
                 });
                 try {
@@ -1738,21 +1750,16 @@ class ArchiveColdStorageIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void awaitExecutionLogInsertLockWait() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         String waitingExecutionLogInsertSql = """
         select min(pid)
           from pg_stat_activity
          where wait_event_type='Lock'
            and lower(query) like 'with matching_instance as materialized%'
         """;
-        while (System.nanoTime() < deadline) {
-            Long waiting = jdbcTemplate.queryForObject(waitingExecutionLogInsertSql, Long.class);
-            if (waiting != null) {
-                return;
-            }
-            Thread.sleep(10);
-        }
-        throw new AssertionError("execution log insert did not wait on the locked JobInstance");
+        await().atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(10))
+                .alias("execution log insert did not wait on the locked JobInstance")
+                .until(() -> jdbcTemplate.queryForObject(waitingExecutionLogInsertSql, Long.class) != null);
     }
 
     private void awaitLatch(CountDownLatch latch) {

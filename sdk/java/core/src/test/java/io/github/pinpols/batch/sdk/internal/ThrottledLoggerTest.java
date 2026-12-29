@@ -10,12 +10,17 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,16 +60,32 @@ class ThrottledLoggerTest {
 
     @Test
     @DisplayName("跨窗口后再次放行,并附带窗口内被抑制的条数")
-    void shouldEmitAcrossWindow_withSuppressedCount() throws Exception {
+    void shouldEmitAcrossWindow_withSuppressedCount() {
         Logger delegate = mock(Logger.class);
         when(delegate.isWarnEnabled()).thenReturn(true);
-        // 窗口 50ms,跨窗口好测
-        ThrottledLogger t = ThrottledLogger.create(delegate, Duration.ofMillis(50));
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        Clock clock = new Clock() {
+            @Override
+            public ZoneOffset getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
+        ThrottledLogger t = ThrottledLogger.create(delegate, Duration.ofMillis(50), clock);
 
         t.warn("k1", "msg {}", 1); // 放行 (suppressed=0)
         t.warn("k1", "msg {}", 2); // 抑制
         t.warn("k1", "msg {}", 3); // 抑制
-        Thread.sleep(80); // 跨窗口
+        now.set(now.get().plusMillis(80)); // 跨窗口
         t.warn("k1", "msg {}", 4); // 放行,附 suppressed=2
 
         verify(delegate, times(2)).warn(any(String.class), any(Object[].class));

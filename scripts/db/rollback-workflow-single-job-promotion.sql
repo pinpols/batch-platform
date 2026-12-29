@@ -89,6 +89,51 @@ BEGIN
                   FROM batch.trigger_request tr
                  WHERE tr.tenant_id = rec.tenant_id
                    AND tr.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.workflow_definition_version wdv
+                 WHERE wdv.tenant_id = rec.tenant_id
+                   AND wdv.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.scheduled_occurrence so
+                 WHERE so.tenant_id = rec.tenant_id
+                   AND so.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.scheduled_occurrence_coverage soc
+                 WHERE soc.tenant_id = rec.tenant_id
+                   AND soc.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.expected_work_occurrence ewo
+                 WHERE ewo.tenant_id = rec.tenant_id
+                   AND ewo.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.trigger_misfire_pending tmp
+                 WHERE tmp.tenant_id = rec.tenant_id
+                   AND tmp.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.readiness_wait rw
+                 WHERE rw.tenant_id = rec.tenant_id
+                   AND rw.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.file_group_expectation_definition fged
+                 WHERE fged.tenant_id = rec.tenant_id
+                   AND fged.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.external_event_expectation_definition eeed
+                 WHERE eeed.tenant_id = rec.tenant_id
+                   AND eeed.workflow_definition_id = rec.replacement_shell_workflow_id
+            ) OR EXISTS (
+                SELECT 1
+                  FROM batch.workflow_launch_wait wlw
+                 WHERE wlw.tenant_id = rec.tenant_id
+                   AND wlw.workflow_definition_id = rec.replacement_shell_workflow_id
             )
               INTO v_shell_referenced;
 

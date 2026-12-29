@@ -18,17 +18,20 @@ FIXTURE_DIR="$ROOT/test-data/tenant-config-packages"
 AUTH_HEADER=()
 [[ -n "${CONSOLE_TOKEN:-}" ]] && AUTH_HEADER=(-H "Cookie: batch_console_token=$CONSOLE_TOKEN")
 COOKIE_JAR=""
+LOGIN_RESP_FILE=""
 CURL_AUTH_ARGS=("${AUTH_HEADER[@]}")
 FIXTURE_WORK_DIR="$(mktemp -d -t sim-tenant-fixtures.XXXXXX)"
 
 cleanup_import_artifacts() {
   local tenant
   for tenant in ta tb tc; do
-    rm -f -- "$FIXTURE_WORK_DIR/${tenant}-tenant-config-package-test.xlsx" || return 1
+    rm -f -- "$FIXTURE_WORK_DIR/${tenant}-tenant-config-package-test.xlsx" || true
   done
-  rmdir -- "$FIXTURE_WORK_DIR"
+  [[ -n "${COOKIE_JAR:-}" ]] && rm -f -- "$COOKIE_JAR" || true
+  [[ -n "${LOGIN_RESP_FILE:-}" ]] && rm -f -- "$LOGIN_RESP_FILE" || true
+  rmdir -- "$FIXTURE_WORK_DIR" 2>/dev/null || true
 }
-trap 'cleanup_import_artifacts || exit 1' EXIT
+trap 'cleanup_import_artifacts' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -43,16 +46,21 @@ ensure_console_auth() {
     return
   fi
   COOKIE_JAR="$(mktemp -t sim-console-cookie.XXXXXX)"
+  chmod 600 "$COOKIE_JAR"
+  LOGIN_RESP_FILE="$(mktemp -t sim-console-login.XXXXXX)"
+  chmod 600 "$LOGIN_RESP_FILE"
   local user="${CONSOLE_USER:-admin}"
   local pass="${CONSOLE_PASS:-admin123}"
+  local login_payload
+  login_payload="$("$PYTHON_BIN" -c 'import json,sys; print(json.dumps({"username": sys.argv[1], "password": sys.argv[2]}))' "$user" "$pass")"
   local code
-  code=$(curl -sS -o /tmp/sim-console-login.json -w "%{http_code}" \
+  code=$(curl -sS -o "$LOGIN_RESP_FILE" -w "%{http_code}" \
     -c "$COOKIE_JAR" \
     -H "Content-Type: application/json" \
     -X POST "$CONSOLE_BASE/api/console/auth/login" \
-    --data-raw "{\"username\":\"$user\",\"password\":\"$pass\"}" || true)
+    --data-raw "$login_payload" || true)
   if [[ "$code" != "200" ]]; then
-    echo "  ❌ console login failed HTTP=$code: $(head -c 300 /tmp/sim-console-login.json 2>/dev/null)" >&2
+    echo "  ❌ console login failed HTTP=$code: $(head -c 300 "$LOGIN_RESP_FILE" 2>/dev/null)" >&2
     exit 1
   fi
   CURL_AUTH_ARGS=(-b "$COOKIE_JAR")

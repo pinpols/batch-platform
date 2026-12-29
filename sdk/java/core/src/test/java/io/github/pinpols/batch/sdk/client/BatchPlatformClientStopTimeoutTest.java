@@ -226,7 +226,7 @@ class BatchPlatformClientStopTimeoutTest {
         executor.execute(() -> {
             started.countDown();
             try {
-                Thread.sleep(sleepMs);
+                new CountDownLatch(1).await(sleepMs, TimeUnit.MILLISECONDS);
             } catch (InterruptedException ie) {
                 interrupted.set(true);
                 Thread.currentThread().interrupt();

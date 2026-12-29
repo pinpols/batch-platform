@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
@@ -128,15 +130,20 @@ class KafkaTaskConsumerCrashTest {
         Consumer<String, byte[]> consumer = mockConsumer();
         doNothing().when(consumer).subscribe(any(Pattern.class), any(ConsumerRebalanceListener.class));
         when(consumer.assignment()).thenReturn(Set.of());
-        // poll 阻塞短时,close() 调 wakeup → 第二次 poll 抛 WakeupException
+        // poll 等待 wakeup 后抛 WakeupException 让 run() 正常退出
+        CountDownLatch pollEntered = new CountDownLatch(1);
+        CountDownLatch wakeupSignal = new CountDownLatch(1);
         doAnswer(inv -> {
-                    Thread.sleep(50);
+                    pollEntered.countDown();
+                    if (wakeupSignal.await(2, TimeUnit.SECONDS)) {
+                        throw new WakeupException();
+                    }
                     return ConsumerRecords.<String, byte[]>empty();
                 })
                 .when(consumer)
                 .poll(any());
         doAnswer(inv -> {
-                    when(consumer.poll(any())).thenThrow(new WakeupException());
+                    wakeupSignal.countDown();
                     return null;
                 })
                 .when(consumer)
@@ -148,9 +155,13 @@ class KafkaTaskConsumerCrashTest {
         runner = new Thread(kafka, "test-kafka-normal");
         runner.setDaemon(true);
         runner.start();
-        Thread.sleep(100);
-        kafka.close();
-        runner.join(3_000);
+        try {
+            assertThat(pollEntered.await(2, TimeUnit.SECONDS)).isTrue();
+            kafka.close();
+            runner.join(3_000);
+        } finally {
+            wakeupSignal.countDown();
+        }
 
         assertThat(kafka.hasCrashed()).isFalse();
         assertThat(kafka.isRunning()).isFalse();

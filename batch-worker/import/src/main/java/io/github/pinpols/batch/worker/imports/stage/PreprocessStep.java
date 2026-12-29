@@ -343,7 +343,9 @@ public class PreprocessStep implements ImportStageStep {
         if (!normalized.isEmpty() && normalized.charAt(0) == '\uFEFF') {
             normalized = normalized.substring(1);
         }
-        return normalized.trim();
+        // 不对全文调用 trim()：定长（FIXED_WIDTH）文件的首行前导空格与末行尾随空格属于有效列宽度，
+        // 截断会破坏列偏移且导致 <16 MiB 与 >=16 MiB 流式路径行为分裂。
+        return normalized;
     }
 
     private Charset resolveCharset(ImportPayload importPayload, Object templateConfigObject) {

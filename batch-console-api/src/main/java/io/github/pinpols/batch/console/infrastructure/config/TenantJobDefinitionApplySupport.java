@@ -306,7 +306,11 @@ final class TenantJobDefinitionApplySupport {
         CanonicalizedConfig afterConfig = versionRecorder.canonicalizeMaintenance(existing, param, dependencyRules);
         boolean executionConfigChanged = !beforeConfig.configHash().equals(afterConfig.configHash());
         param.setBumpVersion(executionConfigChanged);
-        jobDefinitionMapper.updateJobDefinitionMaintenance(param);
+        param.setExpectedVersion(toIntVersion(existing.getVersion()));
+        int updatedRows = jobDefinitionMapper.updateJobDefinitionMaintenance(param);
+        if (updatedRows == 0) {
+            throw BizException.of(ResultCode.CONFLICT, "error.common.concurrent_modification");
+        }
         replaceJobDependencyRules(existing.getTenantId(), existing.getJobCode(), dependencyRules);
         updateJobMonitoringPolicy(existing, spec, param, completionDeadlineLocalTime, operator);
         if (executionConfigChanged) {
@@ -355,6 +359,8 @@ final class TenantJobDefinitionApplySupport {
         param.setTenantId(existing.getTenantId());
         param.setJobCode(existing.getJobCode());
         param.setDependsOnJobCode(dependsOnJobCode);
+        param.setBizType(Nullables.coalesce(spec.getBizType(), existing.getBizType()));
+        param.setDagEnabled(Nullables.coalesce(spec.getDagEnabled(), existing.getDagEnabled()));
         param.setTriggerMode(Nullables.coalesce(spec.getTriggerMode(), existing.getTriggerMode()));
         param.setDependencyCompletionWindowSeconds(hasDependencies ? dependencyCompletionWindowSeconds : 0);
         param.setJobName(Nullables.coalesce(spec.getJobName(), existing.getJobName()));

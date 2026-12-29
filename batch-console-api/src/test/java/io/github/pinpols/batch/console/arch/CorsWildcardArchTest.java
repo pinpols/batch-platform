@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.console.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -11,7 +12,6 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +42,7 @@ class CorsWildcardArchTest {
     @DisplayName("生产源码中不存在把放行来源写成通配符的调用, 违例文件清单必须为空")
     void shouldRejectWildcardOrigin_whenScanningProductionSources() throws IOException {
         if (!Files.isDirectory(MAIN_SOURCES)) {
-            Assumptions.assumeTrue(false, "CORS source directory is unavailable in this build layout: " + MAIN_SOURCES);
+            fail("CORS source directory is unavailable in this build layout: " + MAIN_SOURCES);
         }
         List<String> offenders = new ArrayList<>();
         try (Stream<Path> walk = Files.walk(MAIN_SOURCES)) {

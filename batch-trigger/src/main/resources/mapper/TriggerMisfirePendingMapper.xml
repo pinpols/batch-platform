@@ -182,7 +182,7 @@
                and a.target_id = tr.request_id
                and a.approval_type = 'CATCH_UP'
                and a.target_type = 'CATCH_UP'
-               and a.approval_status in ('APPROVED', 'EXECUTED')
+               and a.approval_status = 'EXECUTED'
              where p.tenant_id = tr.tenant_id
                and p.catch_up_request_id = tr.id
                and p.status = 'PENDING'

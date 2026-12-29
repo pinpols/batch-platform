@@ -65,6 +65,7 @@ class JobMonitoringPolicyMapperIntegrationTest {
         alter table batch.job_definition
           add column tenant_id varchar(64), add column job_code varchar(128),
           add column job_name varchar(256), add column depends_on_job_code varchar(128),
+          add column biz_type varchar(64), add column dag_enabled boolean not null default false,
           add column trigger_mode varchar(32), add column queue_code varchar(128),
           add column worker_group varchar(128), add column schedule_type varchar(32), add column schedule_expr varchar(256),
           add column calendar_code varchar(128), add column window_code varchar(128),

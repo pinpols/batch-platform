@@ -46,10 +46,16 @@ psql_file() {
 console_post() {
   local path="$1"
   local body="${2:-}"
+  local idempotency_key="${3:-}"
   [[ -n "$body" ]] || body='{}'
   local console_cookies="batch_console_token=${BATCH_CONSOLE_TOKEN}; XSRF-TOKEN=${BATCH_CONSOLE_CSRF_TOKEN}"
+  local -a extra_headers=()
+  if [[ -n "$idempotency_key" ]]; then
+    extra_headers=(-H "Idempotency-Key: ${idempotency_key}")
+  fi
   curl -fsS -X POST \
     -H "Content-Type: application/json" \
+    "${extra_headers[@]}" \
     --cookie "$console_cookies" \
     -H "X-XSRF-TOKEN: ${BATCH_CONSOLE_CSRF_TOKEN}" \
     -d "${body}" \
@@ -108,9 +114,11 @@ while IFS='|' read -r worker_code tenant_id drain_deadline; do
   fi
 
   local_response=""
+  idempotency_key="$(printf 'heal-drain-%s-%s-%s' "$tenant_id" "$worker_code" "$drain_deadline" | tr -c 'A-Za-z0-9._-' '_')"
   if local_response="$(console_post \
         "/api/console/workers/${worker_code}/force-offline" \
-        "{\"tenantId\":\"${tenant_id}\"}" 2>&1)"; then
+        "{\"tenantId\":\"${tenant_id}\"}" \
+        "${idempotency_key}" 2>&1)"; then
     log "  force-offline OK: ${local_response}"
     healed=$((healed + 1))
   else

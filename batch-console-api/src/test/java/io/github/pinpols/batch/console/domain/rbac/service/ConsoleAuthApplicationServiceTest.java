@@ -139,11 +139,14 @@ class ConsoleAuthApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("存在已认证主体时按其用户名与租户签发令牌, 并带上会话版本")
+    @DisplayName("存在已认证主体时按数据库当前启用账号与最新角色签发令牌, 并带上会话版本")
     void issueToken_usesConsolePrincipalWhenPresent() {
         ConsolePrincipal principal = new ConsolePrincipal("alice", "t1", Set.of("ROLE_ADMIN"));
         UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
                 principal, "creds", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        when(userAccountService.findByUsername("alice"))
+                .thenReturn(Optional.of(new ConsoleUserAccount(
+                        "t1", "alice", "Alice", "hash", Set.of("ROLE_TENANT_USER"), true, false)));
         when(sessionRegistry.nextSessionVersion("alice", "t1")).thenReturn(1L);
         when(jwtService.issueToken(any(ConsoleJwtService.TokenIssueSpec.class))).thenReturn(stubTokenResponse());
 
@@ -153,8 +156,31 @@ class ConsoleAuthApplicationServiceTest {
                 .issueToken(argThat((ConsoleJwtService.TokenIssueSpec spec) -> spec != null
                         && "alice".equals(spec.username())
                         && "t1".equals(spec.tenantId())
-                        && Set.of("ROLE_ADMIN").equals(spec.authorities())
+                        && Set.of("ROLE_TENANT_USER").equals(spec.authorities())
                         && spec.sessionVersion() == 1L));
+    }
+
+    @Test
+    @DisplayName("账号被禁用、删除或租户变更后换票拒绝签发新令牌")
+    void issueToken_rejectsDisabledDeletedOrCrossTenantAccount() {
+        ConsolePrincipal principal = new ConsolePrincipal("alice", "t1", Set.of("ROLE_ADMIN"));
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                principal, "creds", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+
+        when(userAccountService.findByUsername("alice")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.issueToken(auth)).isInstanceOf(BizException.class);
+
+        when(userAccountService.findByUsername("alice"))
+                .thenReturn(Optional.of(
+                        new ConsoleUserAccount("t1", "alice", "Alice", "hash", Set.of("ROLE_ADMIN"), false, false)));
+        assertThatThrownBy(() -> service.issueToken(auth)).isInstanceOf(BizException.class);
+
+        when(userAccountService.findByUsername("alice"))
+                .thenReturn(Optional.of(
+                        new ConsoleUserAccount("t2", "alice", "Alice", "hash", Set.of("ROLE_ADMIN"), true, false)));
+        assertThatThrownBy(() -> service.issueToken(auth)).isInstanceOf(BizException.class);
+
+        verify(jwtService, never()).issueToken(any(ConsoleJwtService.TokenIssueSpec.class));
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.pinpols.batch.orchestrator.application.service.workflow;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,8 +61,8 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
  * TERMINATED 终态切换的同事务内向 outbox 写一条 {@code WORKFLOW_TERMINAL} 事件，给 SLA / 监控 / webhook 留事务一致信号。
  */
 @Service
-@Slf4j
 @RequiredArgsConstructor
+@Slf4j
 public class WorkflowRunManagementApplicationService {
 
     private static final Set<String> CANCELLABLE =
@@ -345,7 +346,13 @@ public class WorkflowRunManagementApplicationService {
         alertService.emit(alertRequest);
     }
 
-    /** 把 run 切到 TERMINATED：SQL 期望前态守护 + 同事务发 outbox 终态事件。 */
+    /**
+     * 把 run 切到 TERMINATED：SQL 期望前态守护 + 同事务发 outbox 终态事件。
+     *
+     * <p>事务提交后向关联子作业的运行中任务下发协作取消信号（{@code cancel_requested = true}），
+     * 既避免在持有 {@code workflow_run} 行锁期间反向获取子实例锁引发与 Worker 回报的 AB-BA 死锁，
+     * 也保留批日结算的 {@code IN_FLIGHT} 保护——在途子作业保持真实生命周期直至 Worker 实际停止并上报终态。
+     */
     private RunAction flipToTerminated(WorkflowRunEntity run, Set<String> expectedFrom) {
         Instant finishedAt = BatchDateTimeSupport.utcNow();
         int updated = workflowRunMapper.updateStatus(UpdateWorkflowRunStatusParam.builder()
@@ -361,8 +368,56 @@ public class WorkflowRunManagementApplicationService {
             throw BizException.of(
                     ResultCode.STATE_CONFLICT, "error.workflow.cancel_invalid_state", "<concurrent transition>");
         }
+        Set<Long> childJobInstanceIds = collectChildJobInstanceIds(run);
         workflowTerminalOutboxService.writeTerminalEvent(run, WorkflowRunStatus.TERMINATED.code(), finishedAt);
+        scheduleCooperativeCancelForChildren(run.getTenantId(), run.getId(), childJobInstanceIds);
         return new RunAction(run.getId(), WorkflowRunStatus.TERMINATED.code());
+    }
+
+    private Set<Long> collectChildJobInstanceIds(WorkflowRunEntity run) {
+        Set<Long> childJobInstanceIds = new LinkedHashSet<>();
+        if (run.getRelatedJobInstanceId() != null) {
+            childJobInstanceIds.add(run.getRelatedJobInstanceId());
+        }
+        List<WorkflowNodeRunEntity> nodeRuns = workflowNodeRunMapper.selectByWorkflowRunId(run.getId());
+        if (EmptyValues.isNotEmpty(nodeRuns)) {
+            for (WorkflowNodeRunEntity nodeRun : nodeRuns) {
+                if (nodeRun.getJobInstanceId() != null) {
+                    childJobInstanceIds.add(nodeRun.getJobInstanceId());
+                }
+            }
+        }
+        return childJobInstanceIds;
+    }
+
+    private void scheduleCooperativeCancelForChildren(
+            String tenantId, Long workflowRunId, Set<Long> childJobInstanceIds) {
+        if (EmptyValues.isEmpty(childJobInstanceIds) || jobMappers == null || jobMappers.jobTaskMapper == null) {
+            return;
+        }
+        Runnable signalCancel = () -> {
+            for (Long childJobInstanceId : childJobInstanceIds) {
+                try {
+                    jobMappers.jobTaskMapper.requestCancelByInstance(tenantId, childJobInstanceId);
+                } catch (RuntimeException ex) {
+                    log.warn(
+                            "工作流终止后下发子作业协作取消信号失败，交由在途任务自然结束: workflowRunId={}, jobInstanceId={}",
+                            workflowRunId,
+                            childJobInstanceId,
+                            ex);
+                }
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    signalCancel.run();
+                }
+            });
+        } else {
+            signalCancel.run();
+        }
     }
 
     /** 人工 skip 后沿可满足边推进，并持久化不会触发的分支。 */

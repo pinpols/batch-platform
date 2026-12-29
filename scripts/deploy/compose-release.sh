@@ -20,6 +20,11 @@ readonly DEFAULT_STATE_DIR="/var/lib/batch-platform/releases"
 readonly CONTROL_PLANE_SERVICES=(orchestrator trigger)
 readonly WORKER_SERVICES=(worker-import worker-export worker-process worker-dispatch worker-atomic)
 readonly CONSOLE_SERVICES=(console-api frontend)
+readonly BACKEND_SERVICES=(
+  "${CONTROL_PLANE_SERVICES[@]}"
+  "${WORKER_SERVICES[@]}"
+  console-api
+)
 readonly SERVICES=(
   "${CONTROL_PLANE_SERVICES[@]}"
   "${WORKER_SERVICES[@]}"
@@ -269,7 +274,228 @@ precheck() {
     echo "ERROR: BATCH_RELEASE_ENV_FILE must point to an existing env file" >&2
     return 2
   }
+  validate_release_env_profile "$BATCH_RELEASE_ENV_FILE" || return $?
   validate_manifest "$manifest"
+}
+
+validate_release_env_profile() {
+  local env_file="$1"
+  "$PYTHON_BIN" - "$env_file" <<'PY'
+import os
+import re
+import sys
+from pathlib import Path
+
+env_path = Path(sys.argv[1])
+
+NON_PROD_PROFILES = {"local", "dev", "development", "test", "e2e", "ci", "integration", "it", "sit"}
+RELEASE_PROFILES = {"prod", "production", "staging"}
+VALID_TOKEN_RE = re.compile(r"^[a-z0-9._-]+$")
+
+
+def parse_dotenv_value(raw_val: str) -> str:
+    val = raw_val.lstrip()
+    if not val:
+        return ""
+    if val[0] == "'":
+        end = val.find("'", 1)
+        if end == -1:
+            raise ValueError(f"unterminated single-quoted SPRING_PROFILES_ACTIVE value: {raw_val!r}")
+        trailing = val[end + 1 :].lstrip()
+        if trailing and not trailing.startswith("#"):
+            raise ValueError(f"unexpected trailing characters after quoted SPRING_PROFILES_ACTIVE: {raw_val!r}")
+        return val[1:end]
+    if val[0] == '"':
+        chars: list[str] = []
+        i = 1
+        escaped = False
+        closed = False
+        while i < len(val):
+            ch = val[i]
+            if escaped:
+                escape_map = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
+                chars.append(escape_map.get(ch, ch))
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                closed = True
+                i += 1
+                break
+            else:
+                chars.append(ch)
+            i += 1
+        if not closed:
+            raise ValueError(f"unterminated double-quoted SPRING_PROFILES_ACTIVE value: {raw_val!r}")
+        trailing = val[i:].lstrip()
+        if trailing and not trailing.startswith("#"):
+            raise ValueError(f"unexpected trailing characters after quoted SPRING_PROFILES_ACTIVE: {raw_val!r}")
+        return "".join(chars)
+    # 与 Docker Compose 一致：未加引号时仅剥离空白后的 # 注释，保留 prod#foo 中的 # 与内部空格。
+    val = re.sub(r"\s+#.*$", "", val)
+    return val.strip()
+
+
+def validate_profile_value(profile: str, source: str) -> None:
+    if not profile or not profile.strip():
+        print(
+            f"ERROR: SPRING_PROFILES_ACTIVE must be explicitly set to a production-like profile "
+            f"(e.g. prod or staging) in {source}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    raw_tokens = profile.split(",")
+    has_release = False
+    for raw_token in raw_tokens:
+        token = raw_token.strip()
+        if not token:
+            print(f"ERROR: empty profile token in SPRING_PROFILES_ACTIVE={profile!r} ({source})", file=sys.stderr)
+            sys.exit(2)
+        lowered = token.lower()
+        if not VALID_TOKEN_RE.match(lowered):
+            print(
+                f"ERROR: invalid profile token {token!r} in SPRING_PROFILES_ACTIVE={profile!r} ({source})",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        if lowered in NON_PROD_PROFILES:
+            print(
+                f"ERROR: refusing Compose release with non-production SPRING_PROFILES_ACTIVE={profile!r} ({source})",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        if lowered in RELEASE_PROFILES:
+            has_release = True
+    if not has_release:
+        print(
+            f"ERROR: SPRING_PROFILES_ACTIVE={profile!r} ({source}) must include prod, production, or staging",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+
+file_profile = None
+for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+    line = raw_line.strip()
+    if not line or line.startswith("#"):
+        continue
+    if line.startswith("export ") and "=" in line[7:]:
+        line = line[7:].lstrip()
+    if "=" not in line:
+        continue
+    key, value = line.split("=", 1)
+    if key.strip() != "SPRING_PROFILES_ACTIVE":
+        continue
+    try:
+        file_profile = parse_dotenv_value(value)
+    except ValueError as exc:
+        print(f"ERROR: {exc} in {env_path}", file=sys.stderr)
+        sys.exit(2)
+
+host_set = "SPRING_PROFILES_ACTIVE" in os.environ and os.environ["SPRING_PROFILES_ACTIVE"] != ""
+host_profile = os.environ.get("SPRING_PROFILES_ACTIVE", "")
+if host_set and file_profile is not None and host_profile != file_profile:
+    print(
+        f"ERROR: conflicting SPRING_PROFILES_ACTIVE between host environment ({host_profile!r}) "
+        f"and {env_path} ({file_profile!r}); Compose gives host env precedence",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+
+effective_profile = host_profile if host_set else (file_profile or "")
+validate_profile_value(effective_profile, str(env_path))
+PY
+}
+
+# 在生成目标覆盖文件并构建完整 COMPOSE_ARGS 后，通过标准输入校验目标项目最终渲染配置（不经进程参数传递凭据，失败或缺服务立即中止）。
+validate_rendered_compose_profiles() {
+  local -a required_services=("$@")
+  local py_validator
+  py_validator="$(cat <<'PY'
+import json
+import re
+import sys
+
+required_services = sys.argv[1:]
+NON_PROD_PROFILES = {"local", "dev", "development", "test", "e2e", "ci", "integration", "it", "sit"}
+RELEASE_PROFILES = {"prod", "production", "staging"}
+VALID_TOKEN_RE = re.compile(r"^[a-z0-9._-]+$")
+
+
+def validate_profile_value(profile: str, source: str) -> None:
+    if not profile or not profile.strip():
+        print(
+            f"ERROR: SPRING_PROFILES_ACTIVE must be explicitly set to a production-like profile "
+            f"(e.g. prod or staging) in {source}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    has_release = False
+    for raw_token in profile.split(","):
+        token = raw_token.strip()
+        if not token:
+            print(f"ERROR: empty profile token in SPRING_PROFILES_ACTIVE={profile!r} ({source})", file=sys.stderr)
+            sys.exit(2)
+        lowered = token.lower()
+        if not VALID_TOKEN_RE.match(lowered):
+            print(
+                f"ERROR: invalid profile token {token!r} in SPRING_PROFILES_ACTIVE={profile!r} ({source})",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        if lowered in NON_PROD_PROFILES:
+            print(
+                f"ERROR: refusing Compose release with non-production SPRING_PROFILES_ACTIVE={profile!r} ({source})",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        if lowered in RELEASE_PROFILES:
+            has_release = True
+    if not has_release:
+        print(
+            f"ERROR: SPRING_PROFILES_ACTIVE={profile!r} ({source}) must include prod, production, or staging",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+
+raw_payload = sys.stdin.read().strip()
+if not raw_payload:
+    print("ERROR: docker compose config --format json returned empty output for target release project", file=sys.stderr)
+    sys.exit(2)
+try:
+    rendered = json.loads(raw_payload)
+except json.JSONDecodeError as exc:
+    print(f"ERROR: failed to parse rendered Compose JSON for target release project: {exc}", file=sys.stderr)
+    sys.exit(2)
+
+services = rendered.get("services") if isinstance(rendered, dict) else None
+if not isinstance(services, dict) or not services:
+    print("ERROR: rendered Compose JSON contains no services for target release project", file=sys.stderr)
+    sys.exit(2)
+
+for req_svc in required_services:
+    svc_cfg = services.get(req_svc)
+    if not isinstance(svc_cfg, dict):
+        print(f"ERROR: required service {req_svc!r} missing from rendered Compose config", file=sys.stderr)
+        sys.exit(2)
+    svc_env = svc_cfg.get("environment")
+    if not isinstance(svc_env, dict) or "SPRING_PROFILES_ACTIVE" not in svc_env:
+        print(f"ERROR: SPRING_PROFILES_ACTIVE missing on rendered service {req_svc}", file=sys.stderr)
+        sys.exit(2)
+    svc_val = "" if svc_env["SPRING_PROFILES_ACTIVE"] is None else str(svc_env["SPRING_PROFILES_ACTIVE"])
+    validate_profile_value(svc_val, f"rendered service {req_svc}")
+
+for svc_name, svc_cfg in sorted(services.items()):
+    if not isinstance(svc_cfg, dict):
+        continue
+    svc_env = svc_cfg.get("environment")
+    if isinstance(svc_env, dict) and "SPRING_PROFILES_ACTIVE" in svc_env:
+        svc_val = "" if svc_env["SPRING_PROFILES_ACTIVE"] is None else str(svc_env["SPRING_PROFILES_ACTIVE"])
+        validate_profile_value(svc_val, f"rendered service {svc_name}")
+PY
+)"
+  docker compose "${COMPOSE_ARGS[@]}" config --format json | "$PYTHON_BIN" -c "$py_validator" "${required_services[@]}"
 }
 
 container_matches_manifest() {
@@ -543,6 +769,7 @@ activate_manifest() {
   fi
 
   if ! docker compose "${COMPOSE_ARGS[@]}" config --quiet \
+    || ! validate_rendered_compose_profiles "${BACKEND_SERVICES[@]}" \
     || ! docker compose "${COMPOSE_ARGS[@]}" pull "${SERVICES[@]}"; then
     capture_failure_snapshot "$state_dir"
     append_audit "$state_dir" "$environment" "$release_id" FAILED
@@ -715,6 +942,7 @@ migrate_command() {
   render_overlay "$manifest" "$overlay"
   compose_args "$environment" "$overlay"
   docker compose "${COMPOSE_ARGS[@]}" config --quiet
+  validate_rendered_compose_profiles orchestrator
   docker compose "${COMPOSE_ARGS[@]}" pull orchestrator
   run_pre_migration
 }

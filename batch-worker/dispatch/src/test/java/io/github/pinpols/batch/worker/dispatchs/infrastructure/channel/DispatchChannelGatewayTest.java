@@ -11,9 +11,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +30,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import io.github.pinpols.batch.worker.dispatchs.config.DispatchCircuitBreakerProperties;
 import io.github.pinpols.batch.worker.dispatchs.infrastructure.DispatchDeliveryMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 @DisplayName("渠道分发网关:适配器解析与投递记账、健康与熔断拦截、许可释放与回读守卫")
 @ExtendWith(OutputCaptureExtension.class)
@@ -184,18 +190,36 @@ class DispatchChannelGatewayTest {
 
     @Test
     @DisplayName("半开探测抛异常耗尽试探预算后,冷却结束仍可再探测,渠道不会被永久卡死")
-    void shouldNotPermanentlyBrickKeyWhenHalfOpenProbeThrows() throws InterruptedException {
+    void shouldNotPermanentlyBrickKeyWhenHalfOpenProbeThrows() {
         // 真实 breaker 端到端:HALF_OPEN 探测抛异常若不释放许可,该 key 会永久卡半开;验证释放后可恢复。
         DispatchCircuitBreakerProperties cbProps = new DispatchCircuitBreakerProperties();
         cbProps.setEnabled(true);
         cbProps.setFailureThreshold(3); // = HALF_OPEN 探测预算
         cbProps.setCooldownMillis(30L);
-        DispatchChannelCircuitBreaker realCb = new DispatchChannelCircuitBreaker(cbProps);
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        Clock clock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
+        DispatchChannelCircuitBreaker realCb =
+                new DispatchChannelCircuitBreaker(cbProps, new SimpleMeterRegistry(), clock);
         for (int i = 0; i < 3; i++) {
             realCb.recordFailure("t1|API|ch-1"); // → OPEN
         }
         assertThat(realCb.allow("t1|API|ch-1")).isFalse();
-        Thread.sleep(60); // → HALF_OPEN 可探测
+        now.set(now.get().plusMillis(60)); // → HALF_OPEN 可探测
 
         DispatchChannelGateway g =
                 new DispatchChannelGateway(List.of(httpAdapter), realCb, deliveryMetrics, healthService);
@@ -206,7 +230,7 @@ class DispatchChannelGatewayTest {
         for (int i = 0; i < 3; i++) {
             assertThatThrownBy(() -> g.dispatch(command("t1", "API", "ch-1"))).isInstanceOf(RuntimeException.class);
         }
-        Thread.sleep(60); // 冷却后应能再次探测(未被永久 brick)
+        now.set(now.get().plusMillis(60)); // 冷却后应能再次探测(未被永久 brick)
         assertThat(realCb.allow("t1|API|ch-1"))
                 .as("key must recover after cooldown, not be permanently bricked")
                 .isTrue();

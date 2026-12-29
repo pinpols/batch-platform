@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.common.security;
 
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,6 +33,15 @@ public final class CredentialEnvResolver {
 
     private CredentialEnvResolver() {}
 
+    /** 若原始值为合法的 {@code ${ENV_NAME}} 引用形态，则返回变量名；否则返回空。 */
+    public static Optional<String> extractEnvRefName(String raw) {
+        if (raw == null) {
+            return Optional.empty();
+        }
+        Matcher matcher = ENV_REF.matcher(raw);
+        return matcher.matches() ? Optional.of(matcher.group(1)) : Optional.empty();
+    }
+
     /** 用进程环境变量({@link System#getenv})解析。生产调用入口。 */
     public static String resolve(String raw) {
         return resolve(raw, System::getenv);
@@ -45,7 +55,7 @@ public final class CredentialEnvResolver {
      * @return envRef → 解析后的真实值;非 envRef → 原样返回
      * @throws BizException envRef 形态合法但部署环境未定义该变量
      */
-    static String resolve(String raw, UnaryOperator<String> envLookup) {
+    public static String resolve(String raw, UnaryOperator<String> envLookup) {
         if (raw == null) {
             return null;
         }

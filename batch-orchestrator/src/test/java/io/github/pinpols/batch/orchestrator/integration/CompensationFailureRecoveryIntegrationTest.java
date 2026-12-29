@@ -2,6 +2,7 @@ package io.github.pinpols.batch.orchestrator.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -392,7 +394,16 @@ class CompensationFailureRecoveryIntegrationTest extends AbstractIntegrationTest
             Future<String> first = executor.submit(() -> compensationService.submit(command));
             try {
                 assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
-                Thread.sleep(1500);
+                String selectStaleSql = """
+                        select coalesce(created_at < CURRENT_TIMESTAMP - interval '1 second', false)
+                        from batch.compensation_command
+                        where tenant_id = ? and target_id = ?
+                        """;
+                await("compensation command did not cross the 1s stale threshold")
+                        .atMost(Duration.ofSeconds(5))
+                        .pollInterval(Duration.ofMillis(50))
+                        .until(() -> Boolean.TRUE.equals(
+                                jdbcTemplate.queryForObject(selectStaleSql, Boolean.class, tenant, PARTITION_ID)));
                 StaleCompensationCommandReconciler reconciler =
                         AopTestUtils.getUltimateTargetObject(staleCompensationCommandReconciler);
                 reconciler.reconcile();

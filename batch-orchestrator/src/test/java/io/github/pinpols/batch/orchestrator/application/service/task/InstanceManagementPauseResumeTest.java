@@ -2,6 +2,7 @@ package io.github.pinpols.batch.orchestrator.application.service.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.orchestrator.application.service.governance.RetryGovernanceService;
+import io.github.pinpols.batch.orchestrator.domain.command.JobInstanceTerminalStatusCommand;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobPartitionEntity;
 import io.github.pinpols.batch.orchestrator.domain.query.JobPartitionQuery;
@@ -118,6 +120,21 @@ class InstanceManagementPauseResumeTest {
         assertThat(result.partitionIds()).containsExactly(10L, 11L);
         verify(retryGovernanceService).retryPartition("t1", 10L, "t1:manual-partition-retry:10:1");
         verify(retryGovernanceService).retryPartition("t1", 11L, "t1:manual-partition-retry:11:3");
+    }
+
+    @Test
+    @DisplayName("终止运行中实例时委托 terminateInstanceAndReconcileWorkflow 同步推进父工作流")
+    void shouldTerminateInstanceAndReconcileWorkflow() {
+        when(jobInstanceMapper.selectById("t1", 1L)).thenReturn(instance("RUNNING"));
+        when(terminalStatusApplicationService.terminateInstanceAndReconcileWorkflow(
+                        any(JobInstanceTerminalStatusCommand.class)))
+                .thenReturn(1);
+
+        InstanceManagementResults.InstanceAction action = service.terminate("t1", 1L);
+
+        assertThat(action.status()).isEqualTo("TERMINATED");
+        verify(terminalStatusApplicationService)
+                .terminateInstanceAndReconcileWorkflow(any(JobInstanceTerminalStatusCommand.class));
     }
 
     private static JobPartitionEntity partition(Long id, Integer retryCount, Long version) {

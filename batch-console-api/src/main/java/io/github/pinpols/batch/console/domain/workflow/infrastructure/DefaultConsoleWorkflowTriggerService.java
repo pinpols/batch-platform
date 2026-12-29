@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 
 import lombok.RequiredArgsConstructor;
 
-import io.github.pinpols.batch.common.dto.ScheduledOccurrenceCatchUpResponse;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.common.exception.BizException;
@@ -21,6 +20,7 @@ import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDefin
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDefinitionService.DagValidationResult;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.ScheduledOccurrenceCatchUpRequest;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowTriggerRequest;
+import io.github.pinpols.batch.console.domain.workflow.application.contract.response.ScheduledOccurrenceCatchUpResponse;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.WorkflowDefinitionDetailResponse;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.WorkflowTriggerStatusResponse;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowTriggerReceiptMapper;
@@ -81,13 +81,11 @@ public class DefaultConsoleWorkflowTriggerService implements ConsoleWorkflowTrig
     }
 
     @Override
-    public io.github.pinpols.batch.console.domain.workflow.application.contract.response
-                    .ScheduledOccurrenceCatchUpResponse
-            catchUpRejectedOccurrence(
-                    Long workflowDefinitionId,
-                    ScheduledOccurrenceCatchUpRequest request,
-                    String requestedBy,
-                    String idempotencyKey) {
+    public ScheduledOccurrenceCatchUpResponse catchUpRejectedOccurrence(
+            Long workflowDefinitionId,
+            ScheduledOccurrenceCatchUpRequest request,
+            String requestedBy,
+            String idempotencyKey) {
         if (workflowDefinitionId == null || workflowDefinitionId <= 0 || request == null) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.common.request_body_required");
         }
@@ -108,14 +106,14 @@ public class DefaultConsoleWorkflowTriggerService implements ConsoleWorkflowTrig
                 requestedBy,
                 request.reason().trim(),
                 idempotencyKey);
-        ScheduledOccurrenceCatchUpResponse result = operations.delegateScheduledOccurrenceCatchUp(command);
+        ScheduledOccurrenceCatchUpDelegator.DelegatedCatchUp result =
+                ScheduledOccurrenceCatchUpDelegator.delegate(operations, command);
         String approvalId = null;
         if ("PENDING_APPROVAL".equals(result.status())) {
             approvalId = submitCatchUpApproval(tenantId, workflowDefinitionId, request, result.requestId());
         }
         operations.publishRefresh(tenantId);
-        return new io.github.pinpols.batch.console.domain.workflow.application.contract.response
-                .ScheduledOccurrenceCatchUpResponse(result.requestId(), result.status(), approvalId);
+        return new ScheduledOccurrenceCatchUpResponse(result.requestId(), result.status(), approvalId);
     }
 
     private String submitCatchUpApproval(

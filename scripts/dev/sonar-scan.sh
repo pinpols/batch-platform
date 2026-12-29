@@ -321,7 +321,7 @@ if ! $SKIP_BUILD && { [[ "$SCAN_MODE" == "full" ]] || $WITH_TESTS; }; then
   info "Step 4/5 — Running tests and generating JaCoCo XML reports..."
   BUILD_LOG=$(mktemp)
   set +e
-  "$MAVEN_WRAPPER" clean test "org.jacoco:jacoco-maven-plugin:0.8.15:report" -q \
+  "$MAVEN_WRAPPER" clean test "org.jacoco:jacoco-maven-plugin:0.8.16:report" -q \
     --projects '!batch-e2e-tests' 2>&1 \
     | tee "$BUILD_LOG" \
     | grep -E "ERROR|BUILD"

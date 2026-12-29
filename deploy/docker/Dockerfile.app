@@ -135,9 +135,11 @@ ENV BATCH_TIMEZONE_DEFAULT_ZONE="Asia/Shanghai" \
     LANG="C.UTF-8" \
     LC_ALL="C.UTF-8"
 
-# curl 不 pin 版本:容器基底 eclipse-temurin:21-jre-jammy 已 pin,curl 跟随 jammy 安全补丁
+# curl 不 pin 版本:容器基底 eclipse-temurin:21-jre-jammy 已 pin,curl 跟随 jammy 安全补丁。
+# 默认走 HTTPS 镜像源（可通过 --build-arg APT_MIRROR=... 覆盖内网源），避免明文 HTTP 传输包索引与二进制。
+ARG APT_MIRROR=https://mirrors.aliyun.com
 # hadolint ignore=DL3008
-RUN sed -i 's|http://archive.ubuntu.com|http://mirrors.aliyun.com|g; s|http://security.ubuntu.com|http://mirrors.aliyun.com|g' /etc/apt/sources.list \
+RUN sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list \
     && apt-get update -o Acquire::Retries=3 \
     && apt-get install -y --no-install-recommends curl openssl libssl3 \
     && rm -rf /var/lib/apt/lists/*

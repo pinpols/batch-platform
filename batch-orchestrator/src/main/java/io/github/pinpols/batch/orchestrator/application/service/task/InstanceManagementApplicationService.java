@@ -271,7 +271,7 @@ public class InstanceManagementApplicationService {
         }
         JobInstanceTerminalStatusCommand cmd = new JobInstanceTerminalStatusCommand(
                 tenantId, id, targetStatus, BatchDateTimeSupport.utcNow(), instance.getVersion());
-        int rows = jobInstanceTerminalStatusApplicationService.updateTerminalStatusAndReconcileChildren(cmd);
+        int rows = jobInstanceTerminalStatusApplicationService.terminateInstanceAndReconcileWorkflow(cmd);
         if (rows == 0) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.common.concurrent_modification");
         }

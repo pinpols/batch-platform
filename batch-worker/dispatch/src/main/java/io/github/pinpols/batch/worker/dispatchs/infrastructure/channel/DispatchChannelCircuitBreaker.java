@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.worker.dispatchs.infrastructure.channel;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
@@ -63,8 +64,13 @@ public class DispatchChannelCircuitBreaker {
      */
     @Autowired
     public DispatchChannelCircuitBreaker(DispatchCircuitBreakerProperties properties, MeterRegistry meterRegistry) {
+        this(properties, meterRegistry, Clock.systemUTC());
+    }
+
+    DispatchChannelCircuitBreaker(
+            DispatchCircuitBreakerProperties properties, MeterRegistry meterRegistry, Clock clock) {
         this.properties = properties;
-        this.registry = CircuitBreakerRegistry.of(buildConfig(properties));
+        this.registry = CircuitBreakerRegistry.of(buildConfig(properties, clock));
         TaggedCircuitBreakerMetrics.ofCircuitBreakerRegistry(registry).bindTo(meterRegistry);
     }
 
@@ -73,10 +79,10 @@ public class DispatchChannelCircuitBreaker {
      * 绑定,请显式用二参构造器传入自己的 {@link MeterRegistry}。
      */
     public DispatchChannelCircuitBreaker(DispatchCircuitBreakerProperties properties) {
-        this(properties, new SimpleMeterRegistry());
+        this(properties, new SimpleMeterRegistry(), Clock.systemUTC());
     }
 
-    private static CircuitBreakerConfig buildConfig(DispatchCircuitBreakerProperties properties) {
+    private static CircuitBreakerConfig buildConfig(DispatchCircuitBreakerProperties properties, Clock clock) {
         int window = Math.max(1, properties.getFailureThreshold());
         CircuitBreakerConfig.Builder config = CircuitBreakerConfig.custom()
                 .slidingWindowType(SlidingWindowType.COUNT_BASED)
@@ -85,6 +91,9 @@ public class DispatchChannelCircuitBreaker {
                 // 100% 阈值 + 窗口=阈值:窗口内全失败才熔断,等价原"连续 N 次失败"语义;
                 // 期间出现一次成功即拉低失败率,不熔断(与原实现 recordSuccess 清零计数一致)。
                 .failureRateThreshold(100.0f);
+        if (clock != null) {
+            config.clock(clock);
+        }
         long cooldownMillis = properties.getCooldownMillis();
         return config.waitDurationInOpenState(Duration.ofMillis(cooldownMillis))
                 .permittedNumberOfCallsInHalfOpenState(HALF_OPEN_PROBES)

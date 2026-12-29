@@ -357,20 +357,11 @@ class SdkAgainstStubOrchestratorE2eIT {
         }
 
         RecordedReport awaitReport(long taskId, Duration timeout) {
-            long deadline = System.nanoTime() + timeout.toNanos();
-            while (System.nanoTime() < deadline) {
-                RecordedReport r = reports.get(taskId);
-                if (r != null) {
-                    return r;
-                }
-                try {
-                    Thread.sleep(50);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new AssertionError("interrupted while awaiting report", e);
-                }
-            }
-            throw new AssertionError("no report for taskId=" + taskId + " within " + timeout);
+            await("no report for taskId=" + taskId + " within " + timeout)
+                    .atMost(timeout)
+                    .pollInterval(Duration.ofMillis(50))
+                    .until(() -> reports.get(taskId) != null);
+            return reports.get(taskId);
         }
 
         @SuppressWarnings("unchecked")

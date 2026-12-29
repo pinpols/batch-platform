@@ -856,7 +856,7 @@
       "prefix": "batch.worker.executors.http",
       "source": "STATIC",
       "activation": "RESTART_REQUIRED",
-      "sensitivity": "PUBLIC"
+      "sensitivity": "SECRET"
     },
     {
       "id": "batch-worker/atomic/src/main/java/io/github/pinpols/batch/worker/atomic/runtime/AtomicExecutorGuardProperties.java#AtomicExecutorGuardProperties",

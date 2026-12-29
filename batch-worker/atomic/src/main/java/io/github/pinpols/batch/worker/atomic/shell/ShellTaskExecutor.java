@@ -145,6 +145,11 @@ public class ShellTaskExecutor implements BatchTaskExecutor {
         }
     }
 
+    /** 包私有测试观测钩子：确认目标任务进程已登记在运行表中，避免测试靠盲等或循环取消。 */
+    boolean isRunning(String taskInstanceId) {
+        return running.containsKey(taskInstanceId);
+    }
+
     @Override
     public TaskResult execute(TaskContext ctx) {
         try {

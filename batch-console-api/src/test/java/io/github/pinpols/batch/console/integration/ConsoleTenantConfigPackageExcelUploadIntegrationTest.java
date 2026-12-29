@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.console.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -1020,21 +1021,19 @@ class ConsoleTenantConfigPackageExcelUploadIntegrationTest extends AbstractInteg
         jdbcTemplate.update(insertJobDefinitionSql, tenantId, jobCode, jobCode);
     }
 
-    private void awaitDependencyGraphLockWait() throws InterruptedException {
+    private void awaitDependencyGraphLockWait() {
         final String selectCountSql = """
         select count(*) from pg_locks l join pg_stat_activity a using (pid) where l.locktype = 'advisory'\s\
         and not l.granted and a.state = 'active' and a.query ilike '%%pg_advisory_xact_lock%%'\
         """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiters = jdbcTemplate.queryForObject(selectCountSql, Integer.class);
-            if (waiters != null && waiters > 0) {
-                return;
-            }
-            Thread.sleep(25);
-        }
-        throw new AssertionError("Excel Apply did not wait for the tenant dependency graph lock");
+        await("Excel Apply did not wait for the tenant dependency graph lock")
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(25))
+                .until(() -> {
+                    Integer waiters = jdbcTemplate.queryForObject(selectCountSql, Integer.class);
+                    return waiters != null && waiters > 0;
+                });
     }
 
     @Test

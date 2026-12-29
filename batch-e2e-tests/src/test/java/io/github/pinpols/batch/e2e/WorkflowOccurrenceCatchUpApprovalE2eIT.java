@@ -2933,73 +2933,69 @@ class WorkflowOccurrenceCatchUpApprovalE2eIT extends AbstractIntegrationTest {
         return "{\"tenantId\":\"t1\",\"bizDate\":\"" + bizDate + "\",\"triggerType\":null,\"payload\":null}";
     }
 
-    private void awaitPlatformBlockedSql(String sqlFragment) throws Exception {
+    private void awaitPlatformBlockedSql(String sqlFragment) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where wait_event_type = 'Lock'\s\
         and cardinality(pg_blocking_pids(pid)) > 0 and lower(query) like '%%' || lower(?) || '%%'\
         """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, sqlFragment);
-            if (waiting != null && waiting > 0) {
-                return;
-            }
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Expected platform SQL blocked while executing " + sqlFragment);
+        await("Expected platform SQL blocked while executing " + sqlFragment)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, sqlFragment);
+                    return waiting != null && waiting > 0;
+                });
     }
 
-    private void awaitBlockedBySql(int blockerPid, String sqlFragment) throws Exception {
+    private void awaitBlockedBySql(int blockerPid, String sqlFragment) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))\s\
         and lower(query) like '%%' || lower(?) || '%%'\
         """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid, sqlFragment);
-            if (waiting != null && waiting > 0) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError(
-                "Expected PostgreSQL transaction blocked by " + blockerPid + " executing " + sqlFragment);
+        await("Expected PostgreSQL transaction blocked by " + blockerPid + " executing " + sqlFragment)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting =
+                            jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid, sqlFragment);
+                    return waiting != null && waiting > 0;
+                });
     }
 
-    private void awaitBlockedBySqlCount(int blockerPid, String sqlFragment, int expectedCount) throws Exception {
+    private void awaitBlockedBySqlCount(int blockerPid, String sqlFragment, int expectedCount) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))\s\
         and lower(query) like '%%' || lower(?) || '%%'\
         """;
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid, sqlFragment);
-            if (waiting != null && waiting >= expectedCount) {
-                return;
-            }
-            Thread.sleep(10);
-        }
-        throw new AssertionError("Expected " + expectedCount + " PostgreSQL transactions blocked by " + blockerPid
-                + " executing " + sqlFragment);
+        await("Expected " + expectedCount + " PostgreSQL transactions blocked by " + blockerPid + " executing "
+                        + sqlFragment)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting =
+                            jdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid, sqlFragment);
+                    return waiting != null && waiting >= expectedCount;
+                });
     }
 
-    private void awaitBlockedByRelation(int blockerPid, String relationName) throws Exception {
+    private void awaitBlockedByRelation(int blockerPid, String relationName) {
         final String selectCountSql = """
         select count(*) from pg_stat_activity a join pg_locks l on l.pid = a.pid and not l.granted\s\
         join pg_class c on c.oid = l.relation where ? = any(pg_blocking_pids(a.pid)) and c.relname = ?\
         """;
 
         JdbcTemplate businessJdbcTemplate = new JdbcTemplate(businessDataSource);
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting =
-                    businessJdbcTemplate.queryForObject(selectCountSql, Integer.class, blockerPid, relationName);
-            if (waiting != null && waiting > 0) return;
-            Thread.sleep(10);
-        }
-        throw new AssertionError(
-                "Expected PostgreSQL transaction blocked by " + blockerPid + " on relation " + relationName);
+        await("Expected PostgreSQL transaction blocked by " + blockerPid + " on relation " + relationName)
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(10))
+                .until(() -> {
+                    Integer waiting = businessJdbcTemplate.queryForObject(
+                            selectCountSql, Integer.class, blockerPid, relationName);
+                    return waiting != null && waiting > 0;
+                });
     }
 
     // 真实 Worker 场景保留各入口的业务日和最终结算断言。

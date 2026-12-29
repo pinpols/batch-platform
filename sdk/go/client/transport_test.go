@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/pinpols/batch-platform/sdk/go/protocol"
 )
 
 func TestControlPlaneDialer_UsesBoundedHappyEyeballsFallback(t *testing.T) {
@@ -533,5 +535,89 @@ func TestHTTPTransport_RejectsOversizedResponseWithoutRetry(t *testing.T) {
 	}
 	if hits.Load() != 1 {
 		t.Fatalf("oversized response must not be retried, hits=%d", hits.Load())
+	}
+}
+
+func TestHTTPTransport_HeartbeatUsesCurrentLoadAndStatusKeys(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode heartbeat body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+
+	tr := NewHTTPTransport(srv.URL, WithAPIKey("k"))
+	_, err := tr.Heartbeat(context.Background(), "w-go-1", HeartbeatRequest{
+		WorkerCode: "w-go-1",
+		TenantID:   "t1",
+		InFlight:   4,
+		State:      "ONLINE",
+	})
+	if err != nil {
+		t.Fatalf("heartbeat failed: %v", err)
+	}
+	if body["currentLoad"] != float64(4) {
+		t.Fatalf("expected currentLoad=4, got %#v", body["currentLoad"])
+	}
+	if body["status"] != "ONLINE" {
+		t.Fatalf("expected status=ONLINE, got %#v", body["status"])
+	}
+	if _, exists := body["inFlight"]; exists {
+		t.Fatalf("unexpected legacy key inFlight in %#v", body)
+	}
+	if _, exists := body["state"]; exists {
+		t.Fatalf("unexpected legacy key state in %#v", body)
+	}
+}
+
+func TestHTTPTransport_SuccessResetsConsecutiveClientErrorCount(t *testing.T) {
+	var seq atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := seq.Add(1)
+		if n == 5 {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+
+	tr := NewHTTPTransport(srv.URL, WithAPIKey("k"))
+	for i := 1; i <= 9; i++ {
+		_, _, err := tr.call(context.Background(), http.MethodPost, "/internal/tasks/1/report", map[string]string{}, "", "report", false)
+		if i == 5 {
+			if err != nil {
+				t.Fatalf("call %d expected success, got %v", i, err)
+			}
+			continue
+		}
+		var clientErr *ClientError
+		if !errors.As(err, &clientErr) {
+			t.Fatalf("call %d expected non-fatal ClientError after 2xx reset, got %T (%v)", i, err, err)
+		}
+	}
+}
+
+func TestNewReportRequest_TruncatesOversizedResultSummaryTo4KB(t *testing.T) {
+	req := NewReportRequest("task-9", "t1", "w1", "", TaskResult{
+		ErrorCode:     protocol.ErrorCodeExecutionFailed,
+		ResultSummary: strings.Repeat("e", 10000),
+	})
+	if len(req.ResultSummary) > maxResultSummaryChars {
+		t.Fatalf("expected resultSummary <= %d bytes, got %d", maxResultSummaryChars, len(req.ResultSummary))
+	}
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(req.ResultSummary), &parsed); err != nil {
+		t.Fatalf("truncated resultSummary must remain valid JSON: %v", err)
+	}
+	if parsed["code"] != string(protocol.ErrorCodeExecutionFailed) {
+		t.Fatalf("expected code %q, got %q", protocol.ErrorCodeExecutionFailed, parsed["code"])
+	}
+	if !strings.HasSuffix(parsed["message"], "...") {
+		t.Fatalf("expected truncated message to end with '...', got tail %q", parsed["message"][len(parsed["message"])-10:])
 	}
 }
