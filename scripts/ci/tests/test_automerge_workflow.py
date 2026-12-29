@@ -20,8 +20,16 @@ class AutoMergeWorkflowTest(unittest.TestCase):
         self.assertEqual(merge["env"]["GH_TOKEN"], "${{ steps.merge-token.outputs.token }}")
         token = next(step for step in steps if step.get("id") == "merge-token")
         self.assertLess(steps.index(token), steps.index(merge))
-        self.assertEqual(token["if"], "vars.AUTOMERGE_APP_CLIENT_ID != ''")
-        self.assertEqual(merge["if"], "steps.merge-token.outcome == 'success'")
+        health = next(step for step in steps if step.get("id") == "main-health")
+        self.assertLess(steps.index(health), steps.index(token))
+        self.assertEqual(
+            token["if"],
+            "steps.main-health.outputs.allow_automerge == 'true' && vars.AUTOMERGE_APP_CLIENT_ID != ''",
+        )
+        self.assertEqual(
+            merge["if"],
+            "steps.main-health.outputs.allow_automerge == 'true' && steps.merge-token.outcome == 'success'",
+        )
         self.assertNotIn("continue-on-error", token)
         self.assertTrue(token["uses"].startswith("actions/create-github-app-token@"))
         # 不传 owner 和 repositories 时，Action 默认只为当前仓库签发令牌。

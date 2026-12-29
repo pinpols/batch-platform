@@ -1,0 +1,2 @@
+### Changed
+- 落地后端 CI 门禁 6 阶段治理改造：在 `detect-change-scope.py` 与 `select-affected-tests.py` 增加 L0–L3 风险分级与高风险禁用 TIA 裁剪；新增 `check-test-ddl-schema-drift.py` 按语句 ID 拦截手写 DDL 与 Mapper 写入列漂移（复现并前移拦截 PR #1693 漏检）；新增 `main-health-watchdog.yml` 与 `check-main-full-gate-health.py` 实现主干 Full CI 漏触发自动补跑与红灯暂停普通 PR 自动合并；新增 `docs/governance/ci-gate-coverage-matrix.json` 与 `check-pr-full-gate-parity.py` 校验 PR/Full 覆盖差异与历史回归测试；新增 `resolve-paired-frontend.sh` 支持显式双仓固定 SHA 阻断静默回退；新增 `balance-test-shards.py` 与增强 `check-flaky-test-governance.py` 失败率治理。

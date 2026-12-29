@@ -64,6 +64,9 @@ jobs:
       workflow-only: ${{ steps.scope.outputs.workflow-only }}
       java-main: ${{ steps.scope.outputs.java-main }}
       ci-policy: ${{ steps.scope.outputs.ci-policy }}
+      risk-tier: ${{ steps.scope.outputs.risk-tier }}
+      disable-tia-pruning: ${{ steps.scope.outputs.disable-tia-pruning }}
+      db-contract-required: ${{ steps.scope.outputs.db-contract-required }}
       unit-required: ${{ steps.scope.outputs.unit-required }}
       unit-a-required: ${{ steps.scope.outputs.unit-a-required }}
       unit-b1-required: ${{ steps.scope.outputs.unit-b1-required }}
@@ -236,26 +239,8 @@ jobs:
         shell: bash
         env:
           FRONTEND_BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          frontend_repo=https://github.com/pinpols/batch-console.git
-          frontend_ref=refs/heads/main
-          if [[ -n "$FRONTEND_BRANCH" ]]; then
-            paired_ref="refs/heads/$FRONTEND_BRANCH"
-            git check-ref-format "$paired_ref"
-            if revision=$(git ls-remote --exit-code "$frontend_repo" "$paired_ref"); then
-              frontend_ref="$paired_ref"
-            elif [[ $? -ne 2 ]]; then
-              echo "无法查询配对前端分支" >&2
-              exit 1
-            fi
-          fi
-          if [[ "$frontend_ref" == refs/heads/main ]]; then
-            revision=$(git ls-remote --exit-code "$frontend_repo" "$frontend_ref")
-          fi
-          read -r sha resolved_ref extra <<< "$revision"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ && "$resolved_ref" == "$frontend_ref" && -z "$extra" && "$revision" != *$'\n'* ]]
-          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
-          printf '配对前端契约 %s · %s\n' "$frontend_ref" "$sha" >> "$GITHUB_STEP_SUMMARY"
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: bash scripts/ci/resolve-paired-frontend.sh
 
       - name: Checkout paired frontend for API drift
         if: needs.changes.outputs.api == 'true'
@@ -330,6 +315,11 @@ jobs:
         if: needs.changes.outputs.database == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_FLYWAY_SCHEMA "Flyway 迁移静态校验" -- bash scripts/ci/validate-flyway-schema.sh
+
+      - name: Check manual test DDL drift against Mapper XML changes
+        if: needs.changes.outputs.database == 'true' || needs.changes.outputs.db-contract-required == 'true' || needs.changes.outputs.ci-policy == 'true'
+        shell: bash
+        run: bash scripts/ci/run-gate.sh PR_TEST_DDL_SCHEMA_DRIFT "测试手写 DDL 与 Schema 漂移" -- python3 scripts/ci/check-test-ddl-schema-drift.py --base "$GUARD_BASE"
 
       - name: Verify generated dicts in sync
         if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.ci-policy == 'true'
@@ -406,6 +396,7 @@ jobs:
           gate_run PR_GOVERNANCE_BASELINE_EXPANSION "治理基线扩张审批" python3 scripts/ci/check-governance-baseline-expansion.py --base-ref "${BASELINE_BASE_REF}"
           gate_run PR_GOVERNANCE_BASELINE_EXPANSION_TEST "治理基线扩张守卫测试" python3 -m unittest scripts/ci/tests/test_governance_baseline_expansion.py
           gate_run PR_FLAKY_QUARANTINE "flaky 测试隔离治理" python3 scripts/ci/check-flaky-test-governance.py
+          gate_run PR_GATE_PARITY "PR 与 Full Gate 覆盖差异治理" python3 scripts/ci/check-pr-full-gate-parity.py
           # 自动发现全部 scripts/ci/tests/test_*.py，避免手工清单遗漏；依赖 oasdiff 的 2 项在已安装 oasdiff 时自动纳入。
           pr_ci_test_files=()
           for f in scripts/ci/tests/test_*.py; do
@@ -1119,6 +1110,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          CHANGE_RISK_TIER: ${{ needs.changes.outputs.risk-tier }}
+          DISABLE_TIA_PRUNING: ${{ needs.changes.outputs.disable-tia-pruning }}
         run: |
           python3 scripts/ci/select-affected-tests.py \
             --mode pr-shard \
@@ -1127,6 +1120,8 @@ jobs:
             --event-name "$EVENT_NAME" \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
+            --risk-tier "$CHANGE_RISK_TIER" \
+            --disable-tia-pruning "$DISABLE_TIA_PRUNING" \
             --coverage-index build/ci-tia/reverse-index.json \
             --github-output "$GITHUB_OUTPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
@@ -1149,6 +1144,11 @@ jobs:
 
       - name: Run selected integration scenarios for coverage
         if: steps.shard-reuse.outputs.cache-hit != 'true'
+        env:
+          CHANGE_RISK_TIER: ${{ needs.changes.outputs.risk-tier }}
+          DB_CONTRACT_REQUIRED: ${{ needs.changes.outputs.db-contract-required }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
         shell: bash
         run: bash scripts/ci/run-pr-coverage-integration.sh a
 
@@ -1397,6 +1397,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          CHANGE_RISK_TIER: ${{ needs.changes.outputs.risk-tier }}
+          DISABLE_TIA_PRUNING: ${{ needs.changes.outputs.disable-tia-pruning }}
         run: |
           python3 scripts/ci/select-affected-tests.py \
             --mode pr-shard \
@@ -1405,6 +1407,8 @@ jobs:
             --event-name "$EVENT_NAME" \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
+            --risk-tier "$CHANGE_RISK_TIER" \
+            --disable-tia-pruning "$DISABLE_TIA_PRUNING" \
             --coverage-index build/ci-tia/reverse-index.json \
             --github-output "$GITHUB_OUTPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
@@ -1507,6 +1511,11 @@ jobs:
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-common,batch-test-support,batch-trigger,batch-worker/process,batch-worker/dispatch -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
       - name: Run selected integration scenarios for coverage
         if: steps.shard-reuse.outputs.cache-hit != 'true'
+        env:
+          CHANGE_RISK_TIER: ${{ needs.changes.outputs.risk-tier }}
+          DB_CONTRACT_REQUIRED: ${{ needs.changes.outputs.db-contract-required }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
         run: bash scripts/ci/run-pr-coverage-integration.sh b1
       - name: Generate integration coverage reports
         if: steps.shard-reuse.outputs.cache-hit != 'true'
@@ -1687,6 +1696,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          CHANGE_RISK_TIER: ${{ needs.changes.outputs.risk-tier }}
+          DISABLE_TIA_PRUNING: ${{ needs.changes.outputs.disable-tia-pruning }}
         run: |
           python3 scripts/ci/select-affected-tests.py \
             --mode pr-shard \
@@ -1695,6 +1706,8 @@ jobs:
             --event-name "$EVENT_NAME" \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
+            --risk-tier "$CHANGE_RISK_TIER" \
+            --disable-tia-pruning "$DISABLE_TIA_PRUNING" \
             --coverage-index build/ci-tia/reverse-index.json \
             --github-output "$GITHUB_OUTPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
@@ -1719,6 +1732,11 @@ jobs:
 
       - name: Run selected integration scenarios for coverage
         if: steps.shard-reuse.outputs.cache-hit != 'true'
+        env:
+          CHANGE_RISK_TIER: ${{ needs.changes.outputs.risk-tier }}
+          DB_CONTRACT_REQUIRED: ${{ needs.changes.outputs.db-contract-required }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
         shell: bash
         run: bash scripts/ci/run-pr-coverage-integration.sh b2-workers
 
@@ -1821,6 +1839,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          CHANGE_RISK_TIER: ${{ needs.changes.outputs.risk-tier }}
+          DISABLE_TIA_PRUNING: ${{ needs.changes.outputs.disable-tia-pruning }}
         run: |
           python3 scripts/ci/select-affected-tests.py \
             --mode pr-shard \
@@ -1829,6 +1849,8 @@ jobs:
             --event-name "$EVENT_NAME" \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
+            --risk-tier "$CHANGE_RISK_TIER" \
+            --disable-tia-pruning "$DISABLE_TIA_PRUNING" \
             --coverage-index build/ci-tia/reverse-index.json \
             --github-output "$GITHUB_OUTPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
@@ -1932,6 +1954,11 @@ jobs:
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-console-api -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
       - name: Run selected Console integration scenarios for coverage
         if: steps.shard-reuse.outputs.cache-hit != 'true'
+        env:
+          CHANGE_RISK_TIER: ${{ needs.changes.outputs.risk-tier }}
+          DB_CONTRACT_REQUIRED: ${{ needs.changes.outputs.db-contract-required }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
         shell: bash
         run: bash scripts/ci/run-pr-coverage-integration.sh b2-console
       - name: Generate Console coverage report

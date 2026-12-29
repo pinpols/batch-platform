@@ -363,6 +363,39 @@ class DetectChangeScopeTest(unittest.TestCase):
         self.assertTrue(result["unknown"])
         self.assertTrue(result["unit-required"])
         self.assertFalse(result["docs-only"])
+        self.assertEqual("L3", result["risk-tier"])
+        self.assertTrue(result["disable-tia-pruning"])
+
+    def test_risk_tier_l0_l1_l2_l3_escalation(self) -> None:
+        l0 = MODULE.classify_paths(["docs/runbook/ci.md"])
+        self.assertEqual("L0", l0["risk-tier"])
+        self.assertFalse(l0["disable-tia-pruning"])
+
+        l1 = MODULE.classify_paths(["batch-console-api/src/main/java/io/github/pinpols/batch/console/service/DemoService.java"])
+        self.assertEqual("L1", l1["risk-tier"])
+        self.assertFalse(l1["disable-tia-pruning"])
+
+        l2 = MODULE.classify_paths(["batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/job/mapper/JobMapper.java"])
+        self.assertEqual("L2", l2["risk-tier"])
+        self.assertTrue(l2["disable-tia-pruning"])
+        self.assertTrue(l2["db-contract-required"])
+
+        for l3_path in (
+            "db/migration/V410__example.sql",
+            "scripts/db/rollback-workflow-single-job-promotion.sql",
+            "batch-console-api/src/main/resources/mapper/JobDefinitionMapper.xml",
+            "batch-common/src/main/java/io/github/pinpols/batch/common/enums/JobStatus.java",
+            "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/lease/PartitionLeaseService.java",
+        ):
+            with self.subTest(path=l3_path):
+                res = MODULE.classify_paths([l3_path])
+                self.assertEqual("L3", res["risk-tier"])
+                self.assertTrue(res["disable-tia-pruning"])
+
+        rollback_sql = MODULE.classify_paths(["scripts/db/rollback-workflow-single-job-promotion.sql"])
+        self.assertTrue(rollback_sql["db-contract-required"])
+        self.assertTrue(rollback_sql["unit-a-required"])
+        self.assertTrue(rollback_sql["unit-b2-console-required"])
 
 
 if __name__ == "__main__":

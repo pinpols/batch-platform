@@ -1,0 +1,134 @@
+name: Backend / Main health & missed Full CI watchdog
+
+# 定时巡检 main 分支 Full CI 健康状态：
+# 1. 直接以 .github/workflows/full-ci-gate.yml 的 paths-ignore 为单一事实源（覆盖 sdk/java/**），
+#    检测超过 5 分钟宽限期仍未触发 Full CI 的提交并幂等补触发；
+# 2. 当主干处于红灯时，自动撤销指向 main 且不含恢复标签（fix-main/hotfix/revert）的 PR 的已登记 auto-merge；
+# 3. 连续红灯超过 30 分钟时输出升级告警。
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-main-health-watchdog
+  cancel-in-progress: false
+
+jobs:
+  watchdog:
+    name: Platform / Main Full CI Watchdog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: write
+    steps:
+      - name: Checkout watchdog helper and Full Gate config
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: |
+            scripts/ci/check-main-full-gate-health.py
+            .github/workflows/full-ci-gate.yml
+          persist-credentials: false
+
+      - name: Inspect main HEAD and Full CI runs
+        id: inspect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit_json="$RUNNER_TEMP/main-head.json"
+          runs_json="$RUNNER_TEMP/full-runs.json"
+          input_json="$RUNNER_TEMP/watchdog-input.json"
+
+          gh api "repos/${REPO}/commits/main" > "$commit_json"
+          gh api "repos/${REPO}/actions/workflows/full-ci-gate.yml/runs?branch=main&per_page=10" > "$runs_json"
+
+          python3 - "$commit_json" "$runs_json" "$input_json" <<'PY'
+          import json, sys
+          commit = json.load(open(sys.argv[1], encoding="utf-8"))
+          runs = json.load(open(sys.argv[2], encoding="utf-8")).get("workflow_runs", [])
+          payload = {
+              "head_sha": commit["sha"],
+              "head_committed_at": commit["commit"]["committer"]["date"],
+              "changed_files": [f["filename"] for f in commit.get("files", [])],
+              "runs": [
+                  {
+                      "id": r.get("id"),
+                      "head_sha": r.get("head_sha"),
+                      "status": r.get("status"),
+                      "conclusion": r.get("conclusion"),
+                      "created_at": r.get("created_at"),
+                      "updated_at": r.get("updated_at"),
+                  }
+                  for r in runs
+              ],
+          }
+          with open(sys.argv[3], "w", encoding="utf-8") as fh:
+              json.dump(payload, fh)
+          PY
+
+          python3 scripts/ci/check-main-full-gate-health.py \
+            --mode watchdog \
+            --input-json "$input_json" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Dispatch missing Full CI Gate on main
+        if: steps.inspect.outputs.needs_dispatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ steps.inspect.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::warning::检测到 main (${HEAD_SHA}) 遗漏 Full CI，自动补触发 full-ci-gate.yml。"
+          gh workflow run full-ci-gate.yml --repo "${REPO}" --ref main
+
+      - name: Revoke auto-merge on open normal PRs while main is red
+        if: steps.inspect.outputs.main_health == 'red'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          prs_json="$RUNNER_TEMP/open-prs.json"
+          gh api "repos/${REPO}/pulls?state=open&base=main&per_page=100" > "$prs_json"
+          while IFS= read -r pr_num; do
+            [[ -n "$pr_num" ]] || continue
+            echo "::warning::主干 Full CI 红灯，已撤销普通 PR #${pr_num} 的自动合并（修复主干请加 fix-main/hotfix/revert 标签）。"
+            gh pr merge --disable-auto "$pr_num" --repo "${REPO}"
+          done < <(python3 scripts/ci/check-main-full-gate-health.py --mode revoke-candidates --input-json "$prs_json")
+
+      - name: Publish main health summary
+        env:
+          HEAD_SHA: ${{ steps.inspect.outputs.head_sha }}
+          MAIN_HEALTH: ${{ steps.inspect.outputs.main_health }}
+          NEEDS_DISPATCH: ${{ steps.inspect.outputs.needs_dispatch }}
+          DISPATCH_REASON: ${{ steps.inspect.outputs.dispatch_reason }}
+          LATEST_RUN_ID: ${{ steps.inspect.outputs.latest_completed_run_id }}
+          LATEST_CONCLUSION: ${{ steps.inspect.outputs.latest_completed_conclusion }}
+          ESCALATE: ${{ steps.inspect.outputs.escalate }}
+          RED_MINUTES: ${{ steps.inspect.outputs.red_minutes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### Backend Main Full CI Health"
+            echo "- HEAD SHA: \`${HEAD_SHA}\`"
+            echo "- Main Health: \`${MAIN_HEALTH}\`"
+            echo "- Missed Trigger Dispatched: \`${NEEDS_DISPATCH}\` (${DISPATCH_REASON})"
+            echo "- Latest Completed Run: \`${LATEST_RUN_ID}\` (\`${LATEST_CONCLUSION}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "${ESCALATE}" == "true" ]]; then
+            echo "::error::主干 Full CI 已连续红灯 ${RED_MINUTES} 分钟（超过 30 分钟阈值），普通 PR 自动合并已暂停并撤销，请维护者立即排查修复或回滚。"
+          fi

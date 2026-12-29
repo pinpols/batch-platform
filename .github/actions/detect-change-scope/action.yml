@@ -27,6 +27,15 @@ outputs:
   ci-policy:
     description: Whether CI scripts, shared actions, or governance contracts changed (excludes workflow-only)
     value: ${{ steps.scope.outputs.ci-policy }}
+  risk-tier:
+    description: Computed PR risk tier (L0, L1, L2, or L3)
+    value: ${{ steps.scope.outputs.risk-tier }}
+  disable-tia-pruning:
+    description: Whether TIA test pruning must be disabled for high-risk changes
+    value: ${{ steps.scope.outputs.disable-tia-pruning }}
+  db-contract-required:
+    description: Whether database migration and mapper contract checks are required
+    value: ${{ steps.scope.outputs.db-contract-required }}
   unit-required:
     description: Whether the Maven unit reactor is required
     value: ${{ steps.scope.outputs.unit-required }}
