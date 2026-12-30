@@ -32,6 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.console.BatchConsoleApiApplication;
 import io.github.pinpols.batch.console.domain.job.application.ConsoleJobDefinitionApplicationService;
 import io.github.pinpols.batch.console.domain.job.application.contract.request.JobDefinitionCreateRequest;
@@ -173,7 +175,7 @@ class JobDefinitionVersioningConcurrencyIntegrationTest extends AbstractIntegrat
         JobDefinitionVersionDetailResponse rolledBack =
                 runBlockedByUncommittedToggle(jobId, () -> jobService.rollbackToVersion(jobId, 1, rollbackRequest()));
 
-        assertRolledBackToV1(jobId, rolledBack, v1Hash);
+        assertRolledBackToV1(jobId, rolledBack, v1Hash, false);
     }
 
     @Test
@@ -183,6 +185,27 @@ class JobDefinitionVersioningConcurrencyIntegrationTest extends AbstractIntegrat
         promoteToVersionTwo(jobId);
         String v1Hash = configHashOf(jobId, 1);
 
+        JobDefinitionVersionDetailResponse rolledBack =
+                runBlockedByUncommittedRollback(jobId, () -> jobService.toggle(jobId, tenantId, false));
+        assertRolledBackToV1(jobId, rolledBack, v1Hash, false);
+    }
+
+    @Test
+    @DisplayName("同一预期版本的两次回滚竞争时仅生成一个新版本，后提交方收到版本冲突")
+    void shouldAppendOnlyOneVersion_whenConcurrentRollbacksUseSameVersion() throws Exception {
+        Long jobId = createJob();
+        promoteToVersionTwo(jobId);
+        String v1Hash = configHashOf(jobId, 1);
+        JobDefinitionVersionDetailResponse rolledBack = runBlockedByUncommittedRollback(jobId, () -> {
+            BizException conflict = org.junit.jupiter.api.Assertions.assertThrows(
+                    BizException.class, () -> jobService.rollbackToVersion(jobId, 1, rollbackRequest()));
+            assertThat(conflict.getCode()).isEqualTo(ResultCode.CONFLICT);
+        });
+        assertRolledBackToV1(jobId, rolledBack, v1Hash, true);
+    }
+
+    private JobDefinitionVersionDetailResponse runBlockedByUncommittedRollback(Long jobId, Runnable contender)
+            throws Exception {
         CompletableFuture<Integer> rollbackPid = new CompletableFuture<>();
         CountDownLatch releaseRollback = new CountDownLatch(1);
 
@@ -206,10 +229,10 @@ class JobDefinitionVersioningConcurrencyIntegrationTest extends AbstractIntegrat
             });
             int blockerPid = rollbackPid.get(LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
 
-            Future<?> toggleFuture = pool.submit(() -> {
+            Future<?> contenderFuture = pool.submit(() -> {
                 bindAdminRequestContext();
                 try {
-                    jobService.toggle(jobId, tenantId, false);
+                    contender.run();
                 } finally {
                     clearRequestContext();
                 }
@@ -218,8 +241,8 @@ class JobDefinitionVersioningConcurrencyIntegrationTest extends AbstractIntegrat
             releaseRollback.countDown();
 
             JobDefinitionVersionDetailResponse rolledBack = rollbackFuture.get(LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
-            toggleFuture.get(LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
-            assertRolledBackToV1(jobId, rolledBack, v1Hash);
+            contenderFuture.get(LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
+            return rolledBack;
         } finally {
             releaseRollback.countDown();
         }
@@ -266,7 +289,8 @@ class JobDefinitionVersioningConcurrencyIntegrationTest extends AbstractIntegrat
         }
     }
 
-    private void assertRolledBackToV1(Long jobId, JobDefinitionVersionDetailResponse rolledBack, String v1Hash) {
+    private void assertRolledBackToV1(
+            Long jobId, JobDefinitionVersionDetailResponse rolledBack, String v1Hash, boolean expectedEnabled) {
         assertThat(rolledBack.version()).isEqualTo(3);
         assertThat(rolledBack.changeType()).isEqualTo("ROLLBACK");
         assertThat(rolledBack.sourceVersion()).isEqualTo(1);
@@ -275,13 +299,13 @@ class JobDefinitionVersioningConcurrencyIntegrationTest extends AbstractIntegrat
         assertThat(rolledBack.bizType()).isEqualTo("SETTLEMENT");
         assertThat(rolledBack.dagEnabled()).isFalse();
 
-        assertPersistedRow(jobId, false, 3L, "SETTLEMENT", false);
+        assertPersistedRow(jobId, expectedEnabled, 3L, "SETTLEMENT", false);
         String selectTimeoutSql = "SELECT timeout_seconds FROM batch.job_definition WHERE tenant_id = ? AND id = ?";
         Integer persistedTimeout = jdbcTemplate.queryForObject(selectTimeoutSql, Integer.class, tenantId, jobId);
         assertThat(persistedTimeout).isEqualTo(600);
 
         ConsoleJobDefinitionResponse detail = jobService.detail(jobId, tenantId);
-        assertThat(detail.enabled()).isFalse();
+        assertThat(detail.enabled()).isEqualTo(expectedEnabled);
         assertThat(detail.version()).isEqualTo(3);
         assertThat(detail.timeoutSeconds()).isEqualTo(600);
         assertThat(detail.bizType()).isEqualTo("SETTLEMENT");
@@ -355,7 +379,7 @@ class JobDefinitionVersioningConcurrencyIntegrationTest extends AbstractIntegrat
         JobDefinitionRollbackRequest request = new JobDefinitionRollbackRequest();
         request.setTenantId(tenantId);
         request.setExpectedVersion(2);
-        request.setReason("并发停用期间回滚到 v1");
+        request.setReason("并发操作期间回滚到 v1");
         return request;
     }
 

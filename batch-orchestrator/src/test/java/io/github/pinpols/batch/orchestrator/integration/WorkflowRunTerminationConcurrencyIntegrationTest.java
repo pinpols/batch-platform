@@ -123,6 +123,16 @@ class WorkflowRunTerminationConcurrencyIntegrationTest extends AbstractIntegrati
     @Test
     @DisplayName("双连接并发 terminate 与 cancel 竞争同一运行中工作流：仅一侧胜出写 1 条终态事件并提交后下发协作取消，另一侧报 STATE_CONFLICT 回滚")
     void shouldConvergeOnceAndSignalCooperativeCancel_whenTerminateAndCancelRaceConcurrently() throws Exception {
+        assertSingleCancellation(false);
+    }
+
+    @Test
+    @DisplayName("两个连接同时取消同一工作流时仅一方成功，终态事件与子任务取消信号保持一致")
+    void shouldCancelOnce_whenTwoCancelRequestsRace() throws Exception {
+        assertSingleCancellation(true);
+    }
+
+    private void assertSingleCancellation(boolean cancelFirst) throws Exception {
         RunningWorkflowFixture fixture = launchRunningWorkflowWithChildTask("race-cancel");
         CompletableFuture<Integer> winnerPid = new CompletableFuture<>();
         CountDownLatch releaseWinner = new CountDownLatch(1);
@@ -130,7 +140,9 @@ class WorkflowRunTerminationConcurrencyIntegrationTest extends AbstractIntegrati
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             Future<RunAction> winnerFuture = pool.submit(() -> requiresNewTx.execute(status -> {
                 try {
-                    RunAction action = workflowRunManagementService.terminate(tenantId, fixture.workflowRunId());
+                    RunAction action = cancelFirst
+                            ? workflowRunManagementService.cancel(tenantId, fixture.workflowRunId())
+                            : workflowRunManagementService.terminate(tenantId, fixture.workflowRunId());
                     winnerPid.complete(currentBackendPid());
                     awaitLatch(releaseWinner);
                     return action;
