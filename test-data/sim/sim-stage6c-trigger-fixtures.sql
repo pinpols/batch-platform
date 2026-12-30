@@ -2,25 +2,60 @@
 -- 必需的 psql 变量：batch_no、biz_date
 
 -- 数据放在一起；它们不是代码定义阶段的运行时执行来源。
--- 同一模拟 Job 的旧租户副本不得继续启用定时 Workflow，
-CREATE TEMP TABLE sim_stage6c_workflows AS
-SELECT DISTINCT wf.tenant_id, wf.workflow_code
-FROM batch.workflow_definition wf
-LEFT JOIN batch.job_definition job
-  ON job.tenant_id = wf.tenant_id
- AND job.id = wf.single_job_definition_id
-WHERE wf.workflow_code IN ('WF-TA_TRIGGER_STAGE6C_SCHEDULED', 'WF-TA_TRIGGER_STAGE6C_MISFIRE')
-   OR job.job_code IN ('TA_TRIGGER_STAGE6C_SCHEDULED', 'TA_TRIGGER_STAGE6C_MISFIRE');
-
+-- 同一模拟 Job 的旧租户夹具不得继续启用定时 Workflow；
+-- 严格校验租户白名单、模拟夹具归属（created_by/updated_by='sim' 与 stage6c 日历）以及关联模拟 Job（历史单作业绑定或 Plan B JOB 节点），
+-- 无法确认模拟夹具归属时绝不清理，避免误删其他租户手工维护的工作流与 Quartz 调度数据。
 CREATE TEMP TABLE sim_stage6c_old_workflows AS
-SELECT tenant_id, workflow_code
-FROM sim_stage6c_workflows
-WHERE tenant_id <> 'ta';
+SELECT DISTINCT wf.id, wf.tenant_id, wf.workflow_code, wf.version
+FROM batch.workflow_definition wf
+LEFT JOIN batch.job_definition legacy_job
+  ON legacy_job.tenant_id = wf.tenant_id
+ AND legacy_job.id = wf.single_job_definition_id
+WHERE wf.tenant_id <> 'ta'
+  AND wf.tenant_id IN ('tb', 'tc', 'tx', 'default', 't1')
+  AND wf.created_by = 'sim'
+  AND wf.updated_by = 'sim'
+  AND wf.calendar_code IN ('stage6c_scheduled', 'stage6c_manual_catchup')
+  AND (
+    (
+      legacy_job.job_code IN ('TA_TRIGGER_STAGE6C_SCHEDULED', 'TA_TRIGGER_STAGE6C_MISFIRE')
+      AND legacy_job.biz_type = 'TRIGGER_STAGE6C'
+      AND legacy_job.created_by = 'sim'
+    )
+    OR (
+      wf.workflow_code IN ('WF-TA_TRIGGER_STAGE6C_SCHEDULED', 'WF-TA_TRIGGER_STAGE6C_MISFIRE')
+      AND EXISTS (
+        SELECT 1
+        FROM batch.workflow_node node
+        JOIN batch.job_definition node_job
+          ON node_job.tenant_id = node.tenant_id
+         AND node_job.job_code = node.related_job_code
+        WHERE node.tenant_id = wf.tenant_id
+          AND node.workflow_definition_id = wf.id
+          AND node.node_type = 'JOB'
+          AND node.related_job_code IN ('TA_TRIGGER_STAGE6C_SCHEDULED', 'TA_TRIGGER_STAGE6C_MISFIRE')
+          AND node_job.biz_type = 'TRIGGER_STAGE6C'
+          AND node_job.created_by = 'sim'
+      )
+    )
+  );
+
+-- 仅当 (tenant_id, workflow_code) 的最新版本仍属于已核实的历史 SIM 夹具时，才清理 Quartz 调度；
+-- 若人工已在更高版本接管该工作流，保留 Quartz Trigger/Job 以免破坏最新版本运行态调度。
+CREATE TEMP TABLE sim_stage6c_old_quartz_workflows AS
+SELECT DISTINCT old_wf.tenant_id, old_wf.workflow_code
+FROM sim_stage6c_old_workflows old_wf
+WHERE old_wf.version = (
+  SELECT MAX(all_wf.version)
+  FROM batch.workflow_definition all_wf
+  WHERE all_wf.tenant_id = old_wf.tenant_id
+    AND all_wf.workflow_code = old_wf.workflow_code
+);
 
 CREATE TEMP TABLE sim_stage6c_old_triggers AS
 SELECT trigger_row.sched_name, trigger_row.trigger_name, trigger_row.trigger_group
 FROM quartz.qrtz_triggers trigger_row
-JOIN sim_stage6c_old_workflows wf
+JOIN sim_stage6c_old_quartz_workflows wf
   ON trigger_row.job_name = wf.tenant_id || ':WF:' || wf.workflow_code;
 
 DELETE FROM quartz.qrtz_fired_triggers fired
@@ -60,7 +95,7 @@ WHERE trigger_row.sched_name = old_trigger.sched_name
   AND trigger_row.trigger_group = old_trigger.trigger_group;
 
 DELETE FROM quartz.qrtz_job_details quartz_job
-USING sim_stage6c_old_workflows wf
+USING sim_stage6c_old_quartz_workflows wf
 WHERE quartz_job.job_name = wf.tenant_id || ':WF:' || wf.workflow_code;
 
 UPDATE batch.workflow_definition wf
@@ -68,8 +103,12 @@ SET schedule_enabled = false,
     updated_by = 'sim',
     updated_at = CURRENT_TIMESTAMP
 FROM sim_stage6c_old_workflows old_wf
-WHERE wf.tenant_id = old_wf.tenant_id
-  AND wf.workflow_code = old_wf.workflow_code;
+WHERE wf.id = old_wf.id
+  AND wf.tenant_id = old_wf.tenant_id
+  AND wf.workflow_code = old_wf.workflow_code
+  AND wf.version = old_wf.version
+  AND wf.created_by = 'sim'
+  AND wf.updated_by = 'sim';
 
 INSERT INTO batch.business_calendar (
     tenant_id, calendar_code, calendar_name, timezone, holiday_roll_rule,
