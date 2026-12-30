@@ -151,9 +151,9 @@ warm_cds() {
   local expected_meta
   expected_meta="$(cds_metadata "$jar")"
   # archive 存在且 jar 指纹 + jar 元数据 + 训练 JVM 指纹一致 —— 直接复用 AOT Cache
-  if [[ -f "$archive" && -f "$hash_file" && -n "$expected_meta" \
+  if [[ -s "$archive" && -f "$hash_file" && -n "$expected_meta" \
         && "$(cat "$hash_file" 2>/dev/null)" == "$expected_meta" ]]; then
-    __CDS_FLAG="-XX:AOTCache=$archive"
+    __CDS_FLAG="-XX:AOTMode=auto -XX:AOTCache=$archive"
     return 0
   fi
 
@@ -184,16 +184,22 @@ warm_cds() {
     sleep 2
     elapsed=$((elapsed + 2))
   done
-  wait "$pid" 2>/dev/null || true
+  local train_rc=0
+  wait "$pid" 2>/dev/null || train_rc=$?
 
-  if [[ -f "$archive" ]]; then
+  if [[ "$train_rc" -eq 0 && -s "$archive" ]]; then
     cds_metadata "$jar" >"$hash_file"
     echo "  ✓ ${name} AOT Cache 就绪 ($(du -h "$archive" 2>/dev/null | cut -f1))"
-    __CDS_FLAG="-XX:AOTCache=$archive"
-  else
-    rm -f "$hash_file"
-    echo "  ⚠  ${name} AOT Cache 预热未生成 .aot，跳过 → $warm_log"
+    __CDS_FLAG="-XX:AOTMode=auto -XX:AOTCache=$archive"
+    return 0
   fi
+  rm -f "$archive" "$hash_file"
+  if [[ "$train_rc" -ne 0 ]]; then
+    echo "  ⚠  ${name} AOT Cache 预热失败（exit=${train_rc}），已清理残余并降级正常启动 → $warm_log"
+  else
+    echo "  ⚠  ${name} AOT Cache 预热未生成有效 .aot，已清理残余并降级正常启动 → $warm_log"
+  fi
+  return 1
 }
 
 start_java() {
@@ -210,7 +216,7 @@ start_java() {
     echo "  忽略 ${name} 的过期 PID 文件项（pid=${existing_pid} 不属于当前运行包）" >&2
   fi
 
-  warm_cds "$name" "$jar"
+  warm_cds "$name" "$jar" || true
   log_archive_active_log_file "$ROOT" app "$name"
 
   # JDK 25：显式允许 unnamed 模块原生访问 + 启用 JEP 519 Compact Object Headers；启用 AOTCache 时自动去除 -Xshare:off

@@ -953,7 +953,7 @@ affinity: {}
 javaOpts: >-
   -XX:+UseContainerSupport
   -XX:MaxRAMPercentage=70.0
-  -XX:InitialRAMPercentage=70.0
+  -XX:InitialRAMPercentage=50.0
   -XX:MaxDirectMemorySize=512m
   -XX:NativeMemoryTracking=summary
   -XX:MaxMetaspaceSize=256m

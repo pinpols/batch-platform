@@ -1,4 +1,5 @@
-- **JDK 25 配置收口与零预览语言特性优化**（Helm、Docker、运维手册、`batch-console-api`、`batch-common`、`batch-worker/core`）：
-  - Helm `values.yaml` / `values-prod.yaml` 堆内存比例对齐调优手册为 `MaxRAMPercentage=70.0` / `InitialRAMPercentage=70.0`，清理过时 JDK 8 参数 `-Djava.security.egd=file:/dev/./urandom` 并在 `check-production-overlay-safety.py` 增补防回归校验，为 `values-local-k8s.yaml` 补齐 `-XX:+UseCompactObjectHeaders`；
-  - `deploy/docker/Dockerfile.app` 新增默认关闭的可选构建参数 `ENABLE_AOT_CACHE=false` 支持单步训练只读 `/app/app.aot`，`deploy/docker/entrypoint.sh` 自动探测并以 `-XX:AOTMode=auto -XX:AOTCache=<file>` 安全加载（参数不匹配时自动降级正常启动，不阻断容器就绪）；
+- **JDK 25 配置收口与零预览语言特性优化**（Helm、Docker 入口、本地启动脚本、运维手册、`batch-console-api`、`batch-common`、`batch-worker/core`）：
+  - Helm `values.yaml` / `values-prod.yaml` 将 `MaxRAMPercentage` 对齐调优手册为 `70.0`（`InitialRAMPercentage` 暂维持 `50.0` 待专项容器内存峰值基线验证），清理过时 JDK 8 参数 `-Djava.security.egd=file:/dev/./urandom` 并在 `check-production-overlay-safety.py` 增补防回归校验，为 `values-local-k8s.yaml` 补齐 `-XX:+UseCompactObjectHeaders`；
+  - `deploy/docker/entrypoint.sh` 支持只读自动探测外部预训练的 `/app/app.aot` 或 `/var/cache/app/app.aot` 并以 `-XX:AOTMode=auto -XX:AOTCache=<file>` 安全加载（参数不匹配时自动降级正常启动，不在镜像构建阶段引入生产凭据训练）；
+  - 修复 `scripts/local/start-all.sh` 与 `scripts/local/restart.sh` 的 AOT Cache 预热结果判定：严格校验训练进程退出码 `0` 且产物非空，失败时清理残余 `.aot` 文件并降级正常启动，避免训练失败却误报就绪；
   - `batch-console-api` 的 `RoutingHints` / `RouteToPrimaryAspect` 去除 `ThreadLocal` 并升级为 JDK 25 `ScopedValue<Boolean>`（JEP 506，补充 32 虚拟线程隔离单测）；`S3ObjectStore.deleteMany` 与 `HttpTaskExecutionClient` 批量分窗升级为 `Gatherers.windowFixed`（JEP 485），全仓保持零 `--enable-preview`、Java SDK 保持 `release=21`。

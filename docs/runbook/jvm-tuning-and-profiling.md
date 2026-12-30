@@ -18,7 +18,7 @@
 # === Container + 内存边界 ===
 -XX:+UseContainerSupport
 -XX:MaxRAMPercentage=70.0          # 留 30% 给 native(Netty / Kafka / MinIO 大头)
--XX:InitialRAMPercentage=70.0      # heap 不动态扩,防 page fault 抖动
+-XX:InitialRAMPercentage=50.0      # 默认保守 50% 控启动内存峰值；压测验证稳态容器余量后可按需提至 70%
 -XX:MaxDirectMemorySize=512m       # Netty / Kafka direct buffer 上限,不设会无界,超过 cgroup
 -XX:NativeMemoryTracking=summary   # 出 OOM 用 jcmd NMT summary 看 off-heap
 -XX:MaxMetaspaceSize=256m          # 防元空间无限增
@@ -73,7 +73,7 @@
 javaOpts: >-
   -XX:+UseContainerSupport
   -XX:MaxRAMPercentage=70.0
-  -XX:InitialRAMPercentage=70.0
+  -XX:InitialRAMPercentage=50.0
   -XX:MaxDirectMemorySize=512m
   -XX:NativeMemoryTracking=summary
   -XX:MaxMetaspaceSize=256m
@@ -128,7 +128,7 @@ workerDispatch:
 -XX:AOTMode=auto -XX:AOTCache=/var/cache/app/app.aot
 ```
 
-> 容器入口 `deploy/docker/entrypoint.sh` 会自动探测镜像内置 `/app/app.aot` 或挂载的 `/var/cache/app/app.aot`（可通过 `BATCH_AOT_CACHE_FILE` 自定义、`BATCH_AOT_CACHE_ENABLED=false` 关闭）并自动注入 `-XX:AOTMode=auto -XX:AOTCache=<file>`；`Dockerfile.app` 亦支持 `--build-arg ENABLE_AOT_CACHE=true` 在构建期生成只读 AOT 缓存（默认关闭），避免运行期写入只读根文件系统。
+> 容器入口 `deploy/docker/entrypoint.sh` 会自动探测镜像内 `/app/app.aot` 或外部挂载的 `/var/cache/app/app.aot`（可通过 `BATCH_AOT_CACHE_FILE` 自定义、`BATCH_AOT_CACHE_ENABLED=false` 关闭）并自动注入 `-XX:AOTMode=auto -XX:AOTCache=<file>`（参数不匹配时自动降级正常启动）。生产 `.aot` 必须在独立预发/训练环境完成训练并核验进程退出码 `0` 后再挂载，禁止在镜像构建阶段注入生产凭据或跳过启动校验。
 
 ---
 
