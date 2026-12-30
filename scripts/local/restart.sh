@@ -85,7 +85,7 @@ LOCAL_FAST_JVM_OPTS="${LOCAL_FAST_JVM_OPTS:--XX:TieredStopAtLevel=1 -XX:+UseSeri
 
 # JDK 25 AOT Cache（JEP 514/515，兼容旧 SKIP_CDS 环境变量名）；默认关闭，说明同 start-all.sh。
 SKIP_CDS="${SKIP_AOT:-${SKIP_CDS:-1}}"
-CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v4-jdk25-aot}"
+CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v5-jdk25-aot}"
 
 # AppCDS：同 start-all.sh，见那里的完整说明（jar SHA-256 + jar 元数据 + CDS 指纹判重）
 __CDS_FLAG=""
@@ -122,9 +122,9 @@ warm_cds() {
   local aot_jvm_opts="${LOCAL_FAST_JVM_OPTS//-Xshare:off/}"
   local expected_meta
   expected_meta="$(cds_metadata "$jar")"
-  if [[ -f "$archive" && -f "$hash_file" && -n "$expected_meta" \
+  if [[ -s "$archive" && -f "$hash_file" && -n "$expected_meta" \
         && "$(cat "$hash_file" 2>/dev/null)" == "$expected_meta" ]]; then
-    __CDS_FLAG="-XX:AOTCache=$archive"
+    __CDS_FLAG="-XX:AOTMode=auto -XX:AOTCache=$archive"
     return 0
   fi
 
@@ -155,16 +155,22 @@ warm_cds() {
     sleep 2
     elapsed=$((elapsed + 2))
   done
-  wait "$pid" 2>/dev/null || true
+  local train_rc=0
+  wait "$pid" 2>/dev/null || train_rc=$?
 
-  if [[ -f "$archive" ]]; then
+  if [[ "$train_rc" -eq 0 && -s "$archive" ]]; then
     cds_metadata "$jar" >"$hash_file"
     echo "  ✓ ${name} AOT Cache 就绪"
-    __CDS_FLAG="-XX:AOTCache=$archive"
-  else
-    rm -f "$hash_file"
-    echo "  ⚠  ${name} AOT Cache 预热未生成 .aot，跳过 → $warm_log"
+    __CDS_FLAG="-XX:AOTMode=auto -XX:AOTCache=$archive"
+    return 0
   fi
+  rm -f "$archive" "$hash_file"
+  if [[ "$train_rc" -ne 0 ]]; then
+    echo "  ⚠  ${name} AOT Cache 预热失败（exit=${train_rc}），已清理残余并降级正常启动 → $warm_log"
+  else
+    echo "  ⚠  ${name} AOT Cache 预热未生成有效 .aot，已清理残余并降级正常启动 → $warm_log"
+  fi
+  return 1
 }
 
 # ── 端口映射 ──────────────────────────────────────────────────
@@ -414,7 +420,7 @@ start_module() {
     echo "ERROR: 未找到 ${jar}，请先执行 ./scripts/local/build-apps.sh" >&2
     exit 1
   fi
-  warm_cds "$name" "$jar"
+  warm_cds "$name" "$jar" || true
   log_archive_active_log_file "$ROOT" app "$name"
   local run_fast_opts="${LOCAL_FAST_JVM_OPTS}"
   if [[ -n "${__CDS_FLAG}" ]]; then

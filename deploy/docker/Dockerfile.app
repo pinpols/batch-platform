@@ -173,5 +173,6 @@ USER batch:batch
 
 ENV JAVA_OPTS=""
 ENV JAVA_OPTS_EXTRA=""
+ENV BATCH_AOT_CACHE_ENABLED="true"
 
 ENTRYPOINT ["/app/entrypoint.sh"]

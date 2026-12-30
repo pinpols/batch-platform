@@ -952,7 +952,7 @@ affinity: {}
 
 javaOpts: >-
   -XX:+UseContainerSupport
-  -XX:MaxRAMPercentage=75.0
+  -XX:MaxRAMPercentage=70.0
   -XX:InitialRAMPercentage=50.0
   -XX:MaxDirectMemorySize=512m
   -XX:NativeMemoryTracking=summary
@@ -963,7 +963,6 @@ javaOpts: >-
   -Xlog:gc*=info,gc+age=trace,safepoint=info:file=/var/log/app/gc-%t.log:time,uptime,level,tags:filecount=10,filesize=50M
   -XX:+UseStringDeduplication
   -XX:+UseCompactObjectHeaders
-  -Djava.security.egd=file:/dev/./urandom
   -Duser.timezone=UTC
   -Dfile.encoding=UTF-8
   -Dsun.jnu.encoding=UTF-8

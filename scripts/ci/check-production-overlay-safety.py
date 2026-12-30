@@ -61,6 +61,8 @@ def validate_gc_configuration(label: str, values: dict, errors: list[str]) -> No
     common_java_opts = str(get(values, "javaOpts") or "")
     if "ZGenerational" in common_java_opts:
         errors.append(f"{label} javaOpts must not pass removed JDK 24+ option ZGenerational")
+    if "java.security.egd=" in common_java_opts:
+        errors.append(f"{label} javaOpts must not pass obsolete JDK 8 option java.security.egd")
     common_collectors = enabled_collectors(common_java_opts)
     if common_collectors:
         errors.append(

@@ -17,8 +17,8 @@ import java.lang.annotation.Target;
  *
  * <p>用法：方法上加 {@code @RouteToPrimary}（与 {@code @Transactional(readOnly = true)} 不冲突，本注解优先）。
  *
- * <p>实现上由 {@link RouteToPrimaryAspect} 切面把 {@link RoutingHints} ThreadLocal 设为 force-primary，
- * {@link ReadReplicaRoutingDataSource} 在 {@code determineCurrentLookupKey} 检测到 hint 后返回 PRIMARY。
+ * <p>实现上由 {@link RouteToPrimaryAspect} 切面在 {@link RoutingHints} {@code ScopedValue} 作用域内开启
+ * force-primary，{@link ReadReplicaRoutingDataSource} 在 {@code determineCurrentLookupKey} 检测到 hint 后返回 PRIMARY。
  *
  * <p><b>⚠ 状态(截至 1.1.0):预留能力,零生产使用。</b>注解 + 切面 + 路由数据源三件齐全,且读写分离本身是 active 的,但**全仓没有任何方法标注它**——而且
  * force-primary 这条路<b>只有本切面会去 set</b>,所以目前 实际从不触发。这意味着 console 的只读查询全走默认路由(写走主、只读走副本),没有显式强制走主的点。

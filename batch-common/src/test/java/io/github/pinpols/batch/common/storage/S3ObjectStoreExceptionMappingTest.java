@@ -11,12 +11,15 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
@@ -251,6 +254,30 @@ class S3ObjectStoreExceptionMappingTest {
                 .isInstanceOf(ObjectStoreException.class)
                 .isNotInstanceOf(ObjectStoreAccessException.class)
                 .hasMessageContaining("InternalError");
+    }
+
+    @Test
+    @DisplayName("批量删除超过单批 1000 键上限时先去重过滤空白再按固定窗口分批提交")
+    void shouldChunkDeleteManyIntoFixedWindowsAfterFilteringAndDedup() {
+        when(s3Client.deleteObjects(any(DeleteObjectsRequest.class)))
+                .thenReturn(DeleteObjectsResponse.builder().build());
+
+        List<String> keys = new ArrayList<>();
+        keys.add("");
+        keys.add("   ");
+        IntStream.range(0, 1005).mapToObj(i -> "key-" + i).forEach(keys::add);
+        keys.add("key-0");
+        keys.add("key-1004");
+
+        store.deleteMany("bucket", keys);
+
+        ArgumentCaptor<DeleteObjectsRequest> captor = ArgumentCaptor.forClass(DeleteObjectsRequest.class);
+        verify(s3Client, times(2)).deleteObjects(captor.capture());
+        List<DeleteObjectsRequest> requests = captor.getAllValues();
+        assertThat(requests.get(0).delete().objects()).hasSize(1000);
+        assertThat(requests.get(1).delete().objects()).hasSize(5);
+        assertThat(requests.get(1).delete().objects().getFirst().key()).isEqualTo("key-1000");
+        assertThat(requests.get(1).delete().objects().getLast().key()).isEqualTo("key-1004");
     }
 
     @Test
