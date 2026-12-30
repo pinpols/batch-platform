@@ -86,7 +86,40 @@ jobs:
         shell: bash
         run: |
           # 恢复用例用 mvnw -o package 从当前源码打包 Worker；实际执行 repackage 才能解析它的运行期依赖。
-          # Maven Wrapper 启动 JVM 前会清除 MVNW_REPOURL，子进程走默认发行包缓存键。
+          # Maven Wrapper 启动 JVM 前会清除 MVNW_REPOURL，子进程走默认 distributionUrl 对应的缓存键；
+          # 先复用前序步骤经 Google 镜像已下载解压的发行包，避免再次直连 repo.maven.apache.org 触发下载失败。
+          python3 - <<'PY'
+          import pathlib, shutil
+
+          props = pathlib.Path(".mvn/wrapper/maven-wrapper.properties").read_text(encoding="utf-8")
+          dist_url = ""
+          for line in props.splitlines():
+              if line.startswith("distributionUrl="):
+                  dist_url = line.split("=", 1)[1].strip()
+                  break
+          assert dist_url, "missing distributionUrl in maven-wrapper.properties"
+
+          def java_hash_hex(value: str) -> str:
+              h = 0
+              for ch in value:
+                  h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+              return format(h, "x")
+
+          dist_name = dist_url.rsplit("/", 1)[-1]
+          dist_main = dist_name.rsplit(".", 1)[0]
+          if dist_main.endswith("-bin"):
+              dist_main = dist_main[:-4]
+          dists_root = pathlib.Path.home() / ".m2" / "wrapper" / "dists" / dist_main
+          target_dir = dists_root / java_hash_hex(dist_url)
+          if not target_dir.is_dir():
+              existing = sorted(
+                  p for p in dists_root.iterdir()
+                  if p.is_dir() and (p / "bin" / "mvn").is_file()
+              ) if dists_root.is_dir() else []
+              assert existing, f"no pre-downloaded Maven distribution found under {dists_root}"
+              shutil.copytree(existing[0], target_dir)
+              print(f"seeded default Maven wrapper cache: {existing[0].name} -> {target_dir.name}")
+          PY
           env -u MVNW_REPOURL bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -B -ntp -DskipTests package \
             -pl batch-worker/import,batch-worker/export,batch-worker/process,batch-worker/dispatch,batch-worker/atomic -am
 
