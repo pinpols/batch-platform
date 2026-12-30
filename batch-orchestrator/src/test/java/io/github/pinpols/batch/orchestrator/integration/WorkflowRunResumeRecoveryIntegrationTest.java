@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -19,6 +20,8 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import io.github.pinpols.batch.common.dto.LaunchRequest;
@@ -41,6 +44,24 @@ import io.github.pinpols.batch.orchestrator.integration.support.LaunchIntegratio
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 
+/**
+ * Workflow Run 恢复闭环集成测试。
+ *
+ * <p>本类对 {@code WorkflowNodeDispatchService} 与 {@code WorkflowRunMapper} 使用 {@code @MockitoSpyBean}；
+ * 调长后台轮询间隔并在测试前停掉上下文中的全部 {@code @Scheduled} 任务，避免后台调度线程并发调用 spy
+ * 触发 Mockito 打桩竞态（{@code UnfinishedStubbingException}）。
+ */
+@TestPropertySource(
+        properties = {
+            "batch.workflow.launch-wait.poll-interval-millis=3600000",
+            "batch.job-dependency-wait.reconcile-interval-millis=3600000",
+            "batch.trigger.launch.reconcile.poll-interval-millis=3600000",
+            "batch.trigger.launch.created-recovery.poll-interval-millis=3600000",
+            "batch.trigger.launch-recovery.poll-interval-millis=3600000",
+            "batch.metrics.job-dependency-wait.poll-interval-millis=3600000",
+            "batch.batch-day.waiting-release-scan-interval-millis=3600000",
+            "batch.startup-self-check.enabled=false"
+        })
 @SpringBootTest(classes = BatchOrchestratorApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @DisplayName("Workflow Run 恢复闭环")
 class WorkflowRunResumeRecoveryIntegrationTest extends AbstractIntegrationTest {
@@ -86,6 +107,13 @@ class WorkflowRunResumeRecoveryIntegrationTest extends AbstractIntegrationTest {
         this.taskOutcomeService = taskOutcomeService;
         this.secretPayloadProtector = secretPayloadProtector;
         this.externalEventExpectationService = externalEventExpectationService;
+    }
+
+    @BeforeAll
+    static void stopBackgroundSchedulers(
+            @Autowired ScheduledAnnotationBeanPostProcessor scheduledAnnotationBeanPostProcessor) {
+        // 取消本测试上下文中所有后台 @Scheduled 任务，避免其并发调用 @MockitoSpyBean 触发打桩竞态。
+        scheduledAnnotationBeanPostProcessor.destroy();
     }
 
     @Test
