@@ -12,7 +12,7 @@ CASES = [
     *[('python-contract', f'sdk-test-python-{version}-reports', case)
       for version in ('3.12', '3.14') for case in ('python-contract', 'python-constants')],
     *[('typescript-contract', f'sdk-test-typescript-{version}-reports', 'typescript-contract')
-      for version in ('22', '24')],
+      for version in ('22', '24', '26')],
     *[('go-contract', f'sdk-test-go-{version}-reports', 'go-contract')
       for version in ('1.26.x', '1.27.x')],
     *[('rust-contract', 'sdk-test-rust-reports', case)

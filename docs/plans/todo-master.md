@@ -14,6 +14,7 @@
 ## 一、近期专项（待修复、联合验收、校准与演练）
 
 - [ ] P2 · BE-JDK-1230-01 · [Java 25 LTS 平台升级方案](jdk25-upgrade-plan-2026-12-30.md) 已完成本地 JDK 25 升级、工具链兼容修复、SDK release 21 双版本验证及高价值技术改造（见 [验证记录](../verifications/jdk25-upgrade-verification-2026-12-30.md)），待建 PR 实跑远端 CI/E2E 与隔离环境三轮性能/灰度回退演练。
+- [ ] P2 · BE-NODE-1230-01 · [Node 26 LTS 工具链与 TypeScript SDK 升级方案](node26-upgrade-plan-2026-12-30.md) 候选分支已完成 BE1/BE2（SDK 与示例 engines 扩展为 `^22 || ^24 || ^26`、CI 三线矩阵与聚合、根 `.node-version`/`.nvmrc` 与配对前端统一至 Node 26.15.1、CI 工具安装固定根版本、运行时守卫与回归测试），本机 Node 22/24/26 干净安装/构建/测试/示例检查通过；⏳ 待双仓 PR 连续合入、远端 CI/E2E 与回滚演练（BE3）。
 - [ ] P3 · GOV-SKILL-1230-01 · Agent Skills 体系精简与分层收口（2026-12-30 评审）：① 引入并沉淀三类核心判断力锚点——`design-principles`（多租户隔离、状态机一致性、幂等性、架构边界与取舍原则）、`project-goals`（吞吐、资源占用、成功率、RPO/RTO 与验收门槛）、`empirical-research`（先取证再断言、JDK 25 升级验证/压测/架构选型/回归实证）；② 保留高风险领域硬红线（调度状态机、DB 迁移、双仓契约、发布/PR 边界）并将可静态化规则持续下沉到 `pre-commit` / CI 代码门禁；③ 对本机已安装的 70+ 全局 Skills 做瘦身盘点——保留 Superpowers（去重评估）、Context7、安全审计与按需数据库/工具桥接类，精简重复通用编程类，逐步淘汰过度约束模型步骤的微管理类 Skill。
 
 ### 后端全系统深度审查（2026-12-29）

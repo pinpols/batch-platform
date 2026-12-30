@@ -15,6 +15,7 @@ BACKEND_FILES = (
     "sdk/typescript/package.json",
     "sdk/typescript/package-lock.json",
     "examples/self-hosted-sdk/sample-tenant-worker-typescript/package.json",
+    "examples/self-hosted-sdk/sample-tenant-worker-typescript/package-lock.json",
     ".node-version",
     ".nvmrc",
     "sdk/go/go.mod",
@@ -23,6 +24,8 @@ BACKEND_FILES = (
     "sdk/python/uv.lock",
     ".github/workflows/sdk-contract-parity.yml",
     ".github/workflows/sdk-orchestrator-e2e.yml",
+    ".github/workflows/sdk-release-validation.yml",
+    ".github/workflows/pr-gate.yml",
     "sdk/rust/Cargo.toml",
     "docs/architecture/runtime-compatibility-contract.md",
     "rust-toolchain.toml",
@@ -43,7 +46,7 @@ class SdkRuntimeAlignmentTest(unittest.TestCase):
             shutil.copyfile(ROOT / name, destination)
         self.node_version = (self.backend / ".node-version").read_text(encoding="utf-8").strip()
         (self.frontend / "package.json").write_text(
-            json.dumps({"engines": {"node": "^24"}}), encoding="utf-8"
+            json.dumps({"engines": {"node": "^26"}}), encoding="utf-8"
         )
         (self.frontend / ".npmrc").write_text("engine-strict=true\n", encoding="utf-8")
         for name in (".node-version", ".nvmrc"):
@@ -67,7 +70,7 @@ class SdkRuntimeAlignmentTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_rejects_node_release_mismatch_even_with_platform(self):
-        mismatch = "24.0.1" if self.node_version == "24.0.0" else "24.0.0"
+        mismatch = "26.0.1" if self.node_version != "26.0.1" else "26.0.2"
         result = self.run_checker(
             f"FROM --platform=$BUILDPLATFORM node:{mismatch}-alpine3.24@sha256:{'a' * 64} AS build"
         )
@@ -79,12 +82,83 @@ class SdkRuntimeAlignmentTest(unittest.TestCase):
             f"custom-node:{self.node_version}-alpine3.24@sha256:{'a' * 64}",
             f"node:{self.node_version}-alpine3.24",
             f"node:{self.node_version}-alpine3.24@sha256:{'a' * 63}",
+            f"node:24.21.0-alpine3.24@sha256:{'a' * 64}",
             f"node:22.0.0-alpine3.24@sha256:{'a' * 64}",
         ):
             with self.subTest(image=image):
                 result = self.run_checker(f"FROM --platform=$BUILDPLATFORM {image} AS build")
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("frontend Docker build image must pin Node 24 tag and digest", result.stderr)
+                self.assertIn("frontend Docker build image must pin Node 26 tag and digest", result.stderr)
+
+    def test_rejects_old_node_baseline_on_both_repositories(self):
+        old = "24.21.0"
+        for name in (".node-version", ".nvmrc"):
+            (self.backend / name).write_text(old + "\n", encoding="utf-8")
+            (self.frontend / name).write_text(old + "\n", encoding="utf-8")
+        (self.frontend / "package.json").write_text(
+            json.dumps({"engines": {"node": "^24"}}), encoding="utf-8"
+        )
+        result = self.run_checker(f"FROM node:{old}-alpine3.24@sha256:{'a' * 64} AS build")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("repository .node-version must pin an exact Node 26 release", result.stderr)
+        self.assertIn("frontend engines.node must require Node 26", result.stderr)
+        self.assertIn("frontend .node-version must pin an exact Node 26 release", result.stderr)
+        self.assertIn("frontend Docker build image must pin Node 26 tag and digest", result.stderr)
+
+    def test_rejects_frontend_patch_drift_even_when_formats_match(self):
+        frontend_version = "26.0.1" if self.node_version != "26.0.1" else "26.0.2"
+        for name in (".node-version", ".nvmrc"):
+            (self.frontend / name).write_text(frontend_version + "\n", encoding="utf-8")
+        result = self.run_checker(
+            f"FROM node:{frontend_version}-alpine3.24@sha256:{'a' * 64} AS build"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("frontend and backend Node execution baselines must match", result.stderr)
+
+    def test_rejects_missing_node26_support_in_sdk_and_sample(self):
+        for path in (
+            self.backend / "sdk/typescript/package.json",
+            self.backend / "examples/self-hosted-sdk/sample-tenant-worker-typescript/package.json",
+        ):
+            document = json.loads(path.read_text(encoding="utf-8"))
+            document["engines"]["node"] = "^22 || ^24"
+            path.write_text(json.dumps(document), encoding="utf-8")
+        for path in (
+            self.backend / "sdk/typescript/package-lock.json",
+            self.backend
+            / "examples/self-hosted-sdk/sample-tenant-worker-typescript/package-lock.json",
+        ):
+            document = json.loads(path.read_text(encoding="utf-8"))
+            document["packages"][""]["engines"]["node"] = "^22 || ^24"
+            path.write_text(json.dumps(document), encoding="utf-8")
+        result = self.run_checker(
+            f"FROM node:{self.node_version}-alpine3.24@sha256:{'a' * 64} AS build"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("TypeScript SDK engines.node must support Node 22, 24 and 26 only", result.stderr)
+        self.assertIn(
+            "TypeScript SDK lockfile root engines.node must match package.json", result.stderr
+        )
+        self.assertIn(
+            "TypeScript self-hosted sample engines.node must match the SDK Node 22/24/26 support matrix",
+            result.stderr,
+        )
+        self.assertIn(
+            "TypeScript self-hosted sample lockfile root engines.node must match package.json",
+            result.stderr,
+        )
+
+    def test_rejects_ci_matrix_or_aggregation_matrix_drift(self):
+        workflow = self.backend / ".github/workflows/sdk-contract-parity.yml"
+        workflow.write_text(
+            workflow.read_text(encoding="utf-8").replace("['22', '24', '26']", "['22', '24']"),
+            encoding="utf-8",
+        )
+        result = self.run_checker(
+            f"FROM node:{self.node_version}-alpine3.24@sha256:{'a' * 64} AS build"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("SDK contract CI must test Node 22, 24 and 26", result.stderr)
 
 
 if __name__ == "__main__":

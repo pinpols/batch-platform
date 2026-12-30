@@ -12,14 +12,14 @@
 | 后端框架 | Spring Boot 4.2.0 | 根 `pom.xml` | 依赖版本由 BOM 和集中属性管理 |
 | 测试框架 | JUnit Jupiter 6.1.3 | 根 `pom.xml`（Boot 4.2 管理） | JUnit 6 默认方法顺序与 JUnit 5 不同，测试不得依赖执行顺序 |
 | Maven | Maven Wrapper / Maven 3.x | `.mvn`、CI | 本地优先使用 `./mvnw`，避免宿主机 Maven 漂移 |
-| 仓库 Node.js 工具 | Node 24.x | `.node-version`、`.nvmrc`、CI | 两个本地版本选择入口必须一致；TypeScript SDK 的兼容矩阵单独覆盖 Node 22 和 24 |
-| 前端 Node.js | Node 24.x | `../batch-console/package.json`、`.nvmrc`、`.node-version`、Dockerfile、配对仓库 CI | `engines.node` 为 `^24`；本地、CI 和完整固定版本 Docker 镜像统一使用 Node 24 |
+| 仓库 Node.js 工具 | Node 26.15.1 | `.node-version`、`.nvmrc`、CI | 两个本地版本选择入口必须一致；TypeScript SDK 的兼容矩阵单独覆盖 Node 22、24 和 26。Node 22 按官方周期在 2027-04-30 前单独评审退场与租户通知 |
+| 前端 Node.js | Node 26.15.1 | `../batch-console/package.json`、`.nvmrc`、`.node-version`、Dockerfile、配对仓库 CI | `engines.node` 为 `^26`；本地、CI 和完整固定版本 Docker 镜像统一使用 Node 26.15.1，Docker 镜像固定不可变摘要 |
 | 前端包管理 | npm lockfile | `../batch-console/package-lock.json` | CI 使用 `npm ci`，禁止混用 yarn/pnpm lockfile |
 | Python SDK | Python 3.12+ | `sdk/python/pyproject.toml`、`uv.lock`、CI | CI 覆盖最低版本 3.12 和当前稳定版 3.14；async-only |
 | Go SDK | Go 1.26+ | `sdk/go/go.mod`、CI | CI 覆盖 1.26 和 1.27；core 与 Kafka nested module 分离 |
 | Rust SDK 核心 | Rust 1.85+ | `sdk/rust/Cargo.toml` | edition 2021；默认 feature、零运行时依赖 |
 | Rust SDK HTTP/Kafka 适配器 | Rust 1.88+ | 锁定依赖树、CI stable | `http`/`kafka` 为可选 feature；真链路使用此档 |
-| TypeScript SDK | Node 22.x 和 24.x | `sdk/typescript/package.json`、CI | `engines.node` 为 `^22 || ^24`；CI 覆盖最低和当前 LTS 线 |
+| TypeScript SDK | Node 22.x、24.x 和 26.x | `sdk/typescript/package.json`、`package-lock.json`、CI | `engines.node` 为 `^22 || ^24 || ^26`；CI 覆盖最低兼容线 22、上一线 24 和当前线 26；发布包冒烟仍保留 Node 22 |
 | PostgreSQL | 本地/Compose 17；发布兼容下限需按 migration gate 证明 | `.env.example`、Compose、发布 runbook | 新能力以 PG 17 验证；不能把“理论兼容下限”当作当前实测基线 |
 | Kafka | Compose 4.1.2；生产按兼容矩阵 | `.env.example`、Compose | 生产需确认 KRaft、topic replication 和客户端兼容性 |
 | Valkey/Redis | Compose 8.1；Redis 协议兼容 | `.env.example`、Compose | quota、ShedLock、缓存和 Pub/Sub 依赖实际命令兼容性 |
@@ -43,19 +43,19 @@
 - Testcontainers IT/E2E 明确依赖 Docker；无 Docker 时按测试类配置跳过或立即给出明确错误。
 - Sim 全链路和故障注入是 Docker-only，不伪装为纯宿主机测试。
 - 运维和压测脚本不得静默跳过 SQL；无 `psql` 时使用 Python fallback 或明确失败。
-- 前端 CI 在 Node 24 执行 `npm ci`、typecheck、lint、unit、build、bundle size、依赖审计与文档构建。E2E 依赖后端可访问和 Playwright 浏览器，不由该独立仓库 workflow 执行。
+- 前端 CI 在 Node 26.15.1 执行 `npm ci`、typecheck、lint、unit、build、bundle size、依赖审计与文档构建。E2E 依赖后端可访问和 Playwright 浏览器，不由该独立仓库 workflow 执行。
 
 ## 构建、运行、部署与 CI
 
 | 阶段 | 后端 | 前端 | 同构结论 |
 |---|---|---|---|
-| 本地构建 | `./mvnw` + JDK 25（SDK 兼容校验用 JDK 21） | Node 24 + `npm ci` | 前端仅维护 Node 24 构建基线 |
-| Docker 构建 | Maven 3.9.16 + Temurin 25 | Node 24 + 完整 `npm run build` | 与本地基线对齐 |
+| 本地构建 | `./mvnw` + JDK 25（SDK 兼容校验用 JDK 21） | Node 26.15.1 + `npm ci` | 前端仅维护 Node 26.15.1 构建基线 |
+| Docker 构建 | Maven 3.9.16 + Temurin 25 | Node 26.15.1 + 完整 `npm run build` | 与本地基线对齐，固定镜像 tag 与 digest |
 | 单元验证 | Maven Surefire | Vitest | 构建与测试分开，均由 CI 执行 |
-| IT/E2E | JDK 25 + Testcontainers/Docker | Node 24 + Playwright | 依赖真实基础设施，不能改成无依赖假运行 |
+| IT/E2E | JDK 25 + Testcontainers/Docker | Node 26.15.1 + Playwright | 依赖真实基础设施，不能改成无依赖假运行 |
 | 应用运行 | Temurin 25 JRE | nginx Alpine 静态服务 | 运行镜像不携带构建工具或开发依赖 |
 | Compose 部署 | PG/Kafka/Valkey/MinIO 使用 `.env` tag | 前端通过 `BACKEND_UPSTREAM_HOST` 连接后端 | 容器服务名与宿主机地址严格分开 |
-| CI | setup-build-env 固定 Java 25，SDK 工作流固定 Java 21，Docker/Testcontainers 镜像与 `.env` 对齐 | TypeScript SDK CI 覆盖 Node 22/24；前端仅使用 Node 24，锁文件用 `npm ci` | SDK 兼容矩阵与前端产品构建基线分别治理 |
+| CI | setup-build-env 固定 Java 25，SDK 工作流固定 Java 21，Docker/Testcontainers 镜像与 `.env` 对齐 | TypeScript SDK CI 覆盖 Node 22/24/26；前端仅使用 Node 26，锁文件用 `npm ci` | SDK 兼容矩阵与前端产品构建基线分别治理 |
 
 “同构”在本项目中指版本、镜像和地址契约一致，不要求 Docker 构建重复执行完整 IT。镜像构建跳过 IT 是时间和环境职责边界；IT/E2E 由 CI 在 Docker 环境中执行，不能据此宣称镜像构建本身完成了全量验证。
 
