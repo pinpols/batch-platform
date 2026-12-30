@@ -9,7 +9,7 @@
 | 组件 | 基线/范围 | 约束来源 | 说明 |
 |---|---|---|---|
 | 后端 JDK | Java 25 | 根 `pom.xml`、Docker、CI | 平台服务端 `maven.compiler.release=25`；`sdk/java/{core,spring,testkit}` 独立锁定 `release=21` 保持下游 JDK 21+ 兼容 |
-| 后端框架 | Spring Boot 4.2.0 | 根 `pom.xml` | 依赖版本由 BOM 和集中属性管理 |
+| 后端框架 | Spring Boot 4.2.1 | 根 `pom.xml` | 依赖版本由 BOM 和集中属性管理 |
 | 测试框架 | JUnit Jupiter 6.1.3 | 根 `pom.xml`（Boot 4.2 管理） | JUnit 6 默认方法顺序与 JUnit 5 不同，测试不得依赖执行顺序 |
 | Maven | Maven Wrapper / Maven 3.x | `.mvn`、CI | 本地优先使用 `./mvnw`，避免宿主机 Maven 漂移 |
 | 仓库 Node.js 工具 | Node 26.15.1 | `.node-version`、`.nvmrc`、CI | 两个本地版本选择入口必须一致；TypeScript SDK 的兼容矩阵单独覆盖 Node 22、24 和 26。Node 22 按官方周期在 2027-04-30 前单独评审退场与租户通知 |
@@ -50,7 +50,7 @@
 | 阶段 | 后端 | 前端 | 同构结论 |
 |---|---|---|---|
 | 本地构建 | `./mvnw` + JDK 25（SDK 兼容校验用 JDK 21） | Node 26.15.1 + `npm ci` | 前端仅维护 Node 26.15.1 构建基线 |
-| Docker 构建 | Maven 3.9.16 + Temurin 25 | Node 26.15.1 + 完整 `npm run build` | 与本地基线对齐，固定镜像 tag 与 digest |
+| Docker 构建 | Maven 3.10.0 + Temurin 25 | Node 26.15.1 + 完整 `npm run build` | 与本地基线对齐，固定镜像 tag 与 digest |
 | 单元验证 | Maven Surefire | Vitest | 构建与测试分开，均由 CI 执行 |
 | IT/E2E | JDK 25 + Testcontainers/Docker | Node 26.15.1 + Playwright | 依赖真实基础设施，不能改成无依赖假运行 |
 | 应用运行 | Temurin 25 JRE | nginx Alpine 静态服务 | 运行镜像不携带构建工具或开发依赖 |

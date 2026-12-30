@@ -234,7 +234,6 @@ jobs:
         run: bash scripts/ci/run-gate.sh --group governance PR_JAVA_GUARD_BOUNDARIES "四个边界的治理守卫" -- python3 scripts/ci/check-guard-boundaries.py
 
       - name: Resolve paired frontend revision
-        if: needs.changes.outputs.api == 'true'
         id: frontend-contract
         shell: bash
         env:
@@ -242,8 +241,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: bash scripts/ci/resolve-paired-frontend.sh
 
-      - name: Checkout paired frontend for API drift
-        if: needs.changes.outputs.api == 'true'
+      - name: Checkout paired frontend
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: pinpols/batch-console
@@ -759,7 +757,7 @@ jobs:
 
       - name: SDK and frontend runtime alignment
         shell: bash
-        run: bash scripts/ci/run-gate.sh PR_SDK_RUNTIME_ALIGNMENT "SDK 与前端运行时版本对齐" -- python3 scripts/ci/check-sdk-runtime-alignment.py
+        run: bash scripts/ci/run-gate.sh PR_SDK_RUNTIME_ALIGNMENT "SDK 与前端运行时版本对齐" -- python3 scripts/ci/check-sdk-runtime-alignment.py --frontend-root "$GITHUB_WORKSPACE/batch-console-frontend" --require-frontend
 
       - name: SDK configuration and environment parity
         if: needs.changes.outputs.sdk == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
