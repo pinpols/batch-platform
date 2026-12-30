@@ -385,6 +385,16 @@ class ImportRecordGovernanceServiceTest {
     }
 
     @Test
+    @DisplayName("收尾传入空上下文时直接返回，不触发空指针或副作用")
+    void shouldSkipFinalize_whenContextIsNull() {
+        service = buildService(props(true, "ABSOLUTE", 5, 0.0, "", "CONTINUE", "BOTH"));
+
+        service.finalizeErrorOutput(null);
+
+        verifyNoInteractions(fileAudits, errorOutputStorage, runtimeRepository);
+    }
+
+    @Test
     @DisplayName("没有坏记录时收尾直接返回,不写错误文件也不追加审计")
     void shouldSkipFinalize_whenNoBadRecords() {
         service = buildService(props(true, "ABSOLUTE", 5, 0.0, "", "CONTINUE", "BOTH"));

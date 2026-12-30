@@ -20,7 +20,7 @@
   <description>第三方 BatchTaskExecutor 插件示范:SFTP 文件推送任务</description>
 
   <properties>
-    <maven.compiler.release>21</maven.compiler.release>
+    <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <batch-common.version>1.0.0</batch-common.version>
   </properties>

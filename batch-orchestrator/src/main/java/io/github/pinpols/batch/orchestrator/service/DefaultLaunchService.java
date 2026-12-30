@@ -537,10 +537,12 @@ public class DefaultLaunchService implements LaunchService {
         TriggerRequestEntity triggerRequest = loaded.triggerRequest();
         WorkflowNodeRunEntity nodeRun = workflowMappers.workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(
                 triggerRequest.getParentWorkflowRunId(), triggerRequest.getParentNodeCode());
-        Preconditions.require(
-                nodeRun != null && nodeRun.getId() != null,
-                ResultCode.STATE_CONFLICT,
-                "error.workflow.parent_node_launch_invalid");
+        if (nodeRun == null || nodeRun.getId() == null) {
+            throw BizException.of(
+                    ResultCode.STATE_CONFLICT,
+                    ResultCode.STATE_CONFLICT.detailKey(),
+                    "error.workflow.parent_node_launch_invalid");
+        }
         int linked = jobInstance.getBizDate() != null
                 ? workflowMappers.workflowNodeRunMapper.attachJobInstanceWithBizDate(
                         triggerRequest.getTenantId(), nodeRun.getId(), jobInstance.getId(), jobInstance.getBizDate())

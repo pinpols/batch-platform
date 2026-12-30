@@ -71,7 +71,8 @@ jobs:
   # =========================================================================
   # Job 2: live full run。仅 workflow_dispatch mode=live 触发。
   # 起 PG/Valkey → 跑 flyway → 起 console-api → 跑真实数据验证。
-  # **non-blocking via continue-on-error**:不挂 PR 状态。
+  # 隔离 runner 自起 PG/Valkey/console-api，执行模式为 enforce（保留真实失败退出码）；
+  # 本 workflow 仍独立于 pr-gate / full-ci-gate，不阻塞普通 PR 合并。
   # 注意:cursor 翻页项需要 seed 数据,空库会 SKIP(脚本设计如此)。
   # =========================================================================
   strict-verify-live:
@@ -192,11 +193,10 @@ jobs:
           tail -100 /tmp/console-api.log >&2 || true
           exit 1
 
-      - name: Run strict-verify (live, non-blocking)
-        # soft-gate-id: STRICT_VERIFY_LIVE
-        # 报告模式保留真实退出码和统一状态行，但不影响 workflow 结论。
+      - name: Run strict-verify (live)
+        # 阻断模式：隔离 runner 自起栈已稳定，返回真实退出码以反映验证结论。
         shell: bash
-        run: bash scripts/ci/run-gate.sh --group acceptance --mode report STRICT_VERIFY_LIVE "在线 strict 验证" -- env CI=1 bash scripts/local/strict-verify.sh
+        run: bash scripts/ci/run-gate.sh --group acceptance --mode enforce STRICT_VERIFY_LIVE "在线 strict 验证" -- env CI=1 bash scripts/local/strict-verify.sh
 
       - name: Dump console-api log on failure
         if: always()

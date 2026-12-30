@@ -20,6 +20,7 @@
 ### P0-1 Kafka 多 broker + RF≥3
 - **现状**:dev compose 默认单 broker、RF=1(单机 dev 默认,不变)。**配置已就位**——多 broker / RF=3 / min.insync=2 的可部署配置全部落地,不再"靠 ops 凭空建":
   - **prod(K8s)**:`deploy/ha/20-kafka-strimzi.yaml`(Strimzi `KafkaNodePool` replicas=3 + `Kafka` CR `default.replication.factor=3` / `min.insync.replicas=2` / offsets/txn 内部 topic RF=3 / `auto.create.topics.enable=false`)。
+  - **版本策略（2026-12-30 核定）**:本地 Compose / Testcontainers 基线已升至 Apache Kafka `4.4.0`，但 `scripts/ha/install-operators.sh` 当前默认锁定 `STRIMZI_VER=0.45.0`（上游 `kafka-versions.yaml` 仅支持 Kafka `3.8.0–3.9.0`）。`deploy/ha/20-kafka-strimzi.yaml` 保持 `kafka.strimzi.io/v1beta2` + `4.1.0`（需 Strimzi `0.48–1.0.x`）；若在 K8s 升级到 Kafka `4.4.0`（`metadataVersion: 4.4-IV2`），须同步将 Operator 升至 Strimzi `1.4.0+` 并将 CR 迁移为 `apiVersion: kafka.strimzi.io/v1`（移除 `strimzi.io/node-pools` / `strimzi.io/kraft` 注解并配置 `kraftMetadata: shared`）。
   - **本地演练**:`docker-compose.kafka-ha.yml`(可选 override,3 broker + RF=3 + min.insync=2,**默认不启用**,单 broker dev 不受影响)。
   - **topic 创建**:`scripts/data/init-kafka-topics.sh` / `init-tenant-topics.sh` 的 RF 与 min.insync.replicas 均**可配**(`KAFKA_TOPIC_REPLICATION_FACTOR` 默认 1 / `KAFKA_TOPIC_MIN_INSYNC_REPLICAS` 默认空;prod 设 3 / 2,建 topic 时随 `--config min.insync.replicas=2` 一并落地)。
   - **helm**:`helm/values-prod.yaml` `kafka.broker.{replicas=3,replicationFactor=3,minInsyncReplicas=2}` 声明期望拓扑(chart 不自建 broker,值须与 Strimzi CR 一致)。
@@ -31,6 +32,7 @@
 
 ### P0-2 PG / Citus coordinator 自动 failover
 - **现状**:流复制 standby 在(primary/replica),但 **failover 是手动 promote**(`playbooks/pg-primary-failover.md`),无 Patroni/etcd。
+- **版本策略（2026-12-30 核定）**:本地 Compose / Testcontainers 基线已升至 PostgreSQL `19.0`，但 Zalando `postgres-operator` 尚未发布 PG 19 支持（`scripts/ha/install-operators.sh` 默认 `PG_OP_VER=1.12.2` 的 CRD enum 仅支持 `11..16`；`1.14.0–1.15.1` 支持 `13..17`；上游最新 `v2.0.3` 上限仍为 `18`）。因此 `deploy/ha/10-postgres-zalando.yaml` 保持 `version: "17"`（应用前须覆盖 `PG_OP_VER=1.15.1` 或评估 `v2.0.3` 的 pooler `scram-sha-256` 变更），待上游 Operator / Spilo 正式支持 PG 19 后再同步演进。
 - **① 运维件**:Patroni + etcd(或 CloudNativePG);VIP/Service 名指向当前 leader,**app 连 VIP/Service/DNS endpoint，不连固定 IP**。具体地址放在站点私有 values；仓库 `values-prod.yaml` 不再假定数据库 Service 名。上 Citus 时 coordinator 同样要 HA(Citus 13 支持 coordinator 主备),worker 各自也要副本。
 - **② 应用侧**:✅ **已做**——url 走 svc 名非硬编码 IP;Hikari **keepalive=30s**(本次补:`HikariPgSessionSupport`,failover 后主动探活剔除指向旧主的死连接)+ `connection-timeout=5s`;状态机强一致(读写分离仅 console-api)。托管 PG 的只读副本不出现在 `pg_stat_replication` 时，设 `batch.console.replica.quarantine-on-no-streaming-replicas=false`，避免把“不可观测”误判为副本断流，见 [读写分离](read-replica.md#52-lag-aware-quarantine2026-05-新增)。
 - **验证**:Patroni 触发 switchover,观察应用日志——切换窗口内允许少量重试 WARN,**不应** Connection reset 雪崩;keepalive 探活在 ~30s 内剔除旧连接。

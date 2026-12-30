@@ -30,7 +30,7 @@
     <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
     <assertj.version>3.27.7</assertj.version>
     <!-- 独立示例不继承根 POM，单独锁定 Kafka LZ4 传递依赖的修复版本。 -->
-    <lz4-java.version>1.11.4</lz4-java.version>
+    <lz4-java.version>1.17.1</lz4-java.version>
     <!-- 独立 reactor 无法继承根 POM，版本需与根 reactor <revision> 对齐。 -->
     <batch-sdk.version>1.0.0</batch-sdk.version>
   </properties>

@@ -281,10 +281,11 @@ else
   log "  共触发 $TRIGGER_COUNT 个 (jobCode,bizDate) 对,轮询终态…"
 
   # 轮询根请求对应的 Workflow JOB 节点;不按 JobCode 猜测是哪次回放。
+  # 至少执行一轮状态查询再判断 deadline，避免秒级边界切换导致 WAIT_TIMEOUT_SEC=1 时零轮询误超时。
   TERMINAL_RE="SUCCESS|FAILED|PARTIAL_FAILED|CANCELLED|TERMINATED|SUCCESS_DRY_RUN|FAILED_DRY_RUN"
   pending="$TRIGGER_COUNT"
   deadline=$(( $(date +%s) + WAIT_TIMEOUT_SEC ))
-  while (( $(date +%s) < deadline )); do
+  while true; do
     pending=0
     for pair in "${TRIGGERED_INSTANCES[@]:-}"; do
       [[ -z "$pair" ]] && continue
@@ -300,6 +301,9 @@ else
     done
     if (( pending == 0 )); then
       log "  ✓ 全部进终态"
+      break
+    fi
+    if (( $(date +%s) >= deadline )); then
       break
     fi
     log "  …还在跑 $pending 个,sleep ${WAIT_INTERVAL_SEC}s"

@@ -426,4 +426,58 @@ class ChildJobLaunchSupportTest {
                 .isEqualTo(ResultCode.STATE_CONFLICT.detailKey());
         verify(workflowNodeRunMapper, never()).attachJobInstance(anyString(), any(), any());
     }
+
+    @Test
+    @DisplayName("子作业实例回查缺失时抛出状态冲突异常")
+    void shouldRejectWhenChildInstanceCannotBeReloaded() {
+        when(triggerRequestMapper.insert(any(TriggerRequestEntity.class))).thenReturn(1);
+        when(workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(900L, "N1"))
+                .thenReturn(null);
+        when(workflowNodeRunMapper.insertIfAbsent(any(WorkflowNodeRunEntity.class)))
+                .thenAnswer(invocation -> {
+                    ((WorkflowNodeRunEntity) invocation.getArgument(0)).setId(901L);
+                    return 1;
+                });
+        LaunchService launchService = mock(LaunchService.class);
+        when(launchServiceProvider.getObject()).thenReturn(launchService);
+        when(launchService.launch(any(LaunchRequest.class)))
+                .thenReturn(new LaunchResponse("child-missing", "trace-missing"));
+        when(jobInstanceMapper.selectByInstanceNoAndBizDate(TENANT, "child-missing", LocalDate.of(2026, 10, 14)))
+                .thenReturn(null);
+
+        assertThatThrownBy(() -> newSupport().dispatchJobNode(run(), resolution(), jobNode(), "{}", "trace-missing"))
+                .isInstanceOf(BizException.class)
+                .extracting("messageKey")
+                .isEqualTo(ResultCode.STATE_CONFLICT.detailKey());
+    }
+
+    @Test
+    @DisplayName("节点运行记录缺失时拒绝绑定子作业实例")
+    void shouldRejectWhenBoundNodeRunIsMissing() {
+        when(triggerRequestMapper.insert(any(TriggerRequestEntity.class))).thenReturn(1);
+        when(workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(900L, "N1"))
+                .thenReturn(null);
+        when(workflowNodeRunMapper.insertIfAbsent(any(WorkflowNodeRunEntity.class)))
+                .thenAnswer(invocation -> {
+                    ((WorkflowNodeRunEntity) invocation.getArgument(0)).setId(901L);
+                    return 1;
+                });
+        LaunchService launchService = mock(LaunchService.class);
+        when(launchServiceProvider.getObject()).thenReturn(launchService);
+        when(launchService.launch(any(LaunchRequest.class)))
+                .thenReturn(new LaunchResponse("child-missing-node", "trace-missing-node"));
+        JobInstanceEntity child = new JobInstanceEntity();
+        child.setId(13L);
+        child.setTenantId(TENANT);
+        when(jobInstanceMapper.selectByInstanceNoAndBizDate(TENANT, "child-missing-node", LocalDate.of(2026, 10, 14)))
+                .thenReturn(child);
+        when(workflowNodeRunMapper.selectByTenantAndId(TENANT, 901L)).thenReturn(null);
+
+        assertThatThrownBy(
+                        () -> newSupport().dispatchJobNode(run(), resolution(), jobNode(), "{}", "trace-missing-node"))
+                .isInstanceOf(BizException.class)
+                .extracting("messageKey")
+                .isEqualTo(ResultCode.STATE_CONFLICT.detailKey());
+        verify(workflowNodeRunMapper, never()).attachJobInstance(anyString(), any(), any());
+    }
 }

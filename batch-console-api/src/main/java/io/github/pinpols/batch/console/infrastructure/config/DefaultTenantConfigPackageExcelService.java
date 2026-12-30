@@ -360,7 +360,10 @@ public class DefaultTenantConfigPackageExcelService implements TenantConfigPacka
     @Override
     public TenantConfigPackageExcelUploadResponse upload(MultipartFile file, String requestTenantId)
             throws IOException {
-        Preconditions.require(file != null && !file.isEmpty(), "file is required");
+        if (file == null || file.isEmpty()) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT, ResultCode.INVALID_ARGUMENT.detailKey(), "file is required");
+        }
         UploadFileGuard.requireExcel(file);
         String tenantId = tenantGuard.resolveTenant(requestTenantId);
         String fileName = fileNameOrDefault(file.getOriginalFilename());

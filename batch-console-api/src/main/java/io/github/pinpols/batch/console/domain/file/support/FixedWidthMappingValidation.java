@@ -35,9 +35,12 @@ public final class FixedWidthMappingValidation {
                         || (mappings.isObject() && mappings.isEmpty()))) { // empty-check: allow - Jackson 对象节点判空
             return;
         }
-        Preconditions.require(
-                mappings != null && mappings.isArray() && !mappings.isEmpty(), // empty-check: allow - Jackson 数组节点判空
-                "FIXED_WIDTH field mappings must be a non-empty array");
+        if (mappings == null || !mappings.isArray() || mappings.isEmpty()) { // empty-check: allow - Jackson 数组节点判空
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "FIXED_WIDTH field mappings must be a non-empty array");
+        }
         for (JsonNode entry : mappings) {
             JsonNode target = entry.path("target");
             JsonNode start = entry.path("start");
