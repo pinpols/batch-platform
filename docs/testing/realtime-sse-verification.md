@@ -12,7 +12,7 @@
 
 - `batch-console-api`
 - `batch-postgres`
-- `batch-redis`
+- `batch-valkey`
 
 如果 `console-api` 是旧容器，先重建或重启它，确保包含最新的 `ops-summary` / tenant 解析修复。
 
@@ -40,7 +40,7 @@ event:ready
 再往 Redis 频道发布一条带 `summaryRefresh=true` 的消息：
 
 ```bash
-docker exec batch-redis redis-cli PUBLISH 'batch:console:realtime' '{
+docker exec batch-valkey valkey-cli PUBLISH 'batch:console:realtime' '{
   "originInstanceId":"external-test",
   "tenantId":"default-tenant",
   "stream":"ops-summary",
@@ -95,7 +95,7 @@ event:heartbeat
 - 如果订阅一开始就出现 `reset-required`，通常说明你还在跑旧容器或旧代码。
 - 如果 Redis 发布后没有看到 `ops-summary-updated`，先检查：
   - `batch-console-api` 日志里是否有 `console realtime redis pubsub consumer started`
-  - `batch-redis` 是否可达
+  - `batch-valkey` 是否可达
   - `batch-postgres` 是否健康
 
 ## 参考实现

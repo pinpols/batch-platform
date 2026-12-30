@@ -208,8 +208,7 @@ fi
 echo ""
 echo "── 基础服务镜像（4 个 .env 对比） ─────"
 
-# 注:缓存服务运行 Valkey 镜像,但保留 REDIS_IMAGE_TAG 兼容旧 env / 脚本命名。
-TAGS=(POSTGRES_IMAGE_TAG KAFKA_IMAGE_TAG KAFKA_UI_IMAGE_TAG OSS_IMAGE_REPOSITORY OSS_IMAGE_TAG OSS_CLI_IMAGE_REPOSITORY OSS_CLI_IMAGE_TAG REDIS_IMAGE_TAG VALKEY_IMAGE_TAG \
+TAGS=(POSTGRES_IMAGE_TAG KAFKA_IMAGE_TAG KAFKA_UI_IMAGE_TAG OSS_IMAGE_REPOSITORY OSS_IMAGE_TAG OSS_CLI_IMAGE_REPOSITORY OSS_CLI_IMAGE_TAG VALKEY_IMAGE_TAG \
       SFTP_IMAGE_TAG MOCKSERVER_IMAGE_TAG PROMETHEUS_IMAGE_TAG ALERTMANAGER_IMAGE_TAG JAEGER_IMAGE_TAG TEMPO_IMAGE_TAG \
       LOKI_IMAGE_TAG OTEL_COLLECTOR_IMAGE_TAG GRAFANA_IMAGE_TAG REDIS_EXPORTER_IMAGE_TAG POSTGRES_EXPORTER_IMAGE_TAG \
       KAFKA_EXPORTER_IMAGE_TAG NODE_EXPORTER_IMAGE_TAG CADVISOR_IMAGE_TAG)
@@ -292,7 +291,6 @@ done
 # 这些运行入口使用字面镜像或 Compose fallback，不能由 Testcontainers 守卫覆盖。
 POSTGRES_TAG="$(env_value POSTGRES_IMAGE_TAG "$ROOT/.env.example")"
 VALKEY_TAG="$(env_value VALKEY_IMAGE_TAG "$ROOT/.env.example")"
-REDIS_COMPAT_TAG="$(env_value REDIS_IMAGE_TAG "$ROOT/.env.example")"
 OSS_REPOSITORY="$(env_value OSS_IMAGE_REPOSITORY "$ROOT/.env.example")"
 OSS_TAG="$(env_value OSS_IMAGE_TAG "$ROOT/.env.example")"
 OSS_CLI_REPOSITORY="$(env_value OSS_CLI_IMAGE_REPOSITORY "$ROOT/.env.example")"
@@ -312,12 +310,21 @@ check_image_reference() {
 
 echo ""
 echo "── 运行入口镜像版本守护 ─────"
-if [[ "$REDIS_COMPAT_TAG" != "$VALKEY_TAG" ]]; then
-  echo "  ✗ REDIS_IMAGE_TAG=${REDIS_COMPAT_TAG} 与 VALKEY_IMAGE_TAG=${VALKEY_TAG} 不一致" >&2
-  FAIL=1
-else
-  echo "  ✓ Redis 兼容别名与 Valkey 镜像版本一致"
-fi
+# 核对每个副本，避免仅首个镜像匹配时漏报其他副本的版本漂移。
+check_valkey_images() {
+  local file="$1" expected="$2" count="$3"
+  if ! awk -v expected="$expected" -v count="$count" '
+    $1 == "image:" && $2 ~ /^valkey\/valkey:/ { seen++; if ($2 != expected) drift = 1 }
+    END { exit (seen != count || drift) }
+  ' "$ROOT/$file"; then
+    echo "  ✗ $file 应有 $count 个 $expected 镜像引用" >&2
+    FAIL=1
+  else
+    echo "  ✓ $file Valkey 镜像已对齐"
+  fi
+}
+check_valkey_images docker-compose.redis-sentinel-ha.yml 'valkey/valkey:${VALKEY_IMAGE_TAG:-'"$VALKEY_TAG"'}' 3
+check_valkey_images deploy/ha/30-redis-failover.yaml "valkey/valkey:$VALKEY_TAG" 2
 check_image_reference ".github/actions/setup-build-env/action.yml" "postgres:${POSTGRES_TAG}" "CI 预拉取"
 check_image_reference ".github/actions/setup-build-env/action.yml" "valkey/valkey:${VALKEY_TAG}" "CI 预拉取"
 check_image_reference ".github/actions/setup-build-env/action.yml" "${OSS_REPOSITORY}:${OSS_TAG}" "CI 预拉取"
@@ -333,10 +340,12 @@ check_image_reference "scripts/sim/compose.yml" 'mockserver/mockserver:${MOCKSER
 check_image_reference "deploy/docker/compose/test.yml" 'jmcombs/sftp:${SFTP_IMAGE_TAG:-'"${SFTP_TAG}"'}' "Test SFTP"
 check_image_reference "deploy/docker/compose/test.yml" 'mockserver/mockserver:${MOCKSERVER_IMAGE_TAG:-'"${MOCKSERVER_TAG}"'}' "Test MockServer"
 check_image_reference "docs/runbook/base-services-deployment.md" '${OSS_IMAGE_REPOSITORY}:${OSS_IMAGE_TAG}' "部署手册"
-check_image_reference "deploy/ha/30-redis-failover.yaml" "valkey/valkey:${VALKEY_TAG}" "HA manifest"
 check_image_reference "docs/runbook/base-services-deployment.md" 'valkey/valkey:${VALKEY_IMAGE_TAG}' "部署手册"
 while IFS=: read -r container_variable container_name compose_file; do
   [[ -n "$container_variable" ]] || continue
+  if [[ "$container_variable" == VALKEY_CONTAINER ]]; then
+    container_name="\${REDIS_CONTAINER:-$container_name}"
+  fi
   if ! grep -Fq -- "container_name: \${${container_variable}:-${container_name}}" "$ROOT/$compose_file"; then
     echo "  ✗ Compose 容器名默认值漂移: ${container_variable}=${container_name}" >&2
     FAIL=1
@@ -352,7 +361,7 @@ KAFKA_INIT_CONTAINER:batch-kafka-init:docker-compose.yml
 KAFKA_UI_CONTAINER:batch-kafka-ui:docker-compose.yml
 OSS_CONTAINER:${BATCH_DEFAULT_OSS_CONTAINER}:docker-compose.yml
 OSS_INIT_CONTAINER:${BATCH_DEFAULT_OSS_INIT_CONTAINER}:docker-compose.yml
-REDIS_CONTAINER:${BATCH_DEFAULT_REDIS_CONTAINER}:docker-compose.yml
+VALKEY_CONTAINER:$BATCH_DEFAULT_VALKEY_CONTAINER:docker-compose.yml
 OPS_TOOLBOX_CONTAINER:batch-ops-toolbox:docker-compose.yml
 SFTP_CONTAINER:batch-sim-sftp:scripts/sim/compose.yml
 MOCKSERVER_CONTAINER:batch-sim-mockserver:scripts/sim/compose.yml

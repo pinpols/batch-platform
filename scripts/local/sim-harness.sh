@@ -56,7 +56,7 @@ CONSOLE="${CONSOLE_BASE:-http://localhost:${CONSOLE_API_PORT}}"
 SIM_JAVA_OPTS="${SIM_JAVA_OPTS:--Xmx384m -XX:MaxMetaspaceSize=256m}"
 KAFKA_CONTAINER="${KAFKA_CONTAINER:-$BATCH_DEFAULT_KAFKA_CONTAINER}"
 OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
-REDIS_CONTAINER="${REDIS_CONTAINER:-$BATCH_DEFAULT_REDIS_CONTAINER}"
+VALKEY_CONTAINER="$(batch_valkey_container)"
 BIZ_SHARD_1_CONTAINER="${BIZ_SHARD_1_CONTAINER:-batch-postgres-biz-shard-1}"
 SFTP_CONTAINER="${SFTP_CONTAINER:-batch-sim-sftp}"
 FIXTURE_DIR="${FIXTURE_DIR:-test-data/tenant-config-packages}"
@@ -224,7 +224,7 @@ preflight() {
 
   echo "== preflight:基础设施 =="
   local svc
-  for svc in "$PG" "$KAFKA_CONTAINER" "$OSS_CONTAINER" "$REDIS_CONTAINER"; do
+  for svc in "$PG" "$KAFKA_CONTAINER" "$OSS_CONTAINER" "$VALKEY_CONTAINER"; do
     local st
     st=$(docker inspect -f '{{.State.Health.Status}}' "$svc" 2>/dev/null || echo missing)
     [[ "$st" == healthy ]] && ok "$svc healthy" || fail "$svc 状态=$st(需 docker compose up infra)"

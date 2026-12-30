@@ -392,7 +392,7 @@ services:
     logging: *container-logging
     image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
-    container_name: ${REDIS_CONTAINER:-batch-valkey}
+    container_name: ${VALKEY_CONTAINER:-${REDIS_CONTAINER:-batch-valkey}}
     restart: unless-stopped
     # 数据上限保留 25% 给复制/AOF fork、连接缓冲和 allocator 碎片。
     # noeviction 保护 ShedLock/quota 等正确性键；写满后显式失败并由应用熔断，而非静默淘汰。

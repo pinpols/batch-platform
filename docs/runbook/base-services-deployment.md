@@ -17,6 +17,10 @@
 
 另有 2 个 init 容器：`batch-kafka-init` 建 topic、`batch-oss-init` 建 bucket 与下发 lifecycle。
 
+**Valkey 配置**（静态，重建容器后生效）：镜像版本统一使用 `VALKEY_IMAGE_TAG`。升级旧环境文件时将版本迁入此键，移除重复的 `REDIS_IMAGE_TAG`。容器名依次取 `VALKEY_CONTAINER`、旧键 `REDIS_CONTAINER`、默认值 `batch-valkey`。应用保留 `BATCH_REDIS_HOST` 和 `spring.data.redis`，Compose 内通过服务名 `valkey` 连接。
+
+**HA 迁移**：新建环境使用 `redis` 命名空间的 `RedisFailover/batch-valkey`，Sentinel 服务为 `rfs-batch-valkey:26379`，启用鉴权时使用 `batch-valkey-auth`。已有 `batch-redis` 集群直接套用新资源名会创建另一套实例，不会迁移 PVC。先保留旧资源及连接配置，完成数据迁移、验证锁和配额状态后再切换客户端。回退前停止写入并核对切换后的数据差异。
+
 > **2026-12-30 基础设施升级（PostgreSQL 19.0 / Kafka 4.4.0 / Valkey 9.2.2）**：默认 Compose 使用新数据卷 `postgres-primary-data-v19`、`postgres-replica-data-v19`、`postgres-biz-shard-1-data-v19`、`kafka-data-v44`、`valkey-data-v92`（以及 HA 叠层的版本化卷），首次启动按新卷初始化；旧卷保留用于回退，禁止在确认前执行 `docker compose down -v` 或删除旧卷。MinIO 镜像、初始化与卷保持原状。
 
 > 生产或共享环境的 topic 必须显式预建并设置 `replication-factor` 与 `min.insync.replicas`；
@@ -247,7 +251,7 @@ BATCH_REDIS_PORT=6379
 BATCH_PLATFORM_DB_URL=jdbc:postgresql://batch-pg-cluster-rw.batch-system.svc:5432/batch_platform
 BATCH_KAFKA_BOOTSTRAP_SERVERS=batch-kafka-bootstrap.kafka-system.svc:9092
 BATCH_S3_ENDPOINT=http://minio.storage-system.svc:9000
-BATCH_REDIS_HOST=batch-redis.cache-system.svc
+BATCH_REDIS_HOST=batch-valkey.cache-system.svc
 BATCH_REDIS_PORT=6379
 ```
 

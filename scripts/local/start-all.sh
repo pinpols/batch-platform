@@ -61,7 +61,7 @@ KAFKA_INIT_CONTAINER="${KAFKA_INIT_CONTAINER:-batch-kafka-init}"
 KAFKA_UI_CONTAINER="${KAFKA_UI_CONTAINER:-batch-kafka-ui}"
 OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
 OSS_INIT_CONTAINER="${OSS_INIT_CONTAINER:-${MINIO_INIT_CONTAINER:-$BATCH_DEFAULT_OSS_INIT_CONTAINER}}"
-REDIS_CONTAINER="${REDIS_CONTAINER:-$BATCH_DEFAULT_REDIS_CONTAINER}"
+VALKEY_CONTAINER="$(batch_valkey_container)"
 
 # 本地 dev 启动加速 JVM 参数（8 个应用模块并发起 Spring Boot fat jar 慢的主因是类扫描+JIT）：
 #   TieredStopAtLevel=1  只做 C1 编译，跳过 C2（启动 -30~50%，稳态吞吐 -20~30%，local 无所谓）
@@ -383,7 +383,7 @@ docker compose --project-name "$COMPOSE_PROJECT_NAME" --env-file "$COMPOSE_ENV_F
 echo "==> 并发等待基础服务就绪（postgres / oss / valkey / kafka-topics / kafka-ui$([[ "${BATCH_CONSOLE_READ_REPLICA_ENABLED:-true}" == "true" ]] && echo ' / postgres-replica')）..."
 wait_postgres & _pid_pg=$!
 wait_container_healthy "$OSS_CONTAINER" "OSS" & _pid_oss=$!
-wait_container_healthy "$REDIS_CONTAINER" "Valkey" & _pid_redis=$!
+wait_container_healthy "$VALKEY_CONTAINER" "Valkey" & _pid_redis=$!
 wait_kafka_topics_ready & _pid_kafka=$!
 wait_container_running "$KAFKA_UI_CONTAINER" "Kafka UI" & _pid_kafka_ui=$!
 _pid_replica=

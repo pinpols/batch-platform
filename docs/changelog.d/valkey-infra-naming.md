@@ -1,0 +1,1 @@
+- **Valkey 基础设施命名**：统一镜像版本变量 `VALKEY_IMAGE_TAG` 和容器名变量 `VALKEY_CONTAINER`，兼容旧容器变量 `REDIS_CONTAINER`。HA 模板资源名调整为 `batch-valkey`，已有 RedisFailover 部署需按基础服务部署手册迁移，不能直接当作原地升级。

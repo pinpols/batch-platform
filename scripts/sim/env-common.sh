@@ -163,7 +163,7 @@ sim_validate_infrastructure_targets() {
   source "$SIM_ROOT/scripts/lib/destructive-ops.sh"
   local container
   for container in "$PG_CONTAINER" "${KAFKA_CONTAINER:-$BATCH_DEFAULT_KAFKA_CONTAINER}" \
-      "${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}" "${REDIS_CONTAINER:-$BATCH_DEFAULT_REDIS_CONTAINER}"; do
+      "${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}" "$(batch_valkey_container)"; do
     batch_require_compose_container "$container" || return 1
   done
 

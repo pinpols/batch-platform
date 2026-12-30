@@ -1,12 +1,12 @@
-# 阶段 2 · Redis HA(spotahome redis-operator,Sentinel 模式)= P1-1。
-# 1 master + 2 replica + 3 sentinel;app 连 Sentinel(rfs-batch-redis svc:26379)。
+# 阶段 2 · Valkey HA(spotahome redis-operator,Sentinel 模式)= P1-1。
+# 1 master + 2 replica + 3 sentinel;app 连 Sentinel(rfs-batch-valkey svc:26379)。
 # 前置:已装 redis-operator。应用侧 cache fail-open + ShedLock 可回退 PG 已在仓。
 #
 # 占位符:STORAGE_CLASS / 镜像版本 / 资源 / 密码 secret。
 apiVersion: databases.spotahome.com/v1
 kind: RedisFailover
 metadata:
-  name: batch-redis
+  name: batch-valkey
   namespace: redis
 spec:
   redis:
@@ -53,4 +53,4 @@ spec:
             topologyKey: kubernetes.io/hostname
   # 鉴权:密码经 Secret(redis-operator 读取);生产必配,prod profile 弱口令会被本仓校验拦
   # auth:
-  #   secretPath: batch-redis-auth
+  #   secretPath: batch-valkey-auth

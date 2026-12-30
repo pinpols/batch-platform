@@ -1098,7 +1098,7 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 | [check-trivy-ignore-expiry.py](check-trivy-ignore-expiry.py) | Trivy 忽略项有效期。 |
 | [check-utf8-encoding.py](check-utf8-encoding.py) | 仓库文本 UTF-8 编码。 |
 | [flyway_sql_diff.py](flyway_sql_diff.py) | 比较 Flyway 迁移有效 SQL，识别纯注释 / COMMENT ON 元数据改动，供迁移安全与 Flyway 校验复用。 |
-| [check-version-alignment.sh](check-version-alignment.sh) | 应用与基础设施版本对齐。 |
+| [check-version-alignment.sh](check-version-alignment.sh) | 应用与基础设施版本对齐，Valkey 镜像版本统一取自 `VALKEY_IMAGE_TAG`。 |
 | [collect-flaky.py](collect-flaky.py) | 汇总 Surefire 与 Failsafe 报告中的不稳定测试。 |
 | [collect-flaky.sh](collect-flaky.sh) | surefire/failsafe flaky 汇总薄封装。 |
 | [compare-sbom.py](compare-sbom.py) | 比较两份 CycloneDX SBOM 的依赖语义，忽略跨环境的不稳定展示字段。 |

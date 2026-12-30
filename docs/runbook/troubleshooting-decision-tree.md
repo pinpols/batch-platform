@@ -282,7 +282,7 @@ kubectl scale 扩容后，新 Pod 没分到活。
 
 ```bash
 # 1. 看 Redis 成员注册
-redis-cli -h batch-redis -p 6379 ZRANGE batch:orchestrator:members 0 -1 WITHSCORES
+docker exec batch-valkey valkey-cli ZRANGE batch:orchestrator:members 0 -1 WITHSCORES
 # 预期：活跃 Pod 数 = StatefulSet replicas
 
 # 2. 看某 Pod 当前分到的 shard
