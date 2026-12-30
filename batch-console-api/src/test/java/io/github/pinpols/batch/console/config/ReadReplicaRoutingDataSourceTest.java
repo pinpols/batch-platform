@@ -59,8 +59,6 @@ class ReadReplicaRoutingDataSourceTest {
     @AfterEach
     void tearDown() {
         TransactionSynchronizationManager.clear();
-        // RoutingHints ThreadLocal cleanup
-        RoutingHints.restore(null);
     }
 
     private ReadReplicaRoutingDataSource buildDs(int threshold, long quarantineMs) {
@@ -118,13 +116,8 @@ class ReadReplicaRoutingDataSourceTest {
     void shouldRouteToPrimary_whenForcePrimaryHintIsSet() throws SQLException {
         ReadReplicaRoutingDataSource ds = buildDs(3, 30_000);
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
-        Boolean prev = RoutingHints.enterForcePrimary();
-        try {
-            Connection actual = ds.getConnection();
-            assertThat(actual).isSameAs(primaryConn);
-        } finally {
-            RoutingHints.restore(prev);
-        }
+        Connection actual = RoutingHints.callForcePrimary(ds::getConnection);
+        assertThat(actual).isSameAs(primaryConn);
         verify(replica, never()).getConnection();
     }
 

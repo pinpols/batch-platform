@@ -34,7 +34,6 @@
 # === JIT / String / 对象头优化 ===
 -XX:+UseStringDeduplication        # G1 配 80%+ Spring app String 重复,省 5-15% heap
 -XX:+UseCompactObjectHeaders       # JDK 25 JEP 519 正式特性:对象头 12-16B → 8B,省 10-20% heap（兼容 G1/ZGC,可单点移除回退）
--Djava.security.egd=file:/dev/./urandom
 
 # === 时区 / 编码硬约束(对齐 docs/agent-baseline.md)===
 -Duser.timezone=UTC
@@ -84,7 +83,6 @@ javaOpts: >-
   -Xlog:gc*=info,gc+age=trace,safepoint=info:file=/var/log/app/gc-%t.log:time,uptime,level,tags:filecount=10,filesize=50M
   -XX:+UseStringDeduplication
   -XX:+UseCompactObjectHeaders
-  -Djava.security.egd=file:/dev/./urandom
   -Duser.timezone=UTC -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8
   -XX:StartFlightRecording=name=continuous,settings=profile,maxsize=256m,maxage=10m,dumponexit=true,filename=/var/log/app/jfr-exit.jfr
   --enable-native-access=ALL-UNNAMED
@@ -116,7 +114,7 @@ workerDispatch:
 - 已在 Helm 公共 `javaOpts` 与 Compose 默认参数启用 `-XX:+UseCompactObjectHeaders`；JDK 25 已转正无需实验开关，可与 G1GC / ZGC 组合使用，出现异常时移除该单参即可回退。
 
 **Scoped Values（JEP 506）**：
-- `RlsTenantContextHolder.runWithTenant(...)` 已升级为不可变 `ScopedValue` 词法作用域绑定（保留 `set`/`clear` 兼容层供既有测试使用），消除遗漏清理导致的租户上下文泄漏，并为未来虚拟线程扩展铺平路径。
+- `RlsTenantContextHolder.runWithTenant(...)` 与 `batch-console-api` 的 `RoutingHints` / `RouteToPrimaryAspect` 均已升级为不可变 `ScopedValue` 词法作用域绑定，消除遗漏清理导致的上下文泄漏，并为 Console API 虚拟线程灰度铺平路径。
 
 **Virtual threads(Project Loom + JEP 491)**：
 - JDK 24/25（JEP 491）已消除 `synchronized` 对虚拟线程的载体线程 pinning；Console API 已提供 `BATCH_CONSOLE_VIRTUAL_THREADS_ENABLED` 实验开关，默认仍保持关闭，待 A/B 压测证明 p95/p99、Hikari 等待和 SSE 稳定性均不退化后按环境灰度开启。
@@ -126,11 +124,11 @@ workerDispatch:
 ```bash
 # JDK 25 单步训练生成 AOT Cache（本地 start-all.sh / restart.sh 传 SKIP_AOT=0 启用）
 -XX:AOTCacheOutput=/var/cache/app/app.aot
-# 后续启动直接加载
--XX:AOTCache=/var/cache/app/app.aot
+# 后续启动安全加载（AOTMode=auto 在 GC/对象头等参数变化时自动降级，不阻断启动）
+-XX:AOTMode=auto -XX:AOTCache=/var/cache/app/app.aot
 ```
 
-> 生产容器按需在镜像构建或独立训练阶段生成 `.aot` 并在运行期挂载 `-XX:AOTCache`，不默认开启训练写入以免影响只读根文件系统。
+> 容器入口 `deploy/docker/entrypoint.sh` 会自动探测镜像内置 `/app/app.aot` 或挂载的 `/var/cache/app/app.aot`（可通过 `BATCH_AOT_CACHE_FILE` 自定义、`BATCH_AOT_CACHE_ENABLED=false` 关闭）并自动注入 `-XX:AOTMode=auto -XX:AOTCache=<file>`；`Dockerfile.app` 亦支持 `--build-arg ENABLE_AOT_CACHE=true` 在构建期生成只读 AOT 缓存（默认关闭），避免运行期写入只读根文件系统。
 
 ---
 

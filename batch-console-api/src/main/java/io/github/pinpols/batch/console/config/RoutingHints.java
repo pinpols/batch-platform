@@ -1,56 +1,34 @@
 package io.github.pinpols.batch.console.config;
 
 /**
- * 读写分离 ThreadLocal 路由提示。两类用途：
+ * 读写分离作用域路由提示（基于 JDK 25 {@link ScopedValue}，JEP 506）。
  *
  * <ul>
- *   <li><b>force-primary 旁路</b>：read-after-write 等强一致场景用 {@link #forcePrimary(Runnable)} 或 {@link
- *       io.github.pinpols.batch.console.config.RouteToPrimary @RouteToPrimary} 注解，强制本调用走主库 而绕过
- *       readOnly 默认路由
- *   <li><b>fail-open 已降级</b>：{@link ReadReplicaRoutingDataSource} 把从库 quarantine 状态写入此
- *       ThreadLocal，让外层 metric/日志能识别"本次实际走了主库降级"
+ *   <li><b>force-primary 旁路</b>：read-after-write 等强一致场景用 {@link #forcePrimary(Runnable)}、{@link
+ *       #callForcePrimary(ScopedValue.CallableOp)} 或 {@link RouteToPrimary @RouteToPrimary}
+ *       注解，强制当前词法作用域走主库而绕过 readOnly 默认路由
+ *   <li><b>零泄漏与虚拟线程友好</b>：使用不可变 {@link ScopedValue} 替代 {@code ThreadLocal}，作用域退出或抛出异常时自动解除绑定，
+ *       天然适配嵌套调用与虚拟线程（不向无结构异步子线程隐式传播）
  * </ul>
- *
- * <p>设计为简单 ThreadLocal（非 InheritableThreadLocal）：跨线程异步任务通常自带独立事务边界， 继承父线程 hint 反而引入误路由风险。
  */
 public final class RoutingHints {
 
-    private static final ThreadLocal<Boolean> FORCE_PRIMARY = new ThreadLocal<>();
+    private static final ScopedValue<Boolean> FORCE_PRIMARY = ScopedValue.newInstance();
 
     private RoutingHints() {}
 
-    /** 当前线程是否声明强制走主库（{@code true}）。 */
+    /** 当前执行作用域是否声明强制走主库（{@code true}）。 */
     public static boolean isForcePrimary() {
-        return Boolean.TRUE.equals(FORCE_PRIMARY.get());
+        return Boolean.TRUE.equals(FORCE_PRIMARY.orElse(Boolean.FALSE));
     }
 
-    /** 在指定 Runnable 内强制走主库；finally 清理 ThreadLocal。 */
+    /** 在指定 {@link Runnable} 的词法作用域内强制走主库，退出作用域时自动还原。 */
     public static void forcePrimary(Runnable runnable) {
-        Boolean prev = FORCE_PRIMARY.get();
-        FORCE_PRIMARY.set(Boolean.TRUE);
-        try {
-            runnable.run();
-        } finally {
-            if (prev == null) {
-                FORCE_PRIMARY.remove();
-            } else {
-                FORCE_PRIMARY.set(prev);
-            }
-        }
+        ScopedValue.where(FORCE_PRIMARY, Boolean.TRUE).run(runnable);
     }
 
-    /** AOP 切面用：set + remember 上一次值，配合 {@link #restore(Boolean)} 在 finally 还原。 */
-    static Boolean enterForcePrimary() {
-        Boolean prev = FORCE_PRIMARY.get();
-        FORCE_PRIMARY.set(Boolean.TRUE);
-        return prev;
-    }
-
-    static void restore(Boolean prev) {
-        if (prev == null) {
-            FORCE_PRIMARY.remove();
-        } else {
-            FORCE_PRIMARY.set(prev);
-        }
+    /** 在指定可抛异常动作的词法作用域内强制走主库并返回结果，供 AOP 切面及受检异常调用方使用。 */
+    public static <T, X extends Throwable> T callForcePrimary(ScopedValue.CallableOp<T, X> action) throws X {
+        return ScopedValue.where(FORCE_PRIMARY, Boolean.TRUE).call(action);
     }
 }

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.stream.Gatherers;
 
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
@@ -133,11 +134,9 @@ public class HttpTaskExecutionClient implements TaskExecutionClient, Orchestrato
             return List.of();
         }
         List<TaskClaimResult> out = new ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i += claimBatchMaxItems) {
-            int end = Math.min(i + claimBatchMaxItems, items.size());
-            List<TaskClaimItem> chunk = items.subList(i, end);
-            out.addAll(claimBatchChunkHttpOrFallback(chunk));
-        }
+        items.stream()
+                .gather(Gatherers.windowFixed(claimBatchMaxItems))
+                .forEach(chunk -> out.addAll(claimBatchChunkHttpOrFallback(chunk)));
         return out;
     }
 
@@ -329,11 +328,9 @@ public class HttpTaskExecutionClient implements TaskExecutionClient, Orchestrato
                 ordinaryItems.add(item);
             }
         }
-        for (int i = 0; i < ordinaryItems.size(); i += renewBatchMaxItems) {
-            int end = Math.min(i + renewBatchMaxItems, ordinaryItems.size());
-            List<TaskLeaseRenewItem> chunk = ordinaryItems.subList(i, end);
-            out.putAll(renewBatchChunkHttpOrFallback(chunk));
-        }
+        ordinaryItems.stream()
+                .gather(Gatherers.windowFixed(renewBatchMaxItems))
+                .forEach(chunk -> out.putAll(renewBatchChunkHttpOrFallback(chunk)));
         return out;
     }
 

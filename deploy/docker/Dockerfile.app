@@ -124,6 +124,10 @@ FROM eclipse-temurin:25-jre-jammy@sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c8
 
 ARG MODULE
 ARG BUILD_REVISION=unknown
+# 可选构建期 JDK 25 AOT Cache 训练（JEP 514/515）：默认关闭以保持 CI 镜像构建快速且无外部环境依赖；
+# 传 --build-arg ENABLE_AOT_CACHE=true 时会在镜像内生成 /app/app.aot，由 entrypoint.sh 自动以 AOTMode=auto 加载。
+ARG ENABLE_AOT_CACHE=false
+ARG AOT_TRAINING_OPTS="-XX:+UseCompactObjectHeaders -XX:MaxRAMPercentage=70.0"
 
 # 容量基线必须能证明运行镜像对应哪一版源码。不要沿用基础镜像的 version 标签
 # 代替应用版本；revision 由标准构建入口或 CI 注入。
@@ -169,9 +173,20 @@ RUN app_jar="$(find /app/application -maxdepth 1 -type f -name '*-exec.jar' -pri
     && chown -R batch:batch /var/log/app /var/cache/app /logs /app/logs \
     && chmod 0750 /var/log/app /var/cache/app /logs /app/logs
 
+# 可选构建期 AOT 训练（仅 ENABLE_AOT_CACHE=true 时执行；产物落于镜像只读层 /app/app.aot，不被 /var/cache/app 挂载遮挡）。
+RUN if [ "${ENABLE_AOT_CACHE}" = "true" ]; then \
+      java ${AOT_TRAINING_OPTS} -XX:AOTCacheOutput=/app/app.aot \
+        -Dspring.context.exit=onRefresh \
+        -Dspring.main.lazy-initialization=false \
+        -jar /app/app.jar \
+      && chown batch:batch /app/app.aot \
+      && chmod 0444 /app/app.aot; \
+    fi
+
 USER batch:batch
 
 ENV JAVA_OPTS=""
 ENV JAVA_OPTS_EXTRA=""
+ENV BATCH_AOT_CACHE_ENABLED="true"
 
 ENTRYPOINT ["/app/entrypoint.sh"]

@@ -47,6 +47,13 @@ class CheckProductionOverlaySafetyTest(unittest.TestCase):
         MOD.validate_gc_configuration("prod", values2, errors2)
         self.assertTrue(any("ZGenerational" in err for err in errors2), errors2)
 
+    def test_rejects_obsolete_security_egd_option(self) -> None:
+        values = self._base_values()
+        values["javaOpts"] += " -Djava.security.egd=file:/dev/./urandom"
+        errors: list[str] = []
+        MOD.validate_gc_configuration("prod", values, errors)
+        self.assertTrue(any("java.security.egd" in err for err in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()
