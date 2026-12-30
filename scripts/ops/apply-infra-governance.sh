@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# 用途：基础设施治理 profile 应用入口。默认只预览；可选择下发 Kafka topic 与 MinIO lifecycle。
+# 用途：基础设施治理 profile 应用入口。默认只预览；可选择下发 Kafka topic 与 OSS lifecycle。
 # 用法：在仓库根目录执行 bash scripts/ops/apply-infra-governance.sh；参数与前置环境见下方说明及所属 README。
-# 基础设施治理 profile 应用入口。默认只预览；可选择下发 Kafka topic 与 MinIO lifecycle。
+# 基础设施治理 profile 应用入口。默认只预览；可选择下发 Kafka topic 与 OSS lifecycle。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PROFILE="local"
 PROFILE_FILE=""
 APPLY_KAFKA=false
-APPLY_MINIO=false
+APPLY_OSS=false
 
 usage() {
   cat <<'EOF'
-Usage: bash scripts/ops/apply-infra-governance.sh [--profile local|test|benchmark|prod | --profile-file path] [--apply-kafka-topics] [--apply-minio-lifecycle]
+Usage: bash scripts/ops/apply-infra-governance.sh [--profile local|test|benchmark|prod | --profile-file path] [--apply-kafka-topics] [--apply-oss-lifecycle]
 
 默认只打印 profile 摘要，不修改任何外部系统。
 内置 profile 位于 config/ops-governance/；外部环境可传 --profile-file 使用自己的 env 基线。
@@ -36,8 +36,8 @@ while [[ $# -gt 0 ]]; do
       APPLY_KAFKA=true
       shift
       ;;
-    --apply-minio-lifecycle)
-      APPLY_MINIO=true
+    --apply-oss-lifecycle|--apply-minio-lifecycle)
+      APPLY_OSS=true
       shift
       ;;
     --help|-h)
@@ -95,9 +95,9 @@ Valkey/Redis:
   policy=${VALKEY_MAXMEMORY_POLICY:-}
   appendonly=${VALKEY_APPENDONLY:-}
 
-MinIO:
-  lifecycle_environment=${MINIO_LIFECYCLE_ENVIRONMENT:-}
-  apply_on_init=${MINIO_LIFECYCLE_APPLY_ON_INIT:-}
+OSS:
+  lifecycle_environment=${OSS_LIFECYCLE_ENVIRONMENT:-${MINIO_LIFECYCLE_ENVIRONMENT:-}}
+  apply_on_init=${OSS_LIFECYCLE_APPLY_ON_INIT:-${MINIO_LIFECYCLE_APPLY_ON_INIT:-}}
 
 File channels:
   governed_types=${BATCH_DISPATCH_CHANNEL_TYPES_GOVERNED:-}
@@ -136,12 +136,12 @@ else
   echo "Kafka topic governance not applied. Add --apply-kafka-topics to update topic configs."
 fi
 
-if [[ "$APPLY_MINIO" == "true" ]]; then
+if [[ "$APPLY_OSS" == "true" ]]; then
   echo
-  echo "Applying MinIO lifecycle governance..."
-  "$ROOT/scripts/minio/apply-lifecycle.sh" --environment "$PROFILE" --apply
+  echo "Applying OSS lifecycle governance..."
+  "$ROOT/scripts/oss/apply-lifecycle.sh" --environment "$PROFILE" --apply
 else
-  echo "MinIO lifecycle governance not applied. Add --apply-minio-lifecycle to import lifecycle rules."
+  echo "OSS lifecycle governance not applied. Add --apply-oss-lifecycle to import lifecycle rules."
 fi
 
 echo "PostgreSQL and Valkey profile values are restart-required runtime configuration."

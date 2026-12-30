@@ -159,14 +159,14 @@ bash scripts/ops/inspect-runtime-governance.sh --profile-file /etc/batch/prod-go
 bash scripts/ops/apply-infra-governance.sh \
   --profile-file /etc/batch/prod-governance.env \
   --apply-kafka-topics \
-  --apply-minio-lifecycle
+  --apply-oss-lifecycle
 ```
 
 PostgreSQL 和 Valkey 的参数是启动配置，必须通过对应部署系统、数据库 Operator、托管服务参数组或滚动发布生效；
 禁止用 `ALTER SYSTEM` / `CONFIG SET` 临时改生产，避免留下不可审计状态。Kafka topic retention
-由 `scripts/data/init-kafka-topics.sh` 幂等下发；MinIO lifecycle 由
-`scripts/minio/apply-lifecycle.sh` 下发，生产 `--apply` 必须设置
-`MINIO_LIFECYCLE_PROD_ACK=I_UNDERSTAND_PRODUCTION_LIFECYCLE`，且拒绝本地默认 root 凭据。
+由 `scripts/data/init-kafka-topics.sh` 幂等下发；OSS lifecycle 由
+`scripts/oss/apply-lifecycle.sh` 下发，生产 `--apply` 必须设置
+`OSS_LIFECYCLE_PROD_ACK=I_UNDERSTAND_PRODUCTION_LIFECYCLE`，且拒绝本地默认 root 凭据。
 
 运行时治理 profile 只做只读校验：
 
@@ -188,10 +188,10 @@ host key、TLS 证书、egress allowlist 和目标目录权限必须在对应环
 |---|---|---|
 | 生产应用 Pod / 容器 | 不需要 | 只运行 Java 服务和对应 worker，不运行 CI 门禁脚本 |
 | 运维机 / 跳板机 / CI Runner | 按需需要 | Python 只用于 `scripts/ci/check-*.py` 这类治理门禁；容量巡检脚本本身是 Bash |
-| 生产只读巡检 | 不要求 Python | `inspect-production-capacity.sh` 主要依赖 `psql`、Kafka CLI 和 `mc`；缺少某个客户端时按分域严格度返回 WARN 或 FAIL |
+| 生产只读巡检 | 不要求 Python | `inspect-production-capacity.sh` 主要依赖 `psql`、Kafka CLI 和 `awscli`；缺少某个客户端时按分域严格度返回 WARN 或 FAIL |
 
 这些客户端不要求生产应用环境自带。推荐交付方式是独立运维工具箱镜像，按巡检窗口以临时容器、
-跳板机容器或 Kubernetes Job 运行；应用 Pod / 容器不安装 `psql`、Kafka CLI、`mc`、`redis-cli`、Docker CLI 或
+跳板机容器或 Kubernetes Job 运行；应用 Pod / 容器不安装 `psql`、Kafka CLI、`awscli`、`redis-cli`、Docker CLI 或
 Python 门禁依赖。`ops-toolbox` 不进入应用发布镜像，也不作为业务服务镜像的基础层。
 工具箱容器必须以非 root 用户运行，默认 UID/GID 为 `10001:10001` 的 `batch` 用户。
 `docker-image-build` CI 会构建该工具箱镜像，作为 Dockerfile、基础镜像 tag 和 CLI 复制路径的发布前校验；
@@ -199,13 +199,13 @@ Python 门禁依赖。`ops-toolbox` 不进入应用发布镜像，也不作为�
 
 仓库提供的 `ops-toolbox` 是一种可选客户端打包方式，适合本地和自托管 Compose；生产也可以使用
 平台已有的 bastion、Kubernetes Job、CI Runner 或 SRE 工具箱，只要提供等价的 `psql`、Kafka CLI、
-`mc`、`redis-cli` 和只读凭据。
+`awscli`、`redis-cli` 和只读凭据。
 
 ```bash
 # 进入工具箱 shell
 bash scripts/ops/run-toolbox.sh
 
-# 在工具箱内跑生产容量巡检。Compose 网络内默认连接 postgres-primary / kafka / minio。
+# 在工具箱内跑生产容量巡检。Compose 网络内默认连接 postgres-primary / kafka / oss。
 bash scripts/ops/run-toolbox.sh bash scripts/ops/inspect-production-capacity.sh
 
 # 只跑 PostgreSQL，Kafka / 对象存储由平台侧独立巡检时关闭。
@@ -221,7 +221,7 @@ BATCH_PROD_CAPACITY_CHECK_OBJECT_STORE=false \
 | `OPS_TOOLBOX_PYTHON_VERSION` | 工具箱基础 Python 版本，仅服务 CI/治理脚本，不进入应用镜像 |
 | `OPS_TOOLBOX_POSTGRES_CLIENT_MAJOR` | `psql` 客户端主版本，应与 PostgreSQL 主版本一致 |
 | `KAFKA_IMAGE_TAG` | Kafka CLI 来源镜像版本，与本地 Kafka broker 复用同一制品 |
-| `MINIO_MC_IMAGE_REPOSITORY` / `MINIO_MC_IMAGE_TAG` | `mc` 来源镜像，与本地 MinIO 初始化容器复用同一制品 |
+| `OSS_CLI_IMAGE_REPOSITORY` / `OSS_CLI_IMAGE_TAG` | 独立 AWS CLI 容器镜像（`amazon/aws-cli:2.44.10`），供 `oss-init` 与 SIM 脚本使用；`ops-toolbox` 自身通过 apt 安装 `awscli` |
 
 Kafka 不是只复制一个入口脚本。工具箱会从官方 Kafka 镜像复制 `bin/`、`libs/`、`config/` 和
 `licenses/` 到 `/opt/kafka-client`，并在构建期执行 `kafka-topics.sh --version` 校验 classpath。

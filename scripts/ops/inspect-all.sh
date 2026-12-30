@@ -10,7 +10,7 @@
 #   1. inspect-observability.sh  — 服务 health / Prometheus 指标 / Kafka lag
 #   2. inspect-db.sh             — Flyway / 告警事件 / 长期停滞作业 / Outbox / 死信 / 重试积压
 #   3. inspect-workers.sh        — Worker 排空超时 / 心跳失联 / 孤儿任务
-#   4. inspect-dependencies.sh   — PostgreSQL / Kafka / Valkey / MinIO 基础依赖只读巡检
+#   4. inspect-dependencies.sh   — PostgreSQL / Kafka / Valkey / OSS 基础依赖只读巡检
 #   5. inspect-production-capacity.sh — PG 热表 / Kafka retention / 对象存储 lifecycle 只读巡检
 #   6. plan-production-retention.sh   — PG / Kafka / 对象存储 / Redis 保留治理只读计划
 #   7. inspect-runtime-governance.sh   — 文件通道 / 状态后端 / Quartz / 观测 profile 只读检查

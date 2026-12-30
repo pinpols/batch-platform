@@ -37,7 +37,7 @@ batch-platform/
 ├── docker-compose.yml                      本地基础依赖 Compose 入口
 ├── docker-compose.kafka-ha.yml             本地 Kafka HA 可选叠加层
 ├── docker-compose.redis-sentinel-ha.yml     本地 Valkey Sentinel 可选演练叠加层
-├── docker-compose.minio-ha.yml              本地 MinIO 分布式纠删码隔离演练栈
+├── docker-compose.oss-ha.yml                本地 OSS（RustFS）分布式纠删码隔离演练栈
 ├── deploy/                                 Docker / GitOps / HA / release 部署资源（见 deploy/README.md）
 ├── .agents/skills/                         本仓专用 Codex 工程技能(只登记 SKILL.md)
 ├── .github/workflows/                      CI(pr-gate / strict-verify / sdk-publish 等)
@@ -372,7 +372,7 @@ scripts/
 ├── ha/        HA/DR演练
 ├── lib/       共享脚本能力
 ├── local/     本地启动与验收
-├── minio/     对象存储本地辅助
+├── oss/       对象存储（OSS）lifecycle 策略与下发脚本
 ├── ops/       运维、观测与环境诊断
 ├── sim/       场景模拟
 └── sim-4day/  四日链路模拟

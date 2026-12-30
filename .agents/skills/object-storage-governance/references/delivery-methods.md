@@ -17,7 +17,7 @@
 - [file-integrity-sidecar-manifest-design.md](../../../../docs/design/file-integrity-sidecar-manifest-design.md)
 - [file-integrity-recovery.md](../../../../docs/design/file-integrity-recovery.md)
 - [object-storage-lifecycle-policy.md](../../../../docs/runbook/object-storage-lifecycle-policy.md)
-- [README.md](../../../../scripts/minio/README.md)
+- [README.md](../../../../scripts/oss/README.md)
 - [object-storage-s3-backends.md](../../../../docs/runbook/object-storage-s3-backends.md)
 
 只沿本次任务读取必要章节；脚本参数和环境事实每次从现行文件确认。本文不授权部署、迁移、清理、压测或外部发送。

@@ -79,7 +79,7 @@ upload() {
   esac
 }
 
-# 按修改时间清理本地/NFS 目录下过期文件(仅 cp 模式;s3 用 lifecycle policy 治理,见 minio-lifecycle-policy.md)。
+# 按修改时间清理本地/NFS 目录下过期文件(仅 cp 模式;s3 用 lifecycle policy 治理,见 object-storage-lifecycle-policy.md)。
 prune_older_than() {
   local dir="$1" days="$2"
   [[ "$UPLOADER" == "cp" && -d "$dir" ]] || return 0

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GATE_CODE = "INFRASTRUCTURE_UTF8"
 GATE_NAME = "基础环境 UTF-8 配置"
 COMPOSE_LOCALE = "${BATCH_LOCALE:-C.UTF-8}"
-COMPOSE_SERVICES = ("postgres-primary", "kafka", "minio", "valkey")
+COMPOSE_SERVICES = ("postgres-primary", "kafka", "oss", "valkey")
 KAFKA_HA_SERVICES = ("kafka", "kafka-2", "kafka-3", "kafka-init")
 APP_SERVICES = (
     "console-api", "trigger", "orchestrator", "worker-import", "worker-export",

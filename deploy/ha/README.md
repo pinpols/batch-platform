@@ -32,7 +32,7 @@
 
 ```bash
 scripts/ha/install-operators.sh          # ① 装 4 operator(集群级一次;版本用 env 锁定)
-MINIO_AK=.. MINIO_SK=.. REDIS_PASSWORD=.. scripts/ha/bootstrap-secrets.sh   # ② 建凭据(不落盘)
+OSS_AK=.. OSS_SK=.. REDIS_PASSWORD=.. scripts/ha/bootstrap-secrets.sh   # ② 建凭据(不落盘)
 # 改完 deploy/ha/*.yaml 占位符(STORAGE_CLASS 等)后:
 scripts/ha/apply-stage123.sh             # ③ 按序 apply + kubectl wait 就绪
 scripts/ha/failover-drill.sh all         # ④ 故障演练(混沌)——仅非生产/演练窗口跑

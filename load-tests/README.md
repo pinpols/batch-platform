@@ -131,7 +131,7 @@ RUN_ID=<report里的RUN_ID> bash load-tests/scripts/cleanup-worker-load-data.sh
 ```
 
 `cleanup-worker-load-data.sh` 只清理本轮 runId 关联的业务表、平台表和本地临时文件；它不会删除
-Kafka topic 日志段、MinIO 压测前缀或回收 PostgreSQL 已膨胀的数据文件。压测后发现 Docker
+Kafka topic 日志段、OSS 压测前缀或回收 PostgreSQL 已膨胀的数据文件。压测后发现 Docker
 卷持续变大时，先诊断环境产物：
 
 ```bash
@@ -144,13 +144,13 @@ bash load-tests/scripts/cleanup-load-test-environment.sh --diagnose
 bash load-tests/scripts/cleanup-load-test-environment.sh --apply --confirm-project batch-platform --all
 ```
 
-`--all` 会把压测 topic 调整为安全保留（默认 6 小时）、清理本地 MinIO 压测前缀，并对高频
-PostgreSQL 表执行 `VACUUM ANALYZE`；本地 MinIO 删除回收站也会一并清理。压测前不要把
+`--all` 会把压测 topic 调整为安全保留（默认 6 小时）、清理本地 OSS 压测前缀，并对高频
+PostgreSQL 表执行 `VACUUM ANALYZE`；本地对象存储删除回收站也会一并清理。压测前不要把
 `LOAD_TEST_KAFKA_RETENTION_MS` 调到分钟级，否则 trigger 消息可能在 orchestrator 完整消费前被
-broker 回收。若只想单独清理 MinIO 回收站，可执行：
+broker 回收。若只想单独清理对象存储回收站，可执行：
 
 ```bash
-bash load-tests/scripts/cleanup-load-test-environment.sh --apply --confirm-project batch-platform --minio-trash
+bash load-tests/scripts/cleanup-load-test-environment.sh --apply --confirm-project batch-platform --oss-trash
 ```
 
 如果需要立刻释放 Kafka topic 日志空间，可在停写的本地环境显式执行：

@@ -4,7 +4,7 @@
 # ADR-sim 4day · P0 清空异常数据(保留所有 config)
 # - 平台库 batch.* 运行时表:显式 allowlist + CASCADE(config 永远是 FK 父表,不会被截断)
 # - 业务库 batch_business 的 biz.* 数据表
-# - MinIO batch-dev/ 全清后重建 outbound prefix
+# - OSS batch-dev/ 全清后重建 outbound prefix
 # - mockserver 仅清请求日志(保留 expectations)
 # 跑前/跑后断言 config 行数不变,防误删。
 set -euo pipefail
@@ -15,27 +15,26 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 source "$ROOT/scripts/lib/env-common.sh"
 # shellcheck source=../lib/destructive-ops.sh
 source "$ROOT/scripts/lib/destructive-ops.sh"
-MINIO_MC_HELPER="$ROOT/scripts/lib/minio-mc.sh"
+OSS_CLI_HELPER="$ROOT/scripts/lib/oss-cli.sh"
 PG="$PG_CONTAINER"
 PGU="$POSTGRES_USER"
-MINIO="${MINIO_CONTAINER:-$BATCH_DEFAULT_MINIO_CONTAINER}"
-MC_ALIAS="${MC_ALIAS:-local}"
-BUCKET="${BATCH_S3_BUCKET:-$BATCH_DEFAULT_MINIO_BUCKET}"
+OSS="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+BUCKET="${BATCH_S3_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}"
 SQL_DIR="$HERE/sql"
 KAFKA="${KAFKA_CONTAINER:-$BATCH_DEFAULT_KAFKA_CONTAINER}"
 KAFKA_BOOTSTRAP="$KAFKA_CONTAINER_BOOTSTRAP"
 
-# 本脚本会清空两个数据库的运行数据、Kafka batch.* 历史消息和整个 MinIO bucket。
+# 本脚本会清空两个数据库的运行数据、Kafka batch.* 历史消息和整个 OSS bucket。
 # 它只允许操作当前本机 Compose 项目管理的服务容器。
 batch_require_compose_container "$PG" || exit $?
 batch_require_compose_container "$KAFKA" || exit $?
-batch_require_compose_container "$MINIO" || exit $?
+batch_require_compose_container "$OSS" || exit $?
 if [[ "$KAFKA_BOOTSTRAP" != "$BATCH_DEFAULT_KAFKA_CONTAINER_BOOTSTRAP" ]]; then
   echo "拒绝清理:Kafka bootstrap 不是本地 Compose 地址: $KAFKA_BOOTSTRAP" >&2
   exit 2
 fi
-if [[ "${MINIO_MC_ENDPOINT:-$BATCH_DEFAULT_MINIO_CONTAINER_ENDPOINT}" != "$BATCH_DEFAULT_MINIO_CONTAINER_ENDPOINT" ]]; then
-  echo "拒绝清理:MinIO endpoint 不是本地 Compose 服务: ${MINIO_MC_ENDPOINT}" >&2
+if [[ "${OSS_CLI_ENDPOINT:-${MINIO_MC_ENDPOINT:-$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT}}" != "$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT" ]]; then
+  echo "拒绝清理:OSS endpoint 不是本地 Compose 服务: ${OSS_CLI_ENDPOINT:-${MINIO_MC_ENDPOINT:-}}" >&2
   exit 2
 fi
 
@@ -88,14 +87,14 @@ echo "    biz.* 已截断"
 echo "==> 3/5 清 Kafka runtime topic 历史消息"
 clean_kafka_runtime
 
-echo "==> 4/5 清 MinIO bucket + 重建 outbound prefix"
-MINIO_CONTAINER="$MINIO" MINIO_MC_ALIAS="$MC_ALIAS" bash "$MINIO_MC_HELPER" \
-  rm --recursive --force "$MC_ALIAS/$BUCKET/" >/dev/null 2>&1 || true
+echo "==> 4/5 清 OSS bucket + 重建 outbound prefix"
+OSS_CONTAINER="$OSS" bash "$OSS_CLI_HELPER" \
+  s3 rm "s3://$BUCKET/" --recursive >/dev/null 2>&1 || true
 for p in ingress ta/outbound/report tb/outbound/statement tc/outbound/risk-alert; do
-  echo "init" | MINIO_CONTAINER="$MINIO" MINIO_MC_ALIAS="$MC_ALIAS" \
-    bash "$MINIO_MC_HELPER" pipe "$MC_ALIAS/$BUCKET/$p/.keep" >/dev/null 2>&1 || true
+  echo "init" | OSS_CONTAINER="$OSS" \
+    bash "$OSS_CLI_HELPER" s3 cp - "s3://$BUCKET/$p/.keep" >/dev/null 2>&1 || true
 done
-echo "    MinIO 已清空并重建 prefix"
+echo "    OSS 已清空并重建 prefix"
 
 echo "==> 5/5 mockserver 清请求日志(保留 expectations)"
 curl -s -X PUT "http://localhost:11080/mockserver/clear?type=LOG" -H 'content-type: application/json' -d '{}' >/dev/null 2>&1 \

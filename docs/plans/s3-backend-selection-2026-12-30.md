@@ -1,6 +1,6 @@
 # MinIO 替代方案 · RustFS 与 SeaweedFS 同条件验证
 
-2026-12-30 · BE-S3-1230 · **已完成选型与开发/测试/CI 切换**：选定 **RustFS 1.1.0** 为默认自建 S3 兼容存储后端（实测证据见 [s3-backend-selection-2026-12-30.md](../verifications/s3-backend-selection-2026-12-30.md)），已同步切换 `docker-compose.yml`、`.env.example`、`setup-build-env` CI 预拉取、Testcontainers 默认实现（`TestObjectStoreContainers` 仅支持 `-Dbatch.test.storage.provider=rustfs|external`，默认 `rustfs`，已移除 `MinioObjectStoreContainer`；外部 MinIO/S3 端点通过 `external` 接入）与 `S3ObjectStoreTest` / `PreprocessStepObjectLoadIntegrationTest`；多宿主生产 MNMD 纠删码与灾备演练（S3 生产候选）留待目标 Staging 环境补验。
+2026-12-30 · BE-S3-1230 · **已完成选型、默认后端切换与基础设施层 `minio`→`oss` 纯重命名及 `mc`→`awscli` 解耦**：选定 **RustFS 1.1.0** 为默认自建 S3 兼容存储后端（实测证据见 [s3-backend-selection-2026-12-30.md](../verifications/s3-backend-selection-2026-12-30.md)）。批次 1（`#1710`）已切换 `docker-compose.yml`、`.env.example`、`setup-build-env` CI 预拉取、Testcontainers 默认实现（`TestObjectStoreContainers` 仅支持 `-Dbatch.test.storage.provider=rustfs|external`，默认 `rustfs`，已移除 `MinioObjectStoreContainer`；外部 MinIO/S3 端点通过 `external` 接入）、`deploy/ha/40-oss-rustfs.yaml` 与 `S3ObjectStoreTest` / `PreprocessStepObjectLoadIntegrationTest`；批次 2 已完成基础设施层 `minio`→`oss` 纯重命名（Compose 服务 `oss`/`oss-init`/`oss-volume-init`、HA 叠层 `docker-compose.oss-ha.yml`、环境变量 `OSS_*`、脚本目录 `scripts/oss/`、`scripts/data/init-oss.sh`、`scripts/lib/oss-cli.sh`、`scripts/local/oss-distributed-ha-drill.sh`）并彻底移除 `bitnamilegacy/minio` 与 `mc` 运行时依赖，统一切换至官方 `amazon/aws-cli:2.44.10`（Apache-2.0，非 root `10001:10001`）与标准 S3 Lifecycle JSON。多宿主生产 MNMD 纠删码与灾备演练（S3 生产候选）仍留待目标 Staging 环境补验。
 
 ## 决策范围
 
@@ -78,4 +78,4 @@
 | S1 契约与业务 | ✅ 6/6 通过（25.38s，1001 批删 7.83s） | ✅ 6/6 通过（30.82s，1001 批删 12.65s） | 同上（Surefire 实测记录） |
 | S2 性能 | ✅ 胜出（启动 1.07s / 内存 90 MiB / 读 117.9 MiB/s） | ✅ 通过（启动 4.47s / 内存 371 MiB / 读 75.6 MiB/s） | 同上（单机同条件对照） |
 | S3 恢复 | ✅ 单机重启与迁移通过 / ⏳ 多节点 MNMD 待 Staging | ✅ 单机重启与迁移通过 / ⏳ 多节点待 Staging | 多宿主 Staging 故障演练 |
-| S4 选型与切换 | ✅ **已切为默认自建 S3 后端**（Compose / Testcontainers / CI） | 备选归档 | 远端 PR/Full CI 与 Staging 演练 |
+| S4 选型与切换 | ✅ **已切为默认自建 S3 后端并完成 `minio`→`oss` 纯重命名与 `awscli` 解耦**（Compose / Testcontainers / CI / SIM / Ops） | 备选归档 | 远端 PR/Full CI 与 Staging 演练 |

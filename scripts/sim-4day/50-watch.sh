@@ -11,12 +11,11 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 source "$ROOT/scripts/lib/env-common.sh"
 # shellcheck source=scripts/lib/logging.sh
 source "$ROOT/scripts/lib/logging.sh"
-MINIO_MC_HELPER="$ROOT/scripts/lib/minio-mc.sh"
+OSS_CLI_HELPER="$ROOT/scripts/lib/oss-cli.sh"
 SQL_DIR="$HERE/sql"
 SIM4DAY_LOG_DIR="${SIM4DAY_LOG_DIR:-$(log_run_dir "$ROOT" sim-4day sim-4day-watch)}"
 log_link_dir "$ROOT" sim-4day "$SIM4DAY_LOG_DIR"
-MINIO_CONTAINER="${MINIO_CONTAINER:-batch-minio}"
-MC_ALIAS="${MC_ALIAS:-local}"
+OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
 PQF(){ docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$PLATFORM_DB" -tA -f /dev/stdin 2>/dev/null; }
 BQF(){ docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$BUSINESS_DB" -tA -f /dev/stdin 2>/dev/null; }
 
@@ -31,9 +30,9 @@ dash() {
   echo "── biz 业务数据行数(增量增长)"
   BQF < "$SQL_DIR/watch-business-counts.sql" \
     | awk -F'|' '{printf "   %-18s %s\n",$1,$2}'
-  echo "── 导出文件(MinIO outbound)"
-  echo -n "   "; MINIO_CONTAINER="$MINIO_CONTAINER" MINIO_MC_ALIAS="$MC_ALIAS" \
-    bash "$MINIO_MC_HELPER" ls --recursive "$MC_ALIAS/$BATCH_S3_BUCKET/outbound/" 2>/dev/null \
+  echo "── 导出文件(OSS outbound)"
+  echo -n "   "; OSS_CONTAINER="$OSS_CONTAINER" \
+    bash "$OSS_CLI_HELPER" s3 ls "s3://$BATCH_S3_BUCKET/outbound/" --recursive 2>/dev/null \
     | grep -ivE '\.keep' | wc -l | tr -d ' ';
   echo "── outbox 积压 / dead_letter"
   PQF < "$SQL_DIR/watch-outbox-deadletter.sql" | sed 's/^/   /'

@@ -4,7 +4,7 @@
 # 应用服务默认只绑定回环地址，需外部访问时显式设置 APP_BIND_IP=0.0.0.0。
 # R7-A4-P1: 容器内端口统一 18080–18086，与 Helm values.yaml 对齐；之前是 8080–8086 → 18080–18086 host-only 重映射，
 # 排障/管理脚本在 compose vs K8s 行为分叉。统一后 actuator / logs / SSH 进容器排查所有指向 1808X。
-# 库地址、Kafka、MinIO 使用 Docker 网络名（postgres-primary:5432、kafka:29092、minio:9000）；15432 仅宿主机映射。
+# 库地址、Kafka、对象存储（OSS / RustFS）使用 Docker 网络名（postgres-primary:5432、kafka:29092、oss:9000）；15432 仅宿主机映射。
 # 应用容器共用停机宽限，为 Worker 排空和后续 Spring 关闭阶段预留时间。
 # 仅影响 Compose；延长应用内部超时时应同步提高此值。
 x-app-stop-grace-period: &app-stop-grace-period ${BATCH_APP_STOP_GRACE_PERIOD:-300s}
@@ -326,7 +326,7 @@ services:
       BATCH_REDIS_HOST: ${COMPOSE_REDIS_HOST:-valkey}
       BATCH_REDIS_PORT: ${COMPOSE_REDIS_PORT:-6379}
       BATCH_ORCHESTRATOR_BASE_URL: ${BATCH_ORCHESTRATOR_BASE_URL:-http://orchestrator:18082}
-      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://minio:9000}
+      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://oss:9000}
       # static 模式下由 S3ObjectStorageProperties 启动期严格校验；default-chain 模式允许不提供静态 AK/SK。
       BATCH_S3_ACCESS_KEY: ${BATCH_S3_ACCESS_KEY:-}
       BATCH_S3_SECRET_KEY: ${BATCH_S3_SECRET_KEY:-}
@@ -360,11 +360,11 @@ services:
         condition: service_healthy
       valkey:
         condition: service_healthy
-      minio:
+      oss:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
-      minio-init:
+      oss-init:
         condition: service_completed_successfully
       orchestrator:
         condition: service_healthy
@@ -457,7 +457,7 @@ services:
       # 容器运行使用生产配置基线；本地裸 JVM 的 10/2 仅由 application-local.yml 覆盖。
       BATCH_ORCHESTRATOR_PLATFORM_DB_MAX_POOL_SIZE: ${BATCH_ORCHESTRATOR_PLATFORM_DB_MAX_POOL_SIZE:-50}
       BATCH_ORCHESTRATOR_PLATFORM_DB_MIN_IDLE: ${BATCH_ORCHESTRATOR_PLATFORM_DB_MIN_IDLE:-5}
-      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://minio:9000}
+      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://oss:9000}
       # static 模式下由 S3ObjectStorageProperties 启动期严格校验；default-chain 模式允许不提供静态 AK/SK。
       BATCH_S3_ACCESS_KEY: ${BATCH_S3_ACCESS_KEY:-}
       BATCH_S3_SECRET_KEY: ${BATCH_S3_SECRET_KEY:-}
@@ -491,7 +491,7 @@ services:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
-      minio-init:
+      oss-init:
         condition: service_completed_successfully
 
   worker-import:
@@ -525,7 +525,7 @@ services:
       BATCH_BUSINESS_DB_PASSWORD: ${BATCH_BUSINESS_DB_PASSWORD:?BATCH_BUSINESS_DB_PASSWORD is required}
       BATCH_BUSINESS_DB_SCHEMA: ${BATCH_BUSINESS_DB_SCHEMA:-biz}
       BATCH_KAFKA_BOOTSTRAP_SERVERS: ${BATCH_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
-      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://minio:9000}
+      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://oss:9000}
       # static 模式下由 S3ObjectStorageProperties 启动期严格校验；default-chain 模式允许不提供静态 AK/SK。
       BATCH_S3_ACCESS_KEY: ${BATCH_S3_ACCESS_KEY:-}
       BATCH_S3_SECRET_KEY: ${BATCH_S3_SECRET_KEY:-}
@@ -553,7 +553,7 @@ services:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
-      minio-init:
+      oss-init:
         condition: service_completed_successfully
       orchestrator:
         condition: service_healthy
@@ -587,7 +587,7 @@ services:
       BATCH_BUSINESS_DB_PASSWORD: ${BATCH_BUSINESS_DB_PASSWORD:?BATCH_BUSINESS_DB_PASSWORD is required}
       BATCH_BUSINESS_DB_SCHEMA: ${BATCH_BUSINESS_DB_SCHEMA:-biz}
       BATCH_KAFKA_BOOTSTRAP_SERVERS: ${BATCH_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
-      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://minio:9000}
+      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://oss:9000}
       # static 模式下由 S3ObjectStorageProperties 启动期严格校验；default-chain 模式允许不提供静态 AK/SK。
       BATCH_S3_ACCESS_KEY: ${BATCH_S3_ACCESS_KEY:-}
       BATCH_S3_SECRET_KEY: ${BATCH_S3_SECRET_KEY:-}
@@ -615,7 +615,7 @@ services:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
-      minio-init:
+      oss-init:
         condition: service_completed_successfully
       orchestrator:
         condition: service_healthy
@@ -651,7 +651,7 @@ services:
       # 受限业务角色只持有 DML 时关闭应用侧分区 DDL，由 owner 侧脚本按日维护（PG-R5）。
       BATCH_WORKER_PROCESS_STAGING_CLEANUP_PARTITION_MAINTENANCE_ENABLED: ${BATCH_WORKER_PROCESS_STAGING_CLEANUP_PARTITION_MAINTENANCE_ENABLED:-true}
       BATCH_KAFKA_BOOTSTRAP_SERVERS: ${BATCH_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
-      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://minio:9000}
+      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://oss:9000}
       # static 模式下由 S3ObjectStorageProperties 启动期严格校验；default-chain 模式允许不提供静态 AK/SK。
       BATCH_S3_ACCESS_KEY: ${BATCH_S3_ACCESS_KEY:-}
       BATCH_S3_SECRET_KEY: ${BATCH_S3_SECRET_KEY:-}
@@ -679,7 +679,7 @@ services:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
-      minio-init:
+      oss-init:
         condition: service_completed_successfully
       orchestrator:
         condition: service_healthy
@@ -713,7 +713,7 @@ services:
       BATCH_BUSINESS_DB_PASSWORD: ${BATCH_BUSINESS_DB_PASSWORD:?BATCH_BUSINESS_DB_PASSWORD is required}
       BATCH_BUSINESS_DB_SCHEMA: ${BATCH_BUSINESS_DB_SCHEMA:-biz}
       BATCH_KAFKA_BOOTSTRAP_SERVERS: ${BATCH_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
-      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://minio:9000}
+      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://oss:9000}
       # static 模式下由 S3ObjectStorageProperties 启动期严格校验；default-chain 模式允许不提供静态 AK/SK。
       BATCH_S3_ACCESS_KEY: ${BATCH_S3_ACCESS_KEY:-}
       BATCH_S3_SECRET_KEY: ${BATCH_S3_SECRET_KEY:-}
@@ -745,7 +745,7 @@ services:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
-      minio-init:
+      oss-init:
         condition: service_completed_successfully
       orchestrator:
         condition: service_healthy
@@ -782,7 +782,7 @@ services:
       BATCH_BUSINESS_DB_PASSWORD: ${BATCH_BUSINESS_DB_PASSWORD:?BATCH_BUSINESS_DB_PASSWORD is required}
       BATCH_BUSINESS_DB_SCHEMA: ${BATCH_BUSINESS_DB_SCHEMA:-biz}
       BATCH_KAFKA_BOOTSTRAP_SERVERS: ${BATCH_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
-      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://minio:9000}
+      BATCH_S3_ENDPOINT: ${BATCH_S3_ENDPOINT:-http://oss:9000}
       # static 模式下由 S3ObjectStorageProperties 启动期严格校验；default-chain 模式允许不提供静态 AK/SK。
       BATCH_S3_ACCESS_KEY: ${BATCH_S3_ACCESS_KEY:-}
       BATCH_S3_SECRET_KEY: ${BATCH_S3_SECRET_KEY:-}
@@ -810,7 +810,7 @@ services:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
-      minio-init:
+      oss-init:
         condition: service_completed_successfully
       orchestrator:
         condition: service_healthy

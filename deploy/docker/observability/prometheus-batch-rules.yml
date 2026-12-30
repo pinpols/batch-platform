@@ -93,7 +93,7 @@ groups:
           description: "Alertmanager is still running with the previous configuration. Validate the rendered config and correct the rejected change."
 
       - alert: BatchDependencyExporterDown
-        expr: up{job=~"redis-exporter|postgres-exporter|kafka-exporter|minio"} == 0
+        expr: up{job=~"redis-exporter|postgres-exporter|kafka-exporter|oss|minio"} == 0
         for: 2m
         labels:
           severity: critical

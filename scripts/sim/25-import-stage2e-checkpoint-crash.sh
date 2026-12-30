@@ -136,9 +136,9 @@ BATCH = os.environ["BATCH_NO"]
 EXPECTED_ROWS = int(os.environ["EXPECTED_ROWS"])
 MIN_MARKER = int(os.environ["CHECKPOINT_MIN_MARKER"])
 WORKER_PORT = os.environ["WORKER_IMPORT_PORT"]
-MINIO_CONTAINER = os.environ.get("MINIO_CONTAINER", os.environ.get("MINIO_CONTAINER", "batch-minio"))
-MINIO_BUCKET = os.environ["BATCH_S3_BUCKET"]
-MINIO_MC_HELPER = os.path.join(os.getcwd(), "scripts", "lib", "minio-mc.sh")
+OSS_CONTAINER = os.environ.get("OSS_CONTAINER") or os.environ.get("MINIO_CONTAINER", "batch-oss")
+OSS_BUCKET = os.environ["BATCH_S3_BUCKET"]
+OSS_CLI_HELPER = os.path.join(os.getcwd(), "scripts", "lib", "oss-cli.sh")
 SQL_DIR = os.path.join(os.getcwd(), "scripts", "sim", "sql")
 print(f"  [config] expectedRows={EXPECTED_ROWS} minMarker={MIN_MARKER}", flush=True)
 
@@ -177,9 +177,11 @@ def xml_payload(rows):
     return "\n".join(body) + "\n"
 
 def upload_object(object_name, data):
-    sh(["bash", MINIO_MC_HELPER, "mb", "-p", f"local/{MINIO_BUCKET}"], check=True)
+    head = sh(["bash", OSS_CLI_HELPER, "s3api", "head-bucket", "--bucket", OSS_BUCKET])
+    if head.returncode != 0:
+        sh(["bash", OSS_CLI_HELPER, "s3api", "create-bucket", "--bucket", OSS_BUCKET], check=True)
     proc = subprocess.run(
-        ["bash", MINIO_MC_HELPER, "pipe", f"local/{MINIO_BUCKET}/{object_name}"],
+        ["bash", OSS_CLI_HELPER, "s3", "cp", "-", f"s3://{OSS_BUCKET}/{object_name}"],
         input=data,
         text=True,
         capture_output=True,
@@ -201,7 +203,7 @@ def launch():
             "templateCode": "TA_IMPORT_CUSTOMER_XML_TPL",
             "fileFormatType": "XML",
             "storageType": "S3",
-            "storageBucket": MINIO_BUCKET,
+            "storageBucket": OSS_BUCKET,
             "storagePath": object_name,
             "batchNo": BATCH,
         },

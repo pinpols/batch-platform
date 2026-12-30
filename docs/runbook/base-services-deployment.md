@@ -1,4 +1,4 @@
-# 基础依赖部署方案（PostgreSQL / Kafka / MinIO / Valkey）
+# 基础依赖部署方案（PostgreSQL / Kafka / OSS(RustFS) / Valkey）
 
 应用层（orchestrator / trigger / console-api / worker × 3）完全无状态，通过 `batch-defaults.yml` 的
 几个环境变量接入 4 个基础服务。Helm chart（`helm/batch-platform/templates/`）只部署应用模块，
@@ -12,10 +12,10 @@
 |---|---|---|---|
 | Postgres | `postgres:${POSTGRES_IMAGE_TAG}` | 15432 | 5432 |
 | Kafka (KRaft) | `apache/kafka:${KAFKA_IMAGE_TAG}` | 19092 | 9092 |
-| MinIO | `${MINIO_IMAGE_REPOSITORY}:${MINIO_IMAGE_TAG}` | 19000 / 19001 | 9000 / 9001 |
+| OSS（RustFS） | `${OSS_IMAGE_REPOSITORY}:${OSS_IMAGE_TAG}` | 19000 / 19001 | 9000 / 9001 |
 | Valkey | `valkey/valkey:${VALKEY_IMAGE_TAG}` | 16379 | 6379 |
 
-另有 2 个 init 容器：`batch-kafka-init` 建 topic、`batch-minio-init` 建 bucket。
+另有 2 个 init 容器：`batch-kafka-init` 建 topic、`batch-oss-init` 建 bucket 与下发 lifecycle。
 
 > **2026-12-30 基础设施升级（PostgreSQL 19.0 / Kafka 4.4.0 / Valkey 9.2.2）**：默认 Compose 使用新数据卷 `postgres-primary-data-v19`、`postgres-replica-data-v19`、`postgres-biz-shard-1-data-v19`、`kafka-data-v44`、`valkey-data-v92`（以及 HA 叠层的版本化卷），首次启动按新卷初始化；旧卷保留用于回退，禁止在确认前执行 `docker compose down -v` 或删除旧卷。MinIO 镜像、初始化与卷保持原状。
 

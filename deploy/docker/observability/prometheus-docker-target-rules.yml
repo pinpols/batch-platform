@@ -3,7 +3,7 @@ groups:
   - name: batch.docker-target-inventory
     rules:
       - alert: BatchDependencyTargetMissing
-        expr: absent(up{job="redis-exporter"}) or absent(up{job="postgres-exporter"}) or absent(up{job="kafka-exporter"}) or absent(up{job="minio"})
+        expr: absent(up{job="redis-exporter"}) or absent(up{job="postgres-exporter"}) or absent(up{job="kafka-exporter"})
         for: 2m
         labels:
           severity: critical

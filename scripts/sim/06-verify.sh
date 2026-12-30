@@ -10,7 +10,7 @@ SQL_DIR="$ROOT/scripts/sim/sql"
 REQUESTED_BATCH_NO="${BATCH_NO:-}"
 # shellcheck source=../lib/env-common.sh
 source "$ROOT/scripts/lib/env-common.sh"
-MINIO_MC_HELPER="$ROOT/scripts/lib/minio-mc.sh"
+OSS_CLI_HELPER="$ROOT/scripts/lib/oss-cli.sh"
 # shellcheck source=../lib/python-runtime.sh
 source "$ROOT/scripts/lib/python-runtime.sh"
 batch_require_python
@@ -20,16 +20,16 @@ source "$ROOT/scripts/lib/process.sh"
 # 06-verify.sh:对账 4 类 worker 的产物
 #
 # - IMPORT:biz.* 表行数(ta=customer / tb=transaction / tc=risk_score)
-# - EXPORT:MinIO ta/tb/tc outbound prefix 下产物
+# - EXPORT:OSS ta/tb/tc outbound prefix 下产物
 # - DISPATCH:DB 硬断言 task_type=DISPATCH + 终态 + dispatch_record,MockServer 请求数作旁证
 # - WORKFLOW:job_instance / workflow_run 完成数
 # =========================================================
 set -uo pipefail
 
-MINIO_CONTAINER="${MINIO_CONTAINER:-batch-minio}"
+OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
 PG="$PG_CONTAINER"
-MINIO="$MINIO_CONTAINER"
-BUCKET="$MINIO_BUCKET"
+OSS="$OSS_CONTAINER"
+BUCKET="$OSS_BUCKET"
 MOCK_BASE="${MOCK_BASE:-http://localhost:${MOCKSERVER_HOST_PORT}}"
 LOOKBACK_MINUTES="${SIM_VERIFY_LOOKBACK_MINUTES:-30}"
 STRICT_DISPATCH="${SIM_VERIFY_STRICT_DISPATCH:-true}"
@@ -52,8 +52,8 @@ psql_q() {
     -tA "$@" -f /dev/stdin < "$SQL_DIR/$sql_file" 2>/dev/null
 }
 psql_b() { psql_q "$BUSINESS_DB" "$@"; }
-minio_mc() {
-  MINIO_CONTAINER="$MINIO" bash "$MINIO_MC_HELPER" "$@"
+oss_cli() {
+  OSS_CONTAINER="$OSS" bash "$OSS_CLI_HELPER" "$@"
 }
 
 GREEN='\033[32m' RED='\033[31m' YELLOW='\033[33m' BLUE='\033[34m' RST='\033[0m'
@@ -108,7 +108,7 @@ if [[ "$ready_fail" -gt 0 ]]; then
 fi
 
 # (d) 触发后等待:60s 偏短,EXPORT(查询 → 写文件 → upload)在 macOS 上 90~120s 才稳
-note "sleep 提示" "触发 05 后建议 sleep 120(EXPORT 写 MinIO,60s 偏紧)"
+note "sleep 提示" "触发 05 后建议 sleep 120(EXPORT 写 OSS,60s 偏紧)"
 
 hdr "IMPORT 产物(biz.* 表行数)"
 for entry in "ta:customer_account" "tb:transaction" "tc:risk_score"; do
@@ -122,25 +122,25 @@ for entry in "ta:customer_account" "tb:transaction" "tc:risk_score"; do
   fi
 done
 
-hdr "EXPORT 产物(MinIO 本轮 batchNo=$BATCH_FILTER)"
+hdr "EXPORT 产物(OSS 本轮 batchNo=$BATCH_FILTER)"
 for entry in "ta:TA_EXPORT_REPORT" "tb:TB_EXPORT_STATEMENT" "tc:TC_EXPORT_RISK_ALERT"; do
   tenant="${entry%%:*}"; biz_type="${entry##*:}"
   prefix="outbound/$biz_type/$BIZ_DATE/$BATCH_FILTER"
-  listing=$(minio_mc --json ls --recursive "local/$BUCKET/$prefix" 2>/dev/null)
+  listing=$(oss_cli s3api list-objects-v2 --bucket "$BUCKET" --prefix "$prefix" --output json 2>/dev/null)
   if [[ "$?" -ne 0 ]]; then
-    fail "$prefix" "无法读取 MinIO 对象清单"
+    fail "$prefix" "无法读取 OSS 对象清单"
     continue
   fi
-  summary=$(printf '%s\n' "$listing" | "$PYTHON_BIN" "$ROOT/scripts/sim/minio_listing.py")
+  summary=$(printf '%s\n' "$listing" | "$PYTHON_BIN" "$ROOT/scripts/sim/oss_listing.py")
   if [[ "$?" -ne 0 ]]; then
-    fail "$prefix" "MinIO JSON 清单格式无效"
+    fail "$prefix" "OSS JSON 清单格式无效"
     continue
   fi
   object_count="${summary%%$'\t'*}"
   empty_count="${summary#*$'\t'}"
   if [[ "$object_count" -gt 0 && "$empty_count" -eq 0 ]]; then
     ok "$prefix" "$object_count 个文件，均非空"
-    minio_mc ls --recursive "local/$BUCKET/$prefix" 2>/dev/null \
+    oss_cli s3 ls "s3://$BUCKET/$prefix" --recursive 2>/dev/null \
       | grep -v '/$' \
       | grep -v '\.keep$' \
       | awk 'NR <= 3 { print "      " $0 }'

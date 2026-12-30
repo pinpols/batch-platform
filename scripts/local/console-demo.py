@@ -528,21 +528,24 @@ def load_recorded_samples(state, tenant, tenant_pk):
     return file_ids, objects
 
 
-def cleanup_minio_objects(args, objects):
+def cleanup_oss_objects(args, objects):
     removed = []
     if not objects:
         return removed
+    oss_cli = ROOT / 'scripts/lib/oss-cli.sh'
+    env = {
+        **os.environ,
+        'OSS_CONTAINER': args.oss_container,
+        'OSS_CLI_ENDPOINT': args.oss_internal_url,
+    }
     for bucket, path in objects:
         primary = f'{bucket}/{path}'
         checksum = f'{bucket}/{path}.chk'
-        subprocess.run(
-            ['docker', 'exec', args.minio_container, 'sh', '-c',
-             'mc --config-dir /tmp/mc alias set demo-clean "$1" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null '
-             '&& mc --config-dir /tmp/mc rm --force "demo-clean/$2" >/dev/null '
-             '&& (mc --config-dir /tmp/mc rm --force "demo-clean/$3" >/dev/null 2>&1 || true)',
-             'sh', args.minio_internal_url, primary, checksum],
-            check=True,
-        )
+        subprocess.run(['bash', str(oss_cli), 's3', 'rm', f's3://{primary}'],
+                       cwd=ROOT, env=env, check=True)
+        subprocess.run(['bash', str(oss_cli), 's3', 'rm', f's3://{checksum}'],
+                       cwd=ROOT, env=env, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         removed.append(primary)
     return removed
 
@@ -585,7 +588,7 @@ def clean(api, args, receipt_path, run_path, state):
         if api.exists(tenant):
             raise INIT.Stop('清理后租户仍存在，保留现场')
         cleanup_sql(args, record, after_api=True, recorded_file_ids=recorded_file_ids)
-        removed_objects = cleanup_minio_objects(args, recorded_objects)
+        removed_objects = cleanup_oss_objects(args, recorded_objects)
         INIT.save(state / 'cleanup.json', {
             'tenantId': tenant, 'deleted': response, 'removedObjects': removed_objects,
         })
@@ -618,10 +621,10 @@ def main():
                         default=int(env_or_default(('DEMO_TIMEOUT_SECONDS',), str(defaults['timeoutSeconds']))))
     parser.add_argument('--pg-container',
                         default=env_or_default(('DEMO_PG_CONTAINER',), defaults['pgContainer']))
-    parser.add_argument('--minio-container',
-                        default=env_or_default(('DEMO_MINIO_CONTAINER',), defaults['minioContainer']))
-    parser.add_argument('--minio-internal-url',
-                        default=env_or_default(('DEMO_MINIO_INTERNAL_URL',), defaults['minioInternalUrl']))
+    parser.add_argument('--oss-container', '--minio-container', dest='oss_container',
+                        default=env_or_default(('DEMO_OSS_CONTAINER', 'DEMO_MINIO_CONTAINER'), defaults['ossContainer']))
+    parser.add_argument('--oss-internal-url', '--minio-internal-url', dest='oss_internal_url',
+                        default=env_or_default(('DEMO_OSS_INTERNAL_URL', 'DEMO_MINIO_INTERNAL_URL'), defaults['ossInternalUrl']))
     parser.add_argument('--notification-host',
                         default=env_or_default(('DEMO_NOTIFICATION_HOST',), defaults['notificationBindHost']))
     parser.add_argument('--apply', action='store_true', help='仅用于执行已经核对范围的 clean')

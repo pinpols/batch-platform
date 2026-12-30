@@ -54,9 +54,9 @@ WORKER_PROCESS_PORT="${WORKER_PROCESS_PORT:-${BATCH_WORKER_PROCESS_PORT:-$BATCH_
 WORKER_ATOMIC_PORT="${WORKER_ATOMIC_PORT:-${BATCH_WORKER_ATOMIC_PORT:-$BATCH_DEFAULT_WORKER_ATOMIC_PORT}}"
 CONSOLE="${CONSOLE_BASE:-http://localhost:${CONSOLE_API_PORT}}"
 SIM_JAVA_OPTS="${SIM_JAVA_OPTS:--Xmx384m -XX:MaxMetaspaceSize=256m}"
-KAFKA_CONTAINER="${KAFKA_CONTAINER:-batch-kafka}"
-MINIO_CONTAINER="${MINIO_CONTAINER:-batch-minio}"
-REDIS_CONTAINER="${REDIS_CONTAINER:-batch-valkey}"
+KAFKA_CONTAINER="${KAFKA_CONTAINER:-$BATCH_DEFAULT_KAFKA_CONTAINER}"
+OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+REDIS_CONTAINER="${REDIS_CONTAINER:-$BATCH_DEFAULT_REDIS_CONTAINER}"
 BIZ_SHARD_1_CONTAINER="${BIZ_SHARD_1_CONTAINER:-batch-postgres-biz-shard-1}"
 SFTP_CONTAINER="${SFTP_CONTAINER:-batch-sim-sftp}"
 FIXTURE_DIR="${FIXTURE_DIR:-test-data/tenant-config-packages}"
@@ -224,22 +224,23 @@ preflight() {
 
   echo "== preflight:基础设施 =="
   local svc
-  for svc in "$PG" "$KAFKA_CONTAINER" "$MINIO_CONTAINER" "$REDIS_CONTAINER"; do
+  for svc in "$PG" "$KAFKA_CONTAINER" "$OSS_CONTAINER" "$REDIS_CONTAINER"; do
     local st
     st=$(docker inspect -f '{{.State.Health.Status}}' "$svc" 2>/dev/null || echo missing)
     [[ "$st" == healthy ]] && ok "$svc healthy" || fail "$svc 状态=$st(需 docker compose up infra)"
   done
-  local minio_network
-  minio_network=$(docker inspect -f '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' \
-    "$MINIO_CONTAINER" 2>/dev/null | head -n 1 || true)
-  if [[ "${MINIO_MC_ENDPOINT:-http://minio:9000}" != "http://minio:9000" ]]; then
-    fail "SIM MinIO 清理只允许当前本地 Compose 网络服务 minio:9000"
-  elif [[ -z "$minio_network" ]]; then
-    fail "无法读取本地 MinIO 容器的 Docker 网络"
-  elif [[ -n "${MINIO_MC_NETWORK:-}" && "$MINIO_MC_NETWORK" != "$minio_network" ]]; then
-    fail "MINIO_MC_NETWORK 不属于当前 MinIO 容器网络"
+  local oss_network
+  oss_network=$(docker inspect -f '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' \
+    "$OSS_CONTAINER" 2>/dev/null | head -n 1 || true)
+  local oss_endpoint="${OSS_CLI_ENDPOINT:-${MINIO_MC_ENDPOINT:-$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT}}"
+  if [[ "$oss_endpoint" != "$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT" ]]; then
+    fail "SIM OSS 清理只允许当前本地 Compose 网络服务 oss:9000"
+  elif [[ -z "$oss_network" ]]; then
+    fail "无法读取本地 OSS 容器的 Docker 网络"
+  elif [[ -n "${OSS_CLI_NETWORK:-${MINIO_MC_NETWORK:-}}" && "${OSS_CLI_NETWORK:-${MINIO_MC_NETWORK:-}}" != "$oss_network" ]]; then
+    fail "OSS_CLI_NETWORK 不属于当前 OSS 容器网络"
   else
-    ok "MinIO 清理目标绑定本机容器及其 Compose 网络"
+    ok "OSS 清理目标绑定本机容器及其 Compose 网络"
   fi
 
   echo "== preflight:构建产物 / secrets / fixtures =="
@@ -460,59 +461,79 @@ all() {
     && prepare_sim_inputs && ensure_core_runtime && prereq && verify_data && sim
 }
 
-sim_minio_find_inputs() {
-  local target="$1" generated_name_regex="$2" output
-  if output=$(bash scripts/lib/minio-mc.sh find "$target" --regex "$generated_name_regex" --print '{}' 2>&1); then
-    printf '%s' "$output"
-    return 0
+sim_oss_find_inputs() {
+  local bucket="$1" prefix="$2" generated_name_regex="$3" output
+  if ! output=$(bash scripts/lib/oss-cli.sh s3api list-objects-v2 --bucket "$bucket" --prefix "${prefix}/" --output json 2>&1); then
+    # 明确选定的环境文件（该文件可能与 .env.local 隔离）。
+    # 仅在 bucket 不存在时视为空；其余错误（如 AccessDenied / 连接失败）保持失败关闭。
+    if [[ "$output" == *"NoSuchBucket"* ]]; then
+      return 0
+    fi
+    printf '%s\n' "$output" >&2
+    return 1
   fi
-  # 明确选定的环境文件（该文件可能与 .env.local 隔离）。
-  # MinIO 使用前缀组织对象：最后一个对象移除后，find 会将不存在的前缀报告为
-  if [[ "$output" != *$'\n'* && "$output" == *"Unable to stat "* \
-      && ( "$output" == *"Object does not exist." \
-           || ( "$output" == *"Bucket "* && "$output" == *" does not exist." ) ) ]]; then
-    return 0
-  fi
-  printf '%s\n' "$output" >&2
-  return 1
+  SIM_OSS_LIST_JSON="$output" "${PYTHON_BIN:-python3}" - "$bucket" "${prefix}/" "$generated_name_regex" <<'PY'
+import json
+import os
+import re
+import sys
+
+bucket, prefix, pattern_text = sys.argv[1], sys.argv[2], sys.argv[3]
+raw = os.environ.get("SIM_OSS_LIST_JSON", "").strip()
+if not raw:
+    raise SystemExit(0)
+data = json.loads(raw)
+pattern = re.compile(pattern_text)
+for entry in data.get("Contents") or []:
+    key = entry.get("Key")
+    if isinstance(key, str) and key.startswith(prefix):
+        rel = key[len(prefix):]
+        if pattern.fullmatch(rel):
+            print(f"s3://{bucket}/{key}")
+PY
 }
 
-# Stage 25/26 的 SIM 入站对象会留在持久 MinIO bucket 中；只按脚本生成的命名规则清理。
-clean_sim_minio_inputs() {
-  local target="local/$MINIO_BUCKET/ingress/ta"
+# Stage 25/26 的 SIM 入站对象会留在持久 OSS bucket 中；只按脚本生成的命名规则清理。
+clean_sim_oss_inputs() {
+  local bucket="${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}"
+  local prefix="ingress/ta"
   local generated_name_regex='^(bundle-[ab]-[0-9]{8}-[0-9]+\.csv|bundle-import-[0-9]+\.batch\.json|bundle-import-[0-9]{4}-[0-9]{2}-[0-9]{2}\.batch\.json|stage2e-checkpoint/sim-stage2e-ckpt-[0-9]+\.xml)$'
   local cleanup_phase="${1:-pre-run}"
-  local cleanup_log="$SIM_LOG_DIR/clean-sim-minio-inputs-${cleanup_phase}.log"
+  local cleanup_log="$SIM_LOG_DIR/clean-sim-oss-inputs-${cleanup_phase}.log"
 
   # 只删 Stage 25/26 明确生成的随机名输入；batch-dev 其余对象和出站产物保留。
   local inventory
-  if ! inventory=$(sim_minio_find_inputs "$target" "$generated_name_regex" 2>>"$cleanup_log"); then
-    c_red "  ❌ MinIO SIM 输入盘点失败(见 $cleanup_log)"
+  if ! inventory=$(sim_oss_find_inputs "$bucket" "$prefix" "$generated_name_regex" 2>>"$cleanup_log"); then
+    c_red "  ❌ OSS SIM 输入盘点失败(见 $cleanup_log)"
     return 1
   fi
   printf '%s\n' "$inventory" >"$cleanup_log"
-  local inventoried
+  local inventoried item
   inventoried=$(printf '%s\n' "$inventory" | awk 'NF { count++ } END { print count + 0 }')
-  if [[ -n "$inventory" ]] && ! bash scripts/lib/minio-mc.sh find "$target" --regex "$generated_name_regex" \
-      --exec 'mc rm --force {}' >> "$cleanup_log" 2>&1; then
-    c_red "  ❌ MinIO SIM 输入清理失败(见 $cleanup_log)"
-    return 1
+  if [[ -n "$inventory" ]]; then
+    while IFS= read -r item; do
+      [[ -n "$item" ]] || continue
+      if ! bash scripts/lib/oss-cli.sh s3 rm "$item" >> "$cleanup_log" 2>&1; then
+        c_red "  ❌ OSS SIM 输入清理失败(见 $cleanup_log)"
+        return 1
+      fi
+    done <<<"$inventory"
   fi
   local remaining
-  if ! remaining=$(sim_minio_find_inputs "$target" "$generated_name_regex" 2>>"$cleanup_log"); then
-    c_red "  ❌ MinIO SIM 输入清理后复核失败(见 $cleanup_log)"
+  if ! remaining=$(sim_oss_find_inputs "$bucket" "$prefix" "$generated_name_regex" 2>>"$cleanup_log"); then
+    c_red "  ❌ OSS SIM 输入清理后复核失败(见 $cleanup_log)"
     return 1
   fi
   if [[ -n "$remaining" ]]; then
     printf '%s\n' "$remaining" >> "$cleanup_log"
-    c_red "  ❌ MinIO 仍有 SIM 输入残留(见 $cleanup_log)"
+    c_red "  ❌ OSS 仍有 SIM 输入残留(见 $cleanup_log)"
     return 1
   fi
-  ok "MinIO 精确清理并复核 SIM ingress 输入(移除 $inventoried 个；详情 $cleanup_log)"
+  ok "OSS 精确清理并复核 SIM ingress 输入(移除 $inventoried 个；详情 $cleanup_log)"
 }
 
 # SIM 的 SFTP 卷会跨运行保留。只移除本模拟器生成的三种 inbound 文件，且在
-# worker 启动前执行；其他文件和 SFTP/MockServer/MinIO 持久卷保持原样。
+# worker 启动前执行；其他文件和 SFTP/MockServer/OSS 持久卷保持原样。
 clean_sim_sftp_inputs() {
   local cleanup_log="$SIM_LOG_DIR/clean-sim-inputs.log"
   local generated_path_regex='^(/home/ta/inbound/ta-customer-[0-9]{4}-[0-9]{2}-[0-9]{2}|/home/tb/inbound/tb-transaction-[0-9]{4}-[0-9]{2}-[0-9]{2}|/home/tc/inbound/tc-risk-score-[0-9]{4}-[0-9]{2}-[0-9]{2})\.csv$'
@@ -575,7 +596,7 @@ cleanup_sim_inputs() {
     fi
   done
   clean_sim_sftp_inputs || return 1
-  clean_sim_minio_inputs post-run
+  clean_sim_oss_inputs post-run
 }
 
 prepare_sim_inputs() {
@@ -585,7 +606,7 @@ prepare_sim_inputs() {
   bash scripts/sim/02-start-sim.sh >"$SIM_LOG_DIR/sim02.log" 2>&1 \
     || { c_red "  ❌ 02-start-sim(见 $SIM_LOG_DIR/sim02.log)"; return 1; }
   clean_sim_sftp_inputs || return 1
-  clean_sim_minio_inputs pre-run || return 1
+  clean_sim_oss_inputs pre-run || return 1
   SIM_SIMULATORS_READY=1
   export SIM_SIMULATORS_READY
   ok "只清理 ta/tb/tc 的 SIM 命名源文件；其他 SFTP 数据保留"
@@ -843,14 +864,14 @@ sim() {
       fi
       if [[ "$original_rc" == "0" ]]; then
         if [[ "$active_import_mode" == default && "$import_restore_failed" == "0" ]]; then
-          clean_sim_minio_inputs post-run || cleanup_failed=1
+          clean_sim_oss_inputs post-run || cleanup_failed=1
         else
           echo "  [sim-cleanup] Import Worker 未确认恢复默认配置，保留 SIM 入站对象" >&2
           cleanup_failed=1
         fi
       fi
       if [[ "$original_rc" == 0 && ( "$restore_failed" != 0 || "$cleanup_failed" != 0 ) ]]; then
-        echo "  [sim-cleanup] worker 配置恢复或 MinIO SIM 输入清理失败" >&2
+        echo "  [sim-cleanup] worker 配置恢复或 OSS SIM 输入清理失败" >&2
         exit 1
       fi
       exit "$original_rc"
@@ -923,13 +944,13 @@ sim() {
       # 阶段脚本不能继承 while-read 的 stdin；否则内部命令读取 stdin 时会吞掉后续阶段文件名。
       if run_sim_stage "$s" </dev/null >"$stage_log" 2>&1; then
         if [[ "$n" == 25-* || "$n" == 26-* ]]; then
-          if clean_sim_minio_inputs "post-stage-${n%%-*}"; then
+          if clean_sim_oss_inputs "post-stage-${n%%-*}"; then
             sim_passed_count=$((sim_passed_count + 1))
             echo "✅ PASS $n" | tee -a "$sum"
           else
             sim_failed=1
             sim_failed_count=$((sim_failed_count + 1))
-            echo "❌ FAIL $n (SIM MinIO input cleanup failed)" | tee -a "$sum"
+            echo "❌ FAIL $n (SIM OSS input cleanup failed)" | tee -a "$sum"
           fi
         else
           sim_passed_count=$((sim_passed_count + 1))

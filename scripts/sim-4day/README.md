@@ -77,7 +77,7 @@ bash scripts/sim-4day/50-watch.sh --loop
 |---|---|
 | [00-clean.sh](00-clean.sh) | ADR-sim 4day · P0 清空异常数据(保留所有 config)。 |
 | [10-clone-tenants.sql](10-clone-tenants.sql) | DANGER: 替换 4-day sim 克隆租户配置数据。仅限本地 sim 平台库，执行前确认租户范围。 |
-| [30-gen-bigfiles.sh](30-gen-bigfiles.sh) | ADR-sim 4day · P3 大文件:生成几个大 CSV 投到 MinIO ingress,演示大文件摄取(扫描器登记 + 真实体积)。 |
+| [30-gen-bigfiles.sh](30-gen-bigfiles.sh) | ADR-sim 4day · P3 大文件:生成几个大 CSV 投到 OSS ingress,演示大文件摄取(扫描器登记 + 真实体积)。 |
 | [40-run-day.sh](40-run-day.sh) | ADR-sim 4day · P4 单日驱动:对 10 租户按 archetype 跑 IMPORT→EXPORT→DISPATCH→WORKFLOW。 |
 | [41-run-4days.sh](41-run-4days.sh) | ADR-sim 4day · P4 四天驱动:连续 4 个 bizDate 跑批,行数逐日递增(增量放大)。 |
 | [42-run-4days-batchday.sh](42-run-4days-batchday.sh) | ADR-sim 4day · 真批量日版:每个业务日 open(由 launch 自动开)→ 跑批 → 手动日切 CLOSE(→SETTLED)→ 推进。 |

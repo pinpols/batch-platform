@@ -169,7 +169,7 @@ prometheusRule:
 
 Docker Prometheus 会抓取自身 `localhost:9090` 和同网络内 `alertmanager:9093`，分别按 `job=prometheus`、`job=alertmanager` 监控目标可达性；规则还检查 Prometheus 配置重载、规则评估失败及 Alertmanager 通知失败。Alertmanager 目标从服务发现中消失也会触发告警。Helm 部署使用集群外 Prometheus/Alertmanager 时，外部 Prometheus 必须抓取自身 metrics 与 Alertmanager metrics，并分别赋予同名稳定 `job` 标签；否则对应 `PrometheusRule` 会把缺失序列判为目标不可用。不能仅凭本 chart 中存在 PrometheusRule 就认为两个目标已纳入监控。Prometheus 或 Alertmanager 整体不可用时，同一套规则无法可靠送达，必须由集群外的独立监控通道告警。
 
-依赖告警分开判断采集目标和服务本身：`BatchDependencyExporterDown` 检查 exporter/MinIO 指标端点；`BatchPostgresUnavailable`、`BatchRedisUnavailable` 和 `BatchKafkaUnavailable` 检查数据库探测、Redis 连接及 Kafka 可用 Broker 数；`BatchMinioNodesOffline` 监控离线节点或磁盘。Kafka 规则只识别零 Broker，不表达目标集群的期望数量。Helm chart 不部署这些依赖 exporter，平台团队须维护实际启用目标清单及缺失目标告警；目标不存在时没有 `up` 序列，不能靠 exporter-down 规则发现。
+依赖告警分开判断采集目标和服务本身：`BatchDependencyExporterDown` 检查 exporter/OSS 指标端点；`BatchPostgresUnavailable`、`BatchRedisUnavailable` 和 `BatchKafkaUnavailable` 检查数据库探测、Redis 连接及 Kafka 可用 Broker 数；`BatchMinioNodesOffline` 保留用于接入外部 MinIO 集群时监控离线节点或磁盘（默认 RustFS 1.1.0 使用 `/health` 与可选 OTLP `RUSTFS_OBS_ENDPOINT`，不暴露免鉴权 `/minio/v2/metrics/cluster`）。Kafka 规则只识别零 Broker，不表达目标集群的期望数量。Helm chart 不部署这些依赖 exporter，平台团队须维护实际启用目标清单及缺失目标告警；目标不存在时没有 `up` 序列，不能靠 exporter-down 规则发现。
 
 ### 5.1 静态与配置验证
 
@@ -255,7 +255,7 @@ Collector 配置应使用对应版本官方镜像执行 `validate`；Prometheus 
 
 - 前端 Nginx master/worker 与后端 8 个应用均以固定 `batch:batch`（UID/GID 10001）运行。应用 JAR 和入口脚本由 root 持有、运行用户只读，只有日志和缓存目录由运行用户持有。
 - PostgreSQL 主库/副本/业务分片直接以 `postgres` 用户运行，Valkey 直接以 `valkey` 用户运行；新命名卷已按服务用户验证可启动。副本入口脚本不再执行 `chown`，数据卷所有者不正确时会失败并提示修复，而不是以 root 自动接管。
-- 对象存储（RustFS 1.1.0）以 UID/GID 10001 运行；具名 `oss-data` 卷挂在实际数据目录 `/data`，`minio-volume-init` 以同一身份预备并检查新卷；`minio-init` CLI 初始化容器以 UID/GID 1001 运行。
+- 对象存储（RustFS 1.1.0，`oss`）与独立 AWS CLI 初始化容器（`oss-init`）均以 UID/GID `10001:10001` 运行；具名 `oss-data` 卷挂在实际数据目录 `/data`，`oss-volume-init` 以同一身份预备并检查新卷。
 - Prometheus 以镜像默认的 `nobody` 用户运行，动态 targets 写入 `/prometheus/targets` 数据卷；Tempo 和 Collector 以 UID 10001 运行。`tempo-init`、`otel-collector-init` 使用同一个卷预备镜像，以 UID/GID 10001 执行可写检查，不再以 root `chown`。服务挂载使用 `nocopy`，避免镜像目录覆盖已预备的卷所有权。
 - cAdvisor 仍是宿主机特权例外：它读取 Docker socket 和 `/var/lib/docker`，实测非 root 模式虽返回 `/metrics`，却无法读取容器层目录，容器指标不完整。需要严格零特权时不要启动 cAdvisor，并同步调整相应抓取与仪表盘；不能仅凭端点 200 判定权限迁移成功。
 

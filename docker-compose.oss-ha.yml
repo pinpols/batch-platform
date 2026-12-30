@@ -1,24 +1,24 @@
 # 可选的本地对象存储（RustFS 1.1.0）分布式纠删码演练栈。独立 project/卷，不覆盖默认单节点对象存储。
 
 x-oss-ha-runtime: &oss-ha-runtime
-  image: ${MINIO_IMAGE_REPOSITORY:-rustfs/rustfs}:${MINIO_IMAGE_TAG:-1.1.0}
+  image: ${OSS_IMAGE_REPOSITORY:-rustfs/rustfs}:${OSS_IMAGE_TAG:-1.1.0}
   user: "10001:10001"
   restart: unless-stopped
   mem_limit: 512m
   environment: &oss-ha-env
-    RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
-    RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
-    MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    RUSTFS_ACCESS_KEY: ${OSS_ROOT_USER}
+    RUSTFS_SECRET_KEY: ${OSS_ROOT_PASSWORD}
+    OSS_ROOT_USER: ${OSS_ROOT_USER}
+    OSS_ROOT_PASSWORD: ${OSS_ROOT_PASSWORD}
     LANG: ${BATCH_LOCALE:-C.UTF-8}
     LC_ALL: ${BATCH_LOCALE:-C.UTF-8}
     BATCH_TIMEZONE_DEFAULT_ZONE: ${BATCH_TIMEZONE_DEFAULT_ZONE:-Asia/Shanghai}
     TZ: ${BATCH_TIMEZONE_DEFAULT_ZONE:-Asia/Shanghai}
   command: &oss-ha-command
-    - http://minio-ha-1:9000/data
-    - http://minio-ha-2:9000/data
-    - http://minio-ha-3:9000/data
-    - http://minio-ha-4:9000/data
+    - http://oss-ha-1:9000/data
+    - http://oss-ha-2:9000/data
+    - http://oss-ha-3:9000/data
+    - http://oss-ha-4:9000/data
   networks: [oss-ha]
   healthcheck:
     test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health >/dev/null"]
@@ -38,53 +38,53 @@ x-oss-ha-volume-init: &oss-ha-volume-init
   command: ["sh", "-ec", "chown 10001:10001 /volume/oss"]
 
 services:
-  minio-ha-volume-init-1:
+  oss-ha-volume-init-1:
     <<: *oss-ha-volume-init
     volumes: [oss-ha-1-data:/volume/oss]
-  minio-ha-volume-init-2:
+  oss-ha-volume-init-2:
     <<: *oss-ha-volume-init
     volumes: [oss-ha-2-data:/volume/oss]
-  minio-ha-volume-init-3:
+  oss-ha-volume-init-3:
     <<: *oss-ha-volume-init
     volumes: [oss-ha-3-data:/volume/oss]
-  minio-ha-volume-init-4:
+  oss-ha-volume-init-4:
     <<: *oss-ha-volume-init
     volumes: [oss-ha-4-data:/volume/oss]
 
-  minio-ha-1:
+  oss-ha-1:
     <<: *oss-ha-runtime
     depends_on:
-      minio-ha-volume-init-1:
+      oss-ha-volume-init-1:
         condition: service_completed_successfully
     volumes:
       - type: volume
         source: oss-ha-1-data
         target: /data
         volume: {nocopy: true}
-  minio-ha-2:
+  oss-ha-2:
     <<: *oss-ha-runtime
     depends_on:
-      minio-ha-volume-init-2:
+      oss-ha-volume-init-2:
         condition: service_completed_successfully
     volumes:
       - type: volume
         source: oss-ha-2-data
         target: /data
         volume: {nocopy: true}
-  minio-ha-3:
+  oss-ha-3:
     <<: *oss-ha-runtime
     depends_on:
-      minio-ha-volume-init-3:
+      oss-ha-volume-init-3:
         condition: service_completed_successfully
     volumes:
       - type: volume
         source: oss-ha-3-data
         target: /data
         volume: {nocopy: true}
-  minio-ha-4:
+  oss-ha-4:
     <<: *oss-ha-runtime
     depends_on:
-      minio-ha-volume-init-4:
+      oss-ha-volume-init-4:
         condition: service_completed_successfully
     volumes:
       - type: volume
@@ -92,15 +92,20 @@ services:
         target: /data
         volume: {nocopy: true}
 
-  minio-ha-client:
-    image: ${MINIO_MC_IMAGE_REPOSITORY:-bitnamilegacy/minio}:${MINIO_MC_IMAGE_TAG:-2025.7.23-debian-12-r1}
-    user: "1001:1001"
+  oss-ha-client:
+    image: ${OSS_CLI_IMAGE_REPOSITORY:-amazon/aws-cli}:${OSS_CLI_IMAGE_TAG:-2.44.10}
+    user: "10001:10001"
     entrypoint: ["/bin/sh", "-ec"]
     command: ["sleep infinity"]
     environment:
       <<: *oss-ha-env
       HOME: /tmp
-      MC_CONFIG_DIR: /tmp/mc
+      AWS_ACCESS_KEY_ID: ${OSS_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${OSS_ROOT_PASSWORD}
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
     networks: [oss-ha]
 
 volumes:

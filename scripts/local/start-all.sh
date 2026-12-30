@@ -4,7 +4,7 @@
 # =========================================================s s
 # start-all.sh - 统一启动本地联调环境
 # 说明：
-# 1) 启动 PostgreSQL / Kafka / MinIO / Redis 以及 8 个 Java 应用模块。
+# 1) 启动 PostgreSQL / Kafka / OSS(RustFS) / Valkey 以及 8 个 Java 应用模块。
 # 2) 默认不自动 Maven 打包；如需先构建，请显式传 BUILD=1 或先执行 build-apps.sh。
 # 3) 运行前需要 Docker、Docker Compose、JDK；仅在 BUILD=1 时需要 Maven。
 # 4) PID 写入 .local/run/pids/start-all.pids（兼容软链 logs/start-all.pids），日志写入 logs/current/app/<module>.log。
@@ -59,8 +59,8 @@ PG_REPLICA_CONTAINER="${PG_REPLICA_CONTAINER:-batch-postgres-replica}"
 KAFKA_CONTAINER="${KAFKA_CONTAINER:-$BATCH_DEFAULT_KAFKA_CONTAINER}"
 KAFKA_INIT_CONTAINER="${KAFKA_INIT_CONTAINER:-batch-kafka-init}"
 KAFKA_UI_CONTAINER="${KAFKA_UI_CONTAINER:-batch-kafka-ui}"
-MINIO_CONTAINER="${MINIO_CONTAINER:-$BATCH_DEFAULT_MINIO_CONTAINER}"
-MINIO_INIT_CONTAINER="${MINIO_INIT_CONTAINER:-batch-minio-init}"
+OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+OSS_INIT_CONTAINER="${OSS_INIT_CONTAINER:-${MINIO_INIT_CONTAINER:-$BATCH_DEFAULT_OSS_INIT_CONTAINER}}"
 REDIS_CONTAINER="${REDIS_CONTAINER:-$BATCH_DEFAULT_REDIS_CONTAINER}"
 
 # 本地 dev 启动加速 JVM 参数（8 个应用模块并发起 Spring Boot fat jar 慢的主因是类扫描+JIT）：
@@ -375,15 +375,15 @@ else
   echo "==> read-replica 已显式关闭 → 跳过 postgres-replica 容器"
 fi
 
-echo "==> Docker Compose 启动基础依赖（postgres / kafka / kafka-ui / minio / redis$([[ "${BATCH_CONSOLE_READ_REPLICA_ENABLED:-true}" == "true" ]] && echo ' / postgres-replica')）..."
+echo "==> Docker Compose 启动基础依赖（postgres / kafka / kafka-ui / oss / valkey$([[ "${BATCH_CONSOLE_READ_REPLICA_ENABLED:-true}" == "true" ]] && echo ' / postgres-replica')）..."
 docker compose --project-name "$COMPOSE_PROJECT_NAME" --env-file "$COMPOSE_ENV_FILE" ${COMPOSE_PROFILES[@]+"${COMPOSE_PROFILES[@]}"} up -d
 
-# postgres / minio / redis / kafka-topics / kafka-ui 相互无依赖，并发 wait 节省 5-10s
-# minio-init 依赖 minio，仍需串行于 minio healthy 之后
-echo "==> 并发等待基础服务就绪（postgres / minio / redis / kafka-topics / kafka-ui$([[ "${BATCH_CONSOLE_READ_REPLICA_ENABLED:-true}" == "true" ]] && echo ' / postgres-replica')）..."
+# postgres / oss / valkey / kafka-topics / kafka-ui 相互无依赖，并发 wait 节省 5-10s
+# oss-init 依赖 oss，仍需串行于 oss healthy 之后
+echo "==> 并发等待基础服务就绪（postgres / oss / valkey / kafka-topics / kafka-ui$([[ "${BATCH_CONSOLE_READ_REPLICA_ENABLED:-true}" == "true" ]] && echo ' / postgres-replica')）..."
 wait_postgres & _pid_pg=$!
-wait_container_healthy "$MINIO_CONTAINER" "MinIO" & _pid_minio=$!
-wait_container_healthy "$REDIS_CONTAINER" "Redis" & _pid_redis=$!
+wait_container_healthy "$OSS_CONTAINER" "OSS" & _pid_oss=$!
+wait_container_healthy "$REDIS_CONTAINER" "Valkey" & _pid_redis=$!
 wait_kafka_topics_ready & _pid_kafka=$!
 wait_container_running "$KAFKA_UI_CONTAINER" "Kafka UI" & _pid_kafka_ui=$!
 _pid_replica=
@@ -392,16 +392,16 @@ if [[ "${BATCH_CONSOLE_READ_REPLICA_ENABLED:-true}" == "true" ]]; then
 fi
 
 _basic_failed=0
-for _pid in "$_pid_pg" "$_pid_minio" "$_pid_redis" "$_pid_kafka" "$_pid_kafka_ui" ${_pid_replica:+"$_pid_replica"}; do
+for _pid in "$_pid_pg" "$_pid_oss" "$_pid_redis" "$_pid_kafka" "$_pid_kafka_ui" ${_pid_replica:+"$_pid_replica"}; do
   if ! wait "$_pid"; then _basic_failed=1; fi
 done
 if (( _basic_failed == 1 )); then
   echo "ERROR: 部分基础服务等待失败，见上方日志" >&2
   exit 1
 fi
-unset _pid_pg _pid_minio _pid_redis _pid_kafka _pid_kafka_ui _pid_replica _basic_failed _pid
+unset _pid_pg _pid_oss _pid_redis _pid_kafka _pid_kafka_ui _pid_replica _basic_failed _pid
 
-wait_container_exited_zero "$MINIO_INIT_CONTAINER" "MinIO bucket init"
+wait_container_exited_zero "$OSS_INIT_CONTAINER" "OSS bucket init"
 
 # 业务库 DDL/RLS 必须在裸 JVM 启动前完成；公共入口也供 Docker 应用栈复用。
 batch_bootstrap_business_database "$ROOT" "$COMPOSE_ENV_FILE" "$COMPOSE_PROJECT_NAME"
@@ -550,7 +550,7 @@ mv "$PID_FILE_NEW" "$PID_FILE"
 echo ""
 echo "全部进程已在后台运行。端口（本次配置）："
 echo "  console-api $CONSOLE_API_PORT | trigger $TRIGGER_PORT | orchestrator $ORCHESTRATOR_PORT | import $WORKER_IMPORT_PORT | export $WORKER_EXPORT_PORT | process $WORKER_PROCESS_PORT | dispatch $WORKER_DISPATCH_PORT | atomic $WORKER_ATOMIC_PORT"
-echo "  Postgres $POSTGRES_PORT | Kafka $KAFKA_HOST_PORT | Kafka UI $KAFKA_UI_PORT | MinIO $MINIO_API_PORT/$MINIO_CONSOLE_PORT | Redis ${BATCH_REDIS_PORT:-$BATCH_DEFAULT_REDIS_PORT}（宿主机映射）"
+echo "  Postgres $POSTGRES_PORT | Kafka $KAFKA_HOST_PORT | Kafka UI $KAFKA_UI_PORT | OSS ${OSS_API_PORT}/${OSS_CONSOLE_PORT} | Redis ${BATCH_REDIS_PORT:-$BATCH_DEFAULT_REDIS_PORT}（宿主机映射）"
 echo "停止请执行: ./scripts/local/stop-all.sh"
 
 # ─────────────────────────────────────────────

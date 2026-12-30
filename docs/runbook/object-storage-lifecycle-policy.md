@@ -11,7 +11,7 @@
 `batch-error-output` bucket（具体名见 `batch.storage.s3.bucket` 及文件域配置）。
 设计文档 §9.11 约定 `errorOutputRetentionDays`，但 worker 层当前**未实现主动清理**。
 为避免持续累积占用存储，统一使用 **对象存储 lifecycle rule** 在存储侧做自动过期，
-零代码改动即可生效。仓库脚本使用 `mc ilm` 作为 MinIO / S3 兼容服务适配器；AWS S3、
+零代码改动即可生效。仓库脚本使用标准 AWS CLI（`aws s3api put-bucket-lifecycle-configuration`）作为通用 S3 兼容服务适配器；AWS S3、
 阿里云 OSS、腾讯云 COS 等托管服务也可以用平台侧 lifecycle 配置完成同一目标，不要求
 在生产环境安装或运行本仓脚本。
 
@@ -33,42 +33,42 @@ validated NDJSON、export draft）只要命名固定，都适用同一套策略�
 
 ```bash
 # 只预览，不修改
-scripts/minio/apply-lifecycle.sh --environment local
+scripts/oss/apply-lifecycle.sh --environment local
 
 # 本地 / 测试 / 压测下发
-scripts/minio/apply-lifecycle.sh --environment local --apply
-scripts/minio/apply-lifecycle.sh --environment test --apply
-scripts/minio/apply-lifecycle.sh --environment benchmark --apply
+scripts/oss/apply-lifecycle.sh --environment local --apply
+scripts/oss/apply-lifecycle.sh --environment test --apply
+scripts/oss/apply-lifecycle.sh --environment benchmark --apply
 ```
 
-脚本读取 `scripts/minio/lifecycle-profiles/*.env`，将 `main` 映射到
-`MINIO_BUCKET` / `BATCH_S3_BUCKET`，将 `ai` 映射到
-`MINIO_AI_ATTACHMENT_BUCKET` / `BATCH_CONSOLE_AI_ATTACHMENT_STORAGE_BUCKET`。
-具体 lifecycle JSON 位于 `scripts/minio/lifecycle-*.json`。
+脚本读取 `scripts/oss/lifecycle-profiles/*.env`，将 `main` 映射到
+`OSS_BUCKET` / `BATCH_S3_BUCKET`，将 `ai` 映射到
+`OSS_AI_ATTACHMENT_BUCKET` / `BATCH_CONSOLE_AI_ATTACHMENT_STORAGE_BUCKET`。
+具体标准 S3 lifecycle JSON 位于 `scripts/oss/lifecycle-*.json`。
 
 ### 2. 生产下发保护
 
 生产环境默认不自动下发。必须使用具备 lifecycle 管理权限的专用账号，并显式确认。
 托管对象存储可直接在云平台控制台、Terraform、Helm values 或 Operator 配置中应用同等策略；
-以下命令只是 MinIO / `mc` 兼容环境示例：
+以下命令为标准 S3 / AWS CLI 兼容环境示例：
 
 ```bash
-MINIO_ENDPOINT=https://s3.prod.example.com \
-MINIO_ROOT_USER="$S3_LIFECYCLE_ADMIN_ACCESS_KEY" \
-MINIO_ROOT_PASSWORD="$S3_LIFECYCLE_ADMIN_SECRET_KEY" \
-MINIO_BUCKET=batch-prod \
-MINIO_AI_ATTACHMENT_BUCKET=batch-ai-attachments \
-MINIO_LIFECYCLE_PROD_ACK=I_UNDERSTAND_PRODUCTION_LIFECYCLE \
-  scripts/minio/apply-lifecycle.sh --environment prod --apply
+OSS_ENDPOINT=https://s3.prod.example.com \
+OSS_ROOT_USER="$S3_LIFECYCLE_ADMIN_ACCESS_KEY" \
+OSS_ROOT_PASSWORD="$S3_LIFECYCLE_ADMIN_SECRET_KEY" \
+OSS_BUCKET=batch-prod \
+OSS_AI_ATTACHMENT_BUCKET=batch-ai-attachments \
+OSS_LIFECYCLE_PROD_ACK=I_UNDERSTAND_PRODUCTION_LIFECYCLE \
+  scripts/oss/apply-lifecycle.sh --environment prod --apply
 ```
 
 脚本会拒绝使用本地默认 `minioadmin/minioadmin123` 对生产下发。
 
 ### 3. 验证生效
 
-- `mc ilm ls` 或云厂商 lifecycle 查询能看到规则
+- `aws --endpoint-url "$OSS_ENDPOINT" s3api get-bucket-lifecycle-configuration --bucket "$OSS_BUCKET"` 或云厂商 lifecycle 查询能看到规则
 - 取一条时间戳 ≥ retention 的旧对象，等下一次 lifecycle scan（默认每天一次），
-  `mc stat` 会看到 `X-Amz-Expiration` header
+  `s3api head-object` 会看到 `Expiration` 字段
 
 ### 4. Grafana 面板
 
