@@ -347,8 +347,13 @@ pending_link = scalar("select-trigger-stage6d-pending-link.sql", misfire_vars)
 pending_id, linked_request_id = pending_link.split("|", 1)
 if not linked_request_id:
     raise RuntimeError(f"misfire pending not linked to catch-up request: pending={pending_id}")
-# 通过支持的 Console API 完整停用 Workflow，再沿 Console 使用的 requestId 审批契约恢复原义务。
-misfire_workflow_id = workflow_id_for_fixture("ta", "TA_TRIGGER_STAGE6C_MISFIRE")
+# 通过支持的 Console API 完整停用标准定时 Workflow，再沿 Console 使用的 requestId 审批契约恢复原义务。
+misfire_workflow_id = int(
+    scalar(
+        "select-workflow-definition-id.sql",
+        {"tenant_id": "ta", "workflow_code": "WF-TA_TRIGGER_STAGE6C_MISFIRE"},
+    )
+)
 disable_request = urllib.request.Request(
     f"{CONSOLE}/api/console/workflow-definitions/{misfire_workflow_id}",
     data=json.dumps({"tenantId": "ta", "enabled": False}).encode(),
