@@ -28,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
 import org.springframework.mock.web.MockMultipartFile;
 
+import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.application.contract.response.config.TenantConfigPackageExcelGuideResponse;
@@ -62,6 +63,22 @@ class DefaultTenantConfigPackageExcelServiceWorkbookTest {
         when(tenantGuard.resolveTenant(anyString())).thenReturn("ta");
         when(requestMetadataResolver.current())
                 .thenReturn(new ConsoleRequestMetadata("req", "trace", "ta", "operator", "idem", null));
+    }
+
+    @Test
+    @DisplayName("上传空文件或缺失文件时抛出参数非法异常")
+    void shouldRejectNullOrEmptyUploadFile() {
+        MockMultipartFile emptyFile = new MockMultipartFile(
+                "file", "empty.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[0]);
+
+        assertThatThrownBy(() -> service.upload(null, "ta"))
+                .isInstanceOf(BizException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.INVALID_ARGUMENT);
+        assertThatThrownBy(() -> service.upload(emptyFile, "ta"))
+                .isInstanceOf(BizException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.INVALID_ARGUMENT);
     }
 
     @Test
