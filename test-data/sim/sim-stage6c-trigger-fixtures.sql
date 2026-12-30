@@ -4,12 +4,13 @@
 -- 数据放在一起；它们不是代码定义阶段的运行时执行来源。
 -- 同一模拟 Job 的旧租户副本不得继续启用定时 Workflow，
 CREATE TEMP TABLE sim_stage6c_workflows AS
-SELECT wf.tenant_id, wf.workflow_code
+SELECT DISTINCT wf.tenant_id, wf.workflow_code
 FROM batch.workflow_definition wf
-JOIN batch.job_definition job
+LEFT JOIN batch.job_definition job
   ON job.tenant_id = wf.tenant_id
  AND job.id = wf.single_job_definition_id
-WHERE job.job_code IN ('TA_TRIGGER_STAGE6C_SCHEDULED', 'TA_TRIGGER_STAGE6C_MISFIRE');
+WHERE wf.workflow_code IN ('WF-TA_TRIGGER_STAGE6C_SCHEDULED', 'WF-TA_TRIGGER_STAGE6C_MISFIRE')
+   OR job.job_code IN ('TA_TRIGGER_STAGE6C_SCHEDULED', 'TA_TRIGGER_STAGE6C_MISFIRE');
 
 CREATE TEMP TABLE sim_stage6c_old_workflows AS
 SELECT tenant_id, workflow_code
@@ -172,7 +173,7 @@ INSERT INTO batch.workflow_definition (
 )
 SELECT job.tenant_id, jobs.workflow_code, jobs.workflow_name, 'DAG', 1, true,
        jobs.workflow_name, 'sim', 'sim', 'CRON', '0/10 * * * * ?',
-       job.timezone, 'SCHEDULED', jobs.calendar_code, true, job.id, now(), now()
+       job.timezone, 'SCHEDULED', jobs.calendar_code, true, NULL, now(), now()
 FROM jobs
 JOIN batch.job_definition job
   ON job.tenant_id = 'ta'
@@ -187,7 +188,7 @@ SET workflow_name = EXCLUDED.workflow_name,
     trigger_mode = EXCLUDED.trigger_mode,
     calendar_code = EXCLUDED.calendar_code,
     schedule_enabled = true,
-    single_job_definition_id = EXCLUDED.single_job_definition_id,
+    single_job_definition_id = NULL,
     updated_by = EXCLUDED.updated_by,
     updated_at = CURRENT_TIMESTAMP;
 
