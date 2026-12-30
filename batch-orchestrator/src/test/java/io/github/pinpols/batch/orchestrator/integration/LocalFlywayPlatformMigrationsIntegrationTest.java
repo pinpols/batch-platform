@@ -145,10 +145,13 @@ class LocalFlywayPlatformMigrationsIntegrationTest {
             Set<String> added = new TreeSet<>(after);
             added.removeAll(before);
             assertThat(removed).isEmpty();
+            // PostgreSQL 18+ 将 NOT NULL 约束作为独立目录对象记录；PG 19 下 V371 新增列会同时产生列与约束两项。
             assertThat(added)
-                    .singleElement()
-                    .asString()
-                    .contains("COLUMN", "batch.trigger_launch_recovery.recovery_generation", "bigint");
+                    .hasSize(2)
+                    .anySatisfy(object -> assertThat(object)
+                            .contains("COLUMN", "batch.trigger_launch_recovery.recovery_generation", "bigint"))
+                    .anySatisfy(object -> assertThat(object)
+                            .contains("CONSTRAINT", "batch.trigger_launch_recovery.", "NOT NULL recovery_generation"));
         }
     }
 
@@ -380,12 +383,13 @@ class LocalFlywayPlatformMigrationsIntegrationTest {
             added.removeAll(before);
 
             assertThat(removed).isEmpty();
+            // PostgreSQL 19 还会列出新增列对应的 NOT NULL 约束；限定在已审阅的扫描/渠道/执行尝试对象集合内。
             assertThat(added)
                     .isNotEmpty()
                     .allSatisfy(
                             object -> assertThat(object)
                                     .matches(
-                                            "(?s).*(import_ingress_scan_|(?:batch\\.file_record|archive\\.file_record_archive)\\.(?:arrival_channel_code|legacy_channel_fallback)|(?:batch\\.job_task|archive\\.job_task_archive)\\.execution_attempt_id).*"));
+                                            "(?s).*(import_ingress_scan_|(?:batch\\.file_record|archive\\.file_record_archive)\\..*(?:arrival_channel_code|legacy_channel_fallback).*|(?:batch\\.job_task|archive\\.job_task_archive)\\..*execution_attempt_id.*).*"));
         }
     }
 

@@ -95,7 +95,7 @@ services:
     ports:
       - "${POSTGRES_PORT}:5432"
     volumes:
-      - postgres-primary-data:/var/lib/postgresql/data
+      - postgres-primary-data-v19:/var/lib/postgresql
       - ./deploy/docker/postgres/init:/docker-entrypoint-initdb.d:ro
       # WAL 归档卷(配合上面 archive_mode,默认关闭)。生产开 PITR 时解开,
       # 并把目标换成独立故障域(本地卷仅示例,不满足"独立盘"要求)。
@@ -146,13 +146,13 @@ services:
       # healthcheck 用的本地连接信息（同主库一致；replica 镜像主库账号体系）
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_DB: ${POSTGRES_DB}
-      PGDATA: /var/lib/postgresql/data/pgdata
+      PGDATA: /var/lib/postgresql/19/docker
       <<: [*common-runtime-env, *postgres-replication-env]
       PGTZ: ${BATCH_TIMEZONE_DEFAULT_ZONE:-Asia/Shanghai}
     ports:
       - "${POSTGRES_REPLICA_PORT:-15433}:5432"
     volumes:
-      - postgres-replica-data:/var/lib/postgresql/data
+      - postgres-replica-data-v19:/var/lib/postgresql
       - ./deploy/docker/postgres-replica/entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
     networks:
       - batch-network
@@ -204,7 +204,7 @@ services:
     ports:
       - "${BIZ_SHARD_1_PORT:-15442}:5432"
     volumes:
-      - postgres-biz-shard-1-data:/var/lib/postgresql/data
+      - postgres-biz-shard-1-data-v19:/var/lib/postgresql
       - ./deploy/docker/biz-shard-init:/docker-entrypoint-initdb.d:ro
       - ./scripts/db/business/create_biz_tables.sql:/biz-sql/create_biz_tables.sql:ro
     networks:
@@ -248,7 +248,7 @@ services:
       KAFKA_LOG_SEGMENT_BYTES: ${KAFKA_LOG_SEGMENT_BYTES:-67108864}
       KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: ${KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS:-60000}
     volumes:
-      - kafka-data:/var/lib/kafka/data
+      - kafka-data-v44:/var/lib/kafka/data
     networks:
       - batch-network
     healthcheck:
@@ -390,7 +390,7 @@ services:
 
   valkey:
     logging: *container-logging
-    image: valkey/valkey:${VALKEY_IMAGE_TAG:-8.1.10}
+    image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
     container_name: ${REDIS_CONTAINER:-batch-valkey}
     restart: unless-stopped
@@ -413,7 +413,7 @@ services:
       - --appendfsync
       - ${VALKEY_APPENDFSYNC:-everysec}
     volumes:
-      - valkey-data:/data
+      - valkey-data-v92:/data
     networks:
       - batch-network
     healthcheck:
@@ -430,8 +430,8 @@ services:
       dockerfile: deploy/docker/Dockerfile.ops-toolbox
       args:
         PYTHON_VERSION: ${OPS_TOOLBOX_PYTHON_VERSION:-3.12}
-        POSTGRES_CLIENT_MAJOR: ${OPS_TOOLBOX_POSTGRES_CLIENT_MAJOR:-17}
-        KAFKA_IMAGE_TAG: ${KAFKA_IMAGE_TAG:-4.1.2}
+        POSTGRES_CLIENT_MAJOR: ${OPS_TOOLBOX_POSTGRES_CLIENT_MAJOR:-19}
+        KAFKA_IMAGE_TAG: ${KAFKA_IMAGE_TAG:-4.4.0}
         MINIO_MC_IMAGE_REPOSITORY: ${MINIO_MC_IMAGE_REPOSITORY:-bitnamilegacy/minio}
         MINIO_MC_IMAGE_TAG: ${MINIO_MC_IMAGE_TAG:-2025.7.23-debian-12-r1}
     image: batch-ops-toolbox:${OPS_TOOLBOX_IMAGE_TAG:-dev}
@@ -461,12 +461,12 @@ services:
       - batch-network
 
 volumes:
-  postgres-primary-data:
-  postgres-replica-data:
-  postgres-biz-shard-1-data:
-  kafka-data:
+  postgres-primary-data-v19:
+  postgres-replica-data-v19:
+  postgres-biz-shard-1-data-v19:
+  kafka-data-v44:
   minio-data:
-  valkey-data:
+  valkey-data-v92:
   # WAL 归档卷(PITR 第 B 层,默认不创建/不挂载)。生产启用见
   # docs/runbook/backup-and-pitr.md §1.1,且应改用独立故障域而非本地卷。
   # wal-archive:

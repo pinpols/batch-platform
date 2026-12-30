@@ -2,10 +2,10 @@
 
 这里说明本地开发、联调和验证所需的基础依赖，默认通过 Docker Compose 启动：
 
-- PostgreSQL 17
-- Kafka 4.1.2（KRaft 单节点）
+- PostgreSQL 19.0
+- Kafka 4.4.0（KRaft 单节点）
 - MinIO
-- Redis
+- Valkey 9.2.2（Redis 协议兼容）
 
 ## 设计对齐点
 

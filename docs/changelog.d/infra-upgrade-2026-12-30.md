@@ -1,0 +1,1 @@
+- **开发与测试基础设施升级（BE-INFRA-1230）**：默认 Compose、Testcontainers、CI 预拉取、HA 示例与运维工具箱升级到 PostgreSQL `19.0`、Kafka `4.4.0`、Valkey `9.2.2`；PG 数据卷按 PostgreSQL 19 官方镜像约定挂载 `/var/lib/postgresql` 并使用版本化新卷（旧卷保留回退），Kafka/Valkey 同步版本化新卷与初始化验证，MinIO 保持不变；同步运行时契约、部署/副本/备份 runbook 与版本对齐守卫。

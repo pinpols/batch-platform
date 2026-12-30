@@ -24,9 +24,11 @@ docker compose up -d postgres
 docker compose --profile replica up -d postgres-replica
 ```
 
-首次启动时 `entrypoint.sh` 会从主库 `pg_basebackup` 拉一份完整数据到 `postgres-replica-data` volume，然后进入 hot standby 模式订阅 WAL。
+首次启动时 `entrypoint.sh` 会从主库 `pg_basebackup` 拉一份完整数据到 `postgres-replica-data-v19` volume（PostgreSQL 19 挂载 `/var/lib/postgresql`），然后进入 hot standby 模式订阅 WAL。
 
 ### 已有旧 postgres-primary-data volume（重要）
+
+> 升级到 PostgreSQL 19 后默认使用新卷 `postgres-primary-data-v19` / `postgres-replica-data-v19`；旧卷保留用于回退，禁止在切换前删除。
 
 旧 volume 的 PG 容器**不会自动**：
 - 重新跑 `init/*.sh` → **没有 replicator 用户**
@@ -59,7 +61,7 @@ docker compose --profile replica up -d postgres-replica
 
 ```bash
 docker compose down
-docker volume rm batch-platform_postgres-primary-data batch-platform_postgres-replica-data
+docker volume rm batch-platform_postgres-primary-data-v19 batch-platform_postgres-replica-data-v19
 docker compose up -d postgres
 docker compose --profile replica up -d postgres-replica
 ```
@@ -211,7 +213,7 @@ console-api 的 `ReadReplicaRoutingDataSource` 不是"试一下从库失败就�
 
 ```bash
 docker compose stop postgres-replica
-docker volume rm batch-platform_postgres-replica-data
+docker volume rm batch-platform_postgres-replica-data-v19
 docker compose --profile replica up -d postgres-replica
 # 容器启动时 entrypoint 会重新 pg_basebackup
 ```

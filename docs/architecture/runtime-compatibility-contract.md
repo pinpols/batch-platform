@@ -20,9 +20,9 @@
 | Rust SDK 核心 | Rust 1.85+ | `sdk/rust/Cargo.toml` | edition 2021；默认 feature、零运行时依赖 |
 | Rust SDK HTTP/Kafka 适配器 | Rust 1.88+ | 锁定依赖树、CI stable | `http`/`kafka` 为可选 feature；真链路使用此档 |
 | TypeScript SDK | Node 22.x、24.x 和 26.x | `sdk/typescript/package.json`、`package-lock.json`、CI | `engines.node` 为 `^22 || ^24 || ^26`；CI 覆盖最低兼容线 22、上一线 24 和当前线 26；发布包冒烟仍保留 Node 22 |
-| PostgreSQL | 本地/Compose 17；发布兼容下限需按 migration gate 证明 | `.env.example`、Compose、发布 runbook | 新能力以 PG 17 验证；不能把“理论兼容下限”当作当前实测基线 |
-| Kafka | Compose 4.1.2；生产按兼容矩阵 | `.env.example`、Compose | 生产需确认 KRaft、topic replication 和客户端兼容性 |
-| Valkey/Redis | Compose 8.1；Redis 协议兼容 | `.env.example`、Compose | quota、ShedLock、缓存和 Pub/Sub 依赖实际命令兼容性 |
+| PostgreSQL | 本地/Compose 19.0；发布兼容下限需按 migration gate 证明 | `.env.example`、Compose、发布 runbook | 新能力以 PG 19.0 验证；不能把“理论兼容下限”当作当前实测基线 |
+| Kafka | Compose 4.4.0；生产按兼容矩阵 | `.env.example`、Compose | 生产需确认 KRaft、topic replication 和客户端兼容性 |
+| Valkey/Redis | Compose 9.2.2；Redis 协议兼容 | `.env.example`、Compose | quota、ShedLock、缓存和 Pub/Sub 依赖实际命令兼容性 |
 | MinIO | 由 `.env.example` 集中管理 tag | Compose | 使用 S3 协议，不把 MinIO SDK 绑定为业务模型 |
 
 ## 运行方式

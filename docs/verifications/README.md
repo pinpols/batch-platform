@@ -7,6 +7,7 @@
 
 | 文档 | 范围 |
 |---|---|
+| [infra-upgrade-2026-12-30.md](infra-upgrade-2026-12-30.md) | BE-INFRA-1230 开发/测试基础设施升级：PostgreSQL 19.0、Kafka 4.4.0、Valkey 9.2.2 新卷隔离验证、Flyway/RLS/Quartz/分布式锁/完整 Import E2E、HA/Sentinel 演练与 MinIO 不变边界 |
 | [jdk25-upgrade-verification-2026-12-30.md](jdk25-upgrade-verification-2026-12-30.md) | 平台 JDK 25 LTS 升级、SDK release 21 真实 JDK 21 兼容、工具链全套实测（8,930 项 JDK 25 测试 + 584 项 JDK 21 SDK 测试 + PG 17 RLS/Flyway IT）、JEP 490/506/514-515/519/520 改造及待 CI/隔离环境验收边界 |
 | [security-alert-remediation-2026-12-28.md](security-alert-remediation-2026-12-28.md) | 本轮 1 条 CodeQL `java/log-injection` #1487 的 `LogSanitizer` 修复、降级日志行为测试与待复扫关闭说明 |
 | [local-frontend-docs-and-e2e-acceptance-2026-12-21.md](local-frontend-docs-and-e2e-acceptance-2026-12-21.md) | 前端全量单测 510 文件/2862 项、静态治理与生产构建、文档双产物死链 1722→0 与本地 Nginx 四角色权限矩阵、E2E 清理端点修复与全页面零告警 34/34、42 项中 20 项（FE-D 8、FE-H 8、FE-K 3 及 FE-V02）真实数据/浏览器补充验收、222 项定向单测及后端关联定向测试；记录其余 E2E 遗留学生夹具漂移与环境边界 |

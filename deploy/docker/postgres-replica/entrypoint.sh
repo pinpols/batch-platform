@@ -23,8 +23,8 @@ PRIMARY_PORT="${POSTGRES_PRIMARY_PORT:-5432}"
 REPL_USER="$POSTGRES_REPLICATION_USER"
 REPL_PASS="$POSTGRES_REPLICATION_PASSWORD"
 
-# PGDATA 取值优先环境变量；未设时用官方镜像默认 /var/lib/postgresql/data
-: "${PGDATA:=/var/lib/postgresql/data/pgdata}"
+# PGDATA 取值优先环境变量；PostgreSQL 19 官方镜像默认 /var/lib/postgresql/19/docker
+: "${PGDATA:=/var/lib/postgresql/19/docker}"
 export PGDATA
 
 # 确保 PGDATA 可由当前非 root 用户写入，权限 0700。
