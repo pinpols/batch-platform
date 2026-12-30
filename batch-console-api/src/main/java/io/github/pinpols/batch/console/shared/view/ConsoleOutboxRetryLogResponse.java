@@ -11,6 +11,7 @@ public record ConsoleOutboxRetryLogResponse(
         String tenantId,
         String eventType,
         String eventKey,
+        String traceId,
         String retryStatus,
         Integer retryCount,
         String retryPolicy,

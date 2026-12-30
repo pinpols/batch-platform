@@ -105,4 +105,33 @@ class ConsoleJobDefinitionQueryTest {
         verify(jobDefinitionMapper).selectByQuery(captor.capture());
         assertThat(captor.getValue().enabled()).isNull();
     }
+
+    @Test
+    @DisplayName("将名称、Worker 组、队列、触发模式和上游依赖条件同步传给列表和总数查询并裁剪空白")
+    void shouldForwardTrimmedNameWorkerGroupQueueAndTriggerFiltersToSelectAndCount() {
+        when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
+        when(jobDefinitionMapper.selectByQuery(any())).thenReturn(List.of());
+        when(jobDefinitionMapper.countByQuery(any())).thenReturn(0L);
+        JobDefinitionQueryRequest request = new JobDefinitionQueryRequest();
+        request.setTenantId("tenant-a");
+        request.setJobName("  Daily_Report  ");
+        request.setWorkerGroup("  grp_alpha ");
+        request.setQueueCode(" q_fast ");
+        request.setTriggerMode("SCHEDULED");
+        request.setHasUpstreamDependency(true);
+
+        service.jobDefinitions(request);
+
+        ArgumentCaptor<JobDefinitionQuery> selectCaptor = ArgumentCaptor.forClass(JobDefinitionQuery.class);
+        ArgumentCaptor<JobDefinitionQuery> countCaptor = ArgumentCaptor.forClass(JobDefinitionQuery.class);
+        verify(jobDefinitionMapper).selectByQuery(selectCaptor.capture());
+        verify(jobDefinitionMapper).countByQuery(countCaptor.capture());
+        JobDefinitionQuery query = selectCaptor.getValue();
+        assertThat(query.jobName()).isEqualTo("Daily_Report");
+        assertThat(query.workerGroup()).isEqualTo("grp_alpha");
+        assertThat(query.queueCode()).isEqualTo("q_fast");
+        assertThat(query.triggerMode()).isEqualTo("SCHEDULED");
+        assertThat(query.hasUpstreamDependency()).isTrue();
+        assertThat(countCaptor.getValue()).isEqualTo(query);
+    }
 }

@@ -8,6 +8,7 @@ import io.github.pinpols.batch.console.application.contract.query.ApprovalComman
 import io.github.pinpols.batch.console.application.contract.query.AuditLogQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.FileChainQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.OutboxDeliveryLogQueryRequest;
+import io.github.pinpols.batch.console.application.contract.query.OutboxEventQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.OutboxRetryLogQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.RetryScheduleQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.WorkerRegistryQueryRequest;
@@ -67,6 +68,7 @@ import io.github.pinpols.batch.console.domain.workflow.application.contract.resp
 import io.github.pinpols.batch.console.shared.view.ConsoleApprovalCommandResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleAuditLogResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleOutboxDeliveryLogResponse;
+import io.github.pinpols.batch.console.shared.view.ConsoleOutboxEventResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleOutboxRetryLogResponse;
 import io.github.pinpols.batch.console.shared.view.ConsolePendingCatchUpResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleTraceSnapshotResponse;
@@ -113,6 +115,9 @@ public interface ConsoleQueryApplicationService {
 
     /** 查询 ACTIVE 作业定义下拉。 */
     List<CodeNameOption> jobDefinitionCodes(String tenantId);
+
+    /** 查询 Outbox 事件主表（包含无重试记录的失败/放弃事件）。 */
+    PageResponse<ConsoleOutboxEventResponse> outboxEvents(OutboxEventQueryRequest request);
 
     /** 查询 Outbox 重试日志。 */
     PageResponse<ConsoleOutboxRetryLogResponse> outboxRetries(OutboxRetryLogQueryRequest request);

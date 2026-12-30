@@ -102,4 +102,19 @@ class DefaultConsoleOutboxOpsApplicationServiceTest {
         assertThat(response.resetCount()).isEqualTo(2);
         verify(orchestratorProxy).outboxRepublish("tenant-a", ids);
     }
+
+    @Test
+    @DisplayName("重投递委托:重复事件 ID 在服务端按序去重后提交并按唯一事件数回填 requestedCount")
+    void shouldDeduplicateEventIds_whenRepublishingOutbox() {
+        when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
+        when(orchestratorProxy.outboxRepublish("tenant-a", List.of(10L, 20L)))
+                .thenReturn(new OutboxRepublishProxyResponse(2, 2, 0));
+
+        ConsoleOutboxRepublishResponse response = service.republish("tenant-a", List.of(10L, 10L, 20L, 10L));
+
+        assertThat(response.tenantId()).isEqualTo("tenant-a");
+        assertThat(response.requestedCount()).isEqualTo(2);
+        assertThat(response.resetCount()).isEqualTo(2);
+        verify(orchestratorProxy).outboxRepublish("tenant-a", List.of(10L, 20L));
+    }
 }

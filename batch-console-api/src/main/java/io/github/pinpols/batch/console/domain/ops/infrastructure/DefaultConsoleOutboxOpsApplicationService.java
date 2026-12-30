@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.console.domain.ops.infrastructure;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 
@@ -56,10 +57,13 @@ public class DefaultConsoleOutboxOpsApplicationService implements ConsoleOutboxO
     @Override
     public ConsoleOutboxRepublishResponse republish(String tenantId, List<Long> ids) {
         String resolved = tenantGuard.resolveTenant(tenantId);
-        OutboxRepublishProxyResponse result = orchestratorProxy.outboxRepublish(resolved, ids);
+        List<Long> uniqueIds = ids == null
+                ? List.of()
+                : ids.stream().filter(Objects::nonNull).distinct().toList();
+        OutboxRepublishProxyResponse result = orchestratorProxy.outboxRepublish(resolved, uniqueIds);
         domainEventPublisher.publishChanged(resolved, "outbox-retries", "outbox-republish");
         domainEventPublisher.publishChanged(resolved, "outbox-deliveries", "outbox-republish");
         cacheService.evictDashboard(resolved);
-        return new ConsoleOutboxRepublishResponse(resolved, ids.size(), result.reset());
+        return new ConsoleOutboxRepublishResponse(resolved, uniqueIds.size(), result.reset());
     }
 }

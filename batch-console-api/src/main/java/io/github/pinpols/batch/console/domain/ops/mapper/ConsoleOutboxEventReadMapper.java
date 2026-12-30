@@ -4,6 +4,8 @@ import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
 
+import io.github.pinpols.batch.console.domain.ops.query.OutboxEventQuery;
+import io.github.pinpols.batch.console.domain.ops.view.OutboxEventRow;
 import io.github.pinpols.batch.console.domain.ops.view.OutboxEventStatusStat;
 
 /**
@@ -18,4 +20,8 @@ public interface ConsoleOutboxEventReadMapper {
     long countByStatus(@Param("tenantId") String tenantId, @Param("publishStatus") String publishStatus);
 
     List<OutboxEventStatusStat> statsByStatus(@Param("tenantId") String tenantId);
+
+    List<OutboxEventRow> selectByQuery(OutboxEventQuery query);
+
+    long countByQuery(OutboxEventQuery query);
 }

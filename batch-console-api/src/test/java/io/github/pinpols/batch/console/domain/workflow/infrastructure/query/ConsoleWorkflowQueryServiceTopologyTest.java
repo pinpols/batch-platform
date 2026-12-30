@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -165,6 +166,48 @@ class ConsoleWorkflowQueryServiceTopologyTest {
         verify(definitionMapper, times(2)).selectByQuery(captor.capture());
         assertThat(captor.getAllValues().get(0).excludeSystemShell()).isTrue();
         assertThat(captor.getAllValues().get(1).excludeSystemShell()).isFalse();
+    }
+
+    @Test
+    @DisplayName("工作流定义精确编码与工作流运行多状态及业务日条件同步传给列表与总数查询")
+    void shouldForwardExactWorkflowCodeRunStatusesAndBizDate() {
+        WorkflowDefinitionMapper definitionMapper = mock(WorkflowDefinitionMapper.class);
+        WorkflowRunMapper runMapper = mock(WorkflowRunMapper.class);
+        ConsoleWorkflowQueryMappers mappers = new ConsoleWorkflowQueryMappers(
+                definitionMapper,
+                mock(WorkflowNodeMapper.class),
+                mock(WorkflowEdgeMapper.class),
+                runMapper,
+                mock(WorkflowNodeRunMapper.class));
+        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
+                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+        when(definitionMapper.selectByQuery(any())).thenReturn(List.of());
+        when(definitionMapper.countByQuery(any())).thenReturn(0L);
+        when(runMapper.selectByQuery(any())).thenReturn(List.of());
+        when(runMapper.countByQuery(any())).thenReturn(0L);
+
+        WorkflowDefinitionQueryRequest defRequest = new WorkflowDefinitionQueryRequest();
+        defRequest.setTenantId("tenant-a");
+        defRequest.setExactWorkflowCode("  WF_1  ");
+        service.workflowDefinitions(defRequest);
+
+        ArgumentCaptor<WorkflowDefinitionQuery> defCaptor = ArgumentCaptor.forClass(WorkflowDefinitionQuery.class);
+        verify(definitionMapper).selectByQuery(defCaptor.capture());
+        assertThat(defCaptor.getValue().exactWorkflowCode()).isEqualTo("WF_1");
+
+        WorkflowRunQueryRequest runRequest = new WorkflowRunQueryRequest();
+        runRequest.setTenantId("tenant-a");
+        runRequest.setRunStatus("SUCCESS");
+        runRequest.setRunStatuses("failed, terminated");
+        runRequest.setBizDate("2026-12-27");
+        service.workflowRuns(runRequest);
+
+        ArgumentCaptor<WorkflowRunQuery> runCaptor = ArgumentCaptor.forClass(WorkflowRunQuery.class);
+        verify(runMapper).selectByQuery(runCaptor.capture());
+        verify(runMapper).countByQuery(runCaptor.getValue());
+        assertThat(runCaptor.getValue().runStatus()).isNull();
+        assertThat(runCaptor.getValue().runStatuses()).containsExactly("FAILED", "TERMINATED");
+        assertThat(runCaptor.getValue().bizDate()).isEqualTo(LocalDate.of(2026, 12, 27));
     }
 
     @Test

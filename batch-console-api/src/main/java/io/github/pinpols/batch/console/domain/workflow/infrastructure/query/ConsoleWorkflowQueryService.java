@@ -4,7 +4,9 @@ import static io.github.pinpols.batch.console.shared.query.ConsoleQuerySupport.*
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +17,7 @@ import io.github.pinpols.batch.common.i18n.LocalizedErrorRenderer;
 import io.github.pinpols.batch.common.model.PageRequest;
 import io.github.pinpols.batch.common.model.PageResponse;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
+import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Nullables;
 import io.github.pinpols.batch.common.utils.SecretMasking;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.query.WorkflowDefinitionQueryRequest;
@@ -61,10 +64,11 @@ public class ConsoleWorkflowQueryService {
         }
         WorkflowDefinitionQuery query = WorkflowDefinitionQuery.builder()
                 .tenantId(tenantId)
-                .workflowCode(request.getWorkflowCode())
-                .workflowName(request.getWorkflowName())
-                .workflowType(request.getWorkflowType())
-                .relatedJobCode(request.getRelatedJobCode())
+                .workflowCode(trimToNull(request.getWorkflowCode()))
+                .exactWorkflowCode(trimToNull(request.getExactWorkflowCode()))
+                .workflowName(trimToNull(request.getWorkflowName()))
+                .workflowType(trimToNull(request.getWorkflowType()))
+                .relatedJobCode(trimToNull(request.getRelatedJobCode()))
                 .singleJobWorkflow(request.getSingleJobWorkflow())
                 .excludeSystemShell(excludeSystemShell)
                 .version(request.getVersion())
@@ -118,23 +122,64 @@ public class ConsoleWorkflowQueryService {
                 : new PageRequest(request.getPageNo(), request.getPageSize());
         String tenantId = resolveTenant(tenantGuard, request.getTenantId());
         Long decodedCursorId = decodeCursorId(request.getCursor());
-        WorkflowRunQuery query = new WorkflowRunQuery(
-                tenantId,
-                request.getWorkflowDefinitionId(),
-                request.getWorkflowCode(),
-                request.getRelatedJobInstanceId(),
-                request.getRunStatus(),
-                request.getCurrentNodeCode(),
-                request.getTraceId(),
-                request.getRequestId(),
-                pageRequest,
-                decodedCursorId);
+        StatusFilter statusFilter = resolveStatusFilter(request.getRunStatus(), request.getRunStatuses());
+        LocalDate bizDate = parseLocalDate(trimToNull(request.getBizDate()), "bizDate");
+        WorkflowRunQuery query = WorkflowRunQuery.builder()
+                .tenantId(tenantId)
+                .workflowDefinitionId(request.getWorkflowDefinitionId())
+                .workflowCode(trimToNull(request.getWorkflowCode()))
+                .relatedJobInstanceId(request.getRelatedJobInstanceId())
+                .runStatus(statusFilter.singleStatus())
+                .runStatuses(statusFilter.multiStatuses())
+                .bizDate(bizDate)
+                .currentNodeCode(trimToNull(request.getCurrentNodeCode()))
+                .traceId(trimToNull(request.getTraceId()))
+                .requestId(trimToNull(request.getRequestId()))
+                .pageRequest(pageRequest)
+                .cursorId(decodedCursorId)
+                .build();
         List<WorkflowRunEntity> rows = workflowMappers.workflowRunMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toWorkflowRunResponse, WorkflowRunEntity::getId);
         }
         long total = workflowMappers.workflowRunMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toWorkflowRunResponse);
+    }
+
+    private record StatusFilter(String singleStatus, List<String> multiStatuses) {}
+
+    private static StatusFilter resolveStatusFilter(String singleRaw, String multiRaw) {
+        List<String> multi = parseCsvStatuses(multiRaw);
+        if (EmptyValues.isNotEmpty(multi)) {
+            return new StatusFilter(null, multi);
+        }
+        if (EmptyValues.isBlank(singleRaw)) {
+            return new StatusFilter(null, List.of());
+        }
+        if (singleRaw.indexOf(',') >= 0) {
+            return new StatusFilter(null, parseCsvStatuses(singleRaw));
+        }
+        return new StatusFilter(singleRaw.trim().toUpperCase(Locale.ROOT), List.of());
+    }
+
+    private static List<String> parseCsvStatuses(String raw) {
+        if (EmptyValues.isBlank(raw)) {
+            return List.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(EmptyValues::hasText)
+                .map(s -> s.toUpperCase(Locale.ROOT))
+                .distinct()
+                .limit(10)
+                .toList();
+    }
+
+    private static String trimToNull(String raw) {
+        if (EmptyValues.isBlank(raw)) {
+            return null;
+        }
+        return raw.trim();
     }
 
     public ConsoleWorkflowRunResponse workflowRun(String tenantId, Long id) {

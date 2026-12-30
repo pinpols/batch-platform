@@ -102,16 +102,16 @@
                           and jdep.upstream_job_code = #{dependsOnJobCode})
         </if>
         <if test="jobName != null and jobName != ''">
-            and jd.job_name like concat('%', #{jobName}, '%')
+            and strpos(lower(coalesce(jd.job_name, '')), lower(#{jobName})) &gt; 0
         </if>
         <if test="jobType != null and jobType != ''">
             and jd.job_type = #{jobType}
         </if>
         <if test="workerGroup != null and workerGroup != ''">
-            and jd.worker_group like concat('%', #{workerGroup}, '%')
+            and strpos(lower(coalesce(jd.worker_group, '')), lower(#{workerGroup})) &gt; 0
         </if>
         <if test="queueCode != null and queueCode != ''">
-            and jd.queue_code like concat('%', #{queueCode}, '%')
+            and strpos(lower(coalesce(jd.queue_code, '')), lower(#{queueCode})) &gt; 0
         </if>
         <if test="scheduleType != null and scheduleType != ''">
             and jd.schedule_type = #{scheduleType}
@@ -177,19 +177,32 @@
                           and jdep.upstream_job_code = #{dependsOnJobCode})
         </if>
         <if test="jobName != null and jobName != ''">
-            and job_name like concat('%', #{jobName}, '%')
+            and strpos(lower(coalesce(job_name, '')), lower(#{jobName})) &gt; 0
         </if>
         <if test="jobType != null and jobType != ''">
             and job_type = #{jobType}
         </if>
         <if test="workerGroup != null and workerGroup != ''">
-            and worker_group like concat('%', #{workerGroup}, '%')
+            and strpos(lower(coalesce(worker_group, '')), lower(#{workerGroup})) &gt; 0
         </if>
         <if test="queueCode != null and queueCode != ''">
-            and queue_code like concat('%', #{queueCode}, '%')
+            and strpos(lower(coalesce(queue_code, '')), lower(#{queueCode})) &gt; 0
         </if>
         <if test="scheduleType != null and scheduleType != ''">
             and schedule_type = #{scheduleType}
+        </if>
+        <if test="triggerMode != null and triggerMode != ''">
+            and trigger_mode = #{triggerMode}
+        </if>
+        <if test="hasUpstreamDependency != null">
+            <choose>
+                <when test="hasUpstreamDependency">
+                    and nullif(btrim(depends_on_job_code), '') is not null
+                </when>
+                <otherwise>
+                    and nullif(btrim(depends_on_job_code), '') is null
+                </otherwise>
+            </choose>
         </if>
         <if test="monitoringCategory == 'DEPENDENCY'">
             and (exists (select 1 from batch.job_dependency jdep

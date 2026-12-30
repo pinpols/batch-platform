@@ -30,6 +30,131 @@
         order by publish_status
     </select>
 
+    <resultMap id="OutboxEventRowMap"
+               type="io.github.pinpols.batch.console.domain.ops.view.OutboxEventRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="tenant_id" javaType="java.lang.String"/>
+            <arg column="aggregate_type" javaType="java.lang.String"/>
+            <arg column="aggregate_id" javaType="java.lang.Long"/>
+            <arg column="event_type" javaType="java.lang.String"/>
+            <arg column="event_key" javaType="java.lang.String"/>
+            <arg column="publish_status" javaType="java.lang.String"/>
+            <arg column="publish_attempt" javaType="java.lang.Integer"/>
+            <arg column="next_publish_at" javaType="java.time.Instant"/>
+            <arg column="trace_id" javaType="java.lang.String"/>
+            <arg column="priority" javaType="java.lang.Integer"/>
+            <arg column="retry_record_count" javaType="java.lang.Integer"/>
+            <arg column="latest_retry_status" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="outboxEventFilters">
+        where e.tenant_id = #{tenantId}
+        <if test="eventId != null">
+            and e.id = #{eventId}
+        </if>
+        <choose>
+            <when test="publishStatuses != null and !publishStatuses.isEmpty()">
+                and e.publish_status in
+                <foreach collection="publishStatuses" item="st" open="(" separator="," close=")">
+                    #{st}
+                </foreach>
+            </when>
+            <when test="publishStatus != null and publishStatus != ''">
+                and e.publish_status = #{publishStatus}
+            </when>
+        </choose>
+        <if test="eventType != null and eventType != ''">
+            and e.event_type = #{eventType}
+        </if>
+        <if test="eventKey != null and eventKey != ''">
+            and e.event_key = #{eventKey}
+        </if>
+        <if test="aggregateType != null and aggregateType != ''">
+            and e.aggregate_type = #{aggregateType}
+        </if>
+        <if test="aggregateId != null">
+            and e.aggregate_id = #{aggregateId}
+        </if>
+        <if test="traceId != null and traceId != ''">
+            and e.trace_id = #{traceId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and strpos(lower(concat_ws(' ', e.id, e.event_type, e.event_key, e.trace_id, e.aggregate_type, e.aggregate_id)), lower(#{keyword})) &gt; 0
+        </if>
+        <if test="hasRetryRecord != null">
+            <choose>
+                <when test="hasRetryRecord">
+                    and exists (
+                        select 1
+                        from batch.event_outbox_retry r
+                        where r.tenant_id = e.tenant_id
+                          and r.outbox_event_id = e.id
+                          and r.outbox_event_created_at = e.created_at
+                    )
+                </when>
+                <otherwise>
+                    and not exists (
+                        select 1
+                        from batch.event_outbox_retry r
+                        where r.tenant_id = e.tenant_id
+                          and r.outbox_event_id = e.id
+                          and r.outbox_event_created_at = e.created_at
+                    )
+                </otherwise>
+            </choose>
+        </if>
+    </sql>
+
+    <select id="selectByQuery" resultMap="OutboxEventRowMap">
+        select e.id,
+               e.tenant_id,
+               e.aggregate_type,
+               e.aggregate_id,
+               e.event_type,
+               e.event_key,
+               e.publish_status,
+               e.publish_attempt,
+               e.next_publish_at,
+               e.trace_id,
+               e.priority,
+               cast((select count(1)
+                       from batch.event_outbox_retry r
+                      where r.tenant_id = e.tenant_id
+                        and r.outbox_event_id = e.id
+                        and r.outbox_event_created_at = e.created_at) as integer) as retry_record_count,
+               (select r.retry_status
+                  from batch.event_outbox_retry r
+                 where r.tenant_id = e.tenant_id
+                   and r.outbox_event_id = e.id
+                   and r.outbox_event_created_at = e.created_at
+                 order by r.id desc
+                 limit 1) as latest_retry_status,
+               e.created_at,
+               e.updated_at
+        from batch.outbox_event e
+        <include refid="outboxEventFilters"/>
+        <if test="cursorId != null">
+            and e.id &lt; #{cursorId}
+        </if>
+        order by e.id desc
+        <if test="pageRequest != null">
+            limit #{pageRequest.pageSize}
+            <if test="cursorId == null">
+                offset (#{pageRequest.pageNo} - 1) * #{pageRequest.pageSize}
+            </if>
+        </if>
+    </select>
+
+    <select id="countByQuery" resultType="long">
+        select count(1)
+        from batch.outbox_event e
+        <include refid="outboxEventFilters"/>
+    </select>
+
     <!-- 故意只保留 SELECT — docs/agent-baseline.md「Orchestrator 是唯一状态主机」硬约束下，console 不直接写
          outbox_event；cleanup / republish 由 orchestrator /internal/outbox/* 接口承接。 -->
 

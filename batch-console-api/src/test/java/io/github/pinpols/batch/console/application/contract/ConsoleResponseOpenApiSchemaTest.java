@@ -34,6 +34,9 @@ import io.github.pinpols.batch.console.domain.observability.application.contract
 import io.github.pinpols.batch.console.domain.rbac.application.contract.response.ConsoleTenantResponse;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.ConsoleWorkflowRunResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleApprovalCommandResponse;
+import io.github.pinpols.batch.console.shared.view.ConsoleOutboxDeliveryLogResponse;
+import io.github.pinpols.batch.console.shared.view.ConsoleOutboxEventResponse;
+import io.github.pinpols.batch.console.shared.view.ConsoleOutboxRetryLogResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleTraceSnapshotResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleWorkerRegistryResponse;
 
@@ -75,6 +78,9 @@ class ConsoleResponseOpenApiSchemaTest {
                 Arguments.of(ConsoleUsageSummaryResponse.class, "ConsoleUsageSummaryResponse"),
                 Arguments.of(ConsoleWorkflowRunResponse.class, "ConsoleWorkflowRunResponse"),
                 Arguments.of(ConsoleApprovalCommandResponse.class, "ConsoleApprovalCommandResponse"),
+                Arguments.of(ConsoleOutboxEventResponse.class, "ConsoleOutboxEventResponse"),
+                Arguments.of(ConsoleOutboxRetryLogResponse.class, "ConsoleOutboxRetryLogResponse"),
+                Arguments.of(ConsoleOutboxDeliveryLogResponse.class, "ConsoleOutboxDeliveryLogResponse"),
                 Arguments.of(ConsoleTraceSnapshotResponse.class, "ConsoleTraceSnapshotResponse"),
                 Arguments.of(ConsoleWorkerRegistryResponse.class, "ConsoleWorkerRegistryResponse"));
     }

@@ -11,6 +11,7 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
 public record WorkflowDefinitionQuery(
         String tenantId,
         String workflowCode,
+        String exactWorkflowCode,
         String workflowName,
         String workflowType,
         String relatedJobCode,

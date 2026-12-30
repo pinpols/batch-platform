@@ -29,11 +29,14 @@
         <!-- P1-10 (pre-launch audit 2026-05-18)：tenant_id 强制非可选,与 JobDefinitionMapper 对齐;
              tenantId 为空时让 SQL 显式失败而非全表扫,杜绝防御深度漏洞。 -->
         where tenant_id = #{tenantId}
+        <if test="exactWorkflowCode != null and exactWorkflowCode != ''">
+            and workflow_code = #{exactWorkflowCode}
+        </if>
         <if test="workflowCode != null and workflowCode != ''">
-            and workflow_code like concat('%', #{workflowCode}, '%')
+            and strpos(lower(coalesce(workflow_code, '')), lower(#{workflowCode})) &gt; 0
         </if>
         <if test="workflowName != null and workflowName != ''">
-            and workflow_name like concat('%', #{workflowName}, '%')
+            and strpos(lower(coalesce(workflow_name, '')), lower(#{workflowName})) &gt; 0
         </if>
         <if test="workflowType != null and workflowType != ''">
             and workflow_type = #{workflowType}
@@ -78,11 +81,14 @@
         <!-- P1-10 (pre-launch audit 2026-05-18)：tenant_id 强制非可选,与 JobDefinitionMapper 对齐;
              tenantId 为空时让 SQL 显式失败而非全表扫,杜绝防御深度漏洞。 -->
         where tenant_id = #{tenantId}
+        <if test="exactWorkflowCode != null and exactWorkflowCode != ''">
+            and workflow_code = #{exactWorkflowCode}
+        </if>
         <if test="workflowCode != null and workflowCode != ''">
-            and workflow_code like concat('%', #{workflowCode}, '%')
+            and strpos(lower(coalesce(workflow_code, '')), lower(#{workflowCode})) &gt; 0
         </if>
         <if test="workflowName != null and workflowName != ''">
-            and workflow_name like concat('%', #{workflowName}, '%')
+            and strpos(lower(coalesce(workflow_name, '')), lower(#{workflowName})) &gt; 0
         </if>
         <if test="workflowType != null and workflowType != ''">
             and workflow_type = #{workflowType}
