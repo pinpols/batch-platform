@@ -19,7 +19,8 @@ description: 审查五类 Worker、批量日 dry-run、pipeline 进度、claim/r
 
 ## 并发与恢复
 
-- 检查 claim/report 是否防双领、双完成、旧 leader 重发和终态复活；必要时使用 `UPDATE ... RETURNING` 或同事务批量操作减少竞态窗口。
+- **先隔离状态归属再串行化共享写入**：涉及多 Worker、多调度实例或并发回写同一表/对象时，先画出状态归属与共享写入点；优先拆分归属消除共享，确需单点写入时再通过显式锁序（如 `instanceAdvisoryLock → settlementFence → workflow_run`）和单调围栏（`invocation_id`/`version`）串行化。
+- 检查 claim/report 是否防双领、双完成、旧 leader 重发和终态复活；必要时使用 `UPDATE ... RETURNING` 或同事务批量操作减少竞态窗口。验证必须包含“旧 Worker A 失联 → 新 Worker B 接管 → 旧 Worker A 迟到回报被围栏拒绝且不覆写 B 状态”的正反例，不能只测无竞争正常路径。
 - Lease renew circuit、backpressure、outbox backlog、Kafka lag、Hikari/PG 锁等待和 worker CPU 是高压时的关键证据。
 - Orchestrator/Worker 重启、Kafka 短暂不可用、下游异常和 DLQ 重放要分别验证无残留 RUNNING、无重复业务副作用。
 

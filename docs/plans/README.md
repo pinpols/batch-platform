@@ -8,6 +8,8 @@
 
 | 文档 | 用途 |
 |---|---|
+| [双仓 Agent Skills、工程验证与评估方案](agent-harness-plan-2026-12-30.md) | pstack 对照、可执行检查、自然任务双盲回归评估、并发围栏重放与全局技能去重瘦身（P0–P4 本机全量实证收口，含四仓试点汇总） |
+| [双仓 Agent Skills 全量差距矩阵与全局盘点](agent-harness-gap-matrix-2026-12-30.md) | 上游 `pstack@af458a9b` 82 项、双仓 41 项项目技能逐项处置与本机 75 项全局技能盘点瘦身记录 |
 | [开发与测试环境基础设施一次升级方案](infra-upgrade-plan-2026-12-30.md) | PostgreSQL 19、Kafka 4.4、Valkey 9.2 新卷初始化、联合验收与回退 |
 | [Java 25 LTS 平台升级方案](jdk25-upgrade-plan-2026-12-30.md) | 平台 JDK 25 升级、SDK release 21 兼容、技术改造与灰度回退（本地实施与验证完成，待 PR/CI 与隔离环境验收） |
 | [Node 26 LTS 工具链与 TypeScript SDK 升级方案](node26-upgrade-plan-2026-12-30.md) | 工程基线切到 Node 26.15.1、TS SDK 兼容矩阵扩到 22/24/26、配对前端与回滚约束（BE1/BE2 本地验证完成，待双仓 PR/CI 与回滚演练） |
