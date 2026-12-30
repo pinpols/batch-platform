@@ -17,15 +17,15 @@
 - `start-all.sh`、`restart.sh`、`stop-all.sh` 和 `build-apps.sh` 共用仓库级本地生命周期锁；
   并发调用会串行等待，进程异常退出后可回收失效锁。默认等待上限 600 秒，可用
   `BATCH_LOCAL_LOCK_TIMEOUT_SECONDS` 调整；设为 `0` 表示无限等待。
-- `health-check-infra.sh`：基建健康检查(PG primary/replica / Kafka / Redis / MinIO)。
+- `health-check-infra.sh`：基建健康检查(PG primary/replica / Kafka / Valkey / OSS)。
   协议层探测 + env-var 驱动,**任何环境可用**(本机走 `.env` 默认,staging/CI 覆盖
-  `PG_PRIMARY_HOST` / `KAFKA_BOOTSTRAP` / `MINIO_URL` 等)。
+  `PG_PRIMARY_HOST` / `KAFKA_BOOTSTRAP` / `OSS_URL` 等)。
   - `--quiet`:只 exit code(供 start-all.sh fail-fast 调用)
-  - `--no-replica` / `--no-kafka` / `--no-minio`:跳过某项(staging 无 replica 时)
+  - `--no-replica` / `--no-kafka` / `--no-oss`:跳过某项(staging 无 replica 时；兼容 `--no-minio`)
   - `make dev-health` 是它的别名
 - `redis-sentinel-ha-drill.sh`：用隔离 Compose project 验证 Valkey Sentinel 自动切主、切换前复制数据、切换后写入及旧 master 重新加入；退出时清理该 project 的临时卷。
 - `pg-replica-failover-drill.sh`：复用 `replica` profile，在隔离 project 验证 standby 晋升、晋升后写入及旧 primary 从新主重新克隆为 standby；不会触碰默认本地 PG 容器或卷。
-- `minio-distributed-ha-drill.sh`：启动隔离的 4 节点 MinIO EC:2 集群，验证单节点停止期间对象读写和节点恢复后的数据可用；退出时清理专属卷。
+- `oss-distributed-ha-drill.sh`：启动隔离的 4 节点 OSS（RustFS 1.1.0）EC:2 集群，验证单节点停止期间对象读写和节点恢复后的数据可用；退出时清理专属卷。
 - `watchdog.sh`：长时间联调时挂在另一 tab 自动拉起被系统回收的 worker 进程
 （macOS 闲置数小时会回收 JVM；docker-compose 模式不需要本脚本，靠 docker
 自带 `restart: unless-stopped` 回退）
@@ -39,8 +39,8 @@
   - 已有同一环境的前置条件时，用 `sim-selected 23 25` 定向复验。阶段号必须存在且不能重复；结果明确记录选定范围，不能当成完整 SIM 通过。
   - harness 负责场景开始和结束的 Worker 配置切换；23/25 独立执行时自行恢复并等待健康。25 内部故障注入重启仍由场景负责；退出时按租户/模板比较并恢复自有 chunk 配置，不删除其它请求的 checkpoint 进度。
   - SFTP 准备使用新库配置包的 `sftp_user` / `sftp_remote_directory`，两者须为非空字符串，旧别名不自动转换。`ta_sftp_inbound`、`tb_sftp_inbound`、`tc_sftp_score` 三个自有通道须全部存在且类型为 SFTP；准备仅覆盖环境路由与严格主机公钥配置，任何缺项或部分更新整批回滚。失败时修正配置包后重新准备，不手工跳过校验。SQL 契约由 `SimSftpFixtureContractIntegrationTest` 在真实 PostgreSQL 上执行。
-- `pg-replica-failover-drill.sh`、`redis-sentinel-ha-drill.sh`、`minio-distributed-ha-drill.sh`：使用唯一 Compose project
-  和独立卷执行本地 PG 主备切换/重新加入、Valkey Sentinel 自动切主/旧主重新加入、MinIO 分布式纠删码单节点故障演练；要求本机 Docker context，
+- `pg-replica-failover-drill.sh`、`redis-sentinel-ha-drill.sh`、`oss-distributed-ha-drill.sh`：使用唯一 Compose project
+  和独立卷执行本地 PG 主备切换/重新加入、Valkey Sentinel 自动切主/旧主重新加入、OSS 分布式纠删码单节点故障演练；要求本机 Docker context，
   退出时会删除演练 project 和专用卷，失败时先输出容器日志。
 - `import-copy-worth-benchmark.sh`：IMPORT LOAD 写入微基准,对比当前 JDBC batch UPSERT 与
   `COPY -> temp table -> merge` 路径,用于判断是否值得实现 COPY。
@@ -72,7 +72,7 @@
 
 1. `build-apps.sh`（首次或代码变更时）
 2. `start-all.sh`
-3. `scripts/data/init-kafka-topics.sh`、`scripts/data/init-minio.sh`（通常 Docker Compose 自动完成）
+3. `scripts/data/init-kafka-topics.sh`、`scripts/data/init-oss.sh`（通常 Docker Compose 自动完成）
 4. `health-check-infra.sh`(或 `make dev-health`)— 起 BE 前 / 联调遇怪问题先看基建
 5. `run-tests.sh`（日常开发）
 6. `run-tests.sh --all`（提交前）
@@ -116,7 +116,7 @@ Full CI / Staging 将恢复 E2E 类按方法分片，其中包含 Spark 场景�
 [本机 Console 演示 Skill](../../.agents/skills/local-console-demo/SKILL.md)给出准备、页面核验和清理顺序。
 
 - `python3 scripts/local/console-demo.py prepare` 走配置包接口创建独立演示样本，`run` 产生一次真实 Atomic 运行，`expand` 按数据规格 [test-data/console-demo/samples-spec.json](../../test-data/console-demo/samples-spec.json) 补充文件/Export、审批、告警、通知、配额策略、告警路由、资源标签、API Key 与系统参数样本，`verify` 回读配置、请求、运行和 Trace。只有本机启用认证 bypass 时才追加 `--allow-local-bypass`。默认租户为 `dev-console-demo`，保留回执于 `build/console-demo/`。
-- 脚本与数据分离：所有环境参数支持 CLI 参数 / 环境变量覆盖（`DEMO_SPEC_PATH`、`DEMO_TENANT`、`DEMO_BASE_URL` / `BATCH_CONSOLE_BASE_URL`、`DEMO_OPERATOR`、`BATCH_TIMEZONE_DEFAULT_ZONE`、`DEMO_STATE_DIR`、`DEMO_PG_CONTAINER`、`DEMO_MINIO_CONTAINER`、`DEMO_MINIO_INTERNAL_URL`、`DEMO_NOTIFICATION_HOST`），切换其他本机端口或容器名可直接运行。
+- 脚本与数据分离：所有环境参数支持 CLI 参数 / 环境变量覆盖（`DEMO_SPEC_PATH`、`DEMO_TENANT`、`DEMO_BASE_URL` / `BATCH_CONSOLE_BASE_URL`、`DEMO_OPERATOR`、`BATCH_TIMEZONE_DEFAULT_ZONE`、`DEMO_STATE_DIR`、`DEMO_PG_CONTAINER`、`DEMO_OSS_CONTAINER`、`DEMO_OSS_INTERNAL_URL`、`DEMO_NOTIFICATION_HOST`），切换其他本机端口或容器名可直接运行。
 - `node scripts/local/console-demo-pages.cjs --all-menus` 用本机 Vite、配对前端仓及 Chromium 巡检当前账号菜单，报告是否查到演示样本、有可见行、有接口错误或需逐页复核。
 - `python3 scripts/local/console-demo.py clean` 默认预览。停止该租户的手动操作，确认没有在途运行、注册 Trigger 或未在 `samples.json` 登记的文件副作用后，显式传入 `--apply` 精确清理专属租户（含补充 SQL 与登记的 MinIO 导出对象）。脚本保留历史审计及用量，临时登录凭据与 API Key 明文不落回执。
 
@@ -142,11 +142,11 @@ Full CI / Staging 将恢复 E2E 类按方法分片，其中包含 Spark 场景�
 | [cleanup-disk.sh](cleanup-disk.sh) | 本地开发磁盘清理。默认只预览；数据卷、运行日志和构建产物均需显式启用。 |
 | [docker-path.sh](docker-path.sh) | 供 start-all.sh / stop-all.sh source:在 PATH 中未找到 docker 时,补齐常见安装路径。 |
 | [gen-default-tenant-excel.py](gen-default-tenant-excel.py) | 依据 multi-tenant-seed.sql 里 default-tenant 的 "v4 硬化批次" 新增项。 |
-| [health-check-infra.sh](health-check-infra.sh) | 基建健康检查:PG primary/replica / Kafka / Redis / MinIO。 |
+| [health-check-infra.sh](health-check-infra.sh) | 基建健康检查:PG primary/replica / Kafka / Valkey / OSS。 |
 | [import-copy-worth-benchmark.sh](import-copy-worth-benchmark.sh) | 判断 IMPORT LOAD 是否值得上 PG COPY 的本地微基准。 |
 | [manage-logs.py](manage-logs.py) | 本地日志留存：默认预览，压缩校验后归档，显式清理过期归档包。 |
 | [maven-env.sh](maven-env.sh) | 本地脚本共用的 Maven 命令解析逻辑。 |
-| [minio-distributed-ha-drill.sh](minio-distributed-ha-drill.sh) | 在独立本地 Compose 项目中演练 MinIO 分布式故障恢复。 |
+| [oss-distributed-ha-drill.sh](oss-distributed-ha-drill.sh) | 在独立本地 Compose 项目中演练对象存储（RustFS 1.1.0）分布式故障恢复。 |
 | [mock-partner.py](mock-partner.py) | 外部伙伴 HTTP 测试服务，用于本地联调 API / API_PUSH dispatch 渠道。 |
 | [pg-replica-failover-drill.sh](pg-replica-failover-drill.sh) | 在独立本地 Compose 项目中演练 PostgreSQL 主从故障切换。 |
 | [pg-write-parameter-matrix.sh](pg-write-parameter-matrix.sh) | 针对 import COPY/UPSERT 跑一个小而可重复的 PG 写参数矩阵。 |

@@ -148,12 +148,12 @@
     },
     {
       "type": "timeseries",
-      "title": "MinIO health / capacity",
+      "title": "Object Storage (OSS / MinIO) health / capacity",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 40 },
       "targets": [
         {
-          "expr": "up{job=\"minio\"}",
-          "legendFormat": "minio up"
+          "expr": "up{job=~\"oss|minio\"}",
+          "legendFormat": "{{job}} up"
         },
         {
           "expr": "minio_cluster_nodes_offline_total",

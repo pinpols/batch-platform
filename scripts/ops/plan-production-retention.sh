@@ -34,10 +34,11 @@ KAFKA_CONTAINER_BOOTSTRAP="${BATCH_PROD_RETENTION_KAFKA_CONTAINER_BOOTSTRAP:-$KA
 KAFKA_REQUIRE_TOPIC_RETENTION="${BATCH_PROD_RETENTION_KAFKA_REQUIRE_TOPIC_RETENTION:-true}"
 KAFKA_TOPICS="${BATCH_PROD_RETENTION_KAFKA_TOPICS:-batch.task.dispatch.import,batch.task.dispatch.export,batch.task.dispatch.process,batch.task.dispatch.dispatch,batch.task.dispatch.atomic,batch.task.result,batch.task.retry,batch.task.dead-letter,batch.trigger.launch.v1,batch.verifier.failure.v1}"
 
-OBJECT_STORE_ENDPOINT="${BATCH_PROD_RETENTION_OBJECT_STORE_ENDPOINT:-${BATCH_S3_ENDPOINT:-http://localhost:${MINIO_API_PORT:-19000}}}"
-OBJECT_STORE_ACCESS_KEY="${BATCH_PROD_RETENTION_OBJECT_STORE_ACCESS_KEY:-${BATCH_S3_ACCESS_KEY:-${MINIO_ROOT_USER:-}}}"
-OBJECT_STORE_SECRET_KEY="${BATCH_PROD_RETENTION_OBJECT_STORE_SECRET_KEY:-${BATCH_S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-}}}"
-OBJECT_STORE_BUCKETS="${BATCH_PROD_RETENTION_OBJECT_STORE_BUCKETS:-${BATCH_S3_BUCKET:-${MINIO_BUCKET:-batch-dev}},${MINIO_AI_ATTACHMENT_BUCKET:-batch-ai-attachments}}"
+OBJECT_STORE_ENDPOINT="${BATCH_PROD_RETENTION_OBJECT_STORE_ENDPOINT:-${BATCH_S3_ENDPOINT:-http://localhost:${OSS_API_PORT:-${MINIO_API_PORT:-$BATCH_DEFAULT_OSS_API_PORT}}}}"
+OBJECT_STORE_ACCESS_KEY="${BATCH_PROD_RETENTION_OBJECT_STORE_ACCESS_KEY:-${BATCH_S3_ACCESS_KEY:-${OSS_ROOT_USER:-${MINIO_ROOT_USER:-}}}}"
+OBJECT_STORE_SECRET_KEY="${BATCH_PROD_RETENTION_OBJECT_STORE_SECRET_KEY:-${BATCH_S3_SECRET_KEY:-${OSS_ROOT_PASSWORD:-${MINIO_ROOT_PASSWORD:-}}}}"
+OBJECT_STORE_REGION="${BATCH_PROD_RETENTION_OBJECT_STORE_REGION:-${BATCH_S3_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}}"
+OBJECT_STORE_BUCKETS="${BATCH_PROD_RETENTION_OBJECT_STORE_BUCKETS:-${BATCH_S3_BUCKET:-${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}},${OSS_AI_ATTACHMENT_BUCKET:-${MINIO_AI_ATTACHMENT_BUCKET:-batch-ai-attachments}}}"
 OBJECT_STORE_REQUIRE_LIFECYCLE="${BATCH_PROD_RETENTION_OBJECT_STORE_REQUIRE_LIFECYCLE:-true}"
 
 REDIS_HOST="${BATCH_PROD_RETENTION_REDIS_HOST:-${VALKEY_HOST:-localhost}}"
@@ -170,35 +171,73 @@ check_object_store_retention_plan() {
     optional_issue "$OBJECT_STORE_STRICT" "对象存储缺少只读凭据，跳过 lifecycle 计划"
     return
   fi
-  if ! command -v mc >/dev/null 2>&1; then
-    optional_issue "$OBJECT_STORE_STRICT" "mc 未安装，跳过对象存储 lifecycle 计划"
+  local aws_bin="" mc_bin="" config_dir="" old_ifs raw_bucket bucket lifecycle
+  aws_bin="$(command -v aws 2>/dev/null || true)"
+  mc_bin="$(command -v mc 2>/dev/null || true)"
+  if [[ -z "$aws_bin" && -z "$mc_bin" ]]; then
+    optional_issue "$OBJECT_STORE_STRICT" "aws 与 mc 均未安装，跳过对象存储 lifecycle 计划"
     return
   fi
 
-  local config_dir alias_name old_ifs raw_bucket bucket lifecycle
-  config_dir="$(mktemp -d "${TMPDIR:-/tmp}/batch-prod-retention-mc.XXXXXX")"
-  alias_name="batch-prod-retention"
-  if ! MC_CONFIG_DIR="$config_dir" mc alias set "$alias_name" "$OBJECT_STORE_ENDPOINT" "$OBJECT_STORE_ACCESS_KEY" "$OBJECT_STORE_SECRET_KEY" >/dev/null 2>&1; then
-    rm -rf "$config_dir"
-    optional_issue "$OBJECT_STORE_STRICT" "对象存储 alias 设置失败"
-    return
-  fi
-
-  old_ifs="$IFS"
-  IFS=','
-  for raw_bucket in $OBJECT_STORE_BUCKETS; do
-    bucket="$(printf '%s' "$raw_bucket" | tr -d '[:space:]')"
-    [[ -n "$bucket" ]] || continue
-    lifecycle="$(MC_CONFIG_DIR="$config_dir" mc ilm ls "$alias_name/$bucket" 2>/dev/null || true)"
-    if [[ -n "$lifecycle" ]]; then
-      ok "对象存储 bucket ${bucket}: lifecycle 可读取"
-    elif [[ "$OBJECT_STORE_REQUIRE_LIFECYCLE" == "true" ]]; then
-      optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: 未读取到 lifecycle，需按导入 staging、导出 draft、坏行文件、归档前缀拆策略"
-    else
-      plan "对象存储 bucket ${bucket}: lifecycle 未强制，建议按前缀补保留策略"
+  config_dir="$(mktemp -d "${TMPDIR:-/tmp}/batch-prod-retention-oss.XXXXXX")"
+  if [[ -n "$aws_bin" ]]; then
+    local aws_config="$config_dir/aws-config"
+    cat >"$aws_config" <<EOF
+[default]
+region = ${OBJECT_STORE_REGION}
+s3 =
+    addressing_style = path
+EOF
+    run_oss_aws() {
+      AWS_ACCESS_KEY_ID="$OBJECT_STORE_ACCESS_KEY" \
+      AWS_SECRET_ACCESS_KEY="$OBJECT_STORE_SECRET_KEY" \
+      AWS_DEFAULT_REGION="$OBJECT_STORE_REGION" \
+      AWS_CONFIG_FILE="$aws_config" \
+      AWS_SHARED_CREDENTIALS_FILE="$config_dir/aws-credentials" \
+      AWS_EC2_METADATA_DISABLED=true \
+      AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
+      AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+        "$aws_bin" --endpoint-url "$OBJECT_STORE_ENDPOINT" "$@"
+    }
+    old_ifs="$IFS"
+    IFS=','
+    for raw_bucket in $OBJECT_STORE_BUCKETS; do
+      bucket="$(printf '%s' "$raw_bucket" | tr -d '[:space:]')"
+      [[ -n "$bucket" ]] || continue
+      lifecycle="$(run_oss_aws s3api get-bucket-lifecycle-configuration --bucket "$bucket" --output json 2>/dev/null || true)"
+      if [[ -n "$lifecycle" ]]; then
+        ok "对象存储 bucket ${bucket}: lifecycle 可读取"
+      elif [[ "$OBJECT_STORE_REQUIRE_LIFECYCLE" == "true" ]]; then
+        optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: 未读取到 lifecycle，需按导入 staging、导出 draft、坏行文件、归档前缀拆策略"
+      else
+        plan "对象存储 bucket ${bucket}: lifecycle 未强制，建议按前缀补保留策略"
+      fi
+    done
+    IFS="$old_ifs"
+  else
+    local alias_name="batch-prod-retention"
+    if ! MC_CONFIG_DIR="$config_dir" "$mc_bin" alias set "$alias_name" "$OBJECT_STORE_ENDPOINT" "$OBJECT_STORE_ACCESS_KEY" "$OBJECT_STORE_SECRET_KEY" >/dev/null 2>&1; then
+      rm -rf "$config_dir"
+      optional_issue "$OBJECT_STORE_STRICT" "对象存储 alias 设置失败"
+      return
     fi
-  done
-  IFS="$old_ifs"
+
+    old_ifs="$IFS"
+    IFS=','
+    for raw_bucket in $OBJECT_STORE_BUCKETS; do
+      bucket="$(printf '%s' "$raw_bucket" | tr -d '[:space:]')"
+      [[ -n "$bucket" ]] || continue
+      lifecycle="$(MC_CONFIG_DIR="$config_dir" "$mc_bin" ilm ls "$alias_name/$bucket" 2>/dev/null || true)"
+      if [[ -n "$lifecycle" ]]; then
+        ok "对象存储 bucket ${bucket}: lifecycle 可读取"
+      elif [[ "$OBJECT_STORE_REQUIRE_LIFECYCLE" == "true" ]]; then
+        optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: 未读取到 lifecycle，需按导入 staging、导出 draft、坏行文件、归档前缀拆策略"
+      else
+        plan "对象存储 bucket ${bucket}: lifecycle 未强制，建议按前缀补保留策略"
+      fi
+    done
+    IFS="$old_ifs"
+  fi
   rm -rf "$config_dir"
 }
 

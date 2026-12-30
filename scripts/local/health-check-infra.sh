@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 用途：基建健康检查:PG primary/replica / Kafka / Redis / MinIO。
+# 用途：基建健康检查:PG primary/replica / Kafka / Valkey / OSS。
 # 用法：在仓库根目录执行 bash scripts/local/health-check-infra.sh；参数与前置环境见下方说明及所属 README。
 # =========================================================
 # health-check-infra.sh
 #
-# 基建健康检查:PG primary/replica / Kafka / Redis / MinIO。
+# 基建健康检查:PG primary/replica / Kafka / Valkey / OSS。
 # env-var 驱动 + 协议层探测(无 docker 依赖),换环境只改环境变量。
 #
 # 用法:
@@ -12,6 +12,7 @@
 #   bash scripts/local/health-check-infra.sh --quiet     # 只 exit code,不输出表
 #   bash scripts/local/health-check-infra.sh --no-replica  # 跳过 PG replica 检查
 #   bash scripts/local/health-check-infra.sh --no-kafka    # 跳过 Kafka 检查
+#   bash scripts/local/health-check-infra.sh --no-oss      # 跳过对象存储检查
 #
 # 在其它环境(staging / CI / 别人机器):
 #   PG_PRIMARY_HOST=postgres.staging.svc \
@@ -19,7 +20,7 @@
 #   POSTGRES_USER=batch_user POSTGRES_PASSWORD=xxx \
 #   REDIS_HOST=redis.staging.svc REDIS_PORT=6379 \
 #   KAFKA_BOOTSTRAP=kafka.staging.svc:9092 \
-#   MINIO_URL=http://minio.staging.svc:9000 \
+#   OSS_URL=http://oss.staging.svc:9000 \
 #   bash scripts/local/health-check-infra.sh
 #
 # 返回:
@@ -56,19 +57,19 @@ REDIS_PORT="${REDIS_PORT:-$BATCH_DEFAULT_REDIS_PORT}"
 
 KAFKA_BOOTSTRAP="${KAFKA_BOOTSTRAP:-$(batch_format_host_port "${KAFKA_HOST:-localhost}" "${KAFKA_HOST_PORT:-$BATCH_DEFAULT_KAFKA_HOST_PORT}")}"
 
-MINIO_URL="${MINIO_URL:-http://localhost:${MINIO_API_PORT:-$BATCH_DEFAULT_MINIO_API_PORT}}"
-MINIO_BUCKET="${MINIO_BUCKET:-$BATCH_DEFAULT_MINIO_BUCKET}"
+OSS_URL="${OSS_URL:-${MINIO_URL:-http://localhost:${OSS_API_PORT:-${MINIO_API_PORT:-$BATCH_DEFAULT_OSS_API_PORT}}}}"
+OSS_BUCKET="${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}"
 
 QUIET=0
 SKIP_REPLICA=0
 SKIP_KAFKA=0
-SKIP_MINIO=0
+SKIP_OSS=0
 for arg in "$@"; do
   case "$arg" in
     --quiet) QUIET=1 ;;
     --no-replica) SKIP_REPLICA=1 ;;
     --no-kafka) SKIP_KAFKA=1 ;;
-    --no-minio) SKIP_MINIO=1 ;;
+    --no-oss|--no-minio) SKIP_OSS=1 ;;
     --help|-h)
       grep -E "^# " "$0" | awk 'NR <= 25 { print }' | sed 's/^# //'
       exit 0
@@ -217,24 +218,24 @@ check_kafka() {
 }
 
 # 检查对象存储（兼容 RustFS /health 与 MinIO /minio/health/live）。
-check_minio() {
-  if [[ $SKIP_MINIO == 1 ]]; then
-    skip "ObjectStore" "--no-minio 跳过"
+check_oss() {
+  if [[ $SKIP_OSS == 1 ]]; then
+    skip "ObjectStore" "--no-oss 跳过"
     return
   fi
   local code
-  code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$MINIO_URL/health" 2>&1)
+  code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$OSS_URL/health" 2>&1)
   if [[ "$code" == "200" ]]; then
-    ok "ObjectStore" "$MINIO_URL/health → 200 (RustFS)"
+    ok "ObjectStore" "$OSS_URL/health → 200 (RustFS)"
     return
   fi
-  code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$MINIO_URL/minio/health/live" 2>&1)
+  code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$OSS_URL/minio/health/live" 2>&1)
   if [[ "$code" == "200" ]]; then
-    ok "ObjectStore" "$MINIO_URL/minio/health/live → 200 (MinIO)"
+    ok "ObjectStore" "$OSS_URL/minio/health/live → 200 (MinIO)"
   elif [[ "$code" == "000" ]]; then
-    ng "ObjectStore" "$MINIO_URL 不通(超时 / 拒绝连接)"
+    ng "ObjectStore" "$OSS_URL 不通(超时 / 拒绝连接)"
   else
-    ng "ObjectStore" "$MINIO_URL/health 与 /minio/health/live → HTTP $code"
+    ng "ObjectStore" "$OSS_URL/health 与 /minio/health/live → HTTP $code"
   fi
 }
 
@@ -244,7 +245,7 @@ check_pg_primary
 check_pg_replica
 check_redis
 check_kafka
-check_minio
+check_oss
 [[ $QUIET == 1 ]] || echo
 [[ $QUIET == 1 ]] || printf "结果:PASS=%d  FAIL=%d  SKIP=%d\n" "$PASS" "$FAIL" "$SKIP"
 

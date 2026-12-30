@@ -96,9 +96,9 @@ Console 的认证文档勘误通过前后两个 OpenAPI 文件的 Git blob ID �
 
 校验应用发布版本和基础服务镜像版本的一致性。镜像检查以 `.env.example` 为模板，
 并与本机存在的 `.env.local`、`.env.test`、`.env.prod` 比较；同时核对 Testcontainers
-镜像及 CI、Compose、Sim 等运行入口的引用。MinIO 客户端镜像单独使用
-`MINIO_MC_IMAGE_REPOSITORY` / `MINIO_MC_IMAGE_TAG`，并校验 Compose 初始化容器与
-`scripts/lib/minio-mc.sh` 的 fallback 和环境模板一致。
+镜像及 CI、Compose、Sim 等运行入口的引用。OSS 客户端镜像单独使用
+`OSS_CLI_IMAGE_REPOSITORY` / `OSS_CLI_IMAGE_TAG`（默认 `amazon/aws-cli:2.44.10`），并校验 Compose 初始化容器（`oss-init`、`oss-ha-client`）与
+`scripts/lib/oss-cli.sh` 的 fallback 和环境模板一致。
 
 ```bash
 bash scripts/ci/check-version-alignment.sh
@@ -735,7 +735,7 @@ bash scripts/ci/check-required-java-docs.sh
 
 ## `check-version-alignment.sh`
 
-校验版本一致性:根 `pom.xml <revision>` ↔ helm `Chart.yaml appVersion`(预发态下 appVersion 合法地停在上一 GA,仅 GA 态强制相等)↔ `load-tests/pom.xml`(独立 reactor,但必须继承根 parent 复用版本与安全依赖治理);校验 `.env.*` 的 `*_IMAGE_TAG` 不漂移，并强制 PostgreSQL、Kafka、MinIO、Valkey 的 Testcontainers 镜像与 `.env.example` 对齐。接入 `pr-gate.yml` 的 `static-checks` job。
+校验版本一致性:根 `pom.xml <revision>` ↔ helm `Chart.yaml appVersion`(预发态下 appVersion 合法地停在上一 GA,仅 GA 态强制相等)↔ `load-tests/pom.xml`(独立 reactor,但必须继承根 parent 复用版本与安全依赖治理);校验 `.env.*` 的 `*_IMAGE_TAG` 不漂移，并强制 PostgreSQL、Kafka、OSS（RustFS）、Valkey 的 Testcontainers 镜像与 `.env.example` 对齐。接入 `pr-gate.yml` 的 `static-checks` job。
 
 ```bash
 bash scripts/ci/check-version-alignment.sh

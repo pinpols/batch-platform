@@ -36,10 +36,11 @@ KAFKA_MIN_REPLICATION_FACTOR="${BATCH_PROD_CAPACITY_KAFKA_MIN_REPLICATION_FACTOR
 KAFKA_REQUIRE_RETENTION="${BATCH_PROD_CAPACITY_KAFKA_REQUIRE_RETENTION:-false}"
 KAFKA_TOPICS="${BATCH_PROD_CAPACITY_KAFKA_TOPICS:-batch.task.dispatch.import,batch.task.dispatch.export,batch.task.dispatch.process,batch.task.dispatch.dispatch,batch.task.dispatch.atomic,batch.task.result,batch.task.retry,batch.task.dead-letter,batch.trigger.launch.v1,batch.verifier.failure.v1}"
 
-OBJECT_STORE_ENDPOINT="${BATCH_PROD_CAPACITY_OBJECT_STORE_ENDPOINT:-${BATCH_S3_ENDPOINT:-http://localhost:${MINIO_API_PORT:-19000}}}"
-OBJECT_STORE_ACCESS_KEY="${BATCH_PROD_CAPACITY_OBJECT_STORE_ACCESS_KEY:-${BATCH_S3_ACCESS_KEY:-${MINIO_ROOT_USER:-}}}"
-OBJECT_STORE_SECRET_KEY="${BATCH_PROD_CAPACITY_OBJECT_STORE_SECRET_KEY:-${BATCH_S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-}}}"
-OBJECT_STORE_BUCKETS="${BATCH_PROD_CAPACITY_OBJECT_STORE_BUCKETS:-${BATCH_S3_BUCKET:-${MINIO_BUCKET:-batch-dev}},${MINIO_AI_ATTACHMENT_BUCKET:-batch-ai-attachments}}"
+OBJECT_STORE_ENDPOINT="${BATCH_PROD_CAPACITY_OBJECT_STORE_ENDPOINT:-${BATCH_S3_ENDPOINT:-http://localhost:${OSS_API_PORT:-${MINIO_API_PORT:-$BATCH_DEFAULT_OSS_API_PORT}}}}"
+OBJECT_STORE_ACCESS_KEY="${BATCH_PROD_CAPACITY_OBJECT_STORE_ACCESS_KEY:-${BATCH_S3_ACCESS_KEY:-${OSS_ROOT_USER:-${MINIO_ROOT_USER:-}}}}"
+OBJECT_STORE_SECRET_KEY="${BATCH_PROD_CAPACITY_OBJECT_STORE_SECRET_KEY:-${BATCH_S3_SECRET_KEY:-${OSS_ROOT_PASSWORD:-${MINIO_ROOT_PASSWORD:-}}}}"
+OBJECT_STORE_REGION="${BATCH_PROD_CAPACITY_OBJECT_STORE_REGION:-${BATCH_S3_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}}"
+OBJECT_STORE_BUCKETS="${BATCH_PROD_CAPACITY_OBJECT_STORE_BUCKETS:-${BATCH_S3_BUCKET:-${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}},${OSS_AI_ATTACHMENT_BUCKET:-${MINIO_AI_ATTACHMENT_BUCKET:-batch-ai-attachments}}}"
 OBJECT_STORE_REQUIRE_LIFECYCLE="${BATCH_PROD_CAPACITY_OBJECT_STORE_REQUIRE_LIFECYCLE:-false}"
 
 failures=0
@@ -182,41 +183,86 @@ check_object_store_capacity() {
     optional_issue "$OBJECT_STORE_STRICT" "对象存储巡检缺少凭据，跳过 bucket 容量和 lifecycle 检查"
     return
   fi
-  if ! command -v mc >/dev/null 2>&1; then
-    optional_issue "$OBJECT_STORE_STRICT" "mc 未安装，跳过对象存储 bucket 容量和 lifecycle 检查"
+  local aws_bin="" mc_bin="" config_dir="" old_ifs bucket usage lifecycle
+  aws_bin="$(command -v aws 2>/dev/null || true)"
+  mc_bin="$(command -v mc 2>/dev/null || true)"
+  if [[ -z "$aws_bin" && -z "$mc_bin" ]]; then
+    optional_issue "$OBJECT_STORE_STRICT" "aws 与 mc 均未安装，跳过对象存储 bucket 容量和 lifecycle 检查"
     return
   fi
 
-  local config_dir alias_name old_ifs bucket usage lifecycle
-  config_dir="$(mktemp -d "${TMPDIR:-/tmp}/batch-prod-mc.XXXXXX")"
-  alias_name="batch-prod-capacity"
-  if ! MC_CONFIG_DIR="$config_dir" mc alias set "$alias_name" "$OBJECT_STORE_ENDPOINT" "$OBJECT_STORE_ACCESS_KEY" "$OBJECT_STORE_SECRET_KEY" >/dev/null 2>&1; then
-    rm -rf "$config_dir"
-    fail "对象存储 alias 设置失败"
-    return
-  fi
+  config_dir="$(mktemp -d "${TMPDIR:-/tmp}/batch-prod-oss.XXXXXX")"
+  if [[ -n "$aws_bin" ]]; then
+    local aws_config="$config_dir/aws-config"
+    cat >"$aws_config" <<EOF
+[default]
+region = ${OBJECT_STORE_REGION}
+s3 =
+    addressing_style = path
+EOF
+    run_oss_aws() {
+      AWS_ACCESS_KEY_ID="$OBJECT_STORE_ACCESS_KEY" \
+      AWS_SECRET_ACCESS_KEY="$OBJECT_STORE_SECRET_KEY" \
+      AWS_DEFAULT_REGION="$OBJECT_STORE_REGION" \
+      AWS_CONFIG_FILE="$aws_config" \
+      AWS_SHARED_CREDENTIALS_FILE="$config_dir/aws-credentials" \
+      AWS_EC2_METADATA_DISABLED=true \
+      AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
+      AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+        "$aws_bin" --endpoint-url "$OBJECT_STORE_ENDPOINT" "$@"
+    }
+    old_ifs="$IFS"
+    IFS=','
+    for raw_bucket in $OBJECT_STORE_BUCKETS; do
+      bucket="$(printf '%s' "$raw_bucket" | tr -d '[:space:]')"
+      [[ -n "$bucket" ]] || continue
+      if ! run_oss_aws s3api head-bucket --bucket "$bucket" >/dev/null 2>&1; then
+        optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket 不可访问：${bucket}"
+        continue
+      fi
+      usage="$(run_oss_aws s3 ls "s3://${bucket}" --recursive --summarize 2>/dev/null \
+        | awk '/Total Objects:|Total Size:/ { printf "%s ", $0 } END { print "" }' | sed 's/ *$//')"
+      ok "对象存储 bucket ${bucket}: ${usage:-容量不可读}"
+      lifecycle="$(run_oss_aws s3api get-bucket-lifecycle-configuration --bucket "$bucket" --output json 2>/dev/null || true)"
+      if [[ "$OBJECT_STORE_REQUIRE_LIFECYCLE" == "true" && -z "$lifecycle" ]]; then
+        optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: 未读取到 lifecycle 规则"
+      elif [[ -n "$lifecycle" ]]; then
+        ok "对象存储 bucket ${bucket}: lifecycle 已配置"
+      else
+        optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: lifecycle 未验证，生产需按 runbook 单独确认"
+      fi
+    done
+    IFS="$old_ifs"
+  else
+    local alias_name="batch-prod-capacity"
+    if ! MC_CONFIG_DIR="$config_dir" "$mc_bin" alias set "$alias_name" "$OBJECT_STORE_ENDPOINT" "$OBJECT_STORE_ACCESS_KEY" "$OBJECT_STORE_SECRET_KEY" >/dev/null 2>&1; then
+      rm -rf "$config_dir"
+      fail "对象存储 alias 设置失败"
+      return
+    fi
 
-  old_ifs="$IFS"
-  IFS=','
-  for raw_bucket in $OBJECT_STORE_BUCKETS; do
-    bucket="$(printf '%s' "$raw_bucket" | tr -d '[:space:]')"
-    [[ -n "$bucket" ]] || continue
-    if ! MC_CONFIG_DIR="$config_dir" mc ls "$alias_name/$bucket" >/dev/null 2>&1; then
-      optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket 不可访问：${bucket}"
-      continue
-    fi
-    usage="$(MC_CONFIG_DIR="$config_dir" mc du "$alias_name/$bucket" 2>/dev/null | tr -s ' ' | sed 's/^ *//')"
-    ok "对象存储 bucket ${bucket}: ${usage:-容量不可读}"
-    lifecycle="$(MC_CONFIG_DIR="$config_dir" mc ilm ls "$alias_name/$bucket" 2>/dev/null || true)"
-    if [[ "$OBJECT_STORE_REQUIRE_LIFECYCLE" == "true" && -z "$lifecycle" ]]; then
-      optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: 未读取到 lifecycle 规则"
-    elif [[ -n "$lifecycle" ]]; then
-      ok "对象存储 bucket ${bucket}: lifecycle 已配置"
-    else
-      optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: lifecycle 未验证，生产需按 runbook 单独确认"
-    fi
-  done
-  IFS="$old_ifs"
+    old_ifs="$IFS"
+    IFS=','
+    for raw_bucket in $OBJECT_STORE_BUCKETS; do
+      bucket="$(printf '%s' "$raw_bucket" | tr -d '[:space:]')"
+      [[ -n "$bucket" ]] || continue
+      if ! MC_CONFIG_DIR="$config_dir" "$mc_bin" ls "$alias_name/$bucket" >/dev/null 2>&1; then
+        optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket 不可访问：${bucket}"
+        continue
+      fi
+      usage="$(MC_CONFIG_DIR="$config_dir" "$mc_bin" du "$alias_name/$bucket" 2>/dev/null | tr -s ' ' | sed 's/^ *//')"
+      ok "对象存储 bucket ${bucket}: ${usage:-容量不可读}"
+      lifecycle="$(MC_CONFIG_DIR="$config_dir" "$mc_bin" ilm ls "$alias_name/$bucket" 2>/dev/null || true)"
+      if [[ "$OBJECT_STORE_REQUIRE_LIFECYCLE" == "true" && -z "$lifecycle" ]]; then
+        optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: 未读取到 lifecycle 规则"
+      elif [[ -n "$lifecycle" ]]; then
+        ok "对象存储 bucket ${bucket}: lifecycle 已配置"
+      else
+        optional_issue "$OBJECT_STORE_STRICT" "对象存储 bucket ${bucket}: lifecycle 未验证，生产需按 runbook 单独确认"
+      fi
+    done
+    IFS="$old_ifs"
+  fi
   rm -rf "$config_dir"
 }
 

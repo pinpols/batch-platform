@@ -107,12 +107,12 @@ class CoverageHarnessTest(unittest.TestCase):
                          {'content': subject.IMPORT_CONTENT})
 
     def test_cleanup_only_selects_coverage_objects(self):
-        self.assertTrue(subject.is_coverage_minio_object(
-            'local/batch-dev/uploads/ta/20261103Z/ta-coverage-123.csv'))
-        self.assertTrue(subject.is_coverage_minio_object(
-            'local/batch-dev/outbound/TA_COV_EXPORT/2026-11-03/customer.csv'))
-        self.assertFalse(subject.is_coverage_minio_object(
-            'local/batch-dev/outbound/TB_EXPORT_STATEMENT/2026-11-03/customer.csv'))
+        self.assertTrue(subject.is_coverage_oss_object(
+            's3://batch-dev/uploads/ta/20261103Z/ta-coverage-123.csv'))
+        self.assertTrue(subject.is_coverage_oss_object(
+            's3://batch-dev/outbound/TA_COV_EXPORT/2026-11-03/customer.csv'))
+        self.assertFalse(subject.is_coverage_oss_object(
+            's3://batch-dev/outbound/TB_EXPORT_STATEMENT/2026-11-03/customer.csv'))
         sql = subject.CLEANUP_SQL.read_text(encoding='utf-8')
         self.assertNotIn('TRUNCATE', sql.upper())
         self.assertNotIn('customer_summary', sql)

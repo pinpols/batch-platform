@@ -4,7 +4,7 @@ PYTHON_BIN ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
 .PHONY: dev-build dev-start dev-stop dev-restart dev-restart-clean dev-restart-one dev-health python-env governance-checks
 .PHONY: test test-unit test-it test-e2e test-all test-build test-parallel
-.PHONY: data-system data-kafka data-minio
+.PHONY: data-system data-kafka data-oss data-minio
 .PHONY: db-reset-flyway
 .PHONY: ops-inspect ops-inspect-stuck-outbox ops-inspect-zombie-pipelines ops-inspect-dead-letters ops-heal-drain ops-heal-retry ops-heal-partitions ops-compensate
 .PHONY: ci ci-pr ci-module
@@ -32,7 +32,7 @@ governance-checks:
 dev-build:
 	bash scripts/local/build-apps.sh
 
-# 一键启动本地联调环境（Postgres / Kafka / MinIO / Redis + 全部 Java 进程）
+# 一键启动本地联调环境（Postgres / Kafka / OSS(RustFS) / Valkey + 全部 Java 进程）
 dev-start:
 	bash scripts/local/start-all.sh
 
@@ -40,9 +40,9 @@ dev-start:
 dev-stop:
 	bash scripts/local/stop-all.sh
 
-# 基建健康检查（PG primary/replica / Kafka / Redis / MinIO）— 协议层探测,
+# 基建健康检查（PG primary/replica / Kafka / Valkey / OSS）— 协议层探测,
 # env-var 驱动,任何环境可用。详见 scripts/local/health-check-infra.sh 顶部注释。
-# CI / staging:覆盖 PG_PRIMARY_HOST / KAFKA_BOOTSTRAP / MINIO_URL 等环境变量。
+# CI / staging:覆盖 PG_PRIMARY_HOST / KAFKA_BOOTSTRAP / OSS_URL 等环境变量。
 dev-health:
 	bash scripts/local/health-check-infra.sh
 
@@ -125,9 +125,12 @@ data-system:
 data-kafka:
 	bash scripts/data/init-kafka-topics.sh
 
-# 初始化 MinIO buckets
-data-minio:
-	bash scripts/data/init-minio.sh
+# 初始化对象存储（OSS）buckets
+data-oss:
+	bash scripts/data/init-oss.sh
+
+# 兼容别名（已更名为 data-oss）
+data-minio: data-oss
 
 ## ── 数据库 ────────────────────────────────────────────────────────────────────
 

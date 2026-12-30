@@ -4,7 +4,7 @@
 
 - PostgreSQL 19.0
 - Kafka 4.4.0（KRaft 单节点）
-- MinIO
+- OSS（RustFS 1.1.0，S3 兼容）
 - Valkey 9.2.2（Redis 协议兼容）
 
 ## 设计对齐点
@@ -12,7 +12,7 @@
 - PostgreSQL 采用单库多 schema：`batch_platform` 库下预建 `batch`、`quartz`
 - 业务导入导出单独使用 `batch_business` 库，默认预建 `biz` schema
 - Kafka 预建设计文档推荐 Topic
-- MinIO 预建开发桶 `batch-dev`
+- OSS 预建开发桶 `batch-dev` 与 AI 附件桶 `batch-ai-attachments`
 
 ## 文件说明
 
@@ -24,7 +24,7 @@
 - `deploy/docker/postgres/init/000-create-business-db.sql`：业务库与业务 schema 初始化
 - `deploy/docker/postgres/init/001-create-schemas.sql`：数据库 schema 初始化
 - `scripts/data/init-kafka-topics.sh`：Kafka Topic 初始化
-- `scripts/data/init-minio.sh`：MinIO bucket 初始化
+- `scripts/data/init-oss.sh`：OSS bucket 与 lifecycle 初始化
 - `scripts/local/build-apps.sh`：单独打包本地 Java 应用模块
 - `scripts/local/start-all.sh`：一键启动本地依赖 + Java 模块
 - `scripts/local/stop-all.sh`：停止本地 Java 模块，可选停止 Docker 依赖（只 stop，不 down）
@@ -53,14 +53,14 @@ bash scripts/local/build-apps.sh
 bash scripts/local/start-all.sh
 ```
 
-说明：首次使用时先将 `.env.example` 复制为 `.env.local`。启动脚本默认使用 `.env.local`，如需切换环境可先设置 `COMPOSE_ENV_FILE=.env.test` 或 `COMPOSE_ENV_FILE=.env.prod`。脚本会等待 PostgreSQL、MinIO、Redis 健康检查通过，并确认 Kafka topic / MinIO bucket 初始化完成后，再启动 Java 模块。默认情况下 `start-all.sh` 不会自动执行 Maven 打包；如需“构建 + 启动”，可使用 `BUILD=1 bash scripts/local/start-all.sh`。
+说明：首次使用时先将 `.env.example` 复制为 `.env.local`。启动脚本默认使用 `.env.local`，如需切换环境可先设置 `COMPOSE_ENV_FILE=.env.test` 或 `COMPOSE_ENV_FILE=.env.prod`。脚本会等待 PostgreSQL、OSS、Valkey 健康检查通过，并确认 Kafka topic / OSS bucket 初始化完成后，再启动 Java 模块。默认情况下 `start-all.sh` 不会自动执行 Maven 打包；如需“构建 + 启动”，可使用 `BUILD=1 bash scripts/local/start-all.sh`。
 
 `start-all.sh` / `restart.sh` 会在启动 fat jar 前 **source 同一份 `COMPOSE_ENV_FILE`**：时区以 **`BATCH_TIMEZONE_DEFAULT_ZONE`** 为准（未设置则默认 `Asia/Shanghai`），并导出 **`TZ`**（默认同值，兼容仍在 `.env` 里写 `TZ=` 的旧模板）；**`BATCH_LOCALE`**（默认 `C.UTF-8`）驱动 **`LANG`/`LC_ALL`**，与本机 JVM / 容器一致。
 
 在 **IDE 中直接 Run**（不经过上述脚本）时，请在 Run Configuration 里至少设置 **`BATCH_TIMEZONE_DEFAULT_ZONE`** 与 **`BATCH_LOCALE`**（与同仓库 `.env.local` 一致）；若需 JVM 默认区与之一致，请再设 **`TZ`** 为同一 IANA 值（例如与 `BATCH_TIMEZONE_DEFAULT_ZONE` 均填 `Asia/Shanghai`），或使用 VM options `-Duser.timezone=Asia/Shanghai`。
 如果某些 Java 模块已经在运行，脚本会跳过它们，只补启动未运行或已退出的模块。
 
-`restart.sh` 在停止模块前一次性判定部署形态：容器正在运行则按 Compose 重建；容器只是残留、而模块仍由本工作树的裸 JVM 运行（PID 文件或端口监听者持有 `build/runtime-jars/<module>.jar`），则按裸 JVM 重启。判定结果在本次停止/启动中复用，避免停止后端口和 PID 消失而被误判成容器。显式设置 `BATCH_SCRIPT_RUNTIME=host|docker` 可覆盖自动判断。容器与裸 JVM 的对象存储地址不同（`minio:9000` 与 `localhost:19000`），混用会让 stateful backend guard 拒绝启动。
+`restart.sh` 在停止模块前一次性判定部署形态：容器正在运行则按 Compose 重建；容器只是残留、而模块仍由本工作树的裸 JVM 运行（PID 文件或端口监听者持有 `build/runtime-jars/<module>.jar`），则按裸 JVM 重启。判定结果在本次停止/启动中复用，避免停止后端口和 PID 消失而被误判成容器。显式设置 `BATCH_SCRIPT_RUNTIME=host|docker` 可覆盖自动判断。容器与裸 JVM 的对象存储地址不同（`oss:9000` 与 `localhost:19000`），混用会让 stateful backend guard 拒绝启动。
 
 端口已占用时，脚本只会处理命令行明确包含本仓 `build/runtime-jars/<module>.jar` 的进程，并先发送 `TERM` 等待退出。未知进程会直接阻断启动，不会误杀；仅在确认本仓进程无法优雅退出时才可显式设置 `FORCE_KILL=1`。全部模块通过健康检查后，脚本会执行 `scripts/local/audit-runtime-warnings.sh`：未登记 WARN 失败，策略过期失败，`ACTION_REQUIRED` 返回独立状态。本地默认保留服务供排查；CI/验收设置 `RUNTIME_WARNING_STRICT=1` 时，审计异常会让启动命令以原始状态码失败。
 

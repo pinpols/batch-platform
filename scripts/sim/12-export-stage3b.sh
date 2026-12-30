@@ -137,10 +137,9 @@ objects_result = psql(
     os.environ["PLATFORM_DB"], "select-export-partition-objects.sql",
     {"tenant_id": "ta", "source_ref": BATCH}, tuples=True)
 records = json.loads(objects_result.stdout)
-alias = os.environ.get("MINIO_MC_ALIAS") or "local"
-objects = [f"{alias}/{record['bucket']}/{record['path']}" for record in records]
+objects = [f"s3://{record['bucket']}/{record['path']}" for record in records]
 def read_object(path):
-    return subprocess.check_output(["bash", "scripts/lib/minio-mc.sh", "cat", path], text=True)
+    return subprocess.check_output(["bash", "scripts/lib/oss-cli.sh", "s3", "cp", path, "-"], text=True)
 verify_partition_contents(objects, 4, 40, read_object)
 print("  [contents] 40 customer keys present exactly once", flush=True)
 

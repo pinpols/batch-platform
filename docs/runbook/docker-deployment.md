@@ -24,7 +24,7 @@ flowchart LR
       RE[("PostgreSQL replica")]:::store
       K{{"Kafka"}}:::mq
       V[("Valkey")]:::store
-      S[("MinIO")]:::store
+      S[("OSS (RustFS)")]:::store
     end
   end
   H -->|"默认回环地址"| A
@@ -88,8 +88,8 @@ flowchart LR
 - PostgreSQL
 - Kafka
 - Kafka UI
-- MinIO
-- Redis
+- OSS（RustFS 1.1.0）
+- Valkey
 - `batch-trigger`
 - `batch-orchestrator`
 - `batch-worker-import`
@@ -106,30 +106,30 @@ flowchart LR
 | console-api | `http://localhost:18080` |
 | Kafka broker | `localhost:19092` |
 | Kafka UI | `http://localhost:18090` |
-| MinIO API | `http://localhost:19000` |
-| MinIO Console | `http://localhost:19001` |
+| OSS S3 API | `http://localhost:19000` |
+| OSS Console | `http://localhost:19001` |
 
-Compose 应用服务（Console API、Trigger、Orchestrator 与五类 Worker）默认只绑定 `127.0.0.1`，用于防止内部 API 暴露到外部网卡。需要远程访问时，设置 `APP_BIND_IP=0.0.0.0`，并在主机防火墙限制来源地址；内部接口仍要求服务间凭据。PostgreSQL、Kafka、MinIO、Valkey 等基础设施端口由各自端口变量控制，按本地联调需要单独开放。
+Compose 应用服务（Console API、Trigger、Orchestrator 与五类 Worker）默认只绑定 `127.0.0.1`，用于防止内部 API 暴露到外部网卡。需要远程访问时，设置 `APP_BIND_IP=0.0.0.0`，并在主机防火墙限制来源地址；内部接口仍要求服务间凭据。PostgreSQL、Kafka、OSS、Valkey 等基础设施端口由各自端口变量控制，按本地联调需要单独开放。
 
-## MinIO 卷与运行身份
+## OSS 卷与运行身份
 
-前后端应用的 `batch:batch`（10001:10001）和 MinIO 的 1001:1001 是版本化的镜像与卷权限契约，不提供单独的运行时 UID/GID 覆盖变量。调整身份时必须一起重建镜像、修改 Compose/Helm、停机处理已有卷所有权并重新验收；仅覆盖 `user` 会导致权限不一致。
+前后端应用的 `batch:batch`（10001:10001）与对象存储（RustFS 1.1.0 / `oss`）及其初始化容器（`oss-volume-init`、`oss-init`）统一使用 UID/GID `10001:10001` 的版本化镜像与卷权限契约，不提供单独的运行时 UID/GID 覆盖变量。调整身份时必须一起重建镜像、修改 Compose/Helm、停机处理已有卷所有权并重新验收；仅覆盖 `user` 会导致权限不一致。
 
-对象存储（RustFS 1.1.0，Compose 服务沿用 `minio` 兼容别名）以 UID/GID 10001 运行；`minio-init` 独立 CLI 容器以 UID/GID 1001 运行。`minio-volume-init` 是非 root 的一次性任务：具名 `oss-data` 卷挂载到镜像内由 10001 持有的 `/volume/oss`，预备后对象存储服务再将同一卷以 `nocopy` 挂到实际数据目录 `/data`。卷权限不匹配时预备任务会失败，不会自动改动旧数据。
+对象存储（RustFS 1.1.0，Compose 服务 `oss`）与独立 AWS CLI 初始化容器（`oss-init`，`amazon/aws-cli:2.44.10`）均以 UID/GID `10001:10001` 运行。`oss-volume-init` 是非 root 的一次性任务：具名 `oss-data` 卷挂载到镜像内由 10001 持有的 `/volume/oss`，预备后 `oss` 服务再将同一卷以 `nocopy` 挂到实际数据目录 `/data`。卷权限不匹配时预备任务会失败，不会自动改动旧数据。
 
 从旧版 MinIO（`minio-data` 挂 `/bitnami/minio/data`）迁移到 RustFS 1.1.0（`oss-data` 挂 `/data`）时，新卷与旧卷隔离，**不会自动迁移旧卷中的 bucket 和对象**。如需保留数据，升级前请通过 S3 客户端备份或按[对象存储选型验证报告](../verifications/s3-backend-selection-2026-12-30.md)执行 S3 迁移；确认无需保留旧测试数据时，停止旧容器后仅删除旧 `minio-data` 卷，不要使用会清理其他服务卷的 `docker compose down -v`。
 
 ### 非 root 验收
 
 ```bash
-docker top batch-minio -eo pid,user,uid,gid,comm
+docker top batch-oss -eo pid,user,uid,gid,comm
 docker top batch-valkey -eo pid,user,uid,gid,comm
-docker inspect batch-minio --format '{{range .Mounts}}{{println .Destination .Name}}{{end}}'
-docker compose --env-file .env.local run --rm --no-deps minio-volume-init
-docker compose --env-file .env.local ps -a minio-init
+docker inspect batch-oss --format '{{range .Mounts}}{{println .Destination .Name}}{{end}}'
+docker compose --env-file .env.local run --rm --no-deps oss-volume-init
+docker compose --env-file .env.local ps -a oss-init
 ```
 
-对象存储（RustFS 1.1.0）主进程应为 `10001:10001`，`minio-init` 初始化容器应为 `1001:1001`，Valkey 的 PID 1 与服务进程均应为镜像内的 `valkey` 用户；对象存储数据挂载应是 `/data` 对应的具名 `oss-data` 卷。卷预备命令应返回 0；`minio-init` 应以退出码 0 完成。运维脚本以 `run --rm` 执行卷预备任务，结束后不会保留在 `ps -a` 中。Tempo/Collector 的身份与卷检查见[观测栈运行手册](./observability-stack.md)。如预备任务提示旧卷不可写，先停止受影响服务并备份，再离线修正卷权限；不要放宽为 777，也不要让业务容器以 root 运行。已删除的旧数据卷无法从新空卷恢复。
+对象存储（RustFS 1.1.0）主进程与 `oss-init` 初始化容器均应为 `10001:10001`，Valkey 的 PID 1 与服务进程均应为镜像内的 `valkey` 用户；对象存储数据挂载应是 `/data` 对应的具名 `oss-data` 卷。卷预备命令应返回 0；`oss-init` 应以退出码 0 完成。运维脚本以 `run --rm` 执行卷预备任务，结束后不会保留在 `ps -a` 中。Tempo/Collector 的身份与卷检查见[观测栈运行手册](./observability-stack.md)。如预备任务提示旧卷不可写，先停止受影响服务并备份，再离线修正卷权限；不要放宽为 777，也不要让业务容器以 root 运行。已删除的旧数据卷无法从新空卷恢复。
 
 ## 启动观测栈
 

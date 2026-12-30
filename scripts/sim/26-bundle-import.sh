@@ -43,7 +43,7 @@ docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$PG_PLATFORM_DB" \
 docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$PG_PLATFORM_DB" \
   -v ON_ERROR_STOP=1 -f /dev/stdin < test-data/sim/sim-bundle-import-fixtures.sql >/dev/null
 
-export MINIO_CONTAINER="${MINIO_CONTAINER:-batch-minio}"
+export OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
 # 文件组必须与归属绑定一致；清单键只允许一个业务日占位符，不能再把每次运行号写进组编码。
 export SIM_BUNDLE_FILE_GROUP="${SIM_BUNDLE_FILE_GROUP:-simBundleImport}"
 # 默认值含 {bizDate}。不能写进 ${VAR:-...}，Bash 会把占位符里的 } 当成展开结束符，
@@ -121,9 +121,9 @@ BIZ = os.environ["BIZ_DATE"]
 BIZ_COMPACT = BIZ.replace("-", "")
 BATCH = os.environ.get("BATCH_NO", "")
 RUN = str(int(time.time() * 1000) % 100000000)
-MINIO_CONTAINER = os.environ["MINIO_CONTAINER"]
+OSS_CONTAINER = os.environ["OSS_CONTAINER"]
 BUCKET = os.environ["BATCH_S3_BUCKET"]
-MINIO_MC_HELPER = os.path.join(os.getcwd(), "scripts", "lib", "minio-mc.sh")
+OSS_CLI_HELPER = os.path.join(os.getcwd(), "scripts", "lib", "oss-cli.sh")
 JOB_CODE = "TA_BUNDLE_IMPORT"
 TEMPLATE = "ta_import_customer_tpl"
 GROUP = os.environ["SIM_BUNDLE_FILE_GROUP"]
@@ -243,13 +243,15 @@ def csv_rows(prefix, n):
     return "".join(rows)
 
 
-def mc_init():
-    sh(["bash", MINIO_MC_HELPER, "mb", "-p", f"local/{BUCKET}"], check=True)
+def oss_init():
+    head = sh(["bash", OSS_CLI_HELPER, "s3api", "head-bucket", "--bucket", BUCKET])
+    if head.returncode != 0:
+        sh(["bash", OSS_CLI_HELPER, "s3api", "create-bucket", "--bucket", BUCKET], check=True)
 
 
 def upload(object_name, data):
     p = subprocess.run(
-        ["bash", MINIO_MC_HELPER, "pipe", f"local/{BUCKET}/{object_name}"],
+        ["bash", OSS_CLI_HELPER, "s3", "cp", "-", f"s3://{BUCKET}/{object_name}"],
         input=data, text=True, capture_output=True)
     if p.returncode != 0:
         raise RuntimeError(f"upload {object_name} failed: {p.stderr.strip()}")
@@ -269,8 +271,8 @@ def cleanup_uploaded_objects():
     failures = []
     for object_name in objects:
         result = sh([
-            "bash", MINIO_MC_HELPER, "rm", "--force", "--quiet",
-            f"local/{BUCKET}/{object_name}",
+            "bash", OSS_CLI_HELPER, "s3", "rm",
+            f"s3://{BUCKET}/{object_name}",
         ])
         if result.returncode != 0:
             failures.append(object_name)
@@ -300,7 +302,7 @@ manifest = {
 
 before_import = int(psql_file(os.environ["PG_PLATFORM_DB"], "select-bundle-max-instance-id.sql",
                               {"tenant_id": "ta"}).stdout.strip())
-mc_init()
+oss_init()
 prefix = f"ingress/ta"
 upload(f"{prefix}/{f1}", data1)
 upload(f"{prefix}/{f2}", data2)

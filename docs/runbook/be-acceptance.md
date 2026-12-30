@@ -78,8 +78,8 @@ step 10 汇总后:
 ## 前置环境
 
 ```bash
-# 1) docker 容器(PG / Kafka / Redis / MinIO)
-docker ps --format '{{.Names}}' | grep -E "batch-postgres|batch-kafka|batch-redis|batch-minio" | wc -l
+# 1) docker 容器(PG / Kafka / Valkey / OSS)
+docker ps --format '{{.Names}}' | grep -E "batch-postgres|batch-kafka|batch-valkey|batch-oss" | wc -l
 # 期望 ≥ 4;否则 cd 项目根 docker compose up -d
 
 # 2) 端口占用

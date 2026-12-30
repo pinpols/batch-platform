@@ -29,7 +29,7 @@
 | 键 | 环境变量 | 说明 |
 |---|---|---|
 | `endpoint` | `BATCH_S3_ENDPOINT` | 访问地址(http/https) |
-| `public-endpoint` | `BATCH_S3_PUBLIC_ENDPOINT` | 预签名 URL 对外地址；留空回退 `endpoint`。容器内 `minio:9000` 宿主不可达时用它覆盖 |
+| `public-endpoint` | `BATCH_S3_PUBLIC_ENDPOINT` | 预签名 URL 对外地址；留空回退 `endpoint`。容器内 `oss:9000` 宿主不可达时用它覆盖 |
 | `access-key` | `BATCH_S3_ACCESS_KEY` | 访问密钥 ID（腾讯 COS 为 SecretId）；`credentials-mode=default-chain` 时忽略 |
 | `secret-key` | `BATCH_S3_SECRET_KEY` | 秘密访问密钥；`credentials-mode=default-chain` 时忽略 |
 | `credentials-mode` | `BATCH_S3_CREDENTIALS_MODE` | `static`（默认）或 `default-chain`（环境变量 / IRSA / STS / 实例角色）；OSS/COS 实例角色不在 AWS 凭据链内，仍用静态密钥 |
@@ -50,7 +50,7 @@
 **自建 S3 兼容服务（RustFS 1.1.0 默认推荐）**
 ```yaml
 batch.storage.s3:
-  endpoint: http://rustfs:9000
+  endpoint: http://oss:9000
   access-key: ${BATCH_S3_ACCESS_KEY}
   secret-key: ${BATCH_S3_SECRET_KEY}
   bucket: batch-prod
@@ -111,122 +111,97 @@ batch.storage.s3:
 5. **COS bucket 名**:强制 `name-APPID` 格式。
 6. **HTTPS**:托管云一律 `https://`。
 
-## 本地 MinIO `mc` 常用命令
+## 本地 OSS（AWS CLI）常用命令
 
 以下仅是本地排障示例。生产和托管对象存储应使用平台侧审计账号、只读查询或受控 lifecycle 配置，
-不要套用本地默认 alias 和凭据。本地 compose 已包含 `minio-init`，镜像内自带 `mc`。不想在宿主机安装 `mc` 时，先定义一个临时 helper：
+不要套用本地默认凭据。本地 Compose 使用 `oss-init`（`amazon/aws-cli:2.44.10`，Apache-2.0，零 `bitnamilegacy/minio` 依赖），仓库提供统一封装 `scripts/lib/oss-cli.sh`：
 
 ```bash
-mcli() {
-  docker compose --env-file .env.local run --rm --entrypoint sh minio-init -lc \
-    'mc alias set local "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; mc "$@"' \
-    sh "$@"
+# 定义临时 helper（走隔离 AWS CLI 容器，自动配置 path-style 与本地 Compose 网络）
+osscli() {
+  bash scripts/lib/oss-cli.sh "$@"
 }
 ```
-
-如果宿主机已安装 `mc`，可直接配置本机 alias：
-
-```bash
-mc alias set batch-local http://localhost:19000 minioadmin minioadmin123
-```
-
-下列示例默认使用上面的 `mcli` helper；本机 `mc` 模式下把 `mcli` 替换成 `mc`，并把 `local/` 替换成 `batch-local/` 即可。
 
 ### 基础巡检
 
 ```bash
-# 查看服务信息。
-mcli admin info local
+# 检查 RustFS 健康状态。
+curl -fsS http://localhost:19000/health
 
 # 查看 bucket 列表。
-mcli ls local
+osscli s3 ls
 
 # 确认本地默认 bucket 存在。
-mcli ls local/batch-dev
+osscli s3api head-bucket --bucket batch-dev
 
-# 查看 bucket 体积。
-mcli du local/batch-dev
+# 查看 bucket 对象数与总大小。
+osscli s3 ls s3://batch-dev --recursive --summarize
 ```
 
 ### 查看对象
 
 ```bash
 # 查看一级目录。
-mcli ls local/batch-dev/
+osscli s3 ls s3://batch-dev/
 
 # 递归查看 ingress 目录。
-mcli ls --recursive local/batch-dev/ingress/
-
-# 只看对象树，适合快速判断目录层级。
-mcli tree --files local/batch-dev
+osscli s3 ls s3://batch-dev/ingress/ --recursive
 
 # 查看对象元数据、大小、etag、content-type。
-mcli stat local/batch-dev/ingress/ta/sample.csv
+osscli s3api head-object --bucket batch-dev --key ingress/ta/sample.csv
 
 # 直接读取小文件内容。
-mcli cat local/batch-dev/outbound/REPORT/2026-06-24/report.csv | head -20
+osscli s3 cp s3://batch-dev/outbound/REPORT/2026-06-24/report.csv - | head -20
 ```
 
 ### 上传与下载
 
 ```bash
 # 上传单个文件到导入扫描目录。
-mcli cp ./sample.csv local/batch-dev/ingress/ta/sample.csv
+osscli s3 cp - s3://batch-dev/ingress/ta/sample.csv < ./sample.csv
 
-# 上传目录，适合批量投放测试文件。
-mcli mirror ./fixtures/import/ local/batch-dev/ingress/ta/
-
-# 下载单个对象到本地目录。
-mcli cp local/batch-dev/outbound/REPORT/2026-06-24/report.csv ./tmp/
-
-# 下载整个 outbound 目录。
-mcli mirror local/batch-dev/outbound/ ./tmp/outbound/
-```
-
-### 查找与过滤
-
-```bash
-# 查找 CSV 文件。
-mcli find local/batch-dev/ingress/ --name '*.csv'
-
-# 查找最近 1 小时生成的导出对象。
-mcli find local/batch-dev/outbound/ --newer-than 1h
-
-# 查找超过 1GiB 的对象。
-mcli find local/batch-dev/ --larger 1GiB
+# 下载单个对象到本地文件。
+osscli s3 cp s3://batch-dev/outbound/REPORT/2026-06-24/report.csv - > ./tmp/report.csv
 ```
 
 ### 清理对象
 
 ```bash
 # 删除单个对象。
-mcli rm local/batch-dev/ingress/ta/sample.csv
+osscli s3 rm s3://batch-dev/ingress/ta/sample.csv
 
-# 清理某个测试批次目录。
-mcli rm --recursive --force local/batch-dev/tmp/test-batch-001/
-
-# 清空 bucket 前先 dry-run：只列出将要删除的对象。
-mcli rm --recursive --force --dry-run local/batch-dev/
+# 清理某个测试批次目录（先 --dryrun 预览）。
+osscli s3 rm s3://batch-dev/tmp/test-batch-001/ --recursive --dryrun
+osscli s3 rm s3://batch-dev/tmp/test-batch-001/ --recursive
 ```
 
 ### 临时下载链接
 
 ```bash
-# 生成 10 分钟有效的预签名下载地址，便于排查浏览器或下游下载问题。
-mcli share download --expire 10m local/batch-dev/outbound/REPORT/2026-06-24/report.csv
+# 生成 10 分钟有效的预签名下载地址（对外浏览器访问时使用宿主机可直达 endpoint）。
+osscli s3 presign s3://batch-dev/outbound/REPORT/2026-06-24/report.csv --expires-in 600
 ```
 
 ### 与系统表联动排查
 
-对象路径通常来自 `file_record.storage_path`、导出任务的 `outputPath` 或分发任务参数。先在数据库定位路径，再用 `mc stat/cat/cp` 校验对象是否存在、内容是否可读。
+对象路径通常来自 `file_record.storage_path`、导出任务的 `outputPath` 或分发任务参数。先在数据库定位路径，再用 `s3api head-object` / `s3 cp ... -` 校验对象是否存在、内容是否可读。
 
 ```bash
 # 示例：拿到 storage_path 后检查对象。
-mcli stat local/batch-dev/ingress/ta/sample.csv
-mcli cat local/batch-dev/ingress/ta/sample.csv | head -5
+osscli s3api head-object --bucket batch-dev --key ingress/ta/sample.csv
+osscli s3 cp s3://batch-dev/ingress/ta/sample.csv - | head -5
 ```
 
-## ⚠ 迁移说明(2026-06-06：`minio` 前缀更名为 `s3`)
+## ⚠ 迁移说明
+
+### 2026-12-30：基础设施层 `minio`→`oss` 重命名与 `mc`→`awscli` 解耦
+
+- Compose 服务重命名：`minio` → `oss`、`minio-init` → `oss-init`、`minio-volume-init` → `oss-volume-init`；HA 叠层重命名：`docker-compose.minio-ha.yml` → `docker-compose.oss-ha.yml`。
+- 基础设施环境变量统一迁移至 `OSS_*`（`OSS_IMAGE_REPOSITORY`、`OSS_IMAGE_TAG`、`OSS_CLI_IMAGE_REPOSITORY=amazon/aws-cli`、`OSS_CLI_IMAGE_TAG=2.44.10`、`OSS_API_PORT`、`OSS_CONSOLE_PORT`、`OSS_ROOT_USER`、`OSS_ROOT_PASSWORD`、`OSS_BUCKET`、`OSS_LIFECYCLE_*`、`OSS_CONTAINER`、`OSS_INIT_CONTAINER`），移除未使用的 `MINIO_PROMETHEUS_AUTH_TYPE`。
+- 应用侧环境变量 `BATCH_S3_*` 与数据卷 `oss-data` 保持不变。
+
+### 2026-06-06：`minio` 应用配置前缀更名为 `s3`
 
 配置前缀从 `batch.storage.minio` 改为 `batch.storage.s3`,对应环境变量 `BATCH_MINIO_*` 改为 `BATCH_S3_*`:
 
@@ -239,7 +214,4 @@ mcli cat local/batch-dev/ingress/ta/sample.csv | head -5
 | `BATCH_MINIO_BUCKET` | `BATCH_S3_BUCKET` |
 
 **部署侧必须同步**:显式设置过 `BATCH_MINIO_*` 的环境(`.env` / K8s ConfigMap/Secret / CI)需改成 `BATCH_S3_*`,
-否则将回退到默认值(localhost MinIO)导致连不上生产存储。仅依赖 `:-default` 缺省值的环境不受影响。
-
-> 注:**MinIO 服务器容器**自身的变量(`MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` / `MINIO_BUCKET` / `MINIO_*_PORT` 等)
-> 是 MinIO 产品配置,**未改名**,保持原样。
+否则将回退到默认值导致连不上生产存储。仅依赖 `:-default` 缺省值的环境不受影响。

@@ -284,14 +284,14 @@ routing_sim_teardown
                 )
                 self.assertEqual(expected_exit, result.returncode, result.stderr)
 
-    def test_sim_exit_cleans_stage_owned_minio_inputs_after_worker_profile_restore(self):
+    def test_sim_exit_cleans_stage_owned_oss_inputs_after_worker_profile_restore(self):
         harness = (ROOT / "scripts/local/sim-harness.sh").read_text()
         trap_start = harness.index("    restore_sim_worker_profiles() {")
         trap_end = harness.index("    trap restore_sim_worker_profiles EXIT", trap_start)
         cleanup = harness[trap_start:trap_end]
 
-        self.assertIn("clean_sim_minio_inputs", cleanup)
-        self.assertLess(cleanup.index("restart_import default"), cleanup.index("clean_sim_minio_inputs"))
+        self.assertIn("clean_sim_oss_inputs", cleanup)
+        self.assertLess(cleanup.index("restart_import default"), cleanup.index("clean_sim_oss_inputs"))
         self.assertIn("cleanup_failed", cleanup)
 
     def test_manual_input_cleanup_refuses_while_any_application_port_is_live(self):
@@ -302,7 +302,7 @@ routing_sim_teardown
 process_port_is_listening() { [[ "${LISTENING_PORT:-}" == "$1" ]]; }
 c_red() { printf 'BLOCKED:%s\\n' "$*"; }
 clean_sim_sftp_inputs() { echo SFTP_CLEANED; }
-clean_sim_minio_inputs() { echo "MINIO_CLEANED:$1"; }
+clean_sim_oss_inputs() { echo "OSS_CLEANED:$1"; }
 CONSOLE_API_PORT=18080 TRIGGER_PORT=18081 ORCHESTRATOR_PORT=18082
 WORKER_IMPORT_PORT=18083 WORKER_EXPORT_PORT=18084 WORKER_DISPATCH_PORT=18085
 WORKER_PROCESS_PORT=18086 WORKER_ATOMIC_PORT=18087
@@ -312,9 +312,9 @@ LISTENING_PORT=18083 cleanup_sim_inputs
         self.assertNotEqual(0, result.returncode)
         self.assertIn("BLOCKED:  ❌ :18083 仍有应用监听", result.stdout)
         self.assertNotIn("SFTP_CLEANED", result.stdout)
-        self.assertNotIn("MINIO_CLEANED", result.stdout)
+        self.assertNotIn("OSS_CLEANED", result.stdout)
 
-    def test_manual_input_cleanup_cleans_sftp_and_minio_after_all_ports_are_idle(self):
+    def test_manual_input_cleanup_cleans_sftp_and_oss_after_all_ports_are_idle(self):
         harness = (ROOT / "scripts/local/sim-harness.sh").read_text()
         cleanup = re.search(r"(?ms)^cleanup_sim_inputs\(\) \{.*?^\}", harness).group()
         shell = """set -euo pipefail
@@ -322,7 +322,7 @@ LISTENING_PORT=18083 cleanup_sim_inputs
 process_port_is_listening() { return 1; }
 c_red() { printf 'BLOCKED:%s\\n' "$*"; }
 clean_sim_sftp_inputs() { echo SFTP_CLEANED; }
-clean_sim_minio_inputs() { echo "MINIO_CLEANED:$1"; }
+clean_sim_oss_inputs() { echo "OSS_CLEANED:$1"; }
 CONSOLE_API_PORT=18080 TRIGGER_PORT=18081 ORCHESTRATOR_PORT=18082
 WORKER_IMPORT_PORT=18083 WORKER_EXPORT_PORT=18084 WORKER_DISPATCH_PORT=18085
 WORKER_PROCESS_PORT=18086 WORKER_ATOMIC_PORT=18087
@@ -331,7 +331,7 @@ cleanup_sim_inputs
         result = subprocess.run(["bash", "-c", shell], capture_output=True, text=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("SFTP_CLEANED", result.stdout)
-        self.assertIn("MINIO_CLEANED:post-run", result.stdout)
+        self.assertIn("OSS_CLEANED:post-run", result.stdout)
 
     def test_cleanup_inputs_cli_routes_to_guarded_cleanup(self):
         harness = (ROOT / "scripts/local/sim-harness.sh").read_text()
@@ -344,15 +344,15 @@ cleanup_sim_inputs
         completed_stage = harness[stage_loop_start:profile_restore_start]
 
         self.assertIn('[[ "$n" == 25-* || "$n" == 26-* ]]', completed_stage)
-        self.assertIn('clean_sim_minio_inputs "post-stage-${n%%-*}"', completed_stage)
+        self.assertIn('clean_sim_oss_inputs "post-stage-${n%%-*}"', completed_stage)
         self.assertLess(
-            completed_stage.index('clean_sim_minio_inputs "post-stage-${n%%-*}"'),
+            completed_stage.index('clean_sim_oss_inputs "post-stage-${n%%-*}"'),
             completed_stage.index('echo "✅ PASS $n"'),
         )
         self.assertIn('sim_failed=1', completed_stage)
-        self.assertIn('❌ FAIL $n (SIM MinIO input cleanup failed)', completed_stage)
+        self.assertIn('❌ FAIL $n (SIM OSS input cleanup failed)', completed_stage)
 
-    def test_minio_cleanup_pattern_matches_only_owned_stage_25_and_26_inputs(self):
+    def test_oss_cleanup_pattern_matches_only_owned_stage_25_and_26_inputs(self):
         harness = (ROOT / "scripts/local/sim-harness.sh").read_text()
         match = re.search(r"local generated_name_regex='([^']+)'", harness)
         self.assertIsNotNone(match)
@@ -378,15 +378,15 @@ cleanup_sim_inputs
             with self.subTest(unrelated=unrelated):
                 self.assertNotRegex(unrelated, pattern)
 
-    def test_minio_cleanup_removes_only_owned_inputs_and_verifies_empty(self):
-        self.assert_sim_minio_cleanup(
+    def test_oss_cleanup_removes_only_owned_inputs_and_verifies_empty(self):
+        self.assert_sim_oss_cleanup(
             fail_delete=False,
             expected_return_code=0,
             expected_remaining=["customer.csv"],
         )
 
-    def test_minio_cleanup_failure_is_nonzero_and_preserves_inventory(self):
-        self.assert_sim_minio_cleanup(
+    def test_oss_cleanup_failure_is_nonzero_and_preserves_inventory(self):
+        self.assert_sim_oss_cleanup(
             fail_delete=True,
             expected_return_code=1,
             expected_remaining=[
@@ -397,45 +397,45 @@ cleanup_sim_inputs
             ],
         )
 
-    def test_minio_missing_prefix_is_empty_but_other_find_errors_fail_closed(self):
+    def test_oss_missing_bucket_is_empty_but_other_find_errors_fail_closed(self):
         harness = (ROOT / "scripts/local/sim-harness.sh").read_text()
-        find_start = harness.index("sim_minio_find_inputs() {")
+        find_start = harness.index("sim_oss_find_inputs() {")
         find_end = harness.index("\n}", find_start) + 2
         find_function = harness[find_start:find_end]
 
-        with tempfile.TemporaryDirectory(prefix="sim-minio-find-test-") as temp_dir:
+        with tempfile.TemporaryDirectory(prefix="sim-oss-find-test-") as temp_dir:
             root = Path(temp_dir)
-            helper = root / "scripts/lib/minio-mc.sh"
+            helper = root / "scripts/lib/oss-cli.sh"
             helper.parent.mkdir(parents=True)
             helper.write_text(
                 "#!/usr/bin/env bash\n"
-                "printf '%s\\n' \"$SIM_MINIO_FIND_ERROR\" >&2\n"
+                "printf '%s\\n' \"$SIM_OSS_FIND_ERROR\" >&2\n"
                 "exit 1\n",
                 encoding="utf-8",
             )
 
-            shell = "set -euo pipefail\n" + find_function + "\nsim_minio_find_inputs target regex\n"
-            missing_prefix = subprocess.run(
+            shell = "set -euo pipefail\n" + find_function + "\nsim_oss_find_inputs batch-dev ingress/ta regex\n"
+            missing_bucket = subprocess.run(
                 ["bash", "-c", shell],
                 cwd=root,
                 env={
                     **os.environ,
-                    "SIM_MINIO_FIND_ERROR": (
-                        "mc: <ERROR> Unable to stat `local/batch-dev/ingress/ta`. "
-                        "Object does not exist."
+                    "SIM_OSS_FIND_ERROR": (
+                        "An error occurred (NoSuchBucket) when calling the ListObjectsV2 operation: "
+                        "The specified bucket does not exist"
                     ),
                 },
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            self.assertEqual(0, missing_prefix.returncode, missing_prefix.stderr)
-            self.assertEqual("", missing_prefix.stdout)
+            self.assertEqual(0, missing_bucket.returncode, missing_bucket.stderr)
+            self.assertEqual("", missing_bucket.stdout)
 
             access_denied = subprocess.run(
                 ["bash", "-c", shell],
                 cwd=root,
-                env={**os.environ, "SIM_MINIO_FIND_ERROR": "mc: <ERROR> Access Denied."},
+                env={**os.environ, "SIM_OSS_FIND_ERROR": "An error occurred (AccessDenied): Access Denied."},
                 capture_output=True,
                 text=True,
                 check=False,
@@ -443,43 +443,45 @@ cleanup_sim_inputs
             self.assertEqual(1, access_denied.returncode)
             self.assertIn("Access Denied", access_denied.stderr)
 
-    def assert_sim_minio_cleanup(self, *, fail_delete, expected_return_code, expected_remaining):
+    def assert_sim_oss_cleanup(self, *, fail_delete, expected_return_code, expected_remaining):
         harness = (ROOT / "scripts/local/sim-harness.sh").read_text()
-        find_start = harness.index("sim_minio_find_inputs() {")
+        find_start = harness.index("sim_oss_find_inputs() {")
         find_end = harness.index("\n}", find_start) + 2
-        cleanup_start = harness.index("clean_sim_minio_inputs() {")
+        cleanup_start = harness.index("clean_sim_oss_inputs() {")
         cleanup_end = harness.index("\n}", cleanup_start) + 2
         cleanup_functions = harness[find_start:find_end] + "\n" + harness[cleanup_start:cleanup_end]
 
-        with tempfile.TemporaryDirectory(prefix="sim-minio-cleanup-test-") as temp_dir:
+        with tempfile.TemporaryDirectory(prefix="sim-oss-cleanup-test-") as temp_dir:
             root = Path(temp_dir)
-            helper = root / "scripts/lib/minio-mc.sh"
+            helper = root / "scripts/lib/oss-cli.sh"
             helper.parent.mkdir(parents=True)
             helper.write_text(
                 """#!/usr/bin/env bash
 python3 - "$@" <<'PY'
+import json
 import os
-import re
 import sys
 from pathlib import Path
 
 args = sys.argv[1:]
-target = args[1]
-pattern = re.compile(args[args.index("--regex") + 1])
 state = Path(os.environ["SIM_TEST_OBJECT_STATE"])
 objects = [line for line in state.read_text().splitlines() if line]
-matching = [name for name in objects if pattern.fullmatch(name)]
-if "--exec" in args:
+if args[:2] == ["s3api", "list-objects-v2"]:
+    prefix = args[args.index("--prefix") + 1]
+    contents = [{"Key": f"{prefix}{name}", "Size": 10} for name in objects]
+    print(json.dumps({"Contents": contents}))
+elif args[:2] == ["s3", "rm"]:
     if os.environ.get("SIM_TEST_FAIL_DELETE") == "1":
         print("simulated delete failure", file=sys.stderr)
         raise SystemExit(1)
-    remaining = [name for name in objects if not pattern.fullmatch(name)]
+    uri = args[2]
+    rel = uri.split("/ingress/ta/", 1)[1]
+    remaining = [name for name in objects if name != rel]
     state.write_text("".join(name + "\\n" for name in remaining))
-    for name in matching:
-        print(f"removed {target}/{name}")
+    print(f"delete: {uri}")
 else:
-    for name in matching:
-        print(f"{target}/{name}")
+    print(f"unexpected args: {args}", file=sys.stderr)
+    raise SystemExit(2)
 PY
 """,
                 encoding="utf-8",
@@ -497,15 +499,16 @@ PY
             log_dir.mkdir()
             shell = """
 set -euo pipefail
+BATCH_DEFAULT_OSS_BUCKET=batch-dev
 c_red() { printf 'ERROR %s\\n' "$*" >&2; }
 ok() { printf 'OK %s\\n' "$*"; }
-""" + cleanup_functions + "\nclean_sim_minio_inputs test-run\n"
+""" + cleanup_functions + "\nclean_sim_oss_inputs test-run\n"
             result = subprocess.run(
                 ["bash", "-c", shell],
                 cwd=root,
                 env={
                     **os.environ,
-                    "MINIO_BUCKET": "batch-dev",
+                    "OSS_BUCKET": "batch-dev",
                     "SIM_LOG_DIR": str(log_dir),
                     "SIM_TEST_OBJECT_STATE": str(state),
                     "SIM_TEST_FAIL_DELETE": "1" if fail_delete else "0",

@@ -670,8 +670,6 @@ tests:
         values: '1+0x3'
       - series: 'up{job="postgres-exporter", instance="postgres-exporter:9187"}'
         values: '1+0x3'
-      - series: 'up{job="minio", instance="minio:9000"}'
-        values: '1+0x3'
       - series: 'up{job="loki", instance="loki:3100"}'
         values: '1+0x3'
     alert_rule_test:
@@ -708,8 +706,6 @@ tests:
       - series: 'up{job="postgres-exporter", instance="postgres-exporter:9187"}'
         values: '1+0x3'
       - series: 'up{job="kafka-exporter", instance="kafka-exporter:9308"}'
-        values: '1+0x3'
-      - series: 'up{job="minio", instance="minio:9000"}'
         values: '1+0x3'
       - series: 'up{job="loki", instance="loki:3100"}'
         values: '1+0x3'
