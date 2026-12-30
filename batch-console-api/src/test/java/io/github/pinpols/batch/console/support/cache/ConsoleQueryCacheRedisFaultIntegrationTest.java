@@ -33,7 +33,7 @@ class ConsoleQueryCacheRedisFaultIntegrationTest {
     @SuppressWarnings("unchecked")
     void shouldFallbackToLoaderAndRecordFailureMetrics_whenValkeyContainerStops() {
         try (GenericContainer<?> valkey =
-                new GenericContainer<>(DockerImageName.parse("valkey/valkey:8.1.10-alpine")).withExposedPorts(6379)) {
+                new GenericContainer<>(DockerImageName.parse("valkey/valkey:9.2.2-alpine")).withExposedPorts(6379)) {
             valkey.start();
 
             RedisStandaloneConfiguration standalone =

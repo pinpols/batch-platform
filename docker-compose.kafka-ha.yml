@@ -68,7 +68,7 @@ services:
   # broker 1 —— 覆盖基础 compose 的单 broker 服务（仍叫 kafka，应用零改动连 kafka:29092）。
   kafka:
     <<: *kafka-broker-common
-    container_name: batch-kafka
+    container_name: ${KAFKA_CONTAINER:-batch-kafka}
     ports:
       - "${KAFKA_HOST_PORT}:9092"
     environment:
@@ -77,13 +77,13 @@ services:
       KAFKA_LISTENERS: PLAINTEXT://:29092,PLAINTEXT_HOST://:9092,CONTROLLER://:9093
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:${KAFKA_HOST_PORT}
     volumes:
-      - kafka-data:/var/lib/kafka/data
+      - kafka-data-v44:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "${KAFKA_CONTAINER_BIN_DIR:-/opt/kafka/bin}/kafka-topics.sh --bootstrap-server kafka:29092 --list >/dev/null 2>&1"]
 
   kafka-2:
     <<: *kafka-broker-common
-    container_name: batch-kafka-2
+    container_name: ${KAFKA_HA_BROKER_2_CONTAINER:-batch-kafka-2}
     # 不映射宿主端口（避免与 broker1 的 KAFKA_HOST_PORT 撞）；集群内部互通即可。
     environment:
       <<: *kafka-broker-env
@@ -91,20 +91,20 @@ services:
       KAFKA_LISTENERS: PLAINTEXT://:29092,CONTROLLER://:9093
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:29092
     volumes:
-      - kafka-data-2:/var/lib/kafka/data
+      - kafka-data-2-v44:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "${KAFKA_CONTAINER_BIN_DIR:-/opt/kafka/bin}/kafka-topics.sh --bootstrap-server kafka-2:29092 --list >/dev/null 2>&1"]
 
   kafka-3:
     <<: *kafka-broker-common
-    container_name: batch-kafka-3
+    container_name: ${KAFKA_HA_BROKER_3_CONTAINER:-batch-kafka-3}
     environment:
       <<: *kafka-broker-env
       KAFKA_NODE_ID: "3"
       KAFKA_LISTENERS: PLAINTEXT://:29092,CONTROLLER://:9093
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-3:29092
     volumes:
-      - kafka-data-3:/var/lib/kafka/data
+      - kafka-data-3-v44:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "${KAFKA_CONTAINER_BIN_DIR:-/opt/kafka/bin}/kafka-topics.sh --bootstrap-server kafka-3:29092 --list >/dev/null 2>&1"]
 
@@ -136,5 +136,5 @@ services:
       KAFKA_PARTITIONS_TRIGGER_LAUNCH: ${KAFKA_PARTITIONS_TRIGGER_LAUNCH:-12}
 
 volumes:
-  kafka-data-2:
-  kafka-data-3:
+  kafka-data-2-v44:
+  kafka-data-3-v44:

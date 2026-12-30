@@ -376,7 +376,7 @@ require_capacity_docker_environment() {
     container_memory_signature="${container_memory_signature}${container_memory_signature:+,}${container}=${memory}"
   done
 
-  pg_data_free_kib="$(docker exec "$PG_CONTAINER_NAME" df -Pk /var/lib/postgresql/data \
+  pg_data_free_kib="$(docker exec "$PG_CONTAINER_NAME" df -Pk /var/lib/postgresql \
     2>/dev/null | awk 'NR == 2 { print $4 }' || true)"
   if [[ ! "$pg_data_free_kib" =~ ^[0-9]+$ || "$pg_data_free_kib" -lt "$CAPACITY_MIN_PG_DATA_FREE_KIB" ]]; then
     echo "PostgreSQL data volume has insufficient free space for the capacity profile:" >&2

@@ -14,7 +14,7 @@
 | 内容 | 状态机 / outbox / 归档冷表 / 配置 | 业务源数据 + process_staging 分区 + RLS |
 | 重建难点 | Flyway 可重放 schema,但**数据**仍需备份 | schema + 数据都靠备份/脚本,重建路径更弱 |
 
-两库同住一个 `postgres-primary` 实例(docker volume `batch_postgres-primary-data`,容器内 `5432`,宿主映射 `${POSTGRES_PORT}`,默认 15432)。**备份必须同时覆盖两个库**——只备 platform 会丢全部业务数据。
+两库同住一个 `postgres-primary` 实例(docker volume `batch-platform_postgres-primary-data-v19`,容器内 `5432`,宿主映射 `${POSTGRES_PORT}`,默认 15432)。**备份必须同时覆盖两个库**——只备 platform 会丢全部业务数据。
 
 > ⚠️ **Kafka 不在备份范围且 RF=1**:单 broker、`*_REPLICATION_FACTOR=1`。topic 数据丢失后,在途但未消费的派发/回报事件无法从备份恢复,只能靠 outbox(`PUBLISHED` 保留 7 天内可 republish)+ lease 超时重派回退。详见 `playbooks/kafka-rebalance-stuck.md`。生产建议 broker ≥3 + RF=3,但那是 HA 不是本 runbook 范畴。
 

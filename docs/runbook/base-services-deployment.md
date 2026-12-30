@@ -17,6 +17,8 @@
 
 另有 2 个 init 容器：`batch-kafka-init` 建 topic、`batch-minio-init` 建 bucket。
 
+> **2026-12-30 基础设施升级（PostgreSQL 19.0 / Kafka 4.4.0 / Valkey 9.2.2）**：默认 Compose 使用新数据卷 `postgres-primary-data-v19`、`postgres-replica-data-v19`、`postgres-biz-shard-1-data-v19`、`kafka-data-v44`、`valkey-data-v92`（以及 HA 叠层的版本化卷），首次启动按新卷初始化；旧卷保留用于回退，禁止在确认前执行 `docker compose down -v` 或删除旧卷。MinIO 镜像、初始化与卷保持原状。
+
 > 生产或共享环境的 topic 必须显式预建并设置 `replication-factor` 与 `min.insync.replicas`；
 > `scripts/data/init-kafka-topics.sh` 会拒绝 RF 大于 broker 数，并在 3 broker 仍用低 RF 或缺 min.insync 时告警。
 > 直连 worker topic 清单、排空切换与回滚见 [Kafka 预建与切换](kafka-cluster-cutover.md)。
@@ -37,7 +39,7 @@ make dev-stop    # 仅停 app JVM；基础依赖保持 up
 
 | 服务 | 建议 | 理由 |
 |---|---|---|
-| Postgres | 裸机（`brew install postgresql@17`） | 访问最频繁，fsync 裸跑快 20-30% |
+| Postgres | 裸机（`brew install postgresql@19`） | 访问最频繁，fsync 裸跑快 20-30% |
 | Valkey | 裸机或兼容部署 | RESP 兼容缓存服务，纯内存 |
 | Kafka | 保留 Docker | KRaft 配置复杂，镜像封装好 |
 | MinIO | 保留 Docker | Bucket 初始化脚本已自动化 |

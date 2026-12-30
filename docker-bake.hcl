@@ -19,11 +19,11 @@ variable "OPS_TOOLBOX_PYTHON_VERSION" {
 }
 
 variable "OPS_TOOLBOX_POSTGRES_CLIENT_MAJOR" {
-  default = "17"
+  default = "19"
 }
 
 variable "KAFKA_IMAGE_TAG" {
-  default = "4.1.2"
+  default = "4.4.0"
 }
 
 variable "MINIO_MC_IMAGE_REPOSITORY" {

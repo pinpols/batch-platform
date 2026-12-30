@@ -398,7 +398,7 @@ jobs:
             -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \
             -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
             -e CLUSTER_ID=5L6g3nShT-eMCtK--X86sw \
-            apache/kafka:3.9.1
+            apache/kafka:4.4.0
 
       - name: Wait for Kafka broker readiness
         # 就绪等待 ONLY(绝不重试测试掩盖真 bug)。仅 `nc -z` 探端口不够:socket 一 bind

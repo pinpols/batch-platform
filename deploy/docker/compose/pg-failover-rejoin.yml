@@ -5,10 +5,10 @@ services:
     environment:
       POSTGRES_PRIMARY_HOST: postgres-replica
       POSTGRES_PRIMARY_PORT: "5432"
-      PGDATA: /var/lib/postgresql/data/pgdata
+      PGDATA: /var/lib/postgresql/19/docker
     volumes:
-      - pg-failover-rejoin-data:/var/lib/postgresql/data
+      - pg-failover-rejoin-data-v19:/var/lib/postgresql
       - ./deploy/docker/postgres-replica/entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
 
 volumes:
-  pg-failover-rejoin-data:
+  pg-failover-rejoin-data-v19:

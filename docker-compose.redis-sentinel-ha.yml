@@ -25,7 +25,7 @@ services:
       - everysec
 
   valkey-replica-1:
-    image: valkey/valkey:${VALKEY_IMAGE_TAG:-8.1.10}
+    image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
     restart: unless-stopped
     mem_limit: 256m
@@ -44,7 +44,7 @@ services:
       - everysec
     environment: *valkey-ha-runtime-env
     volumes:
-      - valkey-ha-replica-1-data:/data
+      - valkey-ha-replica-1-data-v92:/data
     networks: [batch-network]
     healthcheck:
       test: ["CMD-SHELL", "valkey-cli ping | grep -qx PONG"]
@@ -53,7 +53,7 @@ services:
       retries: 20
 
   valkey-replica-2:
-    image: valkey/valkey:${VALKEY_IMAGE_TAG:-8.1.10}
+    image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
     restart: unless-stopped
     mem_limit: 256m
@@ -72,7 +72,7 @@ services:
       - everysec
     environment: *valkey-ha-runtime-env
     volumes:
-      - valkey-ha-replica-2-data:/data
+      - valkey-ha-replica-2-data-v92:/data
     networks: [batch-network]
     healthcheck:
       test: ["CMD-SHELL", "valkey-cli ping | grep -qx PONG"]
@@ -81,7 +81,7 @@ services:
       retries: 20
 
   valkey-sentinel-1: &valkey-sentinel
-    image: valkey/valkey:${VALKEY_IMAGE_TAG:-8.1.10}
+    image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
     restart: unless-stopped
     mem_limit: 128m
@@ -108,8 +108,8 @@ services:
     <<: *valkey-sentinel
 
 volumes:
-  valkey-ha-replica-1-data:
-  valkey-ha-replica-2-data:
+  valkey-ha-replica-1-data-v92:
+  valkey-ha-replica-2-data-v92:
 
 networks:
   batch-network:
