@@ -225,6 +225,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Setup JDK 21 for Apache Spark 4.0.1 subprocess
+        if: (contains(matrix.shard.tests, 'shouldStopAtomicSparkReplay') || matrix.shard.tests == 'WorkerReportLostAfterBusinessCommitE2eIT')
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          verify-signature: true
+
       - name: Setup build environment
         uses: ./.github/actions/setup-build-env
         with:
