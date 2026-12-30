@@ -1,0 +1,3 @@
+- **JDK 25 配套依赖与工具链补丁升级**（`pom.xml`、`load-tests/pom.xml`、`docs/agent-baseline.md`、`sdk/java/spring/README.md`）：
+  - 核心与安全补丁：`spring-boot-starter-parent` `4.2.0 → 4.2.1`（由 BOM 统一托管 `tomcat 11.0.30`、`postgresql 42.7.15`、`netty 4.2.22.Final`，同步移除不再需要的两处手写版本覆写）、`spring-ai-bom` `2.1.0 → 2.1.1`、`bouncycastle` `1.86 → 1.87`、`lz4-java` `1.11.4 → 1.17.1`、`snappy-java` `1.1.10.9 → 1.1.10.13`；
+  - 构建与质量工具链：`spotless-maven-plugin` `2.44.5 → 3.12.0`、`error_prone_core` `2.51.0 → 2.54.0` + `nullaway` `0.12.3 → 0.14.4`、`pitest-maven` `1.30.1 → 1.31.1`、`maven-enforcer-plugin` `3.7.0 → 3.8.0`、`flatten-maven-plugin` `1.8.0 → 1.10.2`、`license-maven-plugin` `2.7.1 → 2.11.0`，以及 `load-tests` Gatling `3.15.1 → 3.16.1` / `gatling-maven-plugin` `4.21.12 → 4.23.0`（暂缓 `poi-ooxml 6.x` 主版本升级）。
