@@ -7,7 +7,7 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
         <!-- Spring Boot 4.2 线的最新稳定补丁版本。 -->
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -60,10 +60,8 @@
         <argLine/>
         <!-- Testcontainers 默认由 Ryuk 在测试 JVM 退出后清理；仅本地 profile 显式开启跨运行复用。 -->
         <testcontainers.reuse.enable>false</testcontainers.reuse.enable>
-        <!-- Jackson 2/3 交给 Spring Boot 4.2 管理（2.21.8 / 3.1.8）；
-             Tomcat 11.0.27 命中 CRITICAL CVE-2026-118028（RewriteValve [F]/[G]/[R] 规则匹配未中止处理），
-             覆写升级至修复版本 11.0.29。 -->
-        <tomcat.version>11.0.29</tomcat.version>
+        <!-- Jackson 2/3、Tomcat（11.0.30，含 CVE-2026-118028 修复）与 PostgreSQL JDBC（42.7.15）
+             均已由 Spring Boot 4.2.1 BOM 统一管理，不再手动覆写版本号。 -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <awssdk.version>2.55.11</awssdk.version>
         <testcontainers.version>2.0.5</testcontainers.version>
@@ -83,7 +81,7 @@
         <jsr305.version>3.0.2</jsr305.version>
         <lombok.version>1.18.48</lombok.version>
         <mybatis-spring-boot.version>4.1.0</mybatis-spring-boot.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
         <jsqlparser.version>5.4</jsqlparser.version>
         <jose4j.version>0.9.7</jose4j.version>
         <shedlock.version>6.3.0</shedlock.version>
@@ -98,23 +96,16 @@
         <!-- commons-compress:import 预处理 UNTAR / UNTAR_GZ 用(tar 容器解包);JDK 自带 GZIP/ZIP,
              tar 无标准库支持。版本对齐 POI 5.5.1 传递的 commons-compress,避免双版本漂移。 -->
         <commons-compress.version>1.28.0</commons-compress.version>
-        <!-- R7 安全扫描 2026-05-16: trivy fs 命中 11 个 HIGH CVE 组件。下列 version 覆盖
-             Spring Boot 默认传递依赖，强制升到已验证的安全 patch 版本。
-             - netty 由 Spring Boot 4.2 管理到 4.2.20.Final，高于下列历史安全下限，不再固定
-               （历史：4.2.12 → 4.2.13 → 4.2.15 → 4.2.16 → 4.2.17，对应 CVE-2026-42577/42579/42582-42584/42587、
-               CVE-2026-44249、CVE-2026-44894、CVE-2026-55831/55833/56745/56816/59901、CVE-2026-75595）
-             - bcprov-jdk18on 1.81 → 1.86: security fixes and current compatible release
-             - postgresql 42.7.10 → 42.7.11: CVE-2026-42198
-             - postgresql 42.7.11 → 42.7.12: CVE-2026-54291
-             - postgresql 42.7.13: SCRAM channel-binding downgrade fix and protocol improvements
-             - async-http-client 2.16.1 → 3.0.14: CVE-2026-107227 / CVE-2026-107230
-             - lz4-java 1.10.1 → 1.11.4: CVE-2026-106451。 -->
-        <bouncycastle.version>1.86</bouncycastle.version>
+        <!-- 安全补丁与传递依赖版本收敛（历史 trivy fs 整改基线，高于 Spring Boot 默认下限）。
+             - netty（4.2.22.Final）、postgresql（42.7.15）、tomcat（11.0.30）已由 Spring Boot 4.2.1 管理，不再手写覆盖
+             - bcprov-jdk18on / bcpg-jdk18on：1.86 → 1.87
+             - async-http-client：3.0.14（修复 CVE-2026-107227 / CVE-2026-107230）
+             - lz4-java：1.11.4 → 1.17.1（修复 CVE-2026-106451 及 JDK 25 兼容改进） -->
+        <bouncycastle.version>1.87</bouncycastle.version>
         <async-http-client.version>3.0.14</async-http-client.version>
-        <lz4-java.version>1.11.4</lz4-java.version>
-        <!-- Kafka 客户端传递依赖：修复 CVE-2026-108106 / CVE-2026-93451。 -->
-        <snappy-java.version>1.1.10.9</snappy-java.version>
-        <postgresql.version>42.7.13</postgresql.version>
+        <lz4-java.version>1.17.1</lz4-java.version>
+        <!-- Kafka 客户端传递依赖：修复 CVE-2026-108106 / CVE-2026-93451 并跟进稳定补丁。 -->
+        <snappy-java.version>1.1.10.13</snappy-java.version>
         <!-- CVE-2026-54399 / CVE-2026-54428: Anthropic client 2.16.1 经 Spring AI BOM
              传入 httpcore5 5.4.2；5.4.3 起包含修复。统一覆盖 core 与 HTTP/2 变体，避免
              仅覆盖一个工件后依赖树再次漂移。 -->
@@ -122,7 +113,7 @@
 
         <!-- Resilience4j 版本已在 Spring Boot 4.2 与 Java 25 下验证。 -->
         <resilience4j.version>2.4.0</resilience4j.version>
-        <pitest.version>1.30.1</pitest.version>
+        <pitest.version>1.31.1</pitest.version>
         <pitest-junit5-plugin.version>1.2.3</pitest-junit5-plugin.version>
         <jazzer.version>0.30.0</jazzer.version>
         <!-- 必需门禁默认不重跑失败测试；确认的 flaky 用例只在隔离 profile 中重跑。 -->
@@ -334,7 +325,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
-                <version>3.7.0</version>
+                <version>3.8.0</version>
                 <executions>
                     <execution>
                         <id>enforce-rules</id>
@@ -463,7 +454,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>flatten-maven-plugin</artifactId>
-                <version>1.8.0</version>
+                <version>1.10.2</version>
                 <configuration>
                     <updatePomFile>true</updatePomFile>
                     <flattenMode>resolveCiFriendliesOnly</flattenMode>
@@ -531,7 +522,7 @@
                 <plugin>
                     <groupId>com.diffplug.spotless</groupId>
                     <artifactId>spotless-maven-plugin</artifactId>
-                    <version>2.44.5</version>
+                    <version>3.12.0</version>
                     <configuration>
                         <java>
                             <!-- ResultCode.java 由 scripts/codegen/gen-error-codes-dict.py 生成，
@@ -787,7 +778,7 @@ $1$2 $4 $5(</replacement>
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>license-maven-plugin</artifactId>
-                        <version>2.7.1</version>
+                        <version>2.11.0</version>
                         <inherited>false</inherited>
                         <executions>
                             <execution>
@@ -860,7 +851,7 @@ $1$2 $4 $5(</replacement>
           先在 batch-common 试点(已加 @NullMarked package-info),逐模块推。
           启用方式:mvn -P nullaway -pl batch-common compile
           失败策略:initial -XepDisableAllChecks → -Xep:NullAway:ERROR 收敛。
-          Java 版本注:ErrorProne 2.51.0 + NullAway 0.12.3 已于 2026-12-30 在 OpenJDK 25.0.2 +
+          Java 版本注:ErrorProne 2.54.0 + NullAway 0.14.4 已在 OpenJDK 25.0.2 +
                     release=25 (v69) 下实测编译通过。
         -->
         <profile>
@@ -881,12 +872,12 @@ $1$2 $4 $5(</replacement>
                                     <path>
                                         <groupId>com.google.errorprone</groupId>
                                         <artifactId>error_prone_core</artifactId>
-                                        <version>2.51.0</version>
+                                        <version>2.54.0</version>
                                     </path>
                                     <path>
                                         <groupId>com.uber.nullaway</groupId>
                                         <artifactId>nullaway</artifactId>
-                                        <version>0.12.3</version>
+                                        <version>0.14.4</version>
                                     </path>
                                 </annotationProcessorPaths>
                             </configuration>

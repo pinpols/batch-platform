@@ -196,7 +196,7 @@
 技术栈固定，不允许擅自替换：
 
 - JDK 25（平台服务端；`sdk/java/{core,spring,testkit}` 锁定 `release=21` 保持下游 JDK 21+ 兼容）
-- Spring Boot 4.2.0
+- Spring Boot 4.2.1
 - Maven 多模块
 - PostgreSQL
 - Quartz

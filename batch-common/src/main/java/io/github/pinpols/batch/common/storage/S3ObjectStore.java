@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Gatherers;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -126,13 +127,11 @@ public class S3ObjectStore implements BatchObjectStore {
         if (EmptyValues.isEmpty(keys)) {
             return;
         }
-        List<String> deduped =
-                keys.stream().filter(k -> EmptyValues.isNotBlank(k)).distinct().toList();
-        for (int i = 0; i < deduped.size(); i += MAX_BATCH_DELETE) {
-            int batchEndExclusive = Math.min(i + MAX_BATCH_DELETE, deduped.size());
-            List<String> chunk = deduped.subList(i, batchEndExclusive);
-            deleteBatchOrFallback(bucket, chunk);
-        }
+        keys.stream()
+                .filter(EmptyValues::isNotBlank)
+                .distinct()
+                .gather(Gatherers.windowFixed(MAX_BATCH_DELETE))
+                .forEach(chunk -> deleteBatchOrFallback(bucket, chunk));
     }
 
     private void deleteBatchOrFallback(String bucket, List<String> chunk) {
