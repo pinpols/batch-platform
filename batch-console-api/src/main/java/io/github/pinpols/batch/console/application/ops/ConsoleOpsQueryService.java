@@ -318,7 +318,7 @@ public class ConsoleOpsQueryService implements ConsoleOpsQueryPort {
 
     private StatusFilter resolveStatusFilter(String singleRaw, String multiRaw) {
         List<String> multi = parseCsvStatuses(multiRaw);
-        if (!multi.isEmpty()) {
+        if (EmptyValues.isNotEmpty(multi)) {
             return new StatusFilter(null, multi);
         }
         if (EmptyValues.isBlank(singleRaw)) {
