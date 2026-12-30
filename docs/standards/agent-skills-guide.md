@@ -231,5 +231,9 @@
 
 - 新增、删除或重新定位 Skill 时，同步 `AGENTS.md`、本指南和文档索引。
 - 选择和组合方式写在本指南；具体领域检查只维护在相应 `SKILL.md`。
+- 三类核心判断力锚点优先沉淀在现有权威入口与对应专项 Skill，不另建空壳新技能：
+  - **设计取舍（`design-principles`）**：多租户隔离、状态机一致性、幂等性、锁序与架构边界，归口 `docs/agent-baseline.md`、`batch-scheduling-engineering`、`worker-pipeline-review`、`project-engineering-review`；
+  - **工程与业务目标（`project-goals`）**：吞吐、延迟、资源占用、成功率、RPO/RTO 与验收门槛，归口 `docs/observability/slo-sli-catalog.md`、`performance-validation`、`disaster-recovery-validation`、`acceptance-validation`；
+  - **实证与对照方法（`empirical-research`）**：先取证再断言、连续两次失败反查共同前提、实验前冻结噪声下界与单变量对照，归口 `code-review-and-gates`、`acceptance-validation`、`performance-validation`、`ci-governance`。
 - 可机器判断、事实源稳定、误报可控且有正反例的规则才进入阻断门禁；其余使用报告、增量或周期审查。
 - 长期指南不记录测试数量、扫描告警数量、耗时或某次 PR 状态。
