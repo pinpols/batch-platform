@@ -15,8 +15,8 @@ public final class TestContainerImages {
     /** 应与 .env.example 中的 VALKEY_IMAGE_TAG 及 docker-compose.yml 保持一致。 */
     public static final String VALKEY = "valkey/valkey:9.2.2";
 
-    /** 应与 .env.example 中的 MINIO_IMAGE_REPOSITORY 和 MINIO_IMAGE_TAG 保持一致。 */
-    public static final String MINIO = "bitnamilegacy/minio:2025.7.23-debian-12-r1";
+    /** 应与 .env.example 中的 MINIO_IMAGE_REPOSITORY 和 MINIO_IMAGE_TAG 保持一致（BE-S3-1230 选型胜出：Apache-2.0）。 */
+    public static final String RUSTFS = "rustfs/rustfs:1.1.0";
 
     private TestContainerImages() {}
 }

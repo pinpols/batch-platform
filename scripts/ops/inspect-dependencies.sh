@@ -135,17 +135,17 @@ check_valkey() {
 }
 
 check_minio() {
-  log "--- MinIO ${MINIO_ENDPOINT} bucket=${MINIO_BUCKET_NAME} ---"
-  if curl -fsS --max-time "${BATCH_INFRA_HTTP_TIMEOUT_SECONDS:-5}" "${MINIO_ENDPOINT%/}/minio/health/ready" >/dev/null 2>&1; then ok "MinIO readiness endpoint responds"
-  else fail "MinIO readiness endpoint is not reachable"; return; fi
-  if [[ -z "$MINIO_ACCESS_KEY" || -z "$MINIO_SECRET_KEY" ]]; then optional_issue "MinIO bucket check skipped: credentials were not provided"; return; fi
+  log "--- ObjectStore (RustFS/S3) ${MINIO_ENDPOINT} bucket=${MINIO_BUCKET_NAME} ---"
+  if curl -fsS --max-time "${BATCH_INFRA_HTTP_TIMEOUT_SECONDS:-5}" "${MINIO_ENDPOINT%/}/health" >/dev/null 2>&1; then ok "ObjectStore /health endpoint responds"
+  else fail "ObjectStore /health endpoint is not reachable"; return; fi
+  if [[ -z "$MINIO_ACCESS_KEY" || -z "$MINIO_SECRET_KEY" ]]; then optional_issue "ObjectStore bucket check skipped: credentials were not provided"; return; fi
   local mc_bin=""
-  if command -v mc >/dev/null 2>&1; then mc_bin="$(command -v mc)"; else optional_issue "MinIO bucket check skipped: mc is not installed"; return; fi
+  if command -v mc >/dev/null 2>&1; then mc_bin="$(command -v mc)"; else optional_issue "ObjectStore bucket check skipped: mc is not installed"; return; fi
   local config_dir alias_name
   config_dir="$(mktemp -d "${TMPDIR:-/tmp}/batch-mc.XXXXXX")"
   alias_name="batch-check"
   if MC_CONFIG_DIR="$config_dir" "$mc_bin" alias set "$alias_name" "$MINIO_ENDPOINT" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" >/dev/null 2>&1 \
-      && MC_CONFIG_DIR="$config_dir" "$mc_bin" ls "$alias_name/$MINIO_BUCKET_NAME" >/dev/null 2>&1; then ok "MinIO bucket is accessible"; else fail "MinIO bucket is not accessible: ${MINIO_BUCKET_NAME}"; fi
+      && MC_CONFIG_DIR="$config_dir" "$mc_bin" ls "$alias_name/$MINIO_BUCKET_NAME" >/dev/null 2>&1; then ok "ObjectStore bucket is accessible"; else fail "ObjectStore bucket is not accessible: ${MINIO_BUCKET_NAME}"; fi
   rm -rf "$config_dir"
 }
 
@@ -154,8 +154,8 @@ run_component() {
     postgres|pg) check_postgres ;;
     kafka|kfk) check_kafka ;;
     valkey|redis) check_valkey ;;
-    minio|s3) check_minio ;;
-    *) log "Unknown component: $1 (expected postgres, kafka, valkey, minio)"; failures=$((failures + 1)) ;;
+    rustfs|oss|s3|minio) check_minio ;;
+    *) log "Unknown component: $1 (expected postgres, kafka, valkey, rustfs|s3|oss)"; failures=$((failures + 1)) ;;
   esac
 }
 

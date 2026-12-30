@@ -1,10 +1,7 @@
 # syntax=docker/dockerfile:1.7
 ARG PYTHON_VERSION=3.12
-ARG MINIO_MC_IMAGE_REPOSITORY=bitnamilegacy/minio
-ARG MINIO_MC_IMAGE_TAG=2025.7.23-debian-12-r1
 ARG KAFKA_IMAGE_TAG=4.4.0
 
-FROM ${MINIO_MC_IMAGE_REPOSITORY}:${MINIO_MC_IMAGE_TAG}@sha256:ba958aa5e12c8b1426dd95de61d8f1ed14741efa0ec730019ed57086930a4299 AS minio-client
 FROM apache/kafka:${KAFKA_IMAGE_TAG}@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f AS kafka-client
 
 FROM python:${PYTHON_VERSION}-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
@@ -18,6 +15,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+      awscli \
       bash \
       ca-certificates \
       curl \
@@ -40,7 +38,6 @@ RUN apt-get update \
     && useradd --system --uid 10001 --gid batch --create-home --home-dir /home/batch batch \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=minio-client /opt/bitnami/minio-client/bin/mc /usr/local/bin/mc
 COPY --from=kafka-client /opt/kafka/bin /opt/kafka-client/bin
 COPY --from=kafka-client /opt/kafka/config /opt/kafka-client/config
 COPY --from=kafka-client /opt/kafka/libs /opt/kafka-client/libs

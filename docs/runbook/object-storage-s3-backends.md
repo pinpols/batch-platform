@@ -47,7 +47,18 @@
 
 ## 各后端示例
 
-**自建 S3 兼容服务（MinIO 示例）**
+**自建 S3 兼容服务（RustFS 1.1.0 默认推荐）**
+```yaml
+batch.storage.s3:
+  endpoint: http://rustfs:9000
+  access-key: ${BATCH_S3_ACCESS_KEY}
+  secret-key: ${BATCH_S3_SECRET_KEY}
+  bucket: batch-prod
+  # region 留空回退 us-east-1，path-style-enabled 默认 true，健康探针为 GET /health
+  # 选型实测见 docs/verifications/s3-backend-selection-2026-12-30.md
+```
+
+**自建 S3 兼容服务（MinIO 兼容示例）**
 ```yaml
 batch.storage.s3:
   endpoint: http://minio:9000

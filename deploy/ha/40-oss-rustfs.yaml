@@ -1,0 +1,123 @@
+# 阶段 2 · 通用对象存储 HA（RustFS 1.1.0，Apache-2.0，4 节点 × 4 盘 = 16 盘 MNMD 纠删码）。
+# 无需独立 Operator，直接使用 Kubernetes 原生 StatefulSet + Headless Service + 节点反亲和。
+# 4 节点 × 4 盘下挂 1 整节点（4 盘）仍可读写；生产部署前须在多宿主 Staging 完成 MNMD 故障演练。
+#
+# 占位符：STORAGE_CLASS 与凭据 secret（apply 前先运行 scripts/ha/bootstrap-secrets.sh 创建 oss/batch-oss-creds，勿用本地弱默认）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: batch-oss-headless
+  namespace: oss
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: batch-oss
+  ports:
+    - name: s3-api
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: batch-oss
+  namespace: oss
+spec:
+  selector:
+    app.kubernetes.io/name: batch-oss
+  ports:
+    - name: s3-api
+      port: 9000
+      targetPort: 9000
+    - name: console
+      port: 9001
+      targetPort: 9001
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: batch-oss
+  namespace: oss
+spec:
+  serviceName: batch-oss-headless
+  replicas: 4
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: batch-oss
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: batch-oss
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: batch-oss
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+          args:
+            - http://batch-oss-{0...3}.batch-oss-headless.oss.svc.cluster.local:9000/data{0...3}
+          envFrom:
+            - secretRef:
+                name: batch-oss-creds
+          ports:
+            - name: s3-api
+              containerPort: 9000
+            - name: console
+              containerPort: 9001
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 9000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9000
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "500m", memory: 1Gi }
+            limits: { cpu: "2", memory: 4Gi }
+          volumeMounts:
+            - name: oss-data-0
+              mountPath: /data0
+            - name: oss-data-1
+              mountPath: /data1
+            - name: oss-data-2
+              mountPath: /data2
+            - name: oss-data-3
+              mountPath: /data3
+  volumeClaimTemplates:
+    - metadata: { name: oss-data-0 }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: STORAGE_CLASS
+        resources: { requests: { storage: 500Gi } }
+    - metadata: { name: oss-data-1 }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: STORAGE_CLASS
+        resources: { requests: { storage: 500Gi } }
+    - metadata: { name: oss-data-2 }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: STORAGE_CLASS
+        resources: { requests: { storage: 500Gi } }
+    - metadata: { name: oss-data-3 }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: STORAGE_CLASS
+        resources: { requests: { storage: 500Gi } }

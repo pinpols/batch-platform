@@ -29,7 +29,7 @@ import io.github.pinpols.batch.common.config.BatchSecurityProperties;
 import io.github.pinpols.batch.common.config.S3StorageProperties;
 import io.github.pinpols.batch.common.service.BatchObjectCryptoService;
 import io.github.pinpols.batch.common.storage.S3ObjectStore;
-import io.github.pinpols.batch.testing.MinioObjectStoreContainer;
+import io.github.pinpols.batch.testing.RustFsObjectStoreContainer;
 import io.github.pinpols.batch.testing.TestObjectStoreContainers;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineRuntimeKeys;
 import io.github.pinpols.batch.worker.core.infrastructure.PlatformFileRecordRepository;
@@ -59,15 +59,15 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 @DisplayName("导入预处理对象拉取集成测试:对象下载流入载荷,越权拒绝与大对象流式直载")
 class PreprocessStepObjectLoadIntegrationTest {
 
-    private static MinioObjectStoreContainer objectStore;
+    private static RustFsObjectStoreContainer objectStore;
     private static String bucket;
     private static S3Client client;
     private static S3Presigner presigner;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @BeforeAll
-    static void startMinio() {
-        objectStore = TestObjectStoreContainers.create();
+    static void startObjectStore() {
+        objectStore = TestObjectStoreContainers.createRustFs();
         objectStore.start();
         bucket = objectStore.getDefaultBucket();
         client = objectStore.client();

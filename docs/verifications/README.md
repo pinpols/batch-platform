@@ -7,6 +7,7 @@
 
 | 文档 | 范围 |
 |---|---|
+| [s3-backend-selection-2026-12-30.md](s3-backend-selection-2026-12-30.md) | MinIO 替代选型（`BE-S3-1230`）：RustFS 1.1.0 与 SeaweedFS 4.59 同条件 S0/S1 6 项契约、S2 65 MiB 性能/内存/启动、重启持久化与隔离 MinIO 迁移实测，锁定 RustFS 1.1.0 为默认自建 S3 后端（多节点 MNMD 生产 HA 留待多宿主 Staging 补验） |
 | [infra-upgrade-2026-12-30.md](infra-upgrade-2026-12-30.md) | BE-INFRA-1230 开发/测试基础设施升级：PostgreSQL 19.0、Kafka 4.4.0、Valkey 9.2.2 新卷隔离验证、Flyway/RLS/Quartz/分布式锁/完整 Import E2E、HA/Sentinel 演练与 MinIO 不变边界 |
 | [jdk25-upgrade-verification-2026-12-30.md](jdk25-upgrade-verification-2026-12-30.md) | 平台 JDK 25 LTS 升级、SDK release 21 真实 JDK 21 兼容、工具链全套实测（8,930 项 JDK 25 测试 + 584 项 JDK 21 SDK 测试 + PG 17 RLS/Flyway IT）、JEP 490/506/514-515/519/520 改造及待 CI/隔离环境验收边界 |
 | [security-alert-remediation-2026-12-28.md](security-alert-remediation-2026-12-28.md) | 本轮 1 条 CodeQL `java/log-injection` #1487 的 `LogSanitizer` 修复、降级日志行为测试与待复扫关闭说明 |

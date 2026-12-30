@@ -178,7 +178,7 @@ def main() -> int:
             "COPY --from=kafka-client /opt/kafka/libs /opt/kafka-client/libs",
             "exec /opt/kafka-client/bin/%s",
             "kafka-topics.sh --version",
-            "/opt/bitnami/minio-client/bin/mc",
+            "awscli",
             "redis-tools",
             "PATH=/opt/kafka-client/bin",
             "USER batch:batch",

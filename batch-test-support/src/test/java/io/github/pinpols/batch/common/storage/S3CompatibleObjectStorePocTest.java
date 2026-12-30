@@ -10,10 +10,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -36,9 +39,22 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
 import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.BucketLifecycleConfiguration;
+import software.amazon.awssdk.services.s3.model.DeleteBucketLifecycleRequest;
+import software.amazon.awssdk.services.s3.model.ExpirationStatus;
+import software.amazon.awssdk.services.s3.model.GetBucketLifecycleConfigurationRequest;
+import software.amazon.awssdk.services.s3.model.GetBucketLifecycleConfigurationResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.LifecycleExpiration;
+import software.amazon.awssdk.services.s3.model.LifecycleRule;
+import software.amazon.awssdk.services.s3.model.LifecycleRuleFilter;
+import software.amazon.awssdk.services.s3.model.PutBucketLifecycleConfigurationRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
@@ -104,8 +120,10 @@ class S3CompatibleObjectStorePocTest {
         properties.setPathStyleEnabled(pathStyleEnabled);
         properties.setRequestChecksumCalculation(requestChecksumMode);
         properties.setResponseChecksumValidation(responseChecksumMode);
-        properties.setMultipartThresholdBytes(8L * 1024 * 1024);
-        properties.setMultipartPartSizeBytes(5 * 1024 * 1024);
+        long multipartThresholdBytes = longEnv("S3_COMPAT_POC_MULTIPART_THRESHOLD_BYTES", 8L * 1024 * 1024);
+        int multipartPartSizeBytes = intEnv("S3_COMPAT_POC_MULTIPART_PART_BYTES", 5 * 1024 * 1024);
+        properties.setMultipartThresholdBytes(multipartThresholdBytes);
+        properties.setMultipartPartSizeBytes(multipartPartSizeBytes);
         store = new S3ObjectStore(s3Client, presigner, properties);
     }
 
@@ -210,6 +228,123 @@ class S3CompatibleObjectStorePocTest {
     }
 
     @Test
+    @DisplayName("S1 特殊键、空对象、元数据与覆盖读回:空对象/中文/空格/加号键 SHA-256 一致,覆盖立即可见,长度不符拒绝且无脏对象")
+    void shouldHandleSpecialKeysEmptyObjectOverwriteAndContentType() throws Exception {
+        String emptyKey = PREFIX + "special/empty-0b.bin";
+        put(emptyKey, new byte[0], "application/octet-stream");
+        assertThat(store.exists(BUCKET, emptyKey)).isTrue();
+        assertThat(store.statSize(BUCKET, emptyKey)).isZero();
+        try (InputStream input = store.get(BUCKET, emptyKey)) {
+            assertThat(input.readAllBytes()).isEmpty();
+        }
+
+        List<String> specialKeys =
+                List.of(PREFIX + "special/中文目录/对账 明细+2026.csv", PREFIX + "special/a b+c/nested/file+1.txt");
+        for (String key : specialKeys) {
+            byte[] v1 = ("v1-" + key).getBytes(StandardCharsets.UTF_8);
+            put(key, v1, "text/csv; charset=utf-8");
+            try (InputStream in = store.get(BUCKET, key)) {
+                assertThat(sha256Hex(in.readAllBytes())).isEqualTo(sha256Hex(v1));
+            }
+            byte[] v2 = ("v2-overwritten-" + key).getBytes(StandardCharsets.UTF_8);
+            put(key, v2, "text/plain");
+            assertThat(store.statSize(BUCKET, key)).isEqualTo(v2.length);
+            try (InputStream in = store.get(BUCKET, key)) {
+                assertThat(sha256Hex(in.readAllBytes())).isEqualTo(sha256Hex(v2));
+            }
+        }
+
+        String metaKey = PREFIX + "special/metadata.txt";
+        byte[] metaBody = "metadata-check".getBytes(StandardCharsets.UTF_8);
+        s3Client.putObject(
+                PutObjectRequest.builder()
+                        .bucket(BUCKET)
+                        .key(metaKey)
+                        .contentType("text/plain")
+                        .metadata(Map.of("tenant-id", "ta", "batch-no", "b-001"))
+                        .build(),
+                RequestBody.fromBytes(metaBody));
+        CREATED_KEYS.add(metaKey);
+        HeadObjectResponse head = s3Client.headObject(
+                HeadObjectRequest.builder().bucket(BUCKET).key(metaKey).build());
+        assertThat(head.contentType()).startsWith("text/plain");
+        assertThat(head.metadata()).containsEntry("tenant-id", "ta").containsEntry("batch-no", "b-001");
+
+        String badLenKey = PREFIX + "special/length-mismatch.bin";
+        byte[] shortBody = "short".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> store.put(
+                        BUCKET, badLenKey, new ByteArrayInputStream(shortBody), shortBody.length + 10L, "text/plain"))
+                .isInstanceOf(ObjectStoreException.class);
+        assertThat(store.exists(BUCKET, badLenKey)).isFalse();
+    }
+
+    @Test
+    @DisplayName("S1 批删边界:0/1/1001 键(含重复键与缺失键)全部幂等清理且不误伤无关前缀对象")
+    void shouldHandleBatchDeleteBoundariesAndPreserveUnrelatedPrefix() {
+        String sentinelKey = PREFIX + "sentinel/keep-me.txt";
+        byte[] sentinel = "must-survive".getBytes(StandardCharsets.UTF_8);
+        put(sentinelKey, sentinel, "text/plain");
+
+        store.deleteMany(BUCKET, List.of());
+
+        String singleKey = PREFIX + "batch-del/single.bin";
+        put(singleKey, new byte[] {1}, "application/octet-stream");
+        store.deleteMany(BUCKET, List.of(singleKey, singleKey, PREFIX + "batch-del/nonexistent.bin"));
+        CREATED_KEYS.remove(singleKey);
+        assertThat(store.exists(BUCKET, singleKey)).isFalse();
+
+        List<String> bulkKeys = new ArrayList<>(1003);
+        for (int i = 0; i < 1001; i++) {
+            String key = PREFIX + "batch-del/bulk-" + i + ".bin";
+            put(key, new byte[] {(byte) (i & 0x7f)}, "application/octet-stream");
+            bulkKeys.add(key);
+        }
+        bulkKeys.add(bulkKeys.get(0));
+        bulkKeys.add(PREFIX + "batch-del/missing-tail.bin");
+
+        store.deleteMany(BUCKET, bulkKeys);
+        for (int i = 0; i < 1001; i++) {
+            String key = PREFIX + "batch-del/bulk-" + i + ".bin";
+            CREATED_KEYS.remove(key);
+        }
+        assertThat(store.exists(BUCKET, PREFIX + "batch-del/bulk-0.bin")).isFalse();
+        assertThat(store.exists(BUCKET, PREFIX + "batch-del/bulk-999.bin")).isFalse();
+        assertThat(store.exists(BUCKET, PREFIX + "batch-del/bulk-1000.bin")).isFalse();
+        assertThat(store.list(BUCKET, PREFIX + "batch-del/", null, 10).objects())
+                .isEmpty();
+        assertThat(store.exists(BUCKET, sentinelKey)).isTrue();
+    }
+
+    @Test
+    @DisplayName("S1 生命周期规则往返:写入前缀与整桶过期规则后可读回核对并删除")
+    void shouldSupportBucketLifecycleRoundtrip(TestReporter testReporter) {
+        LifecycleRule prefixRule = LifecycleRule.builder()
+                .id("poc-ingress-expire")
+                .filter(LifecycleRuleFilter.builder().prefix("ingress/").build())
+                .status(ExpirationStatus.ENABLED)
+                .expiration(LifecycleExpiration.builder().days(7).build())
+                .build();
+        LifecycleRule bucketRule = LifecycleRule.builder()
+                .id("poc-whole-bucket-expire")
+                .filter(LifecycleRuleFilter.builder().prefix("").build())
+                .status(ExpirationStatus.ENABLED)
+                .expiration(LifecycleExpiration.builder().days(30).build())
+                .build();
+        s3Client.putBucketLifecycleConfiguration(PutBucketLifecycleConfigurationRequest.builder()
+                .bucket(BUCKET)
+                .lifecycleConfiguration(BucketLifecycleConfiguration.builder()
+                        .rules(prefixRule, bucketRule)
+                        .build())
+                .build());
+        GetBucketLifecycleConfigurationResponse loaded = s3Client.getBucketLifecycleConfiguration(
+                GetBucketLifecycleConfigurationRequest.builder().bucket(BUCKET).build());
+        assertThat(loaded.rules()).hasSize(2);
+        testReporter.publishEntry("s3.lifecycle", "rules=" + loaded.rules().size() + ", status=ROUNDTRIP_OK");
+        s3Client.deleteBucketLifecycle(
+                DeleteBucketLifecycleRequest.builder().bucket(BUCKET).build());
+    }
+
+    @Test
     @DisplayName("多线程混合读写负载:就绪后按设定时长持续上传与下载,上传次数为正且下载次数与上传相等,线程池按时终止")
     void shouldRunComparableThirtySecondMixedLoad(TestReporter testReporter) throws Exception {
         int workers = intEnv("S3_COMPAT_POC_LOAD_WORKERS", 4);
@@ -299,5 +434,15 @@ class S3CompatibleObjectStorePocTest {
     private static int intEnv(String name, int defaultValue) {
         String value = env(name, Integer.toString(defaultValue));
         return Integer.parseInt(value);
+    }
+
+    private static long longEnv(String name, long defaultValue) {
+        String value = env(name, Long.toString(defaultValue));
+        return Long.parseLong(value);
+    }
+
+    private static String sha256Hex(byte[] data) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        return HexFormat.of().formatHex(digest.digest(data));
     }
 }

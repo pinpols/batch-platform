@@ -13,6 +13,7 @@
 
 ## 一、近期专项（待修复、联合验收、校准与演练）
 
+- [ ] P1 · BE-S3-1230 · [MinIO 替代选型](s3-backend-selection-2026-12-30.md) · S0–S4 本地选型与默认切换至 RustFS 1.1.0（`oss-data` 卷、K8s `40-oss-rustfs.yaml`、`ops-toolbox` 解耦 `bitnamilegacy/minio`）已完成并经真实 RustFS 集成测试验证（见 [验证记录](../verifications/s3-backend-selection-2026-12-30.md)）；⏳ 待远端 CI/E2E、多宿主 Staging MNMD 故障演练及后续基础设施层 `minio`→`oss` 纯重命名 PR 收口。
 - [ ] P1 · BE-INFRA-1230 · [开发与测试环境基础设施一次升级](infra-upgrade-plan-2026-12-30.md) · 已完成本地配置与隔离验证（PG 19 Flyway/RLS/副本、Kafka 4.4 单/三节点、Valkey 9.2 Sentinel/ShedLock/Quota、Import E2E；见[验证记录](../verifications/infra-upgrade-2026-12-30.md)），待切换默认开发环境、远端 CI/PR 与回滚演练验收；旧卷保留，MinIO 不变。
 - [ ] P2 · BE-JDK-1230-01 · [Java 25 LTS 平台升级方案](jdk25-upgrade-plan-2026-12-30.md) 已完成本地 JDK 25 升级、工具链兼容修复、SDK release 21 双版本验证及高价值技术改造（见 [验证记录](../verifications/jdk25-upgrade-verification-2026-12-30.md)），待建 PR 实跑远端 CI/E2E 与隔离环境三轮性能/灰度回退演练。
 - [ ] P2 · BE-NODE-1230-01 · [Node 26 LTS 工具链与 TypeScript SDK 升级方案](node26-upgrade-plan-2026-12-30.md) 候选分支已完成 BE1/BE2（SDK 与示例 engines 扩展为 `^22 || ^24 || ^26`、CI 三线矩阵与聚合、根 `.node-version`/`.nvmrc` 与配对前端统一至 Node 26.15.1、CI 工具安装固定根版本、运行时守卫与回归测试），本机 Node 22/24/26 干净安装/构建/测试/示例检查通过；⏳ 待双仓 PR 连续合入、远端 CI/E2E 与回滚演练（BE3）。

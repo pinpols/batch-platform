@@ -13,7 +13,7 @@
 - **WAL 归档 + 逻辑备份**到 S3/MinIO(`logical_backup` + WAL-E/WAL-G)= P0-3 基础
 - **原生 Citus 支持**(后续阶段 4 同 operator 加 worker group,不换栈)
 
-其余:Kafka=Strimzi、Redis=spotahome redis-operator(`RedisFailover`)、对象存储=MinIO Operator(`Tenant`)。
+其余:Kafka=Strimzi、Redis=spotahome redis-operator(`RedisFailover`)、对象存储=RustFS 1.1.0 原生 `StatefulSet`（MNMD 4×4 纠删码，无需额外 Operator）。
 
 ## 前置:先装 operator(集群级,各一次)
 
@@ -22,7 +22,7 @@
 | Zalando postgres-operator | helm repo `postgres-operator-charts` | `postgresql` CR(Patroni HA + PgBouncer + 备份 + Citus) |
 | Strimzi | helm repo `strimzi` | `Kafka` CR(KRaft 多 broker) |
 | spotahome redis-operator | helm repo `redis-operator` | `RedisFailover` CR(Sentinel HA) |
-| MinIO Operator | `kubectl krew`/helm `minio-operator` | `Tenant` CR(分布式纠删码) |
+| RustFS（无需 Operator） | 原生 `StatefulSet`（`40-oss-rustfs.yaml`） | 4×4 MNMD 分布式纠删码对象存储 |
 
 > 没有 operator 时这些 CR 不会被 reconcile。装 operator 是 ops 集群初始化的一部分,本目录假设已装。
 
@@ -45,7 +45,7 @@ kubectl apply -f deploy/ha/00-namespaces.yaml
 kubectl apply -f deploy/ha/10-postgres-zalando.yaml   # 阶段1 PG HA(含 PgBouncer)
 kubectl apply -f deploy/ha/20-kafka-strimzi.yaml      # 阶段2
 kubectl apply -f deploy/ha/30-redis-failover.yaml
-kubectl apply -f deploy/ha/40-minio-tenant.yaml
+kubectl apply -f deploy/ha/40-oss-rustfs.yaml
 # 阶段3:备份在 postgres CR 内声明;恢复演练见 backup-and-pitr.md §2
 ```
 
@@ -53,7 +53,7 @@ kubectl apply -f deploy/ha/40-minio-tenant.yaml
 - PG:`<cluster>-pooler.<ns>.svc`(PgBouncer)→ 自动指向 Patroni leader
 - Kafka:`<cluster>-kafka-bootstrap.<ns>.svc:9092`
 - Redis:`rfs-<name>.<ns>.svc:26379`(Sentinel)
-- 对象存储:`minio.<ns>.svc:9000`
+- 对象存储:`batch-oss.oss.svc:9000`
 
 ## 验证(真集群,逐项做完才算阶段完成)
 
@@ -77,7 +77,7 @@ PG_READINESS_STRICT=1 \
 | 1 PG | `kubectl delete pod <pg-leader>` | postgres-operator 30s 内 promote replica;app 仅少量重试 WARN、无 Connection reset 雪崩(Hikari keepalive=30s) |
 | 2 Kafka | 滚动重启 1 broker | 生产/消费不中断;`kafka-topics --describe` ISR=3 |
 | 2 Redis | `delete` master pod | Sentinel 选新 master,缓存/选主短抖后恢复 |
-| 2 MinIO | `delete` 1 minio pod | 纠删码读写不中断 |
+| 2 对象存储 | `delete` 1 `batch-oss` pod | RustFS MNMD 纠删码读写不中断 |
 | 3 备份 | 触发恢复演练 | 逻辑全量 + PITR 成功,记 RTO(`backup-and-pitr.md` §2) |
 
 ## Kafka broker HA(P0-1)·启用 + 验证细节
