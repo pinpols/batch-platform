@@ -12,6 +12,12 @@ metadata:
 spec:
   teamId: "batch"
   postgresql:
+    # 版本策略（2026-12-30 核定）：本地 Compose / Testcontainers 基线为 PostgreSQL 19.0，
+    # 但 Zalando postgres-operator 尚未发布 PG 19 支持（scripts/ha/install-operators.sh
+    # 当前锁定 PG_OP_VER=1.12.2 仅允许 CRD enum 11..16；1.14.0–1.15.1 支持 13..17；
+    # 上游最新稳定版 v2.0.3 上限仍为 18）。为避免生成被 CRD 拒绝的失效清单，此处保持 "17"；
+    # 部署前须显式覆盖 PG_OP_VER=1.15.1（或升级至 v2.0.3 并核对 pooler scram-sha-256 认证），
+    # 待 Zalando Operator / Spilo 正式支持 PG 19 后再随 Operator 一并升级。
     version: "17"
     parameters:
       # 10 万控制面容量基线。最终值仍须按磁盘 IOPS、实例内存和应用连接预算压测标定。

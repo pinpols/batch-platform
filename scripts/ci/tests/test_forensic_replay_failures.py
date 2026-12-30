@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class ForensicReplayFailureTest(unittest.TestCase):
-    def run_scenario(self, scenario, *, no_launch=False, terminal_status='SUCCESS'):
+    def run_scenario(self, scenario, *, no_launch=False, terminal_status='SUCCESS', wait_timeout_sec='1'):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             commands = directory / 'bin'
@@ -71,7 +71,7 @@ else: print('{"code":"SUCCESS","data":{"requestId":"accepted"}}\\n200', end='')
                 'PGHOST': 'unused.invalid', 'PGPORT': '1', 'PGUSER': 'test',
                 'PGPASSWORD': 'test', 'PLATFORM_DB': 'test',
                 'TRIGGER_BASE_URL': 'http://unused.invalid', 'BATCH_INTERNAL_SECRET': 'test',
-                'REPLAY_WORK_DIR': str(output), 'REPLAY_WAIT_TIMEOUT_SEC': '1',
+                'REPLAY_WORK_DIR': str(output), 'REPLAY_WAIT_TIMEOUT_SEC': str(wait_timeout_sec),
                 'REPLAY_WAIT_INTERVAL_SEC': '0', 'TEST_SCENARIO': scenario,
                 'TEST_CALLS': str(calls_file), 'TEST_SNAPSHOT': json.dumps([row]),
                 'TEST_TERMINAL_STATUS': terminal_status,
@@ -122,6 +122,20 @@ else: print('{"code":"SUCCESS","data":{"requestId":"accepted"}}\\n200', end='')
         result, calls, preserved = self.run_scenario('success', no_launch=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn('select-forensic-trigger-pairs.sql', calls)
+        self.assertTrue(preserved)
+
+    def test_terminal_status_succeeds_at_zero_second_boundary(self):
+        result, calls, preserved = self.run_scenario('success', wait_timeout_sec='0')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('select-latest-replay-instance-status.sql', calls)
+        self.assertEqual(calls.count('drop-forensic-replay-schema.sql'), 1)
+        self.assertTrue(preserved)
+
+    def test_timeout_still_polls_once_and_fails_at_zero_second_boundary(self):
+        result, calls, preserved = self.run_scenario('timeout', wait_timeout_sec='0')
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('select-latest-replay-instance-status.sql', calls)
+        self.assertNotIn('drop-forensic-replay-schema.sql', calls)
         self.assertTrue(preserved)
 
 

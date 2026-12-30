@@ -29,8 +29,7 @@ public class ComputeStep implements ProcessStageStep {
 
     @Override
     public ProcessStageResult execute(ProcessJobContext context) {
-        if (DryRunGuard.fromAttributes(context == null ? null : context.getAttributes())
-                .isDryRun()) {
+        if (DryRunGuard.fromAttributes(context.getAttributes()).isDryRun()) {
             context.getAttributes().put(ProcessRuntimeKeys.PROCESS_PROCESSED_COUNT, 0);
             context.getAttributes().put(PipelineRuntimeKeys.DRY_RUN_SKIPPED, "PROCESS_STAGING_WRITE");
             return ProcessStageResult.success(stage());

@@ -12,7 +12,7 @@
 | Java 抑制登记 | 阻止生产代码出现未登记、扩散的抑制项 | PR 阻断 | Full Gate 阻断 | 是例外治理，不判断扫描器结论是否正确 |
 | CodeQL | Java 污点与安全查询 | PR 分析；纯文档按范围逻辑跳过 | main push、每周扫描 | PR 使用 no-build；主干/定时使用 security-extended 与编译分析 |
 | SonarQube Community Build | Bug、漏洞候选、Code Smell、覆盖率与重复率 | **不做 Sonar PR 分支分析**；Java PR 可本地生成变更行报告 | main 相关变更、符合条件的夜间扫描、手动 main；独立于 Full Gate | 临时实例每次从空库开始，门禁针对单次运行，无跨运行 issue 趋势；报告 artifact 保留 7 天 |
-| SpotBugs | 当前 profile 仅聚焦 NPE/冗余空检查候选 | 无自动 PR 门禁 | 手动 `-P spotbugs` 报告 | `failOnError=false`，是报告型/软门禁，不得称为阻断扫描 |
+| SpotBugs | 当前 profile 仅聚焦 NPE/冗余空检查候选（`NP`/`RCN`/`UWF`） | 无自动 PR 门禁 | 手动 `-P spotbugs` 阻断检查（`failOnError=true`） | 2026-12-30 清零存量 7 项 NPE 候选后升格为阻断（`spotbugs:check`），仍属按需执行，不替代自动 PR/Full Gate |
 | IntelliJ/Qodana 检查 | IDE inspection 与资源配置解析提示 | 未发现仓库 Qodana workflow | 本地 IDE/Qodana 使用 | 对应 `noinspection` 不是 Sonar issue，也不代表 CI 验证通过 |
 | 依赖、镜像、IaC 安全扫描 | 依赖漏洞、镜像和配置风险 | 由 PR/Full Gate 相应安全 job 执行 | 由各自 workflow 执行 | 按 `docs/runbook/security-scan.md` 分别报告，不与 Sonar 合并口径 |
 

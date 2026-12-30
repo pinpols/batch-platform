@@ -198,10 +198,12 @@ public class ChildJobLaunchSupport {
                 ? jobMappers.jobInstanceMapper.selectByInstanceNoAndBizDate(
                         workflowRun.getTenantId(), childInstanceNo, workflowRun.getBizDate())
                 : jobMappers.jobInstanceMapper.selectByInstanceNo(workflowRun.getTenantId(), childInstanceNo);
-        Preconditions.require(
-                childInstance != null && childInstance.getId() != null,
-                ResultCode.STATE_CONFLICT,
-                "error.workflow.child_job_instance_missing");
+        if (childInstance == null || childInstance.getId() == null) {
+            throw BizException.of(
+                    ResultCode.STATE_CONFLICT,
+                    ResultCode.STATE_CONFLICT.detailKey(),
+                    "error.workflow.child_job_instance_missing");
+        }
         verifyNodeRunBoundToInstance(workflowRun.getTenantId(), nodeRun, childInstance);
     }
 
@@ -214,10 +216,12 @@ public class ChildJobLaunchSupport {
         Long jobInstanceId = childInstance.getId();
         WorkflowNodeRunEntity boundNodeRun =
                 workflowMappers.workflowNodeRunMapper.selectByTenantAndId(tenantId, expectedNodeRun.getId());
-        Preconditions.require(
-                boundNodeRun != null && WorkflowNodeType.JOB.code().equals(boundNodeRun.getNodeType()),
-                ResultCode.STATE_CONFLICT,
-                "error.workflow.node_job_instance_link_conflict");
+        if (boundNodeRun == null || !WorkflowNodeType.JOB.code().equals(boundNodeRun.getNodeType())) {
+            throw BizException.of(
+                    ResultCode.STATE_CONFLICT,
+                    ResultCode.STATE_CONFLICT.detailKey(),
+                    "error.workflow.node_job_instance_link_conflict");
+        }
         if (jobInstanceId.equals(boundNodeRun.getJobInstanceId())) {
             return;
         }

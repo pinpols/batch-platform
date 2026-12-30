@@ -485,6 +485,71 @@ class DefaultLaunchServiceTest {
     }
 
     @Test
+    @DisplayName("子作业绑定父 Workflow 节点时节点运行记录缺失则抛出状态冲突")
+    void shouldRejectChildLaunchWhenParentWorkflowNodeRunIsMissing() {
+        when(batchDayGateService.evaluateAndApply(any(), any(), any(), anyString()))
+                .thenReturn(new BatchDayGateService.GateDecision(BatchDayGateService.GateDecisionType.ALLOW, null));
+        when(fileTemplateSnapshots.pin(any(), any(), anyMap())).thenAnswer(invocation -> invocation.getArgument(2));
+        when(dispatchChannelSnapshotService.pin(anyString(), anyString(), anyMap()))
+                .thenAnswer(invocation -> invocation.getArgument(2));
+        when(secretSnapshotResolver.pin(anyString(), anyString(), anyMap()))
+                .thenAnswer(invocation -> invocation.getArgument(2));
+        when(batchDayTransactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        LaunchRequest request = new LaunchRequest(
+                "t1",
+                "CHILD_JOB",
+                LocalDate.of(2026, Month.MARCH, 27),
+                TriggerType.EVENT,
+                "req-child-missing-node",
+                "trace-child-missing-node",
+                Map.of("_parentWorkflowRunId", 900L, "_parentNodeCode", "N1"));
+        TriggerRequestEntity triggerRequest = acceptedTriggerRequest(request);
+        triggerRequest.setId(901L);
+        triggerRequest.setTenantId("t1");
+        triggerRequest.setRequestId(request.requestId());
+        triggerRequest.setDedupKey("dedup-child-missing-node");
+        triggerRequest.setParentWorkflowRunId(900L);
+        triggerRequest.setParentNodeCode("N1");
+        LaunchValidationService.LaunchLoadResult loaded =
+                new LaunchValidationService.LaunchLoadResult(triggerRequest, jobDefinition(null), null, null);
+        when(launchValidationService.load(request)).thenReturn(loaded);
+        WorkflowRunEntity parentRun = new WorkflowRunEntity();
+        parentRun.setId(900L);
+        parentRun.setTenantId("t1");
+        parentRun.setWorkflowDefinitionId(90L);
+        parentRun.setWorkflowVersionSnapshot(1);
+        Map<String, Object> parentExecutionSnapshot = Map.of(
+                "schemaVersion",
+                2,
+                "workflowDefinitionId",
+                90,
+                "workflowVersion",
+                1,
+                "nodes",
+                List.of(Map.of("nodeCode", "START", "nodeType", "START", "tenantId", "t1", "workflowDefinitionId", 90)),
+                "edges",
+                List.of(),
+                "jobDefinitions",
+                Map.of());
+        parentRun.setExecutionSnapshot(JsonUtils.toJson(parentExecutionSnapshot));
+        when(workflowRunMapper.selectById("t1", 900L)).thenReturn(parentRun);
+        Mockito.doAnswer(invocation -> {
+                    JobInstanceEntity instance = invocation.getArgument(0);
+                    instance.setId(902L);
+                    return 1;
+                })
+                .when(jobInstanceMapper)
+                .insert(any());
+        when(workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(900L, "N1"))
+                .thenReturn(null);
+
+        assertThatThrownBy(() -> service.launch(request))
+                .isInstanceOf(BizException.class)
+                .extracting("code")
+                .isEqualTo(ResultCode.STATE_CONFLICT);
+    }
+
+    @Test
     @DisplayName("依赖未就绪时保留持久等待且不创建作业实例")
     void shouldDeferLaunchWhenDependencyGateIsNotReady() {
         when(batchDayGateService.evaluateAndApply(any(), any(), any(), anyString()))

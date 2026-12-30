@@ -44,6 +44,12 @@ metadata:
     strimzi.io/kraft: enabled
 spec:
   kafka:
+    # 版本策略（2026-12-30 核定）：本地 Compose / Testcontainers 基线为 Apache Kafka 4.4.0，
+    # 但 scripts/ha/install-operators.sh 当前锁定 STRIMZI_VER=0.45.0（仅支持 Kafka 3.8–3.9，
+    # 不支持 Kafka 4.x）。运行本清单的 4.1.0（kafka.strimzi.io/v1beta2）需要 Strimzi 0.48–1.0.x；
+    # 若对齐 Kafka 4.4.0（metadataVersion: 4.4-IV2），须同步升级至 Strimzi 1.4.0+ 并将 CR
+    # 迁移为 apiVersion: kafka.strimzi.io/v1（移除旧注解并声明 kraftMetadata: shared）。
+    # 在集群级 Operator 升级与 v1 CRD 迁移前，此处保持 4.1.0 以避免破坏既有 v1beta2 清单。
     version: 4.1.0
     metadataVersion: 4.1-IV0
     # 跨 AZ 容灾(P2,本轮单 AZ HA 不开):上多可用区时务必开 rack 感知,

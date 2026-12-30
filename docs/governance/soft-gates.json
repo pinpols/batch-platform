@@ -1,35 +1,4 @@
 {
   "schemaVersion": 2,
-  "gates": [
-    {
-      "id": "SDK_SUPPLY_CHAIN_REPORT",
-      "group": "release",
-      "mode": "report",
-      "control": "workflow-continue-on-error",
-      "owner": "@pinpols",
-      "baseline": "2026-12-29 复核：SDK SBOM 与 oasdiff changelog 为发布态 best-effort 产物，延续报告模式至 2027-Q1",
-      "promotionDeadline": "2027-03-31",
-      "target": "生成链路稳定后改为阻断"
-    },
-    {
-      "id": "SPOTBUGS_NPE_REPORT",
-      "group": "quality",
-      "mode": "report",
-      "control": "tool-native",
-      "owner": "@pinpols",
-      "baseline": "2026-12-29 复核：SpotBugs NPE profile 仅按需运行且存量待盘点，延续报告模式至 2027-Q1",
-      "promotionDeadline": "2027-03-31",
-      "target": "存量问题清零并将 failOnError 改为 true"
-    },
-    {
-      "id": "STRICT_VERIFY_LIVE",
-      "group": "acceptance",
-      "mode": "report",
-      "control": "run-gate",
-      "owner": "@pinpols",
-      "baseline": "2026-12-29 复核：在线 strict 验证依赖完整外部服务栈，延续报告模式至 2027-Q1",
-      "promotionDeadline": "2027-03-31",
-      "target": "外部环境稳定后返回真实退出码"
-    }
-  ]
+  "gates": []
 }
