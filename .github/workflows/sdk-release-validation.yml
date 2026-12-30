@@ -13,7 +13,7 @@ name: SDK / Release validation and publishing
 #   2. build+package  — 各语言产出可发布产物(npm tarball / wheel+sdist /
 #                       cargo package / mvn package;Go 是 tag-based 无产物)。
 #   3. smoke-install  — 干净容器里装"打出来的产物"(不是源码)跑最小 handler。
-#   4. supply-chain   — SBOM(syft)、provenance、changelog(best-effort)。
+#   4. supply-chain   — SBOM(syft)、provenance、changelog(阻断门禁)。
 #   5. publish        — 每语言发各自 registry。**严格门禁**:仅 release 事件 +
 #                       非 dry-run + GitHub environment 保护 + secrets token,
 #                       绝不硬编码、默认 workflow_dispatch=dry-run 只校验不发。
@@ -459,15 +459,13 @@ jobs:
           echo "SMOKE OK: cargo package produced a publishable .crate"
 
   # ===========================================================================
-  # 阶段 4:供应链(best-effort)。SBOM 用 syft;changelog 从 oasdiff diff 生成。
+  # 阶段 4:供应链门禁。SBOM 用 syft;changelog 从 oasdiff diff 生成。
   # provenance/sigstore 在各语言 publish 步里随发布开关(npm --provenance)。
   # ===========================================================================
   supply-chain:
     name: SDK release / 04 supply chain
     runs-on: ubuntu-latest
     needs: [package-smoke-typescript, package-smoke-python, package-smoke-java, package-go, package-rust]
-    # soft-gate-id: SDK_SUPPLY_CHAIN_REPORT
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -484,28 +482,27 @@ jobs:
         with:
           name: sdk-sbom
           path: sdk-sbom.spdx.json
-          if-no-files-found: warn
+          if-no-files-found: error
       - name: Generate protocol changelog (oasdiff vs prev release)
         shell: bash
-        # best-effort:有 oasdiff + 上个 tag 就产 changelog diff,失败不挂(continue-on-error)。
+        # 校验 oasdiff 完整性并在存在历史 release tag 与 base spec 时产出 protocol changelog。
         env:
           CURRENT_TAG: ${{ github.event.release.tag_name }}
         run: |
           OASDIFF_VERSION=1.32.1
           OASDIFF_SHA256=7c8939fc49b75ee11fec66a5b83b37a2fca6aee109fed85013b1ba2ac2a1ee7f
-          if curl -fsSL -o /tmp/oasdiff.tar.gz "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz" \
-            && echo "${OASDIFF_SHA256}  /tmp/oasdiff.tar.gz" | sha256sum -c -; then
-            sudo tar -xzf /tmp/oasdiff.tar.gz -C /usr/local/bin oasdiff || true
-          fi
+          curl -fsSL -o /tmp/oasdiff.tar.gz "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  /tmp/oasdiff.tar.gz" | sha256sum -c -
+          sudo tar -xzf /tmp/oasdiff.tar.gz -C /usr/local/bin oasdiff
           rm -f /tmp/oasdiff.tar.gz
           CURRENT="$CURRENT_TAG"
           PREV="$(git tag --sort=-v:refname | grep -v -x "${CURRENT:-__none__}" | head -n1 || true)"
           SPEC="docs/api/orchestrator-internal.openapi.yaml"
           if [[ -n "$PREV" ]] && git cat-file -e "${PREV}:${SPEC}" 2>/dev/null; then
             git show "${PREV}:${SPEC}" > /tmp/prev-spec.yaml
-            oasdiff changelog /tmp/prev-spec.yaml "$SPEC" > sdk-protocol-changelog.txt || true
+            oasdiff changelog /tmp/prev-spec.yaml "$SPEC" > sdk-protocol-changelog.txt
             echo "=== protocol changelog (vs $PREV) ==="
-            cat sdk-protocol-changelog.txt || true
+            cat sdk-protocol-changelog.txt
           else
             echo "无上个 release tag 或 base spec 不存在,跳过 changelog 生成" | tee sdk-protocol-changelog.txt
           fi
@@ -514,7 +511,7 @@ jobs:
         with:
           name: sdk-protocol-changelog
           path: sdk-protocol-changelog.txt
-          if-no-files-found: warn
+          if-no-files-found: error
       # SDK 制品来源证明的接入条件见 docs/runbook/sdk-release.md。
 
   # ===========================================================================

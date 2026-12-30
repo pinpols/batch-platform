@@ -292,7 +292,7 @@ Console 认证契约勘误把 OpenAPI 中的旧 Bearer／Basic 声明改为现�
 | 文件系统安全扫描 | Trivy `sbom` + `config` | PR Gate（供应链或 PR/Full Gate 安全工作流变更）；Full Gate | 漏洞扫描读取当前提交的 CycloneDX BOM 并阻断 CRITICAL/HIGH；IaC 配置扫描使用 `trivy config`，同样阻断 CRITICAL/HIGH。漏洞豁免读取带治理元数据的 `.trivyignore`，配置误报仅允许在 `.trivyignore.yaml` 中按规则和路径精确豁免 |
 | K8s manifest 安全 | Checkov | full-ci-gate | Helm chart 安全基线 |
 
-> **提醒项升阻断策略**：优先把统一执行模式从 `report` 改为 `enforce`，并同步删除 `soft-gates.json` 中的临时登记；工具或 job 级适配仍使用 `continue-on-error` 时，也必须先改为真实失败退出再移除适配。阈值稳定后逐步收紧，不建议一次全部升级。
+> **提醒项升阻断策略**：优先把统一执行模式从 `report` 改为 `enforce`，并同步删除 `soft-gates.json` 中的临时登记；工具或 job 级适配仍使用 `continue-on-error` 时，也必须先改为真实失败退出再移除适配。阈值稳定后逐步收紧，不建议一次全部升级。2026-12-30 已将 `SDK_SUPPLY_CHAIN_REPORT`（`sdk-release-validation.yml`）、`SPOTBUGS_NPE_REPORT`（`pom.xml` `-P spotbugs`）与 `STRICT_VERIFY_LIVE`（`strict-verify.yml` 手动 live）全部升格为阻断模式，`docs/governance/soft-gates.json` 当前为 0 项活跃软门禁。
 
 ---
 

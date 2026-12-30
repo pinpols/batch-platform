@@ -114,7 +114,7 @@ Git hook、GitHub workflow 和独立事实来源检查统一输出最终状态�
 ```text
 ✅ 通过 | code=TEST_CONFIG_SOURCES | gate=测试配置事实来源 | group=policy | mode=enforce | exit_code=0 | action=none
 ❌ 不通过 | code=TEST_CONFIG_SOURCES | gate=测试配置事实来源 | group=policy | mode=enforce | exit_code=1 | action=fix_and_retry
-⚠️ 报告 | code=STRICT_VERIFY_LIVE | gate=在线 strict 验证 | group=acceptance | mode=report | exit_code=1 | action=review_report
+⚠️ 报告 | code=EXAMPLE_REPORT_GATE | gate=示例报告门禁 | group=acceptance | mode=report | exit_code=1 | action=review_report
 ⏭️ 忽略 | code=LOCAL_EXPERIMENT | gate=本地实验检查 | group=quality | mode=ignore | exit_code=0 | action=none | reason=统一控制配置未执行该门禁
 ```
 
@@ -152,7 +152,7 @@ BATCH_GATE_MODES='PRE_COMMIT_SPOTLESS=enforce,PRE_COMMIT_JAVA_READABILITY=ignore
 BATCH_GATE_ENABLED=0 bash scripts/ci/run-gate.sh --group quality LOCAL_PMD "PMD" -- ./mvnw pmd:check
 ```
 
-`BATCH_GATE_ENABLED=0` 等价于全局 `ignore`，用于明确关闭当前执行上下文；CI 不得把 required 门禁配置为 `report` 或 `ignore`。仓库 workflow 中的报告/忽略模式必须紧邻 `soft-gate-id` 登记，并在 `docs/governance/soft-gates.json` 记录 `group`、`mode`、控制方式、owner、基线、升级期限和目标。`continue-on-error` 或工具原生非阻断能力只作为无法由统一执行器包裹的适配方式，仍受同一登记守卫约束。各检查脚本不再自行读取 `BATCH_CI_SKIP_*`。
+`BATCH_GATE_ENABLED=0` 等价于全局 `ignore`，用于明确关闭当前执行上下文；CI 不得把 required 门禁配置为 `report` 或 `ignore`。仓库 workflow 中的报告/忽略模式必须紧邻 `soft-gate-id` 登记，并在 `docs/governance/soft-gates.json` 记录 `group`、`mode`、控制方式、owner、基线、升级期限和目标（2026-12-30 已将历史 3 项软门禁 `SDK_SUPPLY_CHAIN_REPORT`、`SPOTBUGS_NPE_REPORT`、`STRICT_VERIFY_LIVE` 全部升格为阻断模式，当前登记表为 0 项）。`continue-on-error` 或工具原生非阻断能力只作为无法由统一执行器包裹的适配方式，仍受同一登记守卫约束。各检查脚本不再自行读取 `BATCH_CI_SKIP_*`。
 
 分组用于状态汇总和控制，不改变工作流职责：PR 静态检查使用 `policy`、`supply-chain`、`quality`，Full Gate 静态检查使用 `full-static`；其他入口按 `contract`、`test`、`build`、`release`、`acceptance`、`operations` 等稳定职责命名。不得为了绕过门禁临时改组。
 

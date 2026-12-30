@@ -172,8 +172,8 @@ public class ImportRecordGovernanceService {
     }
 
     public void finalizeErrorOutput(ImportJobContext context) {
-        if (context != null
-                && DryRunGuard.fromAttributes(context.getAttributes()).isDryRun()) {
+        if (context == null
+                || DryRunGuard.fromAttributes(context.getAttributes()).isDryRun()) {
             return;
         }
         List<ImportBadRecord> badRecords = badRecords(context);

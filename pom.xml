@@ -807,8 +807,8 @@ $1$2 $4 $5(</replacement>
         <!--
           SpotBugs Profile:静态 NPE/null-pointer 缺陷分析。
           启用方式(手动,不绑 verify 避免空 target/classes 失败):
-              mvn -P spotbugs com.github.spotbugs:spotbugs-maven-plugin:spotbugs
-          失败策略:failOnError=false — baseline 期只产报告,Q3 治理完成后切 true 形成硬门。
+              mvn -P spotbugs compile com.github.spotbugs:spotbugs-maven-plugin:check
+          失败策略:failOnError=true — 存量 NPE 候选已清零，正式升格为阻断门禁。
           产物:每模块 target/spotbugsXml.xml + spotbugs.html。
         -->
         <profile>
@@ -827,8 +827,7 @@ $1$2 $4 $5(</replacement>
                             <configuration>
                                 <effort>Max</effort>
                                 <threshold>Medium</threshold>
-                                <!-- soft-gate-id: SPOTBUGS_NPE_REPORT -->
-                                <failOnError>false</failOnError>
+                                <failOnError>true</failOnError>
                                 <xmlOutput>true</xmlOutput>
                                 <htmlOutput>true</htmlOutput>
                                 <!-- 聚焦 NP_*(NullPointer) / RCN_*(redundant null check) / UWF_*(unwritten field) -->
