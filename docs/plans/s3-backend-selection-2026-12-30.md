@@ -1,6 +1,6 @@
 # MinIO 替代方案 · RustFS 与 SeaweedFS 同条件验证
 
-2026-12-30 · BE-S3-1230 · **已完成选型与开发/测试/CI 切换**：选定 **RustFS 1.1.0** 为默认自建 S3 兼容存储后端（实测证据见 [s3-backend-selection-2026-12-30.md](../verifications/s3-backend-selection-2026-12-30.md)），已同步切换 `docker-compose.yml`、`.env.example`、`setup-build-env` CI 预拉取、Testcontainers 默认实现与 `S3ObjectStoreTest` / `PreprocessStepObjectLoadIntegrationTest`；多宿主生产 MNMD 纠删码与灾备演练（S3 生产候选）留待目标 Staging 环境补验。
+2026-12-30 · BE-S3-1230 · **已完成选型与开发/测试/CI 切换**：选定 **RustFS 1.1.0** 为默认自建 S3 兼容存储后端（实测证据见 [s3-backend-selection-2026-12-30.md](../verifications/s3-backend-selection-2026-12-30.md)），已同步切换 `docker-compose.yml`、`.env.example`、`setup-build-env` CI 预拉取、Testcontainers 默认实现（`TestObjectStoreContainers` 仅支持 `-Dbatch.test.storage.provider=rustfs|external`，默认 `rustfs`，已移除 `MinioObjectStoreContainer`；外部 MinIO/S3 端点通过 `external` 接入）与 `S3ObjectStoreTest` / `PreprocessStepObjectLoadIntegrationTest`；多宿主生产 MNMD 纠删码与灾备演练（S3 生产候选）留待目标 Staging 环境补验。
 
 ## 决策范围
 
@@ -21,7 +21,7 @@
 
 - 先冻结候选完整镜像引用和摘要、机器架构、CPU 与内存限制、磁盘及可用空间、网络、JDK、SDK、超时和重试参数。每轮使用独立项目名、临时凭据、新卷、随机桶和 run ID。管理面只允许隔离网络访问。日志隐藏凭据和签名 URL。
 - 复用 [RustFS 入口](../../scripts/local/rustfs-poc.sh) 和 [SeaweedFS 入口](../../scripts/local/seaweedfs-poc.sh)。用 `RUSTFS_POC_IMAGE`、`SEAWEEDFS_POC_IMAGE` 覆盖旧版本。两脚本末尾均调用[迁移脚本](../../scripts/local/s3-compatible-minio-migration.sh)，会加载本机环境并写入源端。实施时先拆出显式启用的迁移步骤，源端只允许专建的临时 MinIO，缺少明确隔离源则停止该步骤。禁止直接运行原脚本触碰日常服务。
-- 纯契约可直接对隔离实例设置 `S3_COMPAT_POC_ENDPOINT`、`S3_COMPAT_POC_ACCESS_KEY`、`S3_COMPAT_POC_SECRET_KEY` 后执行下列命令。测试账户需要临时建桶权限，应用最小权限另测。检查当轮 Surefire XML，三个现有方法都必须执行，零发现或条件跳过均不算通过。
+- 纯契约可直接对隔离实例设置 `S3_COMPAT_POC_ENDPOINT`、`S3_COMPAT_POC_ACCESS_KEY`、`S3_COMPAT_POC_SECRET_KEY` 后执行下列命令。测试账户需要临时建桶权限，应用最小权限另测。检查当轮 Surefire XML，全部六个契约与负载方法都必须执行，零发现或条件跳过均不算通过。
 
 ```bash
 ./mvnw -B -pl batch-test-support -am -Dtest=S3CompatibleObjectStorePocTest \

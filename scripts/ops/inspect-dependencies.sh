@@ -24,10 +24,11 @@ VALKEY_HOST="${BATCH_INFRA_VALKEY_HOST:-$BATCH_DEFAULT_REDIS_HOST}"
 VALKEY_PORT="${BATCH_INFRA_VALKEY_PORT:-${REDIS_PORT:-$BATCH_DEFAULT_REDIS_PORT}}"
 VALKEY_CONTAINER="${BATCH_INFRA_VALKEY_CONTAINER:-$BATCH_DEFAULT_REDIS_CONTAINER}"
 VALKEY_PASSWORD="${BATCH_INFRA_VALKEY_PASSWORD:-${REDIS_PASSWORD:-}}"
-MINIO_ENDPOINT="${BATCH_INFRA_MINIO_ENDPOINT:-http://localhost:${MINIO_API_PORT:-$BATCH_DEFAULT_MINIO_API_PORT}}"
-MINIO_BUCKET_NAME="${BATCH_INFRA_MINIO_BUCKET:-${MINIO_BUCKET:-$BATCH_DEFAULT_MINIO_BUCKET}}"
-MINIO_ACCESS_KEY="${BATCH_INFRA_MINIO_ACCESS_KEY:-${MINIO_ROOT_USER:-}}"
-MINIO_SECRET_KEY="${BATCH_INFRA_MINIO_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-}}"
+MINIO_ENDPOINT="${BATCH_INFRA_MINIO_ENDPOINT:-${BATCH_S3_ENDPOINT:-http://localhost:${MINIO_API_PORT:-$BATCH_DEFAULT_MINIO_API_PORT}}}"
+MINIO_BUCKET_NAME="${BATCH_INFRA_MINIO_BUCKET:-${MINIO_BUCKET:-${BATCH_S3_BUCKET:-$BATCH_DEFAULT_MINIO_BUCKET}}}"
+MINIO_ACCESS_KEY="${BATCH_INFRA_MINIO_ACCESS_KEY:-${MINIO_ROOT_USER:-${BATCH_S3_ACCESS_KEY:-}}}"
+MINIO_SECRET_KEY="${BATCH_INFRA_MINIO_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-${BATCH_S3_SECRET_KEY:-}}}"
+MINIO_REGION="${BATCH_INFRA_MINIO_REGION:-${BATCH_S3_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}}"
 
 failures=0
 warnings=0
@@ -136,16 +137,46 @@ check_valkey() {
 
 check_minio() {
   log "--- ObjectStore (RustFS/S3) ${MINIO_ENDPOINT} bucket=${MINIO_BUCKET_NAME} ---"
-  if curl -fsS --max-time "${BATCH_INFRA_HTTP_TIMEOUT_SECONDS:-5}" "${MINIO_ENDPOINT%/}/health" >/dev/null 2>&1; then ok "ObjectStore /health endpoint responds"
+  local http_timeout="${BATCH_INFRA_HTTP_TIMEOUT_SECONDS:-5}"
+  if curl -fsS --max-time "$http_timeout" "${MINIO_ENDPOINT%/}/health" >/dev/null 2>&1; then ok "ObjectStore /health endpoint responds"
   else fail "ObjectStore /health endpoint is not reachable"; return; fi
   if [[ -z "$MINIO_ACCESS_KEY" || -z "$MINIO_SECRET_KEY" ]]; then optional_issue "ObjectStore bucket check skipped: credentials were not provided"; return; fi
-  local mc_bin=""
-  if command -v mc >/dev/null 2>&1; then mc_bin="$(command -v mc)"; else optional_issue "ObjectStore bucket check skipped: mc is not installed"; return; fi
-  local config_dir alias_name
-  config_dir="$(mktemp -d "${TMPDIR:-/tmp}/batch-mc.XXXXXX")"
-  alias_name="batch-check"
-  if MC_CONFIG_DIR="$config_dir" "$mc_bin" alias set "$alias_name" "$MINIO_ENDPOINT" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" >/dev/null 2>&1 \
-      && MC_CONFIG_DIR="$config_dir" "$mc_bin" ls "$alias_name/$MINIO_BUCKET_NAME" >/dev/null 2>&1; then ok "ObjectStore bucket is accessible"; else fail "ObjectStore bucket is not accessible: ${MINIO_BUCKET_NAME}"; fi
+  local aws_bin="" mc_bin="" config_dir=""
+  aws_bin="$(command -v aws 2>/dev/null || true)"
+  mc_bin="$(command -v mc 2>/dev/null || true)"
+  if [[ -z "$aws_bin" && -z "$mc_bin" ]]; then optional_issue "ObjectStore bucket check skipped: neither aws nor mc is installed"; return; fi
+  config_dir="$(mktemp -d "${TMPDIR:-/tmp}/batch-oss-check.XXXXXX")"
+  if [[ -n "$aws_bin" ]]; then
+    local aws_config="$config_dir/aws-config"
+    cat >"$aws_config" <<EOF
+[default]
+region = ${MINIO_REGION}
+s3 =
+    addressing_style = path
+EOF
+    if AWS_ACCESS_KEY_ID="$MINIO_ACCESS_KEY" \
+        AWS_SECRET_ACCESS_KEY="$MINIO_SECRET_KEY" \
+        AWS_DEFAULT_REGION="$MINIO_REGION" \
+        AWS_CONFIG_FILE="$aws_config" \
+        AWS_SHARED_CREDENTIALS_FILE="$config_dir/aws-credentials" \
+        AWS_EC2_METADATA_DISABLED=true \
+        "$aws_bin" --endpoint-url "$MINIO_ENDPOINT" \
+          --cli-connect-timeout "$http_timeout" \
+          --cli-read-timeout "$http_timeout" \
+          s3api head-bucket --bucket "$MINIO_BUCKET_NAME" >/dev/null 2>&1; then
+      ok "ObjectStore bucket is accessible (awscli)"
+    else
+      fail "ObjectStore bucket is not accessible: ${MINIO_BUCKET_NAME}"
+    fi
+  else
+    local alias_name="batch-check"
+    if MC_CONFIG_DIR="$config_dir" "$mc_bin" alias set "$alias_name" "$MINIO_ENDPOINT" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" >/dev/null 2>&1 \
+        && MC_CONFIG_DIR="$config_dir" "$mc_bin" ls "$alias_name/$MINIO_BUCKET_NAME" >/dev/null 2>&1; then
+      ok "ObjectStore bucket is accessible (mc)"
+    else
+      fail "ObjectStore bucket is not accessible: ${MINIO_BUCKET_NAME}"
+    fi
+  fi
   rm -rf "$config_dir"
 }
 
