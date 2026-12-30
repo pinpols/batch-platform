@@ -49,10 +49,10 @@ batch:
     executors:
       sql:
         enabled: true
-        # 本地 SQL 只允许平台 DataSource；生产守卫会在本地告警、在生产类 profile 拒绝平台库，
-        # 新增独立业务库 bean 后改用 data-source-bean-name 指向它。
+        # 原子 SQL 只连业务库；显式指定内置业务库 bean，禁止回落平台库 dataSource。
+        data-source-bean-name: atomicBusinessDataSource
         allowed-data-source-beans:
-        - dataSource
+        - atomicBusinessDataSource
         forbid-os-capable-role: false  # 本地角色可能高权限;生产默认 true 回退
       shell:
         enabled: true
@@ -65,8 +65,10 @@ batch:
         # 本地放行 batch schema 下的过程(生产应精确到过程白名单)
         allowed-schemas:
         - batch
+        # 原子存储过程只连业务库；显式指定内置业务库 bean，禁止回落平台库 dataSource。
+        data-source-bean-name: atomicBusinessDataSource
         allowed-data-source-beans:
-        - dataSource
+        - atomicBusinessDataSource
         # 本地 dev:关 OS 角色闸(本地角色可能高权限);生产用最小权限角色,默认 true 回退
         forbid-os-capable-role: false
       http:

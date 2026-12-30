@@ -2,6 +2,10 @@ package io.github.pinpols.batch.worker.atomic.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Connection;
+
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,5 +47,16 @@ class BatchWorkerAtomicApplicationIntegrationTest extends AbstractIntegrationTes
                         .ensureStarted()
                         .getPort())
                 .isEqualTo(boundPort);
+    }
+
+    @Test
+    @DisplayName("原子业务库 DataSource 独立于平台库 dataSource 且可连接业务库")
+    void shouldProvideSeparateBusinessDataSource() throws Exception {
+        DataSource platformDataSource = applicationContext.getBean("dataSource", DataSource.class);
+        DataSource businessDataSource = applicationContext.getBean("atomicBusinessDataSource", DataSource.class);
+        assertThat(businessDataSource).isNotSameAs(platformDataSource);
+        try (Connection connection = businessDataSource.getConnection()) {
+            assertThat(connection.isValid(2)).isTrue();
+        }
     }
 }

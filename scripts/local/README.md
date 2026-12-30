@@ -191,6 +191,7 @@ Full CI / Staging 将恢复 E2E 类按方法分片，其中包含 Spark 场景�
 | [sql/drop-forensic-replay-schema.sql](sql/drop-forensic-replay-schema.sql) | DANGER: 删除取证回放 schema 及其全部对象。仅限本地回放库，先确认 schema 名称和备份状态。 |
 | [sql/ensure-business-database.sql](sql/ensure-business-database.sql) | 供 [provision-biz-shard.sh](provision-biz-shard.sh) 使用的配套 SQL。 |
 | [sql/ensure-sim-atomic-prerequisites.sql](sql/ensure-sim-atomic-prerequisites.sql) | 供 [sim-harness.sh](sim-harness.sh) 使用的配套 SQL。 |
+| [sql/ensure-sim-atomic-business-prerequisites.sql](sql/ensure-sim-atomic-business-prerequisites.sql) | 供 [sim-harness.sh](sim-harness.sh) 在业务库准备 atomic stored-proc 示例过程的配套 SQL。 |
 | [sql/import-copy-benchmark/batch-upsert.sql](sql/import-copy-benchmark/batch-upsert.sql) | 供 [import-copy-worth-benchmark.sh](import-copy-worth-benchmark.sh) 使用的配套 SQL。 |
 | [sql/import-copy-benchmark/copy-stage.sql](sql/import-copy-benchmark/copy-stage.sql) | 供 [import-copy-worth-benchmark.sh](import-copy-worth-benchmark.sh) 使用的配套 SQL。 |
 | [sql/import-copy-benchmark/copy-target.sql](sql/import-copy-benchmark/copy-target.sql) | 供 [import-copy-worth-benchmark.sh](import-copy-worth-benchmark.sh) 使用的配套 SQL。 |

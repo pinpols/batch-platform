@@ -776,6 +776,10 @@ workerAtomic:
   isolationAcknowledged: false
   # 生产可在 overlay 中显式声明 executor 开关；未声明时沿用镜像 application.yml 默认值。
   # executors.httpMaxRequestBodyBytes 默认 1048576,用于限制 atomic HTTP 任务请求体内存边界。
+  # 启用 SQL / stored-proc 时必须指定业务库 bean 与白名单，禁止使用平台库 dataSource：
+  #   sqlDataSourceBeanName / sqlAllowedDataSourceBeans（逗号分隔）
+  #   storedProcDataSourceBeanName / storedProcAllowedDataSourceBeans（逗号分隔）
+  #   storedProcAllowedSchemas（逗号分隔）
   executors: {}
   enabledTaskTypes: ""
   # 原子任务可能含外部调用(http/shell),给中等优雅停机

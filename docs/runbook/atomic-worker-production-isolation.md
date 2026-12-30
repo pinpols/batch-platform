@@ -25,7 +25,7 @@ NetworkPolicy 仅放行 DNS、平台 PostgreSQL、Kafka 和 values 中显式列�
 - shell：`command-whitelist`
 - Spark：`app-resource-allowlist`
 
-SQL 和 stored-proc 未配置 `data-source-bean-name` 时，任务不带 `dataSourceBean` 会回落到 Atomic 进程的平台库，用 Worker 账号读写平台表；默认或白名单中出现平台库 bean `dataSource` 同样不允许。Atomic 当前没有内置业务库 DataSource bean，生产启用这两类执行器前需先由部署方提供业务库 bean。
+SQL 和 stored-proc 未配置 `data-source-bean-name` 时，任务不带 `dataSourceBean` 会回落到 Atomic 进程的平台库，用 Worker 账号读写平台表；默认或白名单中出现平台库 bean `dataSource` 同样不允许。Atomic 内置业务库 DataSource bean `atomicBusinessDataSource`（连接 `batch.datasource.business`），本地 `application-local.yml` 已指向该 bean；生产启用这两类执行器时须通过 `workerAtomic.executors` 的 `sqlDataSourceBeanName` / `sqlAllowedDataSourceBeans` / `storedProcDataSourceBeanName` / `storedProcAllowedDataSourceBeans`（以及 `storedProcAllowedSchemas`）注入，并在 atomic 独立 Secret 中提供业务库只读/受限账号凭据，不得使用平台库 `dataSource`。
 
 `AtomicExecutorProductionGuard` 会在 `prod` profile 启动时拒绝空白名单和上述平台库回落；`AtomicIsolationStartupCheck` 会校验隔离确认标志。两道检查都通过后，worker 才允许进入 Ready。
 

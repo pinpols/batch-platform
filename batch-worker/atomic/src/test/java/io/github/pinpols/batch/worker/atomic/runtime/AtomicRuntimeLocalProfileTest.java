@@ -44,4 +44,21 @@ class AtomicRuntimeLocalProfileTest {
                 .contains("health", "info", "prometheus", "atomicruntime")
                 .doesNotContain("loggers");
     }
+
+    @Test
+    @DisplayName("本地 SQL/存储过程执行器显式使用业务库 bean 而非平台库 dataSource")
+    void shouldPointDatabaseExecutorsToBusinessDataSource() {
+        YamlPropertiesFactoryBean loader = new YamlPropertiesFactoryBean();
+        loader.setResources(new ClassPathResource("application.yml"), new ClassPathResource("application-local.yml"));
+        Properties properties = loader.getObject();
+        assertThat(properties).isNotNull();
+        assertThat(properties.getProperty("batch.worker.executors.sql.data-source-bean-name"))
+                .isEqualTo("atomicBusinessDataSource");
+        assertThat(properties.getProperty("batch.worker.executors.sql.allowed-data-source-beans[0]"))
+                .isEqualTo("atomicBusinessDataSource");
+        assertThat(properties.getProperty("batch.worker.executors.stored-proc.data-source-bean-name"))
+                .isEqualTo("atomicBusinessDataSource");
+        assertThat(properties.getProperty("batch.worker.executors.stored-proc.allowed-data-source-beans[0]"))
+                .isEqualTo("atomicBusinessDataSource");
+    }
 }

@@ -1,0 +1,4 @@
+- **Atomic Worker 内置业务库 DataSource 并加固 SQL/存储过程数据源绑定**：
+  - 新增 `atomicBusinessDataSource`（复用 `WorkerDataSourceSupport.buildBusinessDataSource`）与显式平台库 `dataSource`（`@Primary`），避免引入业务库 Bean 后 Spring Boot DataSource 自动配置回退；
+  - `application-local.yml` 的 SQL / stored-proc 显式绑定 `atomicBusinessDataSource`，`allowed-data-source-beans` 不再允许平台库 `dataSource`，消除本地 `AtomicExecutorProductionGuard` 告警并满足生产类 profile fail-closed 要求；
+  - Helm `workerAtomic.executors` 支持 `sqlDataSourceBeanName` / `sqlAllowedDataSourceBeans` / `storedProcDataSourceBeanName` / `storedProcAllowedDataSourceBeans` / `storedProcAllowedSchemas` 注入；sim 业务库补齐 `batch.refresh_metrics` 示例过程；同步更新 `docs/runbook/atomic-worker-production-isolation.md`、集成/配置测试与 `scripts/local/README.md`。
