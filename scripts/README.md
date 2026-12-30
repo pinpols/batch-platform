@@ -17,7 +17,7 @@
 | 可复现生成 API/字典等资产 | [codegen](codegen/README.md) | 从权威输入生成，不作为手工配置入口 |
 | 本地诊断、源码维护和实验工具 | [dev](dev/README.md) | 原 tools 的一次性源码工具归入此处；运行后复核生成差异 |
 | 集群高可用部署与故障演练 | [ha](ha/README.md) | 集群变更与受控演练，不混入日常只读 ops |
-| 对象存储生命周期策略 | [minio](minio/README.md) | 脚本、profile 与策略 JSON 配套维护；保留领域边界 |
+| 对象存储生命周期策略 | [oss](oss/README.md) | 脚本、profile 与策略 JSON 配套维护；保留领域边界 |
 | 单轮或跨业务日场景验证 | [sim](sim/README.md)、[sim-4day](sim-4day/README.md) | 场景入口与本目录配套 SQL；跨场景共享数据在根 test-data |
 | 共享 Shell/Python 能力 | [lib](lib/README.md) | 供入口引用，不重复复制环境、进程与传输逻辑 |
 
@@ -32,9 +32,9 @@
 - `scripts/deploy/`：不可变 release manifest 与 Compose 发布、校验和回滚
 - `scripts/docker/reset-dev.sh`：按 Compose project 清空本地开发容器、数据卷和专用网络（默认预览）
 - `scripts/ops/`：运维巡检与自愈（inspect-*、heal-*、trigger-compensation）
-- `scripts/data/`：数据初始化与加载（init-kafka、init-minio、load-*）
-- `scripts/minio/`：MinIO / S3 兼容对象存储 lifecycle 策略与下发脚本；生产 apply 必须使用专用账号和显式确认。
-- `scripts/lib/minio-mc.sh`：通过独立运行的固定版本 CLI 容器访问 MinIO；默认镜像 `bitnamilegacy/minio:2025.7.23-debian-12-r1` 已验证内置 `mc`，更换镜像时需重新确认。
+- `scripts/data/`：数据初始化与加载（init-kafka、init-oss、load-*）
+- `scripts/oss/`：S3 兼容对象存储（OSS）lifecycle 策略与下发脚本；生产 apply 必须使用专用账号和显式确认。
+- `scripts/lib/oss-cli.sh`：通过独立运行的固定版本 AWS CLI 容器访问对象存储；默认镜像 `amazon/aws-cli:2.44.10`（Apache-2.0），与 `bitnamilegacy/minio` 彻底解耦。
 - `scripts/ci/`：CI / staging 统一回归入口和门禁脚本（说明见 [scripts/ci/README.md](ci/README.md)）
 - 高风险操作（`rm`、数据库 DROP/TRUNCATE/DELETE、Kafka topic 删除、S3 清理、Redis 键删除、Docker 资源删除）由 [高风险操作治理](../docs/runbook/high-risk-operations.md) 统一盘点；破坏性命令必须有目标确认或本地服务边界。
 - `scripts/db/`：数据库维护、种子数据、备份恢复和分区迁移演练
@@ -56,7 +56,7 @@
 - `scripts/local/run-tests.sh --e2e`：本地运行 E2E 测试（`batch-e2e-tests`）
 - `scripts/local/pre-commit-checks.sh`：由项目 Git hook 调用，按暂存文件域执行轻量提交门禁。Java / Shell / Mapper XML 文件级守护采用增量扫描；跨文件关系类守护（文档引用、配置默认值、功能开关、`.env` 安全、Maven 依赖边界、Helm 环境变量、LOC 快照、仓库卫生等）按域触发全局校验，边界见 [docs/runbook/ci.md](../docs/runbook/ci.md#本地-git-hook-门禁)
 - `scripts/local/pr-preflight-sync.sh`：PR 创建前自动盘点开放 PR 文件重叠，并支持 `--rebase` 自动同步 `origin/main` 与重生成快照冲突（源码语义冲突安全中止交由人工/智能体语义合并）。
-- `scripts/local/health-check-infra.sh`：基建健康检查(PG primary/replica / Kafka / Redis / MinIO),协议层探测 + env-var 驱动,本机 / staging / CI 通用。`make dev-health` 是别名
+- `scripts/local/health-check-infra.sh`：基建健康检查(PG primary/replica / Kafka / Valkey / OSS),协议层探测 + env-var 驱动,本机 / staging / CI 通用。`make dev-health` 是别名
 - `scripts/local/pg-replica-failover-drill.sh`、`scripts/local/redis-sentinel-ha-drill.sh`：仅本机 Docker 的隔离 PG/Valkey HA 演练；使用唯一 Compose project，退出会清理专用数据卷。
 - `scripts/local/import-copy-worth-benchmark.sh`：IMPORT LOAD 写入微基准,判断 PG COPY 是否值得进入代码改造
 - `scripts/ops/inspect-all.sh`：本地巡检总入口
@@ -73,7 +73,7 @@
 
 脚本分三类，不要混用：
 
-- **Docker-only**：`scripts/docker/`、`scripts/sim/`、`scripts/sim-4day/` 和少量本地灾备演练脚本，默认依赖 Docker Compose 的容器名，例如 `batch-postgres-primary`、`batch-kafka`、`batch-minio`。这些脚本用于本地受管验证栈，不承诺直接连外部环境。
+- **Docker-only**：`scripts/docker/`、`scripts/sim/`、`scripts/sim-4day/` 和少量本地灾备演练脚本，默认依赖 Docker Compose 的容器名，例如 `batch-postgres-primary`、`batch-kafka`、`batch-oss`。这些脚本用于本地受管验证栈，不承诺直接连外部环境。
 - **Host/auto**：`scripts/ops/`、`scripts/data/`、`load-tests/scripts/` 中的通用巡检、初始化、压测脚本优先通过环境变量连接外部服务；能本机执行就不要求进容器。
 - **CI 专用**：`scripts/ci/` 内脚本由 GitHub Actions 组合调用，单独执行前先看文件头部说明。
 
@@ -81,7 +81,7 @@
 
 - PostgreSQL client：提供 `psql`、`pg_dump`、`pg_basebackup`。macOS 可用 `brew install libpq`，并把 `libpq/bin` 加入 `PATH`。
 - Kafka CLI：提供 `kafka-topics.sh`、`kafka-consumer-groups.sh`。设置 `KAFKA_BIN_DIR=/path/to/kafka/bin`，或直接设置 `KAFKA_TOPICS_BIN=/path/to/kafka-topics.sh`。
-- MinIO client：提供 `mc`，用于对象存储 seed 和检查。
+- AWS CLI（`aws`）：用于对象存储 seed、lifecycle 和巡检。
 - `curl`、`jq`、Python 3：巡检、HTTP 调用和轻量数据处理使用。脚本默认优先使用仓库 `.venv/bin/python`，不存在时回退到 `python3`；可通过 `PYTHON_BIN=/path/to/python3` 或 `PYTHON=/path/to/python3` 覆盖。
 
 Python 脚本依赖由 `scripts/requirements.txt` 统一管理。本地首次使用时运行 `make python-env`。仓库的 Make 目标、Git
@@ -129,7 +129,7 @@ Python 脚本依赖由 `scripts/requirements.txt` 统一管理。本地首次使
 
 - [local 目录](local/README.md)：本地构建、服务生命周期与验收入口与使用说明。
 
-- [minio 目录](minio/README.md)：对象存储策略下发入口与使用说明。
+- [oss 目录](oss/README.md)：对象存储策略下发入口与使用说明。
 
 - [ops 目录](ops/README.md)：运维巡检与受控处置入口与使用说明。
 

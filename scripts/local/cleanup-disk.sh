@@ -43,7 +43,7 @@ usage() {
   --all-build-cache             清理全部未使用的 BuildKit 缓存，忽略保留周期
   --include-test-containers     清理已退出且带 BFS 所有权标签的测试容器
   --include-local-reuse-containers 清理带 BFS 本地复用标签的测试容器（可包含运行中容器）
-  --include-compose-init-containers 清理本项目已退出的 Kafka/MinIO 初始化容器
+  --include-compose-init-containers 清理本项目已退出的 Kafka/OSS 初始化容器
   --include-biz-shards          清理带 BFS 所有权标签的 routing-sim 分片容器
   --batch <name>                选择批次：test-residue、build-cache、safe
   -h, --help                    显示帮助
@@ -261,7 +261,7 @@ cleanup_compose_init_containers() {
     service="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.service" }}' "$cid" 2>/dev/null || true)"
     [ "$project" = "${COMPOSE_PROJECT_NAME:-batch-platform}" ] || continue
     case "$service" in
-      kafka-init|minio-init|minio-volume-init)
+      kafka-init|oss-init|oss-volume-init|minio-init|minio-volume-init)
         init_container_ids+="${cid}"$'\n'
         ;;
     esac

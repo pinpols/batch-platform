@@ -7,7 +7,7 @@
 - `init-kafka-topics.sh`：创建平台默认 Kafka topics；校验 RF/min.insync 与 broker 数（`KAFKA_BROKER_API_VERSIONS_BIN` 可指定探测 CLI），集群预建与排空切换见 [Kafka 预建与切换](../../docs/runbook/kafka-cluster-cutover.md)。
 - `init-tenant-topics.sh`：按租户创建隔离 topic。
 - `init-tenant-kafka-acl.sh`：按租户初始化 Kafka ACL。
-- `init-minio.sh`：初始化 S3 兼容对象存储 bucket 和基础策略。
+- `init-oss.sh`：初始化 S3 兼容对象存储（OSS）bucket 和基础策略。
 - `load-system-test-data.sh`：加载系统测试数据。
 - `init-coverage-tenants.py`：本地 ta/tb/tc 覆盖租户预检及受控初始化；见下方保护边界。
 
@@ -37,7 +37,7 @@ python3 scripts/data/init-coverage-tenants.py --base-url http://127.0.0.1:18080 
 这些脚本不要求必须进 Docker 容器，但需要本机安装对应客户端并通过环境变量指定连接信息：
 
 - Kafka topic 初始化：安装 Kafka CLI，确保 `kafka-topics.sh` 在 `PATH`，或设置 `KAFKA_BIN_DIR=/path/to/kafka/bin` / `KAFKA_TOPICS_BIN=/path/to/kafka-topics.sh`；连接地址用 `KAFKA_BOOTSTRAP_SERVER`。初始化器始终确保平台核心 topic 存在，`KAFKA_TOPICS` 仅用于追加自定义 topic，不能用旧本地环境文件覆盖核心清单。
-- 对象存储初始化：安装 `mc`；连接地址和凭据用 `MINIO_ENDPOINT`、`MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD`、`MINIO_BUCKET`。托管云对象存储也可由平台侧预建 bucket 和 lifecycle，此脚本只是 S3 兼容初始化适配器。
+- 对象存储初始化：安装 `aws` CLI；连接地址和凭据用 `OSS_ENDPOINT`、`OSS_ROOT_USER`、`OSS_ROOT_PASSWORD`、`OSS_BUCKET`（兼容 `MINIO_*`）。托管云对象存储也可由平台侧预建 bucket 和 lifecycle，此脚本只是 S3 兼容初始化适配器。
 - 系统测试数据加载：数据库连接用 `PGHOST`、`PGPORT`、`PGUSER`、`PGPASSWORD`、`PLATFORM_DB`、`BUSINESS_DB`；默认按宿主机 `psql`、Python `psycopg`、Docker 客户端顺序选择，也可设置 `BATCH_PSQL_BIN` 或 `BATCH_PG_CLIENT_MODE`。Python fallback 依赖 `scripts/requirements-postgres.txt`。对象存储用 `BATCH_S3_*`，无可用客户端时明确失败。
 
 ## 脚本与配套 SQL 索引
@@ -48,7 +48,7 @@ python3 scripts/data/init-coverage-tenants.py --base-url http://127.0.0.1:18080 
 |---|---|
 | [init-coverage-tenants.py](init-coverage-tenants.py) | 本地覆盖租户预检、创建和配置包导入；当前接口不保证事务内仅新增。 |
 | [init-kafka-topics.sh](init-kafka-topics.sh) | 初始化 Kafka topics。 |
-| [init-minio.sh](init-minio.sh) | 初始化 S3 兼容对象存储 bucket。 |
+| [init-oss.sh](init-oss.sh) | 初始化 S3 兼容对象存储（OSS）bucket 与基础生命周期策略。 |
 | [init-tenant-kafka-acl.sh](init-tenant-kafka-acl.sh) | ADR-035 Phase 3:per-tenant Kafka SASL/SCRAM 用户 + ACL。 |
 | [init-tenant-topics.sh](init-tenant-topics.sh) | 为 per-tenant worker pool 创建独立派发 topic。 |
 | [load-system-test-data.sh](load-system-test-data.sh) | 装载系统测试数据。 |

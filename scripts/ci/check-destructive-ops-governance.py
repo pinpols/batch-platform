@@ -38,10 +38,12 @@ PATTERNS = {
     ),
     "s3-delete": re.compile(
         r"\b(?:mc|minio_mc)\s+(?:rm|rb)\b"
-        r"|\baws\s+s3\s+rm\b"
-        r"|\baws\s+s3\s+sync\b.*\s--delete\b"
-        r"|\baws\s+s3api\s+delete-(?:bucket|object|objects)\b"
+        r"|\b(?:aws|oss_cli|oss-cli\.sh|oss_cli_helper)\b.*\bs3\s+rm\b"
+        r"|[\"']s3[\"']\s*,\s*[\"']rm[\"']"
+        r"|\b(?:aws|oss_cli|oss-cli\.sh|oss_cli_helper)\b.*\bs3\s+sync\b.*\s--delete\b"
+        r"|\b(?:aws|oss_cli|oss-cli\.sh|oss_cli_helper)\b.*\bs3api\s+delete-(?:bucket|object|objects)\b"
         r"|\bs3api\s+delete-(?:bucket|object|objects)\b"
+        r"|[\"']s3api[\"']\s*,\s*[\"']delete-(?:bucket|object|objects)[\"']"
         r"|\brclone\s+(?:delete|purge)\b"
         r"|\bs5cmd\s+rm\b"
         r"|\bmc\s+mirror\b.*\s--remove\b",

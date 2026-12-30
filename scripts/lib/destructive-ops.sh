@@ -57,7 +57,7 @@ batch_require_local_host() {
   local normalized_host
   normalized_host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
   case "$normalized_host" in
-    localhost|127.0.0.1|::1|\[::1\]|"$BATCH_DEFAULT_REDIS_HOST"|"$BATCH_DEFAULT_MINIO_SERVICE_HOST"|"$BATCH_DEFAULT_KAFKA_SERVICE_HOST"|"$BATCH_DEFAULT_POSTGRES_SERVICE_HOST"|"$BATCH_DEFAULT_POSTGRES_CONTAINER"|"$BATCH_DEFAULT_KAFKA_CONTAINER"|"$BATCH_DEFAULT_MINIO_CONTAINER") ;;
+    localhost|127.0.0.1|::1|\[::1\]|"$BATCH_DEFAULT_REDIS_HOST"|"$BATCH_DEFAULT_OSS_SERVICE_HOST"|"$BATCH_DEFAULT_KAFKA_SERVICE_HOST"|"$BATCH_DEFAULT_POSTGRES_SERVICE_HOST"|"$BATCH_DEFAULT_POSTGRES_CONTAINER"|"$BATCH_DEFAULT_KAFKA_CONTAINER"|"$BATCH_DEFAULT_OSS_CONTAINER") ;;
     *)
       echo "破坏性操作拒绝执行:目标不是本机/本地 Compose 服务，host=${host:-empty}。" >&2
       return 2

@@ -32,7 +32,7 @@ BATCH_UP_APPS_WITH_DEPS="${BATCH_UP_APPS_WITH_DEPS:-0}"
 
 # env-common 的默认值服务于宿主机脚本，因此 S3 默认指向 localhost:19000。
 # 容器启动入口只保留调用方或 env 文件显式提供的 endpoint；未显式配置时 unset，
-# 让 compose 使用 minio:9000。这样外部 S3 配置仍可覆盖，默认本地拓扑也不会串线。
+# 让 compose 使用 oss:9000。这样外部 S3 配置仍可覆盖，默认本地拓扑也不会串线。
 _batch_s3_endpoint_explicit=0
 if [[ -n "${BATCH_S3_ENDPOINT+x}" ]]; then
   _batch_s3_endpoint_explicit=1
@@ -99,12 +99,12 @@ fi
 
 if [[ "$#" -gt 0 && "$BATCH_UP_APPS_WITH_DEPS" != "1" ]]; then
   for service in "$@"; do
-    if [[ "$service" == "minio" || "$service" == "minio-init" ]]; then
+    if [[ "$service" == "oss" || "$service" == "oss-init" ]]; then
       docker compose \
         --project-name "$COMPOSE_PROJECT_NAME" \
         --env-file "$COMPOSE_ENV_FILE" \
         "${compose_files[@]}" \
-        run --rm --no-deps minio-volume-init
+        run --rm --no-deps oss-volume-init
       break
     fi
   done

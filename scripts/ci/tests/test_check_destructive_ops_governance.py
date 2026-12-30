@@ -47,6 +47,9 @@ class DestructiveOpsGovernanceTest(unittest.TestCase):
             "kafka-delete-records.sh --bootstrap-server localhost:9092\n"
             "aws s3api delete-objects --bucket test --delete file://objects.json\n"
             "aws s3 sync ./backup s3://test/backup --delete\n"
+            "oss_cli s3 rm s3://test-bucket/prefix --recursive\n"
+            "bash scripts/lib/oss-cli.sh s3 rm s3://test-bucket/item\n"
+            "bash \"$OSS_CLI_HELPER\" s3 rm s3://test-bucket/item\n"
             "minio_mc rm --recursive --force local/test-bucket/prefix\n"
             "mc mirror --remove local/source local/target\n"
             "redis-cli -h localhost DEL batch:test:key\n"
@@ -69,6 +72,20 @@ class DestructiveOpsGovernanceTest(unittest.TestCase):
             "redis-delete",
         ):
             self.assertIn(category, result.stderr)
+
+    def test_detects_python_list_arg_and_helper_var_s3_deletes(self):
+        script = self.root / "scripts/local/oss_cleanup.py"
+        script.write_text(
+            "subprocess.run(['bash', str(oss_cli), 's3', 'rm', 's3://bucket/key'])\n"
+            "subprocess.run(['bash', OSS_CLI_HELPER, 's3api', 'delete-object', '--bucket', 'b', '--key', 'k'])\n",
+            encoding="utf-8",
+        )
+        self.write_baseline({})
+
+        result = self.run_checker()
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("scripts/local/oss_cleanup.py|s3-delete: 0 -> 2", result.stderr)
 
     def test_rm_scanner_does_not_confuse_docker_run_rm_flag(self):
         script = self.root / "scripts/local/containers.sh"

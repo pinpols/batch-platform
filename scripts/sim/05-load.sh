@@ -31,7 +31,7 @@ export ROWS="${ROUNDS:-5}"               # 每个 import 生成多少数据行
 export ONLY="${ONLY:-}"
 export CLEAN_SIM_OUTPUTS="${CLEAN_SIM_OUTPUTS:-false}"
 export SIM_QUIESCE_SCHEDULES="${SIM_QUIESCE_SCHEDULES:-true}"
-export MINIO_BUCKET="${MINIO_BUCKET:-$BATCH_S3_BUCKET}"
+export OSS_BUCKET="${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_S3_BUCKET}}"
 
 batch_require_python
 
@@ -55,7 +55,7 @@ if not re.fullmatch(r"[A-Za-z0-9._-]{1,48}", BATCH):
 ROWS   = int(os.environ.get("ROWS", "5"))
 ONLY   = os.environ.get("ONLY", "").strip()
 CLEAN  = os.environ.get("CLEAN_SIM_OUTPUTS", "true").lower() == "true"
-BUCKET = os.environ.get("MINIO_BUCKET", "batch-dev")
+BUCKET = os.environ.get("OSS_BUCKET") or os.environ.get("MINIO_BUCKET", "batch-dev")
 SQL_DIR = os.path.join(os.environ["SIM_ROOT"], "scripts", "sim", "sql")
 
 # ── IMPORT 规格:job -> (template, [列], 行生成器) ────────────────────────────
@@ -97,9 +97,9 @@ EXPORT_BIZ_TYPES = {
 def run_cmd(args, input_text=None):
     return subprocess.run(args, input=input_text, capture_output=True, text=True)
 
-def minio_cmd(*args):
+def oss_cmd(*args):
     return run_cmd([
-        "bash", os.path.join(os.getcwd(), "scripts", "lib", "minio-mc.sh"), *args,
+        "bash", os.path.join(os.getcwd(), "scripts", "lib", "oss-cli.sh"), *args,
     ])
 
 def run_sql_file(sql_file, variables=None, tuples=False):
@@ -132,10 +132,10 @@ def cleanup_outputs():
         "batch_no": BATCH,
     })
     for biz in biz_types:
-        result = minio_cmd("rm", "--recursive", "--force",
-            f"local/{BUCKET}/outbound/{biz}/{BIZ}/{BATCH}")
+        result = oss_cmd("s3", "rm",
+            f"s3://{BUCKET}/outbound/{biz}/{BIZ}/{BATCH}", "--recursive")
         if result.returncode != 0:
-            raise RuntimeError(f"MinIO cleanup failed for {biz}: {result.stderr.strip()[:160]}")
+            raise RuntimeError(f"OSS cleanup failed for {biz}: {result.stderr.strip()[:160]}")
 
 def launch(tenant, job, params, workflow=False):
     params = dict(params)

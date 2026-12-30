@@ -10,12 +10,12 @@
 - `inspect-workers.sh`：worker 心跳、排空和任务占用巡检。
 - `inspect-observability.sh`：观测栈连通性巡检。
 - `render-alertmanager-config.sh`：Alertmanager 容器启动时校验挂载的共享 Bearer Token 文件并加载模板，令牌不复制到配置正文。
-- `inspect-dependencies.sh`：PostgreSQL / Kafka / Valkey / MinIO 基础依赖只读巡检，支持宿主机 CLI 和 Docker fallback。
+- `inspect-dependencies.sh`：PostgreSQL / Kafka / Valkey / OSS 基础依赖只读巡检，支持宿主机 CLI 和 Docker fallback。
 - `inspect-production-capacity.sh`：生产容量治理只读巡检，覆盖 PostgreSQL 热表/保留、Kafka topic retention 和对象存储 bucket/lifecycle。
 - `plan-production-retention.sh`：生产保留治理只读计划，输出 PostgreSQL 归档策略缺口、Kafka topic 保留策略、对象存储 lifecycle 和 Redis TTL 候选项；不执行清理。
-- `apply-infra-governance.sh`：按内置 `config/ops-governance/{local,test,benchmark,prod}.env` 或外部 `--profile-file` 预览治理配置；Kafka topic 与 MinIO lifecycle 可显式 apply，PostgreSQL / Valkey 配置需要通过对应部署系统重启或滚动发布生效。
+- `apply-infra-governance.sh`：按内置 `config/ops-governance/{local,test,benchmark,prod}.env` 或外部 `--profile-file` 预览治理配置；Kafka topic 与 OSS lifecycle 可显式 apply，PostgreSQL / Valkey 配置需要通过对应部署系统重启或滚动发布生效。
 - `inspect-runtime-governance.sh`：只读检查内置 profile 或外部 `--profile-file` 是否覆盖 LOCAL / NAS / SFTP / OSS / API / API_PUSH / EMAIL 通道、Worker Report Outbox、Quota / ShedLock、读副本、业务分片、Quartz、观测和外部端点治理边界。
-- `run-toolbox.sh`：进入独立运维工具箱，提供 `psql`、Kafka CLI、`mc`、`redis-cli` 和 Python 治理运行时；应用镜像不内置这些工具，容器以非 root 用户运行，生产执行必须使用目标组件的最小权限账号。
+- `run-toolbox.sh`：进入独立运维工具箱，提供 `psql`、Kafka CLI、`awscli`、`redis-cli` 和 Python 治理运行时；应用镜像不内置这些工具，容器以非 root 用户运行，生产执行必须使用目标组件的最小权限账号。
 - `trigger-compensation.sh`：触发补偿任务。
 - `manage-trigger.sh`：通过 Trigger 管理 API 执行注册、暂停、恢复、排空和状态查询。
 
@@ -68,7 +68,7 @@ fallback 结果代替。
 | 文件 | 用途 / 调用归属 |
 |---|---|
 | [am-migration-smoke.sh](am-migration-smoke.sh) | Alertmanager 迁移全链 smoke(迁移方案 §7.1)。分两层:。 |
-| [apply-infra-governance.sh](apply-infra-governance.sh) | 基础设施治理 profile 应用入口。默认只预览；可选择下发 Kafka topic 与 MinIO lifecycle。 |
+| [apply-infra-governance.sh](apply-infra-governance.sh) | 基础设施治理 profile 应用入口。默认只预览；可选择下发 Kafka topic 与 OSS lifecycle。 |
 | [env.sh](env.sh) | ops 脚本公共变量。默认只读本地 env,生产/远端请显式传 PG* / URL / TOKEN。 |
 | [gen-alertmanager-config-test.sh](gen-alertmanager-config-test.sh) | 契约防漂移 snapshot 测试(迁移方案 §7.2):给定固定 alert_routing_config 行 → 固定 alertmanager.yml 输出。 |
 | [gen-alertmanager-config.py](gen-alertmanager-config.py) | Render alertmanager.yml route tree from batch.alert_routing_config (迁移方案 §6.4).。 |
@@ -79,7 +79,7 @@ fallback 结果代替。
 | [inspect-all.sh](inspect-all.sh) | 全量巡检主入口。 |
 | [inspect-db.sh](inspect-db.sh) | PostgreSQL 数据库巡检。 |
 | [inspect-dead-letters.sh](inspect-dead-letters.sh) | 只读巡检待处理死信及其关联运行。 |
-| [inspect-dependencies.sh](inspect-dependencies.sh) | 基础依赖只读巡检：PostgreSQL、Kafka、Valkey、MinIO。 |
+| [inspect-dependencies.sh](inspect-dependencies.sh) | 基础依赖只读巡检：PostgreSQL、Kafka、Valkey、OSS（对象存储）。 |
 | [inspect-observability.sh](inspect-observability.sh) | 服务巡检：健康检查、指标、Kafka lag 和基础设施 exporter 指标。 |
 | [inspect-production-capacity.sh](inspect-production-capacity.sh) | 生产容量治理只读巡检：PostgreSQL 热表/保留、Kafka topic 保留、对象存储桶容量。 |
 | [inspect-runtime-governance.sh](inspect-runtime-governance.sh) | 运行时治理 profile 只读检查。仅校验配置边界，不连接外部系统、不清理数据。 |

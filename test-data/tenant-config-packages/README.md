@@ -28,11 +28,11 @@ docker compose --profile apps --profile test up -d   # 连同 Java 服务一起
 | 租户 | channel_code | 类型 | target_endpoint | 账号/路径 |
 |---|---|---|---|---|
 | ta | `ta_sftp_inbound` | SFTP | `sftp:22` | user=`ta` / pass=`ta_pass_123` / `/inbound` |
-| ta | `ta_oss_export` | OSS | `http://minio:9000` | bucket=`batch-dev` / prefix=`ta/outbound/report/` |
+| ta | `ta_oss_export` | OSS | `http://oss:9000` | bucket=`batch-dev` / prefix=`ta/outbound/report/` |
 | tb | `tb_sftp_inbound` | SFTP | `sftp:22` | user=`tb` / pass=`tb_pass_123` / `/inbound` |
 | tb | `tb_api_push` | API_PUSH | `http://mockserver:1080/tb/callback` | JSON 使用规范 `target_endpoint` |
 | tb | `tb_api_ingest` | API | `http://mockserver:1080/tb/ingest` | JSON 使用规范 `target_endpoint` |
-| tb | `tb_oss_statement` | OSS | `http://minio:9000` | bucket=`batch-dev` / prefix=`tb/outbound/statement/` |
+| tb | `tb_oss_statement` | OSS | `http://oss:9000` | bucket=`batch-dev` / prefix=`tb/outbound/statement/` |
 | tc | `tc_api_risk_push` | API_PUSH | `http://mockserver:1080/tc/ingest` | JSON 使用规范 `target_endpoint` |
 | tc | `tc_sftp_score` | SFTP | `sftp:22` | user=`tc` / pass=`tc_pass_123` / `/inbound` |
 

@@ -16,9 +16,9 @@ bash scripts/ops/inspect-dependencies.sh kafka valkey
 BATCH_INFRA_PG_HOST=pg-primary.prod \
 BATCH_INFRA_KAFKA_BOOTSTRAP=broker-1.prod:9092,broker-2.prod:9092 \
 BATCH_INFRA_VALKEY_HOST=valkey.prod BATCH_INFRA_VALKEY_PORT=6379 \
-BATCH_INFRA_MINIO_ENDPOINT=https://minio.prod.example.com \
-BATCH_INFRA_MINIO_ACCESS_KEY="$MINIO_ACCESS_KEY" \
-BATCH_INFRA_MINIO_SECRET_KEY="$MINIO_SECRET_KEY" \
+BATCH_INFRA_OSS_ENDPOINT=https://oss.prod.example.com \
+BATCH_INFRA_OSS_ACCESS_KEY="$OSS_ACCESS_KEY" \
+BATCH_INFRA_OSS_SECRET_KEY="$OSS_SECRET_KEY" \
 bash scripts/ops/inspect-dependencies.sh all
 ```
 
@@ -30,7 +30,7 @@ bash scripts/ops/inspect-dependencies.sh all
 | PostgreSQL | `pg_isready` / `psql` | `batch-postgres-primary` | 连接不可用或状态查询权限不足 |
 | Kafka | `kafka-topics.sh` / `kafka-consumer-groups.sh` | `batch-kafka` | Broker 不可达、CLI 缺失或 group 不存在 |
 | Valkey | `valkey-cli` / `redis-cli` | `batch-valkey` | PING 失败 |
-| S3 兼容对象存储 | readiness endpoint / `mc` | 健康端点仍走显式 endpoint | 服务不可用或 bucket/凭据错误 |
+| S3 兼容对象存储 | readiness endpoint（`/health`） / `awscli` | 健康端点仍走显式 endpoint | 服务不可用或 bucket/凭据错误 |
 
 没有 CLI 的状态默认是 `WARN`，不会把“无法读取扩展指标”伪装成服务正常。生产门禁可设置
 `BATCH_INFRA_STRICT=true`，将可选检查缺失升级为失败。脚本不会输出密码，也不会自动修改数据。

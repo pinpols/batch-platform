@@ -37,7 +37,7 @@ TERMINAL = {'SUCCESS', 'FAILED', 'CANCELLED', 'TERMINATED'}
 PACKAGE_DIR = ROOT / 'test-data/tenant-config-packages/coverage-examples'
 CLEANUP_SQL = ROOT / 'scripts/local/sql/cleanup-coverage-runtime.sql'
 CLOSED_DAY_SQL = ROOT / 'scripts/local/sql/prepare-coverage-closed-day.sql'
-MINIO_MC = ROOT / 'scripts/lib/minio-mc.sh'
+OSS_CLI = ROOT / 'scripts/lib/oss-cli.sh'
 IMPORT_CONTENT = (
     'customerNo,customerName,customerType,certificateNo,mobileNo,email,status\n'
     'COV-001,Coverage Customer,PERSONAL,CERT-001,13900000000,cov@example.test,ACTIVE\n'
@@ -319,30 +319,36 @@ def cleanup_sftp():
     return [line for line in result.stdout.splitlines() if line]
 
 
-def is_coverage_minio_object(path):
+def is_coverage_oss_object(path):
     lowered = path.lower()
     return 'coverage' in lowered or re.search(r'/outbound/(?:ta|tb|tc)_cov_', lowered) is not None
 
 
-def minio_objects():
-    bucket = os.environ['MINIO_BUCKET']
-    result = subprocess.run(['bash', str(MINIO_MC), 'find', f'local/{bucket}', '--print', '{}'],
-                            cwd=ROOT, check=True, capture_output=True, text=True)
-    prefix = f'local/{bucket}/'
-    objects = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+def oss_objects():
+    bucket = os.environ.get('OSS_BUCKET') or os.environ.get('MINIO_BUCKET') or os.environ['BATCH_S3_BUCKET']
+    result = subprocess.run(
+        ['bash', str(OSS_CLI), 's3api', 'list-objects-v2', '--bucket', bucket, '--output', 'json'],
+        cwd=ROOT, check=True, capture_output=True, text=True)
+    payload = json.loads(result.stdout or '{}')
+    prefix = f's3://{bucket}/'
+    objects = []
+    for entry in payload.get('Contents') or []:
+        key = entry.get('Key')
+        if isinstance(key, str) and key:
+            objects.append(f'{prefix}{key}')
     if any(not item.startswith(prefix) for item in objects):
-        raise INIT.Stop('MinIO 返回了目标 bucket 之外的对象，停止清理')
+        raise INIT.Stop('OSS 返回了目标 bucket 之外的对象，停止清理')
     return objects
 
 
-def cleanup_minio():
-    matched = [item for item in minio_objects() if is_coverage_minio_object(item)]
+def cleanup_oss():
+    matched = [item for item in oss_objects() if is_coverage_oss_object(item)]
     for item in matched:
-        subprocess.run(['bash', str(MINIO_MC), 'rm', '--force', '--quiet', item],
+        subprocess.run(['bash', str(OSS_CLI), 's3', 'rm', item],
                        cwd=ROOT, check=True, capture_output=True, text=True)
-    remaining = [item for item in minio_objects() if is_coverage_minio_object(item)]
+    remaining = [item for item in oss_objects() if is_coverage_oss_object(item)]
     if remaining:
-        raise INIT.Stop(f'MinIO 覆盖对象清理后仍有残留：{remaining}')
+        raise INIT.Stop(f'OSS 覆盖对象清理后仍有残留：{remaining}')
     return matched
 
 
@@ -355,17 +361,17 @@ def cleanup(args, phase):
     cleanup_rerun_endpoint()
     cleanup_database()
     sftp_files = cleanup_sftp()
-    minio_objects_removed = cleanup_minio()
+    oss_objects_removed = cleanup_oss()
     evidence = {
         'phase': phase,
         'scope': 'ta/tb/tc *_COV_* runtime only',
         'sftpFilesRemoved': sftp_files,
-        'minioObjectsRemoved': minio_objects_removed,
+        'ossObjectsRemoved': oss_objects_removed,
         'definitionsAndTenantsPreserved': True,
     }
     (run_dir / f'cleanup-{phase}.json').write_text(
         json.dumps(evidence, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    log(f'{phase} 清理完成：SFTP {len(sftp_files)} 个文件，MinIO {len(minio_objects_removed)} 个对象')
+    log(f'{phase} 清理完成：SFTP {len(sftp_files)} 个文件，OSS {len(oss_objects_removed)} 个对象')
 
 
 def latest_run(api, tenant, workflow_id):

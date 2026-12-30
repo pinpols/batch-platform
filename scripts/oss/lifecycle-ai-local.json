@@ -3,6 +3,7 @@
     {
       "ID": "expire-ai-attachments-after-7d",
       "Status": "Enabled",
+      "Filter": {},
       "Expiration": { "Days": 7 }
     }
   ]

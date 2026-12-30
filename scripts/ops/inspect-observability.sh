@@ -5,7 +5,7 @@
 # inspect-observability.sh - 服务巡检：健康检查、指标、Kafka lag 和基础设施 exporter 指标
 # 说明：
 # 1) 检查各服务的 /actuator/health。
-# 2) 检查关键 Prometheus 指标、Redis/Postgres/Kafka/MinIO exporter 指标和 Kafka consumer lag。
+# 2) 检查关键 Prometheus 指标、Redis/Postgres/Kafka exporter 指标和 Kafka consumer lag。
 # =========================================================
 # 使用方法：
 #   source scripts/lib/env-common.sh
@@ -25,7 +25,7 @@ KAFKA_BOOTSTRAP_SERVERS="${BATCH_OBSERVABILITY_KAFKA_BOOTSTRAP_SERVERS:-${BATCH_
 KAFKA_GROUPS="${BATCH_OBSERVABILITY_KAFKA_GROUPS:-batch-worker-import,batch-worker-export,batch-worker-process,batch-worker-dispatch,batch-worker-atomic}"
 KAFKA_BIN_DIR="${BATCH_OBSERVABILITY_KAFKA_BIN_DIR:-}"
 KAFKA_LAG_THRESHOLD="${BATCH_OBSERVABILITY_KAFKA_LAG_THRESHOLD:-1000}"
-DEFAULT_EXTRA_ENDPOINTS="http://localhost:${REDIS_EXPORTER_PORT:-19121}/metrics|redis_connected_clients,redis_memory_used_bytes;http://localhost:${POSTGRES_EXPORTER_PORT:-19187}/metrics|pg_up,pg_stat_database_numbackends;http://localhost:${KAFKA_EXPORTER_PORT:-19308}/metrics|kafka_brokers;http://localhost:${MINIO_API_PORT}/minio/v2/metrics/cluster|minio_cluster_nodes_offline_total"
+DEFAULT_EXTRA_ENDPOINTS="http://localhost:${REDIS_EXPORTER_PORT:-19121}/metrics|redis_connected_clients,redis_memory_used_bytes;http://localhost:${POSTGRES_EXPORTER_PORT:-19187}/metrics|pg_up,pg_stat_database_numbackends;http://localhost:${KAFKA_EXPORTER_PORT:-19308}/metrics|kafka_brokers"
 if [[ "${PROMETHEUS_ENABLE_HOST_METRICS:-false}" == "true" ]]; then
   DEFAULT_EXTRA_ENDPOINTS+=";http://localhost:${NODE_EXPORTER_PORT:-19100}/metrics|node_load1,node_memory_MemAvailable_bytes,node_filesystem_size_bytes,node_network_receive_bytes_total"
 fi
@@ -34,7 +34,7 @@ if [[ "${PROMETHEUS_ENABLE_CONTAINER_METRICS:-false}" == "true" ]]; then
 fi
 EXTRA_ENDPOINTS="${BATCH_OBSERVABILITY_EXTRA_ENDPOINTS:-$DEFAULT_EXTRA_ENDPOINTS}"
 PROMETHEUS_BASE_URL="${BATCH_OBSERVABILITY_PROMETHEUS_BASE_URL:-http://localhost:${PROMETHEUS_PORT:-19090}}"
-PROMETHEUS_TARGET_JOBS="${BATCH_OBSERVABILITY_PROMETHEUS_TARGET_JOBS:-batch-console-api,batch-trigger,batch-orchestrator,batch-worker-import,batch-worker-export,batch-worker-process,batch-worker-dispatch,batch-worker-atomic,redis-exporter,postgres-exporter,kafka-exporter,minio,otel-collector}"
+PROMETHEUS_TARGET_JOBS="${BATCH_OBSERVABILITY_PROMETHEUS_TARGET_JOBS:-batch-console-api,batch-trigger,batch-orchestrator,batch-worker-import,batch-worker-export,batch-worker-process,batch-worker-dispatch,batch-worker-atomic,redis-exporter,postgres-exporter,kafka-exporter,otel-collector}"
 if [[ "${PROMETHEUS_ENABLE_HOST_METRICS:-false}" == "true" ]]; then
   PROMETHEUS_TARGET_JOBS+=",node-exporter"
 fi

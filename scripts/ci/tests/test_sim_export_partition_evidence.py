@@ -55,7 +55,7 @@ class SimExportScenarioWiringTest(unittest.TestCase):
         if duplicate:
             values[-1] = values[0]
         contents = {
-            f"local/bucket/{name}": document(*values[index::partitions])
+            f"s3://bucket/{name}": document(*values[index::partitions])
             for index, name in enumerate(names)
         }
         sql_results = {
@@ -98,12 +98,16 @@ class SimExportScenarioWiringTest(unittest.TestCase):
             "POSTGRES_USER": "fixture",
             "PLATFORM_DB": "fixture",
             "SIM_SQL_DIR": str(sql_dir),
-            "MINIO_MC_ALIAS": "local",
         }
+        def fake_read(args, **_):
+            self.assertEqual(["bash", "scripts/lib/oss-cli.sh", "s3", "cp"], args[:4])
+            self.assertEqual("-", args[-1])
+            return contents[args[4]]
+
         with (
             mock.patch.dict(os.environ, env),
             mock.patch("subprocess.run", side_effect=run_psql),
-            mock.patch("subprocess.check_output", side_effect=lambda args, **_: contents[args[-1]]),
+            mock.patch("subprocess.check_output", side_effect=fake_read),
             mock.patch("urllib.request.urlopen", return_value=Response()),
             mock.patch("scripts.sim.launch_contract.workflow_id_for_fixture", return_value=1),
             contextlib.redirect_stdout(io.StringIO()),

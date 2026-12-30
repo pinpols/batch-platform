@@ -395,7 +395,7 @@ docker() {
             'BATCH_ENV_COMMON_HELPERS_ONLY': '1', 'BATCH_ENV': 'local',
             'BATCH_SCRIPT_RUNTIME': 'host', 'COMPOSE_PROJECT_NAME': 'isolated-sim',
             'PG_CONTAINER': 'isolated-postgres', 'KAFKA_CONTAINER': 'isolated-kafka',
-            'MINIO_CONTAINER': 'isolated-minio', 'REDIS_CONTAINER': 'isolated-valkey',
+            'OSS_CONTAINER': 'isolated-oss', 'REDIS_CONTAINER': 'isolated-valkey',
             'SFTP_CONTAINER': 'isolated-sftp', 'KAFKA_HOST_PORT': '19092',
             'KAFKA_HOST_BOOTSTRAP': 'localhost:19092',
             'KAFKA_CONTAINER_BOOTSTRAP': 'kafka:29092',

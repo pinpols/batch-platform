@@ -108,7 +108,7 @@ def main() -> int:
                 errors.append(f"{service_name}: Docker logs must define max-size and max-file")
 
     volume_services = (
-        (base_compose, "minio-volume-init", "10001:10001"),
+        (base_compose, "oss-volume-init", "10001:10001"),
         (obs_compose, "tempo-init", "10001:10001"),
         (obs_compose, "otel-collector-init", "10001:10001"),
     )
@@ -122,7 +122,7 @@ def main() -> int:
             errors.append(f"{name}: volume preparation must not require root privileges")
 
     runtime_volumes = (
-        (base_compose, "minio", "10001:10001", "oss-data", "/data"),
+        (base_compose, "oss", "10001:10001", "oss-data", "/data"),
         (obs_compose, "tempo", "10001:10001", "tempo-data", "/var/tempo"),
         (
             obs_compose,
@@ -145,8 +145,8 @@ def main() -> int:
             for volume in volumes
         ):
             errors.append(f"{name}: {source} must mount at {target} with nocopy")
-    if nested(base_compose, "services", "minio-init", "user") != "1001:1001":
-        errors.append("minio-init: bucket initialization must run as 1001:1001")
+    if nested(base_compose, "services", "oss-init", "user") != "10001:10001":
+        errors.append("oss-init: bucket initialization must run as 10001:10001")
 
     app_text = (ROOT / "deploy/docker/compose/app.yml").read_text(encoding="utf-8")
     if "LOGGING_FILE_NAME" in app_text or "./logs/current/docker:/app/logs" in app_text:

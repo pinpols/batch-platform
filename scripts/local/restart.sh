@@ -260,7 +260,7 @@ is_containerized_module() {
   running="$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || true)"
   [[ "$running" == "true" ]] && return 0
   # 容器已停止但模块仍以本工作树裸 JVM 运行：残留容器不能覆盖真实运行态。
-  # 容器网络内的 minio:9000 与裸 JVM 登记的 localhost:19000 不同，切过去会被
+  # 容器网络内的 oss:9000 与裸 JVM 登记的 localhost:19000 不同，切过去会被
   # stateful backend guard 拒绝，模块反复重启。
   is_host_runtime_module "$name" && return 1
   # 故障注入会先 kill Compose 容器再调用本脚本恢复；此时容器是 stopped，
@@ -303,13 +303,13 @@ compose_restart_module() {
     compose_args+=(--env-file "$COMPOSE_ENV_FILE")
   fi
   compose_args+=(-f "$ROOT/docker-compose.yml" -f "$compose_app" --profile apps --profile replica up -d --no-deps --force-recreate "$service")
-  local compose_s3_endpoint="${BATCH_S3_ENDPOINT:-http://minio:9000}"
+  local compose_s3_endpoint="${BATCH_S3_ENDPOINT:-http://oss:9000}"
   # .env.local 通常为裸 JVM 保留 localhost:19000；这个地址在容器网络内
   # 一定指向当前容器自身，不能视为容器 S3 配置。
   if [[ "$_BATCH_S3_ENDPOINT_EXPLICIT" != 1 \
         || "$compose_s3_endpoint" == *://localhost:* \
         || "$compose_s3_endpoint" == *://127.0.0.1:* ]]; then
-    compose_s3_endpoint=http://minio:9000
+    compose_s3_endpoint=http://oss:9000
   fi
   BATCH_S3_ENDPOINT="$compose_s3_endpoint" BATCH_APP_JAVA_OPTS="$app_java_opts" "${compose_args[@]}"
 }

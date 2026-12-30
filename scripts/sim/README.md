@@ -113,7 +113,7 @@ Stage 24 支持 `SIM_TRIGGER_REBUILD_WITH_PENDING=1`：初次 fixture 重启保�
 ```bash
 # 前置:主 compose 已 up,BE 全跑(make dev-start)+ make dev-health 全过
 
-bash scripts/sim/01-init-biz.sh           # 一次性:biz.* 表 + MinIO bucket
+bash scripts/sim/01-init-biz.sh           # 一次性:biz.* 表 + OSS bucket
 bash scripts/sim/02-start-sim.sh          # 起 sftp + mockserver
 bash scripts/sim/03-import-tenants.sh     # 幂等:相同工作簿指纹只 Apply 一次
 export BATCH_NO="sim-manual-$(date +%Y%m%d%H%M%S)"
@@ -123,9 +123,9 @@ sleep 120                                 # 等 worker 跑完一轮
 bash scripts/sim/06-verify.sh             # 对账产物
 ```
 
-MinIO 操作统一通过 `bash scripts/lib/minio-mc.sh ...` 使用独立运行的固定版本
-CLI 容器；默认 `bitnamilegacy/minio:2025.7.23-debian-12-r1` 已验证内置 `mc`，
-不要在 `batch-minio` server 容器内直接执行 `mc`。
+OSS 对象存储操作统一通过 `bash scripts/lib/oss-cli.sh ...` 使用独立运行的固定版本
+AWS CLI v2 容器（默认 `amazon/aws-cli:2.44.10`，Apache-2.0，零 `bitnamilegacy/minio` 依赖）；
+不要在 `batch-oss` server 容器内直接执行 CLI。
 
 ## 日常重跑(已 init 过)
 
@@ -174,7 +174,7 @@ LAN_HOST=192.168.1.13 source scripts/sim/env-lan.sh
 ```
 
 env-lan.sh 会 export `CONSOLE_BASE` / `TRIGGER_BASE` / `MOCK_BASE` / `PG_PRIMARY_HOST:PORT` /
-`REDIS_HOST:PORT` / `KAFKA_BOOTSTRAP` / `MINIO_URL` / `SFTP_HOST:PORT` 一整套。
+`REDIS_HOST:PORT` / `KAFKA_BOOTSTRAP` / `OSS_URL` / `SFTP_HOST:PORT` 一整套。
 03-06 脚本都识别这些(默认 localhost)。
 
 独立手工跑 05/06 时要显式共享同一个 `BATCH_NO`，让校验只看本轮行、对象和请求：
@@ -187,7 +187,7 @@ bash scripts/sim/06-verify.sh
 ```
 
 **注意端口跟 `.env.local` 对齐**:console 18080 / trigger 18081 / orchestrator 18082 /
-PG 15432 / Redis 16379 / Kafka 19092 / MinIO 19000 / SFTP 12222 / MockServer 11080。
+PG 15432 / Redis 16379 / Kafka 19092 / OSS 19000 / SFTP 12222 / MockServer 11080。
 如果你这边端口被改过(如 docker-compose.deploy.yml override 到 18090),传 `CONSOLE_PORT=18090` 给 env-lan.sh 即可。
 
 ## 调试入口
@@ -201,7 +201,7 @@ docker exec batch-sim-sftp ls -la /home/ta/inbound/ /home/tb/inbound/ /home/tc/i
 # MockServer 收到的所有请求
 curl -X PUT http://localhost:11080/mockserver/retrieve?type=REQUESTS
 
-# MinIO Web 控制台
+# OSS Web 控制台
 open http://localhost:19001    # 账号:minioadmin / minioadmin123
 
 # 业务库
@@ -243,7 +243,7 @@ docker exec -it batch-postgres-primary psql -U batch_user -d batch_platform -c \
 | [09-export-stage3.sh](09-export-stage3.sh) | export-stage3.sh:Export 业务分支系统级验证。 |
 | [10-process-stage4.sh](10-process-stage4.sh) | process-stage4.sh:Process 业务分支系统级验证。 |
 | [11-import-stage2b.sh](11-import-stage2b.sh) | import-stage2b.sh:Import LOAD/幂等/分片保护业务分支验证。 |
-| [12-export-stage3b.sh](12-export-stage3b.sh) | Export 四分片正常路径及 MinIO 产物业务键无重无漏验证。 |
+| [12-export-stage3b.sh](12-export-stage3b.sh) | Export 四分片正常路径及 OSS 产物业务键无重无漏验证。 |
 | [export_partition_evidence.py](export_partition_evidence.py) | 对 Stage 3b/3c 的 JSON 产物核对租户和跨分片业务键，拒绝重复或遗漏。 |
 | [13-process-stage4b.sh](13-process-stage4b.sh) | process-stage4b.sh:Process 幂等重跑/失败恢复业务分支验证。 |
 | [14-dispatch-stage5b.sh](14-dispatch-stage5b.sh) | dispatch-stage5b.sh:Dispatch 未知外部结果的自动重试围栏验证。 |
@@ -271,7 +271,7 @@ docker exec -it batch-postgres-primary psql -U batch_user -d batch_platform -c \
 | [env-lan.sh](env-lan.sh) | LAN(局域网)访问时 source 这个,让 sim 脚本走 LAN IP。 |
 | [launch_contract.py](launch_contract.py) | 提供 SIM 的 Workflow 根触发协议辅助能力。 |
 | [load_orchestration.py](load_orchestration.py) | 控制 SIM 导入完成后再触发下游导出与分发的顺序。 |
-| [minio_listing.py](minio_listing.py) | 校验 SIM 导出场景中 MinIO JSON 列表的记录。 |
+| [oss_listing.py](oss_listing.py) | 校验 SIM 导出场景中 OSS（AWS CLI list-objects-v2）JSON 列表的记录。 |
 | [sql/atomic-load-failed-count.sql](sql/atomic-load-failed-count.sql) | 供 [07-atomic-load.sh](07-atomic-load.sh) 使用的配套 SQL。 |
 | [sql/atomic-load-non-terminal-count.sql](sql/atomic-load-non-terminal-count.sql) | 供 [07-atomic-load.sh](07-atomic-load.sh) 使用的配套 SQL。 |
 | [sql/atomic-load-summary.sql](sql/atomic-load-summary.sql) | 供 [07-atomic-load.sh](07-atomic-load.sh) 使用的配套 SQL。 |

@@ -56,10 +56,10 @@ shedlock:
   # 调度锁后端：redis(默认) / jdbc。切换必须全停后统一调整，禁止双 provider 并行。
   provider: "redis"
 
-# 对象存储后端（S3 协议：MinIO / AWS S3 / 阿里 OSS / 腾讯 COS 等），靠 endpoint + 凭据切换后端。
+# 对象存储后端（S3 协议：RustFS / MinIO / Ceph / AWS S3 / 阿里 OSS / 腾讯 COS 等），靠 endpoint + 凭据切换后端。
 objectStorage:
-  # S3 兼容对象存储端点。本地 chart 默认指向 compose 中的 MinIO;生产 overlay 必须显式改成实际服务。
-  endpoint: "http://minio:9000"
+  # S3 兼容对象存储端点。本地 chart 默认指向 compose 中的 oss;生产 overlay 必须显式改成实际服务。
+  endpoint: "http://oss:9000"
   # 预签名 URL 对外地址；留空回退 endpoint。容器内地址宿主不可达时用它覆盖。
   publicEndpoint: ""
   accessKey: ""

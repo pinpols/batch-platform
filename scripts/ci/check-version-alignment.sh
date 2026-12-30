@@ -4,7 +4,7 @@
 # 版本对齐校验（CI 门禁）
 #   1. 应用版本关键落点对齐（pom / load-tests parent / helm / OpenAPI / SDK 文档 / CHANGELOG）
 #   2. .env 文件里的每个 *_IMAGE_TAG 值一致               （基础服务版本跨环境不漂移）
-#   3. PostgreSQL/Kafka/MinIO/Valkey 的 Testcontainers 镜像与 .env.example 对齐
+#   3. PostgreSQL/Kafka/OSS(RustFS)/Valkey 的 Testcontainers 镜像与 .env.example 对齐
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -209,7 +209,7 @@ echo ""
 echo "── 基础服务镜像（4 个 .env 对比） ─────"
 
 # 注:缓存服务运行 Valkey 镜像,但保留 REDIS_IMAGE_TAG 兼容旧 env / 脚本命名。
-TAGS=(POSTGRES_IMAGE_TAG KAFKA_IMAGE_TAG KAFKA_UI_IMAGE_TAG MINIO_IMAGE_REPOSITORY MINIO_IMAGE_TAG MINIO_MC_IMAGE_TAG REDIS_IMAGE_TAG VALKEY_IMAGE_TAG \
+TAGS=(POSTGRES_IMAGE_TAG KAFKA_IMAGE_TAG KAFKA_UI_IMAGE_TAG OSS_IMAGE_REPOSITORY OSS_IMAGE_TAG OSS_CLI_IMAGE_REPOSITORY OSS_CLI_IMAGE_TAG REDIS_IMAGE_TAG VALKEY_IMAGE_TAG \
       SFTP_IMAGE_TAG MOCKSERVER_IMAGE_TAG PROMETHEUS_IMAGE_TAG ALERTMANAGER_IMAGE_TAG JAEGER_IMAGE_TAG TEMPO_IMAGE_TAG \
       LOKI_IMAGE_TAG OTEL_COLLECTOR_IMAGE_TAG GRAFANA_IMAGE_TAG REDIS_EXPORTER_IMAGE_TAG POSTGRES_EXPORTER_IMAGE_TAG \
       KAFKA_EXPORTER_IMAGE_TAG NODE_EXPORTER_IMAGE_TAG CADVISOR_IMAGE_TAG)
@@ -253,7 +253,7 @@ core_image_tag_var() {
   case "$1" in
     POSTGRES) printf 'POSTGRES_IMAGE_TAG' ;;
     KAFKA) printf 'KAFKA_IMAGE_TAG' ;;
-    RUSTFS) printf 'MINIO_IMAGE_TAG' ;;
+    RUSTFS) printf 'OSS_IMAGE_TAG' ;;
     VALKEY) printf 'VALKEY_IMAGE_TAG' ;;
     *) return 1 ;;
   esac
@@ -271,7 +271,7 @@ for service in POSTGRES KAFKA RUSTFS VALKEY; do
   tag_name="$(core_image_tag_var "$service")"
   tag_value="$(env_value "$tag_name" "$ROOT/.env.example")"
   if [[ "$service" == "RUSTFS" ]]; then
-    repo_value="$(env_value MINIO_IMAGE_REPOSITORY "$ROOT/.env.example")"
+    repo_value="$(env_value OSS_IMAGE_REPOSITORY "$ROOT/.env.example")"
     expected="${repo_value}:${tag_value}"
   else
     expected="$(core_image_prefix "$service"):${tag_value}"
@@ -293,10 +293,10 @@ done
 POSTGRES_TAG="$(env_value POSTGRES_IMAGE_TAG "$ROOT/.env.example")"
 VALKEY_TAG="$(env_value VALKEY_IMAGE_TAG "$ROOT/.env.example")"
 REDIS_COMPAT_TAG="$(env_value REDIS_IMAGE_TAG "$ROOT/.env.example")"
-MINIO_REPOSITORY="$(env_value MINIO_IMAGE_REPOSITORY "$ROOT/.env.example")"
-MINIO_TAG="$(env_value MINIO_IMAGE_TAG "$ROOT/.env.example")"
-MINIO_MC_REPOSITORY="$(env_value MINIO_MC_IMAGE_REPOSITORY "$ROOT/.env.example")"
-MINIO_MC_TAG="$(env_value MINIO_MC_IMAGE_TAG "$ROOT/.env.example")"
+OSS_REPOSITORY="$(env_value OSS_IMAGE_REPOSITORY "$ROOT/.env.example")"
+OSS_TAG="$(env_value OSS_IMAGE_TAG "$ROOT/.env.example")"
+OSS_CLI_REPOSITORY="$(env_value OSS_CLI_IMAGE_REPOSITORY "$ROOT/.env.example")"
+OSS_CLI_TAG="$(env_value OSS_CLI_IMAGE_TAG "$ROOT/.env.example")"
 SFTP_TAG="$(env_value SFTP_IMAGE_TAG "$ROOT/.env.example")"
 MOCKSERVER_TAG="$(env_value MOCKSERVER_IMAGE_TAG "$ROOT/.env.example")"
 
@@ -320,18 +320,19 @@ else
 fi
 check_image_reference ".github/actions/setup-build-env/action.yml" "postgres:${POSTGRES_TAG}" "CI 预拉取"
 check_image_reference ".github/actions/setup-build-env/action.yml" "valkey/valkey:${VALKEY_TAG}" "CI 预拉取"
-check_image_reference ".github/actions/setup-build-env/action.yml" "${MINIO_REPOSITORY}:${MINIO_TAG}" "CI 预拉取"
+check_image_reference ".github/actions/setup-build-env/action.yml" "${OSS_REPOSITORY}:${OSS_TAG}" "CI 预拉取"
 check_image_reference "scripts/local/sim-harness.sh" "postgres:${POSTGRES_TAG}" "Sim harness"
 check_image_reference "docker-compose.yml" 'valkey/valkey:${VALKEY_IMAGE_TAG:-'"${VALKEY_TAG}"'}' "Compose fallback"
-check_image_reference "docker-compose.yml" '${MINIO_IMAGE_REPOSITORY:-'"${MINIO_REPOSITORY}"'}:${MINIO_IMAGE_TAG:-'"${MINIO_TAG}"'}' "Compose fallback"
-check_image_reference "docker-compose.yml" '${MINIO_MC_IMAGE_REPOSITORY:-'"${MINIO_MC_REPOSITORY}"'}:${MINIO_MC_IMAGE_TAG:-'"${MINIO_MC_TAG}"'}' "MinIO CLI Compose fallback"
-check_image_reference "scripts/lib/minio-mc.sh" 'MINIO_MC_IMAGE_REPOSITORY="${MINIO_MC_IMAGE_REPOSITORY:-'"${MINIO_MC_REPOSITORY}"'}"' "MinIO CLI helper repository"
-check_image_reference "scripts/lib/minio-mc.sh" 'MINIO_MC_IMAGE_TAG="${MINIO_MC_IMAGE_TAG:-'"${MINIO_MC_TAG}"'}"' "MinIO CLI helper tag"
+check_image_reference "docker-compose.yml" '${OSS_IMAGE_REPOSITORY:-'"${OSS_REPOSITORY}"'}:${OSS_IMAGE_TAG:-'"${OSS_TAG}"'}' "Compose fallback"
+check_image_reference "docker-compose.yml" '${OSS_CLI_IMAGE_REPOSITORY:-'"${OSS_CLI_REPOSITORY}"'}:${OSS_CLI_IMAGE_TAG:-'"${OSS_CLI_TAG}"'}' "OSS CLI Compose fallback"
+check_image_reference "docker-compose.oss-ha.yml" '${OSS_CLI_IMAGE_REPOSITORY:-'"${OSS_CLI_REPOSITORY}"'}:${OSS_CLI_IMAGE_TAG:-'"${OSS_CLI_TAG}"'}' "OSS HA CLI Compose fallback"
+check_image_reference "scripts/lib/oss-cli.sh" 'OSS_CLI_IMAGE_REPOSITORY="${OSS_CLI_IMAGE_REPOSITORY:-'"${OSS_CLI_REPOSITORY}"'}"' "OSS CLI helper repository"
+check_image_reference "scripts/lib/oss-cli.sh" 'OSS_CLI_IMAGE_TAG="${OSS_CLI_IMAGE_TAG:-'"${OSS_CLI_TAG}"'}"' "OSS CLI helper tag"
 check_image_reference "scripts/sim/compose.yml" 'jmcombs/sftp:${SFTP_IMAGE_TAG:-'"${SFTP_TAG}"'}' "Sim SFTP"
 check_image_reference "scripts/sim/compose.yml" 'mockserver/mockserver:${MOCKSERVER_IMAGE_TAG:-'"${MOCKSERVER_TAG}"'}' "Sim MockServer"
 check_image_reference "deploy/docker/compose/test.yml" 'jmcombs/sftp:${SFTP_IMAGE_TAG:-'"${SFTP_TAG}"'}' "Test SFTP"
 check_image_reference "deploy/docker/compose/test.yml" 'mockserver/mockserver:${MOCKSERVER_IMAGE_TAG:-'"${MOCKSERVER_TAG}"'}' "Test MockServer"
-check_image_reference "docs/runbook/base-services-deployment.md" '${MINIO_IMAGE_REPOSITORY}:${MINIO_IMAGE_TAG}' "部署手册"
+check_image_reference "docs/runbook/base-services-deployment.md" '${OSS_IMAGE_REPOSITORY}:${OSS_IMAGE_TAG}' "部署手册"
 check_image_reference "deploy/ha/30-redis-failover.yaml" "valkey/valkey:${VALKEY_TAG}" "HA manifest"
 check_image_reference "docs/runbook/base-services-deployment.md" 'valkey/valkey:${VALKEY_IMAGE_TAG}' "部署手册"
 while IFS=: read -r container_variable container_name compose_file; do
@@ -349,8 +350,8 @@ BIZ_SHARD_1_CONTAINER:batch-postgres-biz-shard-1:docker-compose.yml
 KAFKA_CONTAINER:${BATCH_DEFAULT_KAFKA_CONTAINER}:docker-compose.yml
 KAFKA_INIT_CONTAINER:batch-kafka-init:docker-compose.yml
 KAFKA_UI_CONTAINER:batch-kafka-ui:docker-compose.yml
-MINIO_CONTAINER:${BATCH_DEFAULT_MINIO_CONTAINER}:docker-compose.yml
-MINIO_INIT_CONTAINER:batch-minio-init:docker-compose.yml
+OSS_CONTAINER:${BATCH_DEFAULT_OSS_CONTAINER}:docker-compose.yml
+OSS_INIT_CONTAINER:${BATCH_DEFAULT_OSS_INIT_CONTAINER}:docker-compose.yml
 REDIS_CONTAINER:${BATCH_DEFAULT_REDIS_CONTAINER}:docker-compose.yml
 OPS_TOOLBOX_CONTAINER:batch-ops-toolbox:docker-compose.yml
 SFTP_CONTAINER:batch-sim-sftp:scripts/sim/compose.yml
