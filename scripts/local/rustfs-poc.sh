@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-IMAGE="${RUSTFS_POC_IMAGE:-rustfs/rustfs:1.0.0@sha256:8cc9801755448b71a786705ce76692c77e14936cccd87cf2fc31842e58f4d1ff}"
+IMAGE="${RUSTFS_POC_IMAGE:-rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620}"
 RUN_ID="$$-$(date +%s)"
 CONTAINER="rustfs-poc-${RUN_ID}"
 VOLUME="rustfs-poc-${RUN_ID}"
@@ -86,4 +86,6 @@ cd "$ROOT_DIR"
     -Dsurefire.failIfNoSpecifiedTests=false \
     test
 
-scripts/local/s3-compatible-minio-migration.sh "$endpoint" "$access_key" "$secret_key"
+if [[ "${S3_POC_RUN_MIGRATION:-0}" == "1" ]]; then
+  scripts/local/s3-compatible-minio-migration.sh "$endpoint" "$access_key" "$secret_key"
+fi

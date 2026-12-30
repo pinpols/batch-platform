@@ -19,12 +19,12 @@ log "阶段1 PG"; kubectl apply -f "$HA_DIR/10-postgres-zalando.yaml"
 kubectl -n batch-data wait --for=condition=Ready --timeout=600s postgresql/batch-pg 2>/dev/null \
   || kubectl -n batch-data rollout status statefulset/batch-pg --timeout=600s || true
 
-# 阶段2:Kafka / Redis / MinIO
+# 阶段2:Kafka / Redis / 对象存储(RustFS)
 log "阶段2 Kafka"; kubectl apply -f "$HA_DIR/20-kafka-strimzi.yaml"
 kubectl -n kafka wait --for=condition=Ready --timeout=600s kafka/batch-kafka || true
 log "阶段2 Redis"; kubectl apply -f "$HA_DIR/30-redis-failover.yaml"
-log "阶段2 MinIO"; kubectl apply -f "$HA_DIR/40-minio-tenant.yaml"
-kubectl -n minio rollout status statefulset -l v1.min.io/tenant=batch-minio --timeout=600s || true
+log "阶段2 对象存储(RustFS)"; kubectl apply -f "$HA_DIR/40-oss-rustfs.yaml"
+kubectl -n oss rollout status statefulset/batch-oss --timeout=600s || true
 
-log "阶段3 备份:postgres CR 已声明 logicalBackup + WAL→MinIO;恢复演练见 docs/runbook/backup-and-pitr.md §2"
+log "阶段3 备份:postgres CR 已声明 logicalBackup + WAL→独立 S3;恢复演练见 docs/runbook/backup-and-pitr.md §2"
 log "全部 apply 完成。跑 scripts/ha/failover-drill.sh 验证 HA。"

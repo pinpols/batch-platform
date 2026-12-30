@@ -7,22 +7,27 @@ public final class TestObjectStoreContainers {
 
     private TestObjectStoreContainers() {}
 
-    /** 兼容少量直接验证 S3ObjectStore 的老测试：仍返回本地容器实现。 */
-    public static MinioObjectStoreContainer create() {
-        return new MinioObjectStoreContainer();
+    /** 创建默认自建 S3 兼容测试容器（RustFS 1.1.0）。 */
+    public static RustFsObjectStoreContainer create() {
+        return new RustFsObjectStoreContainer();
+    }
+
+    /** {@link #create()} 语义别名。 */
+    public static RustFsObjectStoreContainer createRustFs() {
+        return create();
     }
 
     static TestObjectStoreEndpoint createEndpoint() {
         String provider =
-                System.getProperty("batch.test.storage.provider", "minio").trim();
+                System.getProperty("batch.test.storage.provider", "rustfs").trim();
         if ("external".equalsIgnoreCase(provider)) {
             return externalEndpoint();
         }
-        if (!"minio".equalsIgnoreCase(provider)) {
-            throw new IllegalArgumentException(
-                    "unsupported batch.test.storage.provider: " + provider + " (supported: minio, external)");
+        if ("rustfs".equalsIgnoreCase(provider)) {
+            return create();
         }
-        return create();
+        throw new IllegalArgumentException(
+                "unsupported batch.test.storage.provider: " + provider + " (supported: rustfs, external)");
     }
 
     private static TestObjectStoreEndpoint externalEndpoint() {

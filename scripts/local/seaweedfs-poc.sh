@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-IMAGE="${SEAWEEDFS_POC_IMAGE:-chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882}"
+IMAGE="${SEAWEEDFS_POC_IMAGE:-chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef}"
 RUN_ID="$$-$(date +%s)"
 CONTAINER="seaweedfs-poc-${RUN_ID}"
 VOLUME="seaweedfs-poc-${RUN_ID}"
@@ -85,4 +85,6 @@ S3_COMPAT_POC_SECRET_KEY="$secret_key" \
     -Dsurefire.failIfNoSpecifiedTests=false \
     test
 
-scripts/local/s3-compatible-minio-migration.sh "$endpoint" "$access_key" "$secret_key"
+if [[ "${S3_POC_RUN_MIGRATION:-0}" == "1" ]]; then
+  scripts/local/s3-compatible-minio-migration.sh "$endpoint" "$access_key" "$secret_key"
+fi

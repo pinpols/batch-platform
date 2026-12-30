@@ -3,7 +3,6 @@
 # 用法：bash scripts/local/s3-compatible-minio-migration.sh <endpoint> <access-key> <secret-key>；仅在明确的隔离目标执行。
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET_ENDPOINT="${1:?usage: s3-compatible-minio-migration.sh endpoint access-key secret-key}"
 TARGET_ACCESS_KEY="${2:?usage: s3-compatible-minio-migration.sh endpoint access-key secret-key}"
 TARGET_SECRET_KEY="${3:?usage: s3-compatible-minio-migration.sh endpoint access-key secret-key}"
@@ -25,15 +24,13 @@ else
   exit 2
 fi
 
-# shellcheck source=../lib/env-common.sh
-source "$ROOT_DIR/scripts/lib/env-common.sh"
-batch_load_default_env
-
-SOURCE_ACCESS_KEY="${MINIO_ROOT_USER:-}"
-SOURCE_SECRET_KEY="${MINIO_ROOT_PASSWORD:-}"
-SOURCE_ENDPOINT="${MINIO_ENDPOINT:-http://localhost:${MINIO_API_PORT}}"
-if [[ -z "$SOURCE_ACCESS_KEY" || -z "$SOURCE_SECRET_KEY" ]]; then
-  printf 'Local MinIO credentials are unavailable; load them through the repository environment configuration.\n' >&2
+# 严格隔离：禁止自动加载本机 .env.local 触碰日常 MinIO 服务；
+# 调用方必须显式传入专建隔离源端的 S3_MIGRATION_SOURCE_* 环境变量。
+SOURCE_ENDPOINT="${S3_MIGRATION_SOURCE_ENDPOINT:-}"
+SOURCE_ACCESS_KEY="${S3_MIGRATION_SOURCE_ACCESS_KEY:-}"
+SOURCE_SECRET_KEY="${S3_MIGRATION_SOURCE_SECRET_KEY:-}"
+if [[ -z "$SOURCE_ENDPOINT" || -z "$SOURCE_ACCESS_KEY" || -z "$SOURCE_SECRET_KEY" ]]; then
+  printf 'Missing explicit isolated source credentials: set S3_MIGRATION_SOURCE_ENDPOINT, S3_MIGRATION_SOURCE_ACCESS_KEY, S3_MIGRATION_SOURCE_SECRET_KEY.\n' >&2
   exit 2
 fi
 

@@ -23,7 +23,7 @@ TEST_SERVICES = ("sftp", "mockserver")
 TEST_CONTAINER_FACTORIES = (
     "TestPostgresContainers.java",
     "TestKafkaContainers.java",
-    "MinioObjectStoreContainer.java",
+    "RustFsObjectStoreContainer.java",
     "TestValkeyContainers.java",
 )
 

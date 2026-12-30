@@ -8,6 +8,7 @@
 
 | 文档 | 用途 |
 |---|---|
+| [MinIO 替代方案](s3-backend-selection-2026-12-30.md) | RustFS 1.1.0 与 SeaweedFS 4.59 同条件验证、选型结论（锁定 RustFS 1.1.0）、默认切换及回退 |
 | [双仓 Agent Skills、工程验证与评估方案](agent-harness-plan-2026-12-30.md) | pstack 对照、可执行检查、自然任务双盲回归评估、并发围栏重放与全局技能去重瘦身（P0–P4 本机全量实证收口，含四仓试点汇总） |
 | [双仓 Agent Skills 全量差距矩阵与全局盘点](agent-harness-gap-matrix-2026-12-30.md) | 上游 `pstack@af458a9b` 82 项、双仓 41 项项目技能逐项处置与本机 75 项全局技能盘点瘦身记录 |
 | [开发与测试环境基础设施一次升级方案](infra-upgrade-plan-2026-12-30.md) | PostgreSQL 19、Kafka 4.4、Valkey 9.2 新卷初始化、联合验收与回退 |

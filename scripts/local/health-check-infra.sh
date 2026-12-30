@@ -216,20 +216,25 @@ check_kafka() {
   ok "Kafka" "$KAFKA_BOOTSTRAP 端口通"
 }
 
-# 检查 MinIO。
+# 检查对象存储（兼容 RustFS /health 与 MinIO /minio/health/live）。
 check_minio() {
   if [[ $SKIP_MINIO == 1 ]]; then
-    skip "MinIO" "--no-minio 跳过"
+    skip "ObjectStore" "--no-minio 跳过"
     return
   fi
   local code
+  code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$MINIO_URL/health" 2>&1)
+  if [[ "$code" == "200" ]]; then
+    ok "ObjectStore" "$MINIO_URL/health → 200 (RustFS)"
+    return
+  fi
   code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$MINIO_URL/minio/health/live" 2>&1)
   if [[ "$code" == "200" ]]; then
-    ok "MinIO" "$MINIO_URL/minio/health/live → 200"
+    ok "ObjectStore" "$MINIO_URL/minio/health/live → 200 (MinIO)"
   elif [[ "$code" == "000" ]]; then
-    ng "MinIO" "$MINIO_URL 不通(超时 / 拒绝连接)"
+    ng "ObjectStore" "$MINIO_URL 不通(超时 / 拒绝连接)"
   else
-    ng "MinIO" "$MINIO_URL/minio/health/live → HTTP $code"
+    ng "ObjectStore" "$MINIO_URL/health 与 /minio/health/live → HTTP $code"
   fi
 }
 

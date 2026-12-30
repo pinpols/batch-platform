@@ -255,7 +255,7 @@ Collector 配置应使用对应版本官方镜像执行 `validate`；Prometheus 
 
 - 前端 Nginx master/worker 与后端 8 个应用均以固定 `batch:batch`（UID/GID 10001）运行。应用 JAR 和入口脚本由 root 持有、运行用户只读，只有日志和缓存目录由运行用户持有。
 - PostgreSQL 主库/副本/业务分片直接以 `postgres` 用户运行，Valkey 直接以 `valkey` 用户运行；新命名卷已按服务用户验证可启动。副本入口脚本不再执行 `chown`，数据卷所有者不正确时会失败并提示修复，而不是以 root 自动接管。
-- MinIO 及其 bucket 初始化任务以 UID/GID 1001 运行；具名 `minio-data` 卷挂在实际数据目录 `/bitnami/minio/data`，`minio-volume-init` 以同一身份预备并检查新卷。
+- 对象存储（RustFS 1.1.0）以 UID/GID 10001 运行；具名 `oss-data` 卷挂在实际数据目录 `/data`，`minio-volume-init` 以同一身份预备并检查新卷；`minio-init` CLI 初始化容器以 UID/GID 1001 运行。
 - Prometheus 以镜像默认的 `nobody` 用户运行，动态 targets 写入 `/prometheus/targets` 数据卷；Tempo 和 Collector 以 UID 10001 运行。`tempo-init`、`otel-collector-init` 使用同一个卷预备镜像，以 UID/GID 10001 执行可写检查，不再以 root `chown`。服务挂载使用 `nocopy`，避免镜像目录覆盖已预备的卷所有权。
 - cAdvisor 仍是宿主机特权例外：它读取 Docker socket 和 `/var/lib/docker`，实测非 root 模式虽返回 `/metrics`，却无法读取容器层目录，容器指标不完整。需要严格零特权时不要启动 cAdvisor，并同步调整相应抓取与仪表盘；不能仅凭端点 200 判定权限迁移成功。
 

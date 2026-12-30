@@ -45,7 +45,7 @@ wait_for_node() {
   local node="$1" timeout_seconds="$2"
   local deadline=$((SECONDS + timeout_seconds))
   until compose exec -T minio-ha-client curl -fsS \
-      "http://${node}:9000/minio/health/live" >/dev/null 2>&1; do
+      "http://${node}:9000/health" >/dev/null 2>&1; do
     ((SECONDS < deadline)) || return 1
     sleep 3
   done
@@ -54,7 +54,7 @@ wait_for_node() {
 wait_for_cluster() {
   local timeout_seconds="$1"
   local deadline=$((SECONDS + timeout_seconds))
-  until compose exec -T minio-ha-client mc ready local >/dev/null 2>&1; do
+  until compose exec -T minio-ha-client mc ls local >/dev/null 2>&1; do
     ((SECONDS < deadline)) || return 1
     sleep 3
   done
