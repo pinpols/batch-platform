@@ -6,7 +6,7 @@
 
 | 类别 | 技术 | 版本 | 使用模块 |
 |------|------|------|---------|
-| 框架 | Spring Boot | 4.2.0 | all |
+| 框架 | Spring Boot | 4.2.1 | all |
 | 语言 | Java | 21 | all |
 | 持久化（PG） | MyBatis Spring Boot Starter | 4.1.0 | orchestrator, workers, trigger, console-api | 禁止 Spring Data JDBC |
 | 数据库迁移 | Flyway | managed | all |

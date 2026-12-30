@@ -17,7 +17,7 @@ ARG MAVEN_BUILD_FLAGS="-B -ntp -Dmaven.test.skip=true -DskipITs=true -Dspotless.
 
 # ───── Stage 1: Maven 依赖基层─────
 # Keep the tag for readability, pin the manifest digest for reproducible builds.
-FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS maven-base
+FROM maven:3.10.0-eclipse-temurin-25@sha256:84bd96155bf37d1be2858433aee89320f487c2d21faf06406640e7dc2b82d686 AS maven-base
 
 WORKDIR /workspace
 
@@ -140,8 +140,8 @@ ENV BATCH_TIMEZONE_DEFAULT_ZONE="Asia/Shanghai" \
 ARG APT_MIRROR=https://mirrors.aliyun.com
 # hadolint ignore=DL3008
 RUN sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list \
-    && apt-get update -o Acquire::Retries=3 \
-    && apt-get install -y --no-install-recommends curl openssl libssl3 \
+    && apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+    && apt-get install -y --no-install-recommends -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 curl openssl libssl3 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

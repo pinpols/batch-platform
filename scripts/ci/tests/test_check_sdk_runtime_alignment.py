@@ -52,14 +52,30 @@ class SdkRuntimeAlignmentTest(unittest.TestCase):
         for name in (".node-version", ".nvmrc"):
             (self.frontend / name).write_text(self.node_version + "\n", encoding="utf-8")
 
-    def run_checker(self, from_line):
-        (self.frontend / "Dockerfile").write_text(from_line + "\n", encoding="utf-8")
+    def run_checker(self, from_line, *extra_args, frontend=None):
+        target = frontend or self.frontend
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "Dockerfile").write_text(from_line + "\n", encoding="utf-8")
         return subprocess.run(
-            [sys.executable, str(self.backend / "scripts/ci/check-sdk-runtime-alignment.py")],
+            [
+                sys.executable,
+                str(self.backend / "scripts/ci/check-sdk-runtime-alignment.py"),
+                *extra_args,
+            ],
             capture_output=True,
             text=True,
             check=False,
         )
+
+    def write_frontend(self, target, version=None):
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "package.json").write_text(
+            json.dumps({"engines": {"node": "^26"}}), encoding="utf-8"
+        )
+        (target / ".npmrc").write_text("engine-strict=true\n", encoding="utf-8")
+        pinned = version or self.node_version
+        for name in (".node-version", ".nvmrc"):
+            (target / name).write_text(pinned + "\n", encoding="utf-8")
 
     def test_accepts_pinned_node_image_with_and_without_platform(self):
         for flag in ("", "--platform=$BUILDPLATFORM "):
@@ -115,6 +131,49 @@ class SdkRuntimeAlignmentTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("frontend and backend Node execution baselines must match", result.stderr)
 
+    def test_accepts_ci_checkout_directory_with_explicit_frontend_root(self):
+        ci_frontend = self.backend.parent / "batch-console-frontend"
+        self.write_frontend(ci_frontend)
+        result = self.run_checker(
+            f"FROM node:{self.node_version}-alpine3.24@sha256:{'a' * 64} AS build",
+            "--frontend-root",
+            str(ci_frontend),
+            "--require-frontend",
+            frontend=ci_frontend,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_rejects_frontend_patch_drift_in_ci_checkout_directory(self):
+        ci_frontend = self.backend.parent / "batch-console-frontend"
+        frontend_version = "26.0.1" if self.node_version != "26.0.1" else "26.0.2"
+        self.write_frontend(ci_frontend, frontend_version)
+        result = self.run_checker(
+            f"FROM node:{frontend_version}-alpine3.24@sha256:{'a' * 64} AS build",
+            "--frontend-root",
+            str(ci_frontend),
+            "--require-frontend",
+            frontend=ci_frontend,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("frontend and backend Node execution baselines must match", result.stderr)
+
+    def test_rejects_missing_frontend_checkout_when_required(self):
+        missing = self.backend.parent / "batch-console-missing"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(self.backend / "scripts/ci/check-sdk-runtime-alignment.py"),
+                "--frontend-root",
+                str(missing),
+                "--require-frontend",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("paired frontend checkout is required but missing", result.stderr)
+
     def test_rejects_missing_node26_support_in_sdk_and_sample(self):
         for path in (
             self.backend / "sdk/typescript/package.json",
@@ -145,6 +204,26 @@ class SdkRuntimeAlignmentTest(unittest.TestCase):
         )
         self.assertIn(
             "TypeScript self-hosted sample lockfile root engines.node must match package.json",
+            result.stderr,
+        )
+
+    def test_rejects_rust_baseline_or_e2e_toolchain_drift(self):
+        (self.backend / "rust-toolchain.toml").write_text(
+            '[toolchain]\nchannel = "1.96.0"\nprofile = "minimal"\ncomponents = ["rustfmt"]\n',
+            encoding="utf-8",
+        )
+        workflow = self.backend / ".github/workflows/sdk-orchestrator-e2e.yml"
+        workflow.write_text(
+            workflow.read_text(encoding="utf-8").replace("toolchain: '1.101.0'", "toolchain: '1.96.0'"),
+            encoding="utf-8",
+        )
+        result = self.run_checker(
+            f"FROM node:{self.node_version}-alpine3.24@sha256:{'a' * 64} AS build"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("repository Rust baseline must pin 1.101.0", result.stderr)
+        self.assertIn(
+            "SDK orchestrator E2E Rust toolchain must match repository baseline 1.101.0",
             result.stderr,
         )
 
