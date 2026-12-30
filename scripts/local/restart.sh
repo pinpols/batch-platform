@@ -85,7 +85,7 @@ LOCAL_FAST_JVM_OPTS="${LOCAL_FAST_JVM_OPTS:--XX:TieredStopAtLevel=1 -XX:+UseSeri
 
 # JDK 25 AOT Cache（JEP 514/515，兼容旧 SKIP_CDS 环境变量名）；默认关闭，说明同 start-all.sh。
 SKIP_CDS="${SKIP_AOT:-${SKIP_CDS:-1}}"
-CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v4-jdk25-aot}"
+CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v5-jdk25-aot}"
 
 # AppCDS：同 start-all.sh，见那里的完整说明（jar SHA-256 + jar 元数据 + CDS 指纹判重）
 __CDS_FLAG=""

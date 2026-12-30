@@ -73,7 +73,7 @@ LOCAL_FAST_JVM_OPTS="${LOCAL_FAST_JVM_OPTS:--XX:TieredStopAtLevel=1 -XX:+UseSeri
 # JDK 25 AOT Cache（JEP 514/515，兼容旧 SKIP_CDS 环境变量名）：
 # 默认关闭以保持本地 dev 零预热开销；传 SKIP_AOT=0 或 SKIP_CDS=0 时启用单步 AOT Cache 训练与复用。
 SKIP_CDS="${SKIP_AOT:-${SKIP_CDS:-1}}"
-CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v4-jdk25-aot}"
+CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v5-jdk25-aot}"
 
 LOG_DIR="$(log_current_dir "$ROOT" app app)"
 log_current_dir "$ROOT" docker docker >/dev/null
