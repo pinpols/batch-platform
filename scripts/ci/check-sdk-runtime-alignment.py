@@ -5,14 +5,35 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FRONTEND = ROOT.parent / "batch-console"
+DEFAULT_FRONTEND = ROOT.parent / "batch-console"
 errors: list[str] = []
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--frontend-root",
+        type=Path,
+        default=DEFAULT_FRONTEND,
+        help="paired batch-console checkout path (default: sibling ../batch-console)",
+    )
+    parser.add_argument(
+        "--require-frontend",
+        action="store_true",
+        help="fail when the paired frontend checkout is missing",
+    )
+    return parser.parse_args()
+
+
+ARGS = parse_args()
+FRONTEND: Path = ARGS.frontend_root
 
 
 def require(condition: bool, message: str) -> None:
@@ -24,7 +45,7 @@ def read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except OSError as exc:
-        errors.append(f"cannot read {path.relative_to(ROOT)}: {exc}")
+        errors.append(f"cannot read {path}: {exc}")
         return ""
 
 
@@ -66,8 +87,11 @@ node_baseline = read(ROOT / ".node-version").strip()
 require(bool(re.fullmatch(r"26\.\d+\.\d+", node_baseline)), "repository .node-version must pin an exact Node 26 release")
 require(read(ROOT / ".nvmrc").strip() == node_baseline, "repository .nvmrc must match .node-version exactly")
 
-# CI 中的前端仓库单独检出。仅在本地同时存在两个仓库时执行此处校验；
-# 前端自身 CI 仍是最终验证依据。
+# CI 中的前端仓库单独检出到 batch-console-frontend；本地默认使用相邻的
+# ../batch-console。CI 显式传入 --frontend-root 与 --require-frontend，
+# 缺检出时 fail-closed，禁止静默跳过配对版本校验。
+if ARGS.require_frontend:
+    require(FRONTEND.is_dir(), f"paired frontend checkout is required but missing: {FRONTEND}")
 if FRONTEND.is_dir():
     frontend_package = json.loads(read(FRONTEND / "package.json"))
     require(frontend_package.get("engines", {}).get("node") == "^26", "frontend engines.node must require Node 26")
@@ -132,7 +156,11 @@ rust_toolchain = read(ROOT / "rust-toolchain.toml")
 require('rust-version = "1.85"' in rust_manifest, "Rust core MSRV must remain explicit in Cargo.toml")
 require("Rust 1.88+" in rust_policy, "Rust adapter toolchain floor must be documented from the locked dependency tree")
 require("cargo +1.85.0 test --locked" in rust_workflow, "Rust core MSRV must be exercised in SDK contract CI")
-require(bool(re.search(r'^channel = "\d+\.\d+\.\d+"$', rust_toolchain, re.M)), "repository Rust baseline must pin an exact release")
+rust_channel = re.search(r'^channel = "(\d+\.\d+\.\d+)"$', rust_toolchain, re.M)
+require(rust_channel is not None, "repository Rust baseline must pin an exact release")
+if rust_channel is not None:
+    require(rust_channel.group(1) == "1.101.0", "repository Rust baseline must pin 1.101.0")
+require("toolchain: '1.101.0'" in e2e_workflow, "SDK orchestrator E2E Rust toolchain must match repository baseline 1.101.0")
 
 if errors:
     for error in errors:

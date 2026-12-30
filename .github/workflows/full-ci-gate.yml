@@ -505,7 +505,7 @@ jobs:
 
       - name: SDK and frontend runtime alignment
         shell: bash
-        run: bash scripts/ci/run-gate.sh FULL_SDK_RUNTIME_ALIGNMENT "SDK 与前端运行时版本对齐" -- python3 scripts/ci/check-sdk-runtime-alignment.py
+        run: bash scripts/ci/run-gate.sh FULL_SDK_RUNTIME_ALIGNMENT "SDK 与前端运行时版本对齐" -- python3 scripts/ci/check-sdk-runtime-alignment.py --frontend-root "$GITHUB_WORKSPACE/batch-console-frontend" --require-frontend
 
       - name: SDK configuration and environment parity
         shell: bash
