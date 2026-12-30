@@ -184,7 +184,7 @@ class PipelineProgressArchiveIntegrationTest extends AbstractIntegrationTest {
         Fixture fixture = insertFixture("RUNNING");
         assertForeignKeyFailure(() -> jdbc.update(insertPipelineProgressSql, fixture.pipelineId()));
         assertForeignKeyFailure(() -> jdbc.update(insertPipelineProgressSql2, fixture.tenant()));
-        assertForeignKeyFailure(() -> jdbc.update(deletePipelineInstanceSql, fixture.pipelineId()));
+        assertRestrictFailure(() -> jdbc.update(deletePipelineInstanceSql, fixture.pipelineId()));
         assertThat(count("batch.pipeline_instance", fixture.pipelineId())).isEqualTo(1);
         assertThat(count("batch.pipeline_progress", fixture.progressId())).isEqualTo(1);
     }
@@ -528,6 +528,15 @@ class PipelineProgressArchiveIntegrationTest extends AbstractIntegrationTest {
                 .isInstanceOfSatisfying(
                         SQLException.class,
                         error -> assertThat(error.getSQLState()).isEqualTo("23503"));
+    }
+
+    private void assertRestrictFailure(Runnable action) {
+        // PostgreSQL 19 按 SQL 标准将 ON DELETE RESTRICT 拒绝归类为 23001，而非外键 23503。
+        assertThatThrownBy(action::run)
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class,
+                        error -> assertThat(error.getSQLState()).isEqualTo("23001"));
     }
 
     private String snapshot(String table, Long id) {

@@ -24,6 +24,7 @@
 - `bash scripts/local/pg-replica-failover-drill.sh`（隔离 project、新卷）通过：流复制追平、停止主库并提升 standby 后可写、旧主以独立空卷重新 `pg_basebackup` 后追平；演练退出清理临时 project/卷。
 - `RlsTenantIsolationIntegrationTest` 6/6 通过（Testcontainers `postgres:19.0`）；`LocalFlywayPlatformMigrationsIntegrationTest` 13/13 通过（空库全量迁移/重复迁移/关键迁移边界/种子与目录清单；407 个迁移 validate 通过）。
 - PostgreSQL 19 将 `NOT NULL` 约束作为独立 `pg_constraint` 目录对象，平台目录清单由 1910 条变为 5170 条、业务目录清单由 122 条变为 393 条（仅 `CONSTRAINT` 行计数/摘要变化；列/索引/分区/策略/关系/例程/序列/触发器行均保持不变），已审阅后更新清单；V371 与 V376→V379 的对象变化断言同步允许对应 NOT NULL 约束。
+- PostgreSQL 19 按 SQL 标准将 `ON DELETE RESTRICT` 拒绝返回 SQLSTATE `23001`（此前为 `23503`）；`PipelineProgressArchiveIntegrationTest` 的父实例删除断言已按 PG19 语义改为 `23001`，并单独复跑 17/17 通过。
 - 已知边界：Flyway `12.11.0` 日志提示 PostgreSQL 19 高于其已验证版本 18，但全量迁移/校验通过，未为消除提示强行升级 Flyway 大版本；目标环境需继续观察 Flyway 对 19 的正式支持。
 
 ## Kafka 4.4.0
@@ -47,5 +48,5 @@
 ## 未覆盖与切换边界
 
 - 未切换现有运行中的旧开发栈、未停止旧容器、未迁移/删除旧卷；旧 `.env.local` / `.env.test` / `.env.prod` 仍保留旧版本值，切换默认开发环境前需按方案步骤同步并确认旧卷保留。
-- 未构建/运行 `deploy/docker/Dockerfile.ops-toolbox` 镜像（其中 PostgreSQL 客户端 major 与 Kafka 镜像 digest 已同步，仍待镜像构建环境验证）；未运行完整全模块 Maven 测试、SIM 全链路与生产级容量/长稳。
+- 未构建/运行 `deploy/docker/Dockerfile.ops-toolbox` 镜像（其中 PostgreSQL 客户端 major 与 Kafka 镜像 digest 已同步，仍待镜像构建环境验证）；未运行 SIM 全链路与生产级容量/长稳。PR #1707 的 PR Gate 通过；合并后 Full CI 在 `Unit & IT / 01 Orchestration & Core` 暴露上述 PG19 `23001` 断言差异，已由后续修复 PR 更新断言并复跑该测试类通过，Full CI 需在修复合并后复核。
 - 未验证目标集群/生产部署、MinIO 替换、Valkey 自定义 ACL、Kafka 与 PG 的跨版本原地迁移（本方案采用新卷初始化）。

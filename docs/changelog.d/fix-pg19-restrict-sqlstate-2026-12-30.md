@@ -1,0 +1,1 @@
+- **PostgreSQL 19 RESTRICT 约束断言修正**：PG 19 按 SQL 标准将 `ON DELETE RESTRICT` 拒绝返回 SQLSTATE `23001`，更新 `PipelineProgressArchiveIntegrationTest` 父实例删除断言并补充验证记录，修复合并后 Full CI 的 `Unit & IT / 01 Orchestration & Core` 失败。
