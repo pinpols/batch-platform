@@ -14,7 +14,8 @@ description: 用户要求设计、修改或审查 Trigger、业务日历、定�
 ## 正确性审查
 
 - 明确 scheduled fire 的时间点、租户、业务日期、时区、日历和幂等键。使用项目统一的 `BatchTimezoneProvider` 等注入时区策略；不依赖 `ZoneId.systemDefault()`。覆盖 DST、跨午夜、日历 cutoff 和业务日期固定语义。
-- 沿 fire 到实例创建追踪事务、outbox、重试和去重。并发 fire、leader 切换、超时重试不得丢触发或产生重复实例；状态写入须防终态复活。
+- 沿 fire 到实例创建追踪事务、outbox、重试和去重。并发 fire、leader 切换、超时重试不得丢触发或产生重复实例；状态写入须先明确归属与共享写入点并防终态复活。
+- 核查 SIM/夹具清理脚本与定时定义归属时，必须按租户、编码、版本与创建者精确隔离（防止清理旧 SIM v1 时误伤同租户同编码的人工接管 v2 及其 Quartz Trigger/Job），并在隔离库验证二次幂等清理后人工版本仍完整保留。
 - 分别审查 misfire 策略、catch-up 审批/重放、上游 readiness defer 的重检窗口及超时行为。延期、跳过、失败和人工审批必须语义明确、可观测且幂等。
 - pause/resume 不得取消已有审计或复活终态；核对单租户/单 Job/全局操作边界、权限、CAS 和并发操作顺序。
 - 测试需包含边界时间、并发、重启/恢复和失败路径。真实 Quartz misfire callback 与 fixture/fallback 注入是不同证据，报告中明确标记来源。

@@ -8,7 +8,8 @@ description: 审查或修改 GitHub Actions、PR gate、full-ci-gate、merge que
 ## 门禁分层
 
 - PR gate 是合入门禁；`full-ci-gate` 是主干/发布可信度门禁；本地 pre-commit/pre-push 是快速预检。三者不能互相替代。
-- `success`、`skipped`、`cancelled`、`timed_out` 和 `neutral` 要分别报告。跳过不等于通过，排队或运行中也不算通过。
+- `success`、`skipped`、`cancelled`、`timed_out` 和 `neutral` 要分别报告。跳过不等于通过，排队或运行中也不算通过；**不得把“无失败且其余均为 `SKIPPED`/`NEUTRAL`”的汇总误判为 `ci-clean`**，必须逐项核实本次变更域预期的必需检查确实触发、执行且通过（含合并后 `main` 的 `full-ci-gate` 是否实际触发）。
+- 选测脚本与路由脚本必须 fail-closed：调用方须显式捕获退出码（避免进程替换 `< <(...)` 或 `|| true` 吞掉非零退出码），确保选择器异常不会被当作合法空选择而放行。
 - 主干 full gate 失败时，先定位 `head_sha`、工作流、失败 job 和最近合入 PR；不要继续发版或移动 tag，直到有修复、回滚或明确豁免。
 - 开源或多人协作场景优先依赖 required checks、ruleset/branch protection 和 merge queue，不依赖个人本地钩子兜底；凡属阻断性静态规约，本地钩子（`pre-commit`/`pre-push`）与远端 CI（`pr-gate`/`full-ci-gate`）必须成对覆盖，不留“只挂本地不进 CI”的绕过缺口，也不让秒级静态门禁“只进 CI 不进 pre-commit”拖慢反馈。
 - 门禁统一经 `scripts/ci/run-gate.sh` / `scripts/lib/gate-result.sh` 输出；状态行字段顺序固定为状态、`code`、`gate`、`group`、`mode`、`exit_code`、`action`，补充信息只追加 `reason`。新增门禁必须分配稳定分组，并在 `scripts/ci/README.md`、`docs/runbook/ci.md` 和守卫矩阵登记触发范围。
