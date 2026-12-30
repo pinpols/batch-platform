@@ -23,6 +23,17 @@ import io.github.pinpols.batch.worker.processes.domain.ProcessStageResult;
 class ComputeStepTest {
 
     @Test
+    @DisplayName("缺少计算上下文时返回计算阶段失败及专用错误码")
+    void execute_returnsFailure_whenContextIsMissing() {
+        ComputeStep step = new ComputeStep();
+        ProcessStageResult result = step.execute(null);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.stage()).isEqualTo(ProcessStage.COMPUTE);
+        assertThat(result.code()).isEqualTo("PROCESS_COMPUTE_CONTEXT_MISSING");
+    }
+
+    @Test
     @DisplayName("上下文已解析插件时把计算委托给插件,并返回插件的阶段结果")
     void execute_invokesResolvedPluginFromContext() {
         ProcessComputePlugin plugin = mock(ProcessComputePlugin.class);

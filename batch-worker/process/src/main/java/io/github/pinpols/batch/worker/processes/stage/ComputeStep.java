@@ -29,6 +29,15 @@ public class ComputeStep implements ProcessStageStep {
 
     @Override
     public ProcessStageResult execute(ProcessJobContext context) {
+        if (context == null) {
+            return ProcessStageResult.failure(
+                    stage(),
+                    "PROCESS_COMPUTE_CONTEXT_MISSING",
+                    "error.process.compute.context_missing",
+                    new Object[0],
+                    "process job context is null",
+                    ERROR_OBJECT_MAPPER);
+        }
         if (DryRunGuard.fromAttributes(context.getAttributes()).isDryRun()) {
             context.getAttributes().put(ProcessRuntimeKeys.PROCESS_PROCESSED_COUNT, 0);
             context.getAttributes().put(PipelineRuntimeKeys.DRY_RUN_SKIPPED, "PROCESS_STAGING_WRITE");
