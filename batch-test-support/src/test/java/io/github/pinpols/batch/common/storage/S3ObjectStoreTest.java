@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.DockerClientFactory;
 
 import io.github.pinpols.batch.common.config.S3StorageProperties;
-import io.github.pinpols.batch.testing.MinioObjectStoreContainer;
+import io.github.pinpols.batch.testing.RustFsObjectStoreContainer;
 import io.github.pinpols.batch.testing.TestObjectStoreContainers;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -36,14 +36,14 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
         "对象存储 S3 适配层契约(容器化 MinIO 真实端点):上传后存在性与大小可查,整对象与偏移读取内容一致,删除后键不存在,批量删除与空入参处理,预签名上传与下载链接,列举分页游标推进,声明长度不符被拒,缺失对象异常映射")
 class S3ObjectStoreTest {
 
-    private static MinioObjectStoreContainer objectStore;
+    private static RustFsObjectStoreContainer objectStore;
     private static S3ObjectStore store;
     private static String bucket;
 
     @BeforeAll
-    static void startMinio() {
-        assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "Docker unavailable; skipping MinIO IT");
-        objectStore = TestObjectStoreContainers.create();
+    static void startObjectStore() {
+        assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "Docker unavailable; skipping S3 IT");
+        objectStore = TestObjectStoreContainers.createRustFs();
         objectStore.start();
         bucket = objectStore.getDefaultBucket();
 

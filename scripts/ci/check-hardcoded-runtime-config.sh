@@ -77,18 +77,18 @@ assert_no_matches \
   ':!batch-test-support/src/main/java/io/github/pinpols/batch/testing/TestKafkaContainers.java'
 
 assert_no_matches \
-  'MinIO 测试容器必须通过 TestObjectStoreContainers 创建' \
-  'new[[:space:]]+MinioObjectStoreContainer' \
+  'S3 对象存储测试容器必须通过 TestObjectStoreContainers 创建' \
+  'new[[:space:]]+RustFsObjectStoreContainer' \
   'batch-test-support/src/main/**/*.java' '*/src/test/**/*.java' \
   ':!batch-test-support/src/main/java/io/github/pinpols/batch/testing/TestObjectStoreContainers.java'
 
 assert_no_matches \
-  'Java 测试禁止绕过统一 Kafka、Valkey、MinIO 工厂绑定镜像' \
-  'DockerImageName\.parse\(TestContainerImages\.(KAFKA|VALKEY|MINIO)\)' \
+  'Java 测试禁止绕过统一 Kafka、Valkey、S3 对象存储工厂绑定镜像' \
+  'DockerImageName\.parse\(TestContainerImages\.(KAFKA|VALKEY|RUSTFS)\)' \
   'batch-test-support/src/main/**/*.java' '*/src/test/**/*.java' \
   ':!batch-test-support/src/main/java/io/github/pinpols/batch/testing/TestKafkaContainers.java' \
   ':!batch-test-support/src/main/java/io/github/pinpols/batch/testing/TestValkeyContainers.java' \
-  ':!batch-test-support/src/main/java/io/github/pinpols/batch/testing/MinioObjectStoreContainer.java'
+  ':!batch-test-support/src/main/java/io/github/pinpols/batch/testing/RustFsObjectStoreContainer.java'
 
 assert_no_matches \
   'worker 并发配置键与默认值只能由 WorkerRuntimeConfiguration 维护' \

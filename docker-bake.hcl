@@ -26,14 +26,6 @@ variable "KAFKA_IMAGE_TAG" {
   default = "4.4.0"
 }
 
-variable "MINIO_MC_IMAGE_REPOSITORY" {
-  default = "bitnamilegacy/minio"
-}
-
-variable "MINIO_MC_IMAGE_TAG" {
-  default = "2025.7.23-debian-12-r1"
-}
-
 // CI overlay 可向该抽象目标注入远程缓存，本地构建不依赖 GitHub Actions 环境。
 target "_cache" {}
 
@@ -115,11 +107,9 @@ target "ops-toolbox" {
   context    = "."
   dockerfile = "deploy/docker/Dockerfile.ops-toolbox"
   args = {
-    PYTHON_VERSION            = OPS_TOOLBOX_PYTHON_VERSION
-    POSTGRES_CLIENT_MAJOR     = OPS_TOOLBOX_POSTGRES_CLIENT_MAJOR
-    KAFKA_IMAGE_TAG           = KAFKA_IMAGE_TAG
-    MINIO_MC_IMAGE_REPOSITORY = MINIO_MC_IMAGE_REPOSITORY
-    MINIO_MC_IMAGE_TAG        = MINIO_MC_IMAGE_TAG
+    PYTHON_VERSION        = OPS_TOOLBOX_PYTHON_VERSION
+    POSTGRES_CLIENT_MAJOR = OPS_TOOLBOX_POSTGRES_CLIENT_MAJOR
+    KAFKA_IMAGE_TAG       = KAFKA_IMAGE_TAG
   }
   tags = ["${APP_IMAGE_PREFIX}ops-toolbox:${OPS_TOOLBOX_IMAGE_TAG}"]
 }

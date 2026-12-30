@@ -108,7 +108,7 @@ def main() -> int:
                 errors.append(f"{service_name}: Docker logs must define max-size and max-file")
 
     volume_services = (
-        (base_compose, "minio-volume-init", "1001:1001"),
+        (base_compose, "minio-volume-init", "10001:10001"),
         (obs_compose, "tempo-init", "10001:10001"),
         (obs_compose, "otel-collector-init", "10001:10001"),
     )
@@ -122,7 +122,7 @@ def main() -> int:
             errors.append(f"{name}: volume preparation must not require root privileges")
 
     runtime_volumes = (
-        (base_compose, "minio", "1001:1001", "minio-data", "/bitnami/minio/data"),
+        (base_compose, "minio", "10001:10001", "oss-data", "/data"),
         (obs_compose, "tempo", "10001:10001", "tempo-data", "/var/tempo"),
         (
             obs_compose,

@@ -247,9 +247,9 @@ public abstract class AbstractIntegrationTest {
             return null;
         }
         TestObjectStoreEndpoint endpoint = TestObjectStoreContainers.createEndpoint();
-        if (endpoint instanceof MinioObjectStoreContainer container) {
+        if (endpoint instanceof GenericContainer<?> container) {
             TestContainerLabels.configureLocalReuse(container, REUSE_TESTCONTAINERS);
-            return container;
+            return endpoint;
         }
         return endpoint;
     }
@@ -261,7 +261,7 @@ public abstract class AbstractIntegrationTest {
     }
 
     private static void startObjectStoreIfNeeded() {
-        if (OBJECT_STORE instanceof MinioObjectStoreContainer container) {
+        if (OBJECT_STORE instanceof GenericContainer<?> container) {
             container.start();
             return;
         }

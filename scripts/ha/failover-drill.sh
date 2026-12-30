@@ -4,8 +4,8 @@
 # ④ HA 故障演练(混沌):逐组件 kill leader / 滚动重启,断言自动恢复。
 # 这是"HA 真的成立"的证据——把 deploy/ha/README.md 的验证表变成可重复跑的脚本。
 # ⚠️ 会真删 pod,**只在非生产/演练集群跑**(prod 演练需变更窗口 + 知会)。
-# 用法:bash scripts/ha/failover-drill.sh [pg|kafka|redis|minio|all] \\
-#   --confirm-context <kubectl-context> --confirm-namespaces batch-data,kafka,redis,minio
+# 用法:bash scripts/ha/failover-drill.sh [pg|kafka|redis|oss|all] \\
+#   --confirm-context <kubectl-context> --confirm-namespaces batch-data,kafka,redis,oss
 set -euo pipefail
 TARGET=all
 CONFIRM_CONTEXT=""
@@ -25,7 +25,7 @@ while [[ "$#" -gt 0 ]]; do
   esac
   shift
 done
-expected_namespaces="batch-data,kafka,redis,minio"
+expected_namespaces="batch-data,kafka,redis,oss"
 if [[ "$CONFIRM_CONTEXT" == "" || "$CONFIRM_NAMESPACES" != "$expected_namespaces" ]]; then
   echo "拒绝执行故障注入:需传 --confirm-context <当前 context> --confirm-namespaces '$expected_namespaces'。" >&2
   exit 2
@@ -96,18 +96,18 @@ drill_redis() {
   fi
 }
 
-drill_minio() {
-  log "MinIO:删 1 个 server pod,期望纠删码读写不中断、pod 自愈"
-  local ns=minio
+drill_oss() {
+  log "OSS(RustFS):删 1 个 server pod,期望纠删码读写不中断、pod 自愈"
+  local ns=oss
   local pod
-  pod=$(kubectl -n $ns get pods -l v1.min.io/tenant=batch-minio -o jsonpath='{.items[0].metadata.name}' 2>/dev/null) || true
-  [ -n "${pod:-}" ] || { bad "MinIO 找不到 server pod"; return; }
+  pod=$(kubectl -n $ns get pods -l app.kubernetes.io/name=batch-oss -o jsonpath='{.items[0].metadata.name}' 2>/dev/null) || true
+  [ -n "${pod:-}" ] || { bad "OSS 找不到 server pod"; return; }
   kubectl -n $ns delete pod "$pod" --wait=false
-  if wait_until 180 bash -c "kubectl -n $ns get pods -l v1.min.io/tenant=batch-minio \
+  if wait_until 180 bash -c "kubectl -n $ns get pods -l app.kubernetes.io/name=batch-oss \
       -o jsonpath='{range .items[*]}{.status.phase}{\"\n\"}{end}' | grep -vqx Running; then false; else true; fi" 2>/dev/null; then
-    ok "MinIO:server 自愈全 Running(读写不中断需在线 mc 验证)"
+    ok "OSS(RustFS):server 自愈全 Running(读写不中断需在线 S3 CLI 验证)"
   else
-    bad "MinIO:180s 内未全部 Running"
+    bad "OSS(RustFS):180s 内未全部 Running"
   fi
 }
 
@@ -115,9 +115,9 @@ case "$TARGET" in
   pg) drill_pg ;;
   kafka) drill_kafka ;;
   redis) drill_redis ;;
-  minio) drill_minio ;;
-  all) drill_pg; drill_kafka; drill_redis; drill_minio ;;
-  *) echo "用法: $0 [pg|kafka|redis|minio|all]"; exit 1 ;;
+  oss) drill_oss ;;
+  all) drill_pg; drill_kafka; drill_redis; drill_oss ;;
+  *) echo "用法: $0 [pg|kafka|redis|oss|all]"; exit 1 ;;
 esac
 
 echo ""; echo "===== 演练结果 ====="

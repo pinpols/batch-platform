@@ -16,8 +16,9 @@ x-container-logging: &container-logging
     max-size: ${BATCH_DOCKER_LOG_MAX_SIZE:-50m}
     max-file: ${BATCH_DOCKER_LOG_MAX_FILES:-3}
 
-# MinIO 镜像身份与 minio-data 卷属主绑定；固定契约，不提供运行时覆盖变量。
-x-minio-runtime-user: &minio-runtime-user "1001:1001"
+# 对象存储（RustFS 1.1.0）镜像身份与 oss-data 卷属主绑定（uid/gid 10001）；固定契约，不提供运行时覆盖变量。
+x-object-store-runtime-user: &object-store-runtime-user "10001:10001"
+x-object-store-cli-user: &object-store-cli-user "1001:1001"
 
 services:
   postgres-primary:
@@ -314,39 +315,38 @@ services:
     build:
       context: .
       dockerfile: deploy/docker/Dockerfile.volume-init
-    user: *minio-runtime-user
+    user: *object-store-runtime-user
     restart: "no"
     network_mode: none
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    command: ["test -w /volume/minio || { echo 'MinIO volume must be owned by 1001:1001' >&2; exit 1; }"]
+    command: ["test -w /volume/oss || { echo 'Object store volume (oss-data) must be owned by 10001:10001' >&2; exit 1; }"]
     volumes:
-      - minio-data:/volume/minio
+      - oss-data:/volume/oss
 
   minio:
     logging: *container-logging
-    image: ${MINIO_IMAGE_REPOSITORY:-bitnamilegacy/minio}:${MINIO_IMAGE_TAG:-2025.7.23-debian-12-r1}
-    user: *minio-runtime-user
+    image: ${MINIO_IMAGE_REPOSITORY:-rustfs/rustfs}:${MINIO_IMAGE_TAG:-1.1.0}
+    user: *object-store-runtime-user
     container_name: ${MINIO_CONTAINER:-batch-minio}
     restart: unless-stopped
     # 本地依赖也必须有 cgroup 边界，避免异常 multipart/扫描占满宿主机内存。
-    # 精确生产规格由 MinIO Tenant 清单按节点资源单独定义。
+    # 精确生产规格按节点资源单独定义。
     mem_limit: ${MINIO_MEMORY_LIMIT:-1024m}
-    command: server /bitnami/minio/data --console-address ":9001"
+    command: ["/data"]
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-      MINIO_PROMETHEUS_AUTH_TYPE: ${MINIO_PROMETHEUS_AUTH_TYPE:-public}
-      # 全栈 UTF-8：对象存储是字节流，locale 只影响 mc/控制台输出。
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      # 全栈 UTF-8：对象存储是字节流，locale 只影响控制台/CLI 输出。
       <<: *common-runtime-env
     ports:
       - "${MINIO_API_PORT}:9000"
       - "${MINIO_CONSOLE_PORT}:9001"
     volumes:
       - type: volume
-        source: minio-data
-        target: /bitnami/minio/data
+        source: oss-data
+        target: /data
         volume:
           nocopy: true
     networks:
@@ -355,7 +355,7 @@ services:
       minio-volume-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/ready >/dev/null"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health >/dev/null"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -364,7 +364,7 @@ services:
     logging: *container-logging
     # 独立 CLI 容器使用已验证内置 mc 的固定镜像，避免失效的 minio/mc 仓库。
     image: ${MINIO_MC_IMAGE_REPOSITORY:-bitnamilegacy/minio}:${MINIO_MC_IMAGE_TAG:-2025.7.23-debian-12-r1}
-    user: *minio-runtime-user
+    user: *object-store-cli-user
     container_name: ${MINIO_INIT_CONTAINER:-batch-minio-init}
     depends_on:
       minio:
@@ -432,8 +432,6 @@ services:
         PYTHON_VERSION: ${OPS_TOOLBOX_PYTHON_VERSION:-3.12}
         POSTGRES_CLIENT_MAJOR: ${OPS_TOOLBOX_POSTGRES_CLIENT_MAJOR:-19}
         KAFKA_IMAGE_TAG: ${KAFKA_IMAGE_TAG:-4.4.0}
-        MINIO_MC_IMAGE_REPOSITORY: ${MINIO_MC_IMAGE_REPOSITORY:-bitnamilegacy/minio}
-        MINIO_MC_IMAGE_TAG: ${MINIO_MC_IMAGE_TAG:-2025.7.23-debian-12-r1}
     image: batch-ops-toolbox:${OPS_TOOLBOX_IMAGE_TAG:-dev}
     container_name: ${OPS_TOOLBOX_CONTAINER:-batch-ops-toolbox}
     restart: "no"
@@ -465,7 +463,7 @@ volumes:
   postgres-replica-data-v19:
   postgres-biz-shard-1-data-v19:
   kafka-data-v44:
-  minio-data:
+  oss-data:
   valkey-data-v92:
   # WAL 归档卷(PITR 第 B 层,默认不创建/不挂载)。生产启用见
   # docs/runbook/backup-and-pitr.md §1.1,且应改用独立故障域而非本地卷。
