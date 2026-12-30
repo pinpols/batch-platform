@@ -66,6 +66,11 @@ spec:
       containers:
         - name: rustfs
           image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           args:
             - http://batch-oss-{0...3}.batch-oss-headless.oss.svc.cluster.local:9000/data{0...3}
           envFrom:
@@ -92,6 +97,8 @@ spec:
             requests: { cpu: "500m", memory: 1Gi }
             limits: { cpu: "2", memory: 4Gi }
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: oss-data-0
               mountPath: /data0
             - name: oss-data-1
@@ -100,6 +107,9 @@ spec:
               mountPath: /data2
             - name: oss-data-3
               mountPath: /data3
+      volumes:
+        - name: tmp
+          emptyDir: {}
   volumeClaimTemplates:
     - metadata: { name: oss-data-0 }
       spec:
