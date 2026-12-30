@@ -18,6 +18,7 @@ import io.github.pinpols.batch.console.application.contract.query.ApprovalComman
 import io.github.pinpols.batch.console.application.contract.query.AuditLogQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.FileChainQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.OutboxDeliveryLogQueryRequest;
+import io.github.pinpols.batch.console.application.contract.query.OutboxEventQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.OutboxRetryLogQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.PageQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.RetryScheduleQueryRequest;
@@ -87,6 +88,7 @@ import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
 import io.github.pinpols.batch.console.shared.view.ConsoleApprovalCommandResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleAuditLogResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleOutboxDeliveryLogResponse;
+import io.github.pinpols.batch.console.shared.view.ConsoleOutboxEventResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleOutboxRetryLogResponse;
 import io.github.pinpols.batch.console.shared.view.ConsolePendingCatchUpResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleTraceSnapshotResponse;
@@ -498,6 +500,11 @@ public class DefaultConsoleQueryApplicationService implements ConsoleQueryApplic
         request.setPageNo(1);
         request.setPageSize(TRACE_SNAPSHOT_PAGE_SIZE);
         return request;
+    }
+
+    @Override
+    public PageResponse<ConsoleOutboxEventResponse> outboxEvents(OutboxEventQueryRequest request) {
+        return opsQueryService.outboxEvents(request);
     }
 
     @Override

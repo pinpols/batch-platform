@@ -5,12 +5,18 @@ import lombok.EqualsAndHashCode;
 
 import io.github.pinpols.batch.console.application.contract.query.PageQueryRequest;
 
+import jakarta.validation.constraints.Size;
+
 @EqualsAndHashCode(callSuper = false)
 @Data
 public class WorkflowDefinitionQueryRequest extends PageQueryRequest {
 
     private String tenantId;
     private String workflowCode;
+
+    @Size(max = 64, message = "exactWorkflowCode too long (max 64)")
+    private String exactWorkflowCode;
+
     private String workflowName;
     private String workflowType;
     private String relatedJobCode;

@@ -12,6 +12,7 @@
         <result column="job_code" property="jobCode"/>
         <result column="biz_date" property="bizDate"/>
         <result column="related_job_instance_id" property="relatedJobInstanceId"/>
+        <result column="related_instance_no" property="relatedInstanceNo"/>
         <result column="trace_id" property="traceId"/>
         <result column="result_summary" property="resultSummary"/>
         <result column="error_code" property="errorCode"/>
@@ -21,22 +22,26 @@
     </resultMap>
 
     <select id="selectByTenantAndCommandNo" resultMap="CompensationCommandStatusViewMap">
-        select command_no,
-               tenant_id,
-               compensation_type,
-               command_status,
-               job_code,
-               biz_date,
-               related_job_instance_id,
-               trace_id,
-               result_summary::text as result_summary,
-               error_code,
-               error_message,
-               created_at,
-               finished_at
-        from batch.compensation_command
-        where tenant_id = #{tenantId}
-          and command_no = #{commandNo}
+        select c.command_no,
+               c.tenant_id,
+               c.compensation_type,
+               c.command_status,
+               coalesce(c.job_code, ji.job_code) as job_code,
+               coalesce(c.biz_date, ji.biz_date) as biz_date,
+               c.related_job_instance_id,
+               ji.instance_no as related_instance_no,
+               c.trace_id,
+               c.result_summary::text as result_summary,
+               c.error_code,
+               c.error_message,
+               c.created_at,
+               c.finished_at
+        from batch.compensation_command c
+        left join batch.job_instance ji
+          on ji.tenant_id = c.tenant_id
+         and ji.id = c.related_job_instance_id
+        where c.tenant_id = #{tenantId}
+          and c.command_no = #{commandNo}
         limit 1
     </select>
 

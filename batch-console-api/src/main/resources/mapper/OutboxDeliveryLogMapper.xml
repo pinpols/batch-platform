@@ -5,6 +5,7 @@
                type="io.github.pinpols.batch.console.domain.ops.view.OutboxDeliveryLogRow">
         <constructor>
             <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="outbox_event_id" javaType="java.lang.Long"/>
             <arg column="tenant_id" javaType="java.lang.String"/>
             <arg column="event_type" javaType="java.lang.String"/>
             <arg column="event_key" javaType="java.lang.String"/>
@@ -20,8 +21,42 @@
         </constructor>
     </resultMap>
 
+    <sql id="deliveryFilters">
+        where tenant_id = #{tenantId}
+        <if test="outboxEventId != null">
+            and outbox_event_id = #{outboxEventId}
+        </if>
+        <choose>
+            <when test="deliveryStatuses != null and !deliveryStatuses.isEmpty()">
+                and delivery_status in
+                <foreach collection="deliveryStatuses" item="st" open="(" separator="," close=")">
+                    #{st}
+                </foreach>
+            </when>
+            <when test="deliveryStatus != null and deliveryStatus != ''">
+                and delivery_status = #{deliveryStatus}
+            </when>
+        </choose>
+        <if test="eventType != null and eventType != ''">
+            and event_type = #{eventType}
+        </if>
+        <if test="eventKey != null and eventKey != ''">
+            and event_key = #{eventKey}
+        </if>
+        <if test="targetTopic != null and targetTopic != ''">
+            and strpos(lower(target_topic), lower(#{targetTopic})) &gt; 0
+        </if>
+        <if test="traceId != null and traceId != ''">
+            and trace_id = #{traceId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and strpos(lower(concat_ws(' ', outbox_event_id, event_type, event_key, trace_id, target_topic)), lower(#{keyword})) &gt; 0
+        </if>
+    </sql>
+
     <select id="selectByQuery" resultMap="OutboxDeliveryLogRowMap">
         select id,
+               outbox_event_id,
                tenant_id,
                event_type,
                event_key,
@@ -35,28 +70,7 @@
                created_at,
                updated_at
         from batch.event_delivery_log
-        where tenant_id = #{tenantId}
-        <if test="deliveryStatus != null and deliveryStatus != ''">
-            and delivery_status = #{deliveryStatus}
-        </if>
-        <if test="deliveryStatuses != null and !deliveryStatuses.isEmpty()">
-            and delivery_status in
-            <foreach collection="deliveryStatuses" item="st" open="(" separator="," close=")">
-                #{st}
-            </foreach>
-        </if>
-        <if test="eventType != null and eventType != ''">
-            and event_type = #{eventType}
-        </if>
-        <if test="eventKey != null and eventKey != ''">
-            and event_key = #{eventKey}
-        </if>
-        <if test="targetTopic != null and targetTopic != ''">
-            and strpos(lower(target_topic), lower(#{targetTopic})) &gt; 0
-        </if>
-        <if test="traceId != null and traceId != ''">
-            and trace_id = #{traceId}
-        </if>
+        <include refid="deliveryFilters"/>
         <if test="cursorId != null">
             and id &lt; #{cursorId}
         </if>
@@ -72,28 +86,7 @@
     <select id="countByQuery" resultType="long">
         select count(1)
         from batch.event_delivery_log
-        where tenant_id = #{tenantId}
-        <if test="deliveryStatus != null and deliveryStatus != ''">
-            and delivery_status = #{deliveryStatus}
-        </if>
-        <if test="deliveryStatuses != null and !deliveryStatuses.isEmpty()">
-            and delivery_status in
-            <foreach collection="deliveryStatuses" item="st" open="(" separator="," close=")">
-                #{st}
-            </foreach>
-        </if>
-        <if test="eventType != null and eventType != ''">
-            and event_type = #{eventType}
-        </if>
-        <if test="eventKey != null and eventKey != ''">
-            and event_key = #{eventKey}
-        </if>
-        <if test="targetTopic != null and targetTopic != ''">
-            and strpos(lower(target_topic), lower(#{targetTopic})) &gt; 0
-        </if>
-        <if test="traceId != null and traceId != ''">
-            and trace_id = #{traceId}
-        </if>
+        <include refid="deliveryFilters"/>
     </select>
 
     <select id="countByStatus" resultType="long">

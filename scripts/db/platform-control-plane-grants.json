@@ -576,6 +576,7 @@
             "SELECT"
           ],
           "sources": [
+            "batch-console-api/src/main/resources/mapper/ConsoleOutboxEventReadMapper.xml",
             "batch-console-api/src/main/resources/mapper/OutboxRetryLogMapper.xml"
           ]
         },
@@ -717,6 +718,7 @@
           ],
           "sources": [
             "batch-console-api/src/main/resources/mapper/BatchDayMapper.xml",
+            "batch-console-api/src/main/resources/mapper/CompensationCommandReadMapper.xml",
             "batch-console-api/src/main/resources/mapper/ConsoleClusterDiagnosticMapper.xml",
             "batch-console-api/src/main/resources/mapper/ConsoleDashboardQueryMapper.xml",
             "batch-console-api/src/main/resources/mapper/DailyProgressMapper.xml",

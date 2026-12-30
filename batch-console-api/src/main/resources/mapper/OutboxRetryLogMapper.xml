@@ -9,6 +9,7 @@
             <arg column="tenant_id" javaType="java.lang.String"/>
             <arg column="event_type" javaType="java.lang.String"/>
             <arg column="event_key" javaType="java.lang.String"/>
+            <arg column="trace_id" javaType="java.lang.String"/>
             <arg column="retry_status" javaType="java.lang.String"/>
             <arg column="retry_count" javaType="java.lang.Integer"/>
             <arg column="retry_policy" javaType="java.lang.String"/>
@@ -30,20 +31,31 @@
         <if test="tenantId != null and tenantId != ''">
             and r.tenant_id = #{tenantId}
         </if>
-        <if test="retryStatus != null and retryStatus != ''">
-            and r.retry_status = #{retryStatus}
+        <if test="outboxEventId != null">
+            and r.outbox_event_id = #{outboxEventId}
         </if>
-        <if test="retryStatuses != null and !retryStatuses.isEmpty()">
-            and r.retry_status in
-            <foreach collection="retryStatuses" item="st" open="(" separator="," close=")">
-                #{st}
-            </foreach>
-        </if>
+        <choose>
+            <when test="retryStatuses != null and !retryStatuses.isEmpty()">
+                and r.retry_status in
+                <foreach collection="retryStatuses" item="st" open="(" separator="," close=")">
+                    #{st}
+                </foreach>
+            </when>
+            <when test="retryStatus != null and retryStatus != ''">
+                and r.retry_status = #{retryStatus}
+            </when>
+        </choose>
         <if test="eventKey != null and eventKey != ''">
             and r.event_key = #{eventKey}
         </if>
         <if test="eventType != null and eventType != ''">
             and e.event_type = #{eventType}
+        </if>
+        <if test="traceId != null and traceId != ''">
+            and coalesce(r.trace_id, e.trace_id) = #{traceId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and strpos(lower(concat_ws(' ', r.outbox_event_id, e.event_type, r.event_key, coalesce(r.trace_id, e.trace_id))), lower(#{keyword})) &gt; 0
         </if>
     </sql>
 
@@ -53,6 +65,7 @@
                r.tenant_id,
                e.event_type,
                r.event_key,
+               coalesce(r.trace_id, e.trace_id) as trace_id,
                r.retry_status,
                r.retry_attempt as retry_count,
                null as retry_policy,
@@ -77,9 +90,7 @@
     <select id="countByQuery" resultType="long">
         select count(1)
         from batch.event_outbox_retry r
-        <if test="eventType != null and eventType != ''">
-            <include refid="retryParentJoin"/>
-        </if>
+        <include refid="retryParentJoin"/>
         <include refid="retryFilters"/>
     </select>
 

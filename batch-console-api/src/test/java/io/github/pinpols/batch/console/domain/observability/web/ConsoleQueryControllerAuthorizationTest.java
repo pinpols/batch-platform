@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import io.github.pinpols.batch.console.application.contract.query.OutboxDeliveryLogQueryRequest;
+import io.github.pinpols.batch.console.application.contract.query.OutboxEventQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.OutboxRetryLogQueryRequest;
 import io.github.pinpols.batch.console.domain.audit.application.contract.query.OperationAuditQueryRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.query.PendingCatchUpQueryRequest;
@@ -31,11 +32,12 @@ class ConsoleQueryControllerAuthorizationTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"outboxRetries", "outboxDeliveries", "catchUpApprovals"})
+    @CsvSource({"outboxEvents", "outboxRetries", "outboxDeliveries", "catchUpApprovals"})
     @DisplayName("Outbox 与补跑审批查询只对管理员和租户管理员开放")
     void shouldRestrictOperatorQueriesToAdminRoles(String method) throws NoSuchMethodException {
         Class<?> requestType =
                 switch (method) {
+                    case "outboxEvents" -> OutboxEventQueryRequest.class;
                     case "outboxRetries" -> OutboxRetryLogQueryRequest.class;
                     case "outboxDeliveries" -> OutboxDeliveryLogQueryRequest.class;
                     default -> PendingCatchUpQueryRequest.class;

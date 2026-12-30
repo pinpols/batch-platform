@@ -42,8 +42,19 @@
         <if test="relatedJobInstanceId != null">
             and related_job_instance_id = #{relatedJobInstanceId}
         </if>
-        <if test="runStatus != null and runStatus != ''">
-            and run_status = #{runStatus}
+        <choose>
+            <when test="runStatuses != null and !runStatuses.isEmpty()">
+                and run_status in
+                <foreach collection="runStatuses" item="st" open="(" separator="," close=")">
+                    #{st}
+                </foreach>
+            </when>
+            <when test="runStatus != null and runStatus != ''">
+                and run_status = #{runStatus}
+            </when>
+        </choose>
+        <if test="bizDate != null">
+            and biz_date = #{bizDate}
         </if>
         <if test="currentNodeCode != null and currentNodeCode != ''">
             and current_node_code = #{currentNodeCode}
@@ -81,8 +92,19 @@
         <if test="relatedJobInstanceId != null">
             and related_job_instance_id = #{relatedJobInstanceId}
         </if>
-        <if test="runStatus != null and runStatus != ''">
-            and run_status = #{runStatus}
+        <choose>
+            <when test="runStatuses != null and !runStatuses.isEmpty()">
+                and run_status in
+                <foreach collection="runStatuses" item="st" open="(" separator="," close=")">
+                    #{st}
+                </foreach>
+            </when>
+            <when test="runStatus != null and runStatus != ''">
+                and run_status = #{runStatus}
+            </when>
+        </choose>
+        <if test="bizDate != null">
+            and biz_date = #{bizDate}
         </if>
         <if test="currentNodeCode != null and currentNodeCode != ''">
             and current_node_code = #{currentNodeCode}

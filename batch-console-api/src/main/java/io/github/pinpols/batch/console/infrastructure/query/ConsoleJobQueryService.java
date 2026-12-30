@@ -67,24 +67,32 @@ public class ConsoleJobQueryService {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
         String requestedTenantId = request.getTenantId();
         String tenantId = resolveTenant(tenantGuard, requestedTenantId);
-        JobDefinitionQuery query = new JobDefinitionQuery(
-                tenantId,
-                request.getJobCode(),
-                request.getExactJobCode(),
-                request.getDependsOnJobCode(),
-                request.getJobName(),
-                request.getJobType(),
-                request.getWorkerGroup(),
-                request.getQueueCode(),
-                request.getScheduleType(),
-                request.getTriggerMode(),
-                request.getHasUpstreamDependency(),
-                request.getMonitoringCategory(),
-                Boolean.TRUE.equals(request.getIncludeDisabled()) ? null : request.getEnabled(),
-                pageRequest);
+        JobDefinitionQuery query = JobDefinitionQuery.builder()
+                .tenantId(tenantId)
+                .jobCode(trimToNull(request.getJobCode()))
+                .exactJobCode(trimToNull(request.getExactJobCode()))
+                .dependsOnJobCode(trimToNull(request.getDependsOnJobCode()))
+                .jobName(trimToNull(request.getJobName()))
+                .jobType(trimToNull(request.getJobType()))
+                .workerGroup(trimToNull(request.getWorkerGroup()))
+                .queueCode(trimToNull(request.getQueueCode()))
+                .scheduleType(trimToNull(request.getScheduleType()))
+                .triggerMode(trimToNull(request.getTriggerMode()))
+                .hasUpstreamDependency(request.getHasUpstreamDependency())
+                .monitoringCategory(trimToNull(request.getMonitoringCategory()))
+                .enabled(Boolean.TRUE.equals(request.getIncludeDisabled()) ? null : request.getEnabled())
+                .pageRequest(pageRequest)
+                .build();
         List<JobDefinitionView> rows = jobMappers.jobDefinitionMapper.selectByQuery(query);
         long total = jobMappers.jobDefinitionMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toJobDefinitionResponse);
+    }
+
+    private static String trimToNull(String value) {
+        if (EmptyValues.isBlank(value)) {
+            return null;
+        }
+        return value.trim();
     }
 
     /**

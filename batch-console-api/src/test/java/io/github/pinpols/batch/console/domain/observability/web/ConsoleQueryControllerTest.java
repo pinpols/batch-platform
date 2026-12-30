@@ -44,6 +44,7 @@ import io.github.pinpols.batch.console.domain.workflow.application.contract.resp
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.ConsoleWorkflowTopologyResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleApprovalCommandResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleAuditLogResponse;
+import io.github.pinpols.batch.console.shared.view.ConsoleOutboxEventResponse;
 import io.github.pinpols.batch.console.shared.view.ConsoleOutboxRetryLogResponse;
 import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
 import io.github.pinpols.batch.console.support.web.ConsoleApiExceptionHandler;
@@ -334,6 +335,41 @@ class ConsoleQueryControllerTest {
         mockMvc.perform(get("/api/console/queries/ai-audits").param("tenantId", "t1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
+    @DisplayName("发件箱主表查询:返回无重试记录的失败事件及可重投标记")
+    void shouldReturnOutboxEventsPage() throws Exception {
+        when(queryApplicationService.outboxEvents(any()))
+                .thenReturn(new PageResponse<>(
+                        1,
+                        1,
+                        20,
+                        List.of(ConsoleOutboxEventResponse.builder()
+                                .id(91L)
+                                .tenantId("t1")
+                                .aggregateType("JOB_INSTANCE")
+                                .aggregateId(1001L)
+                                .eventType("TASK_DISPATCH")
+                                .eventKey("ev-91")
+                                .publishStatus("FAILED")
+                                .publishAttempt(1)
+                                .retryRecordCount(0)
+                                .latestRetryStatus(null)
+                                .republishable(true)
+                                .createdAt(Instant.EPOCH)
+                                .updatedAt(Instant.EPOCH)
+                                .build())));
+
+        mockMvc.perform(get("/api/console/queries/outbox-events")
+                        .param("tenantId", "t1")
+                        .param("publishStatuses", "FAILED,GIVE_UP")
+                        .param("hasRetryRecord", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(91))
+                .andExpect(jsonPath("$.data.items[0].retryRecordCount").value(0))
+                .andExpect(jsonPath("$.data.items[0].republishable").value(true));
     }
 
     @Test

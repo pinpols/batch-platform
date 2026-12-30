@@ -5,6 +5,7 @@ import lombok.EqualsAndHashCode;
 
 import io.github.pinpols.batch.common.validation.ValidTenantId;
 
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 @Data
@@ -13,6 +14,9 @@ public class OutboxRetryLogQueryRequest extends PageQueryRequest {
 
     @ValidTenantId
     private String tenantId;
+
+    @Positive(message = "outboxEventId must be positive")
+    private Long outboxEventId;
 
     @Size(max = 64, message = "eventType too long (max 64)")
     private String eventType;
@@ -25,4 +29,10 @@ public class OutboxRetryLogQueryRequest extends PageQueryRequest {
 
     @Size(max = 512, message = "eventKey too long (max 512)")
     private String eventKey;
+
+    @Size(max = 128, message = "traceId too long (max 128)")
+    private String traceId;
+
+    @Size(max = 128, message = "keyword too long (max 128)")
+    private String keyword;
 }

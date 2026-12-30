@@ -5611,18 +5611,18 @@ paths:
           description: Filter by job display name (case-insensitive substring match).
           schema:
             type: string
-            maxLength: 128
+            maxLength: 256
         - name: workerGroup
           in: query
           required: false
-          description: Filter by target worker group.
+          description: Filter by target worker group (case-insensitive substring match).
           schema:
             type: string
             maxLength: 64
         - name: queueCode
           in: query
           required: false
-          description: Filter by scheduler resource queue code.
+          description: Filter by scheduler resource queue code (case-insensitive substring match).
           schema:
             type: string
             maxLength: 64
@@ -5704,6 +5704,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommonResponseCodeNameOptionList'
+  /api/console/queries/outbox-events:
+    get:
+      tags: [Queries]
+      summary: Query authoritative outbox events
+      description: 仅 ROLE_ADMIN、ROLE_TENANT_ADMIN 可调用，直接查询 batch.outbox_event 主表并聚合重试记录数，覆盖无重试记录的 FAILED/GIVE_UP 事件与指定事件 ID 核对重投场景。
+      operationId: queryOutboxEvents
+      parameters:
+        - $ref: '#/components/parameters/TenantIdQuery'
+        - $ref: '#/components/parameters/PageNoQuery'
+        - $ref: '#/components/parameters/PageSizeQuery'
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string }
+          description: 不透明分页游标；空字符串表示游标首页，省略时使用普通分页。
+        - name: eventId
+          in: query
+          required: false
+          description: 按 outbox_event.id 精确查询单条事件。
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: publishStatus
+          in: query
+          required: false
+          description: 按单个发布状态过滤（NEW/PUBLISHING/PUBLISHED/FAILED/GIVE_UP）。
+          schema: { type: string, maxLength: 32 }
+        - name: publishStatuses
+          in: query
+          required: false
+          description: 逗号分隔的多发布状态过滤（如 FAILED,GIVE_UP），优先生效。
+          schema: { type: string, maxLength: 256 }
+        - $ref: '#/components/parameters/EventTypeFilter'
+        - $ref: '#/components/parameters/EventKeyFilter'
+        - name: aggregateType
+          in: query
+          required: false
+          description: 按聚合根类型精确过滤。
+          schema: { type: string, maxLength: 64 }
+        - name: aggregateId
+          in: query
+          required: false
+          description: 按聚合根 ID 精确过滤。
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: traceId
+          in: query
+          required: false
+          description: 按 traceId 精确过滤。
+          schema: { type: string, maxLength: 128 }
+        - name: keyword
+          in: query
+          required: false
+          description: 关键字模糊匹配（大小写不敏感子串，覆盖 eventId/eventType/eventKey/traceId/aggregateType/aggregateId）。
+          schema: { type: string, maxLength: 128 }
+        - name: hasRetryRecord
+          in: query
+          required: false
+          description: 按是否存在重试日志过滤（false 仅返回无重试记录的事件，true 仅返回已有重试记录的事件，省略返回全部）。
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Outbox event list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseConsoleOutboxEventList'
+        '400':
+          description: Invalid query or cursor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseObject'
   /api/console/queries/outbox-retries:
     get:
       tags: [Queries]
@@ -5719,6 +5789,11 @@ paths:
           required: false
           schema: { type: string }
           description: 不透明分页游标；空字符串表示游标首页，省略时使用普通分页。
+        - name: outboxEventId
+          in: query
+          required: false
+          description: 按关联的 outbox_event.id 精确过滤。
+          schema: { type: integer, format: int64, minimum: 1 }
         - $ref: '#/components/parameters/EventTypeFilter'
         - $ref: '#/components/parameters/EventKeyFilter'
         - $ref: '#/components/parameters/RetryStatusFilter'
@@ -5727,6 +5802,16 @@ paths:
           required: false
           description: 逗号分隔的多重试状态过滤（如 FAILED,EXHAUSTED）
           schema: { type: string, maxLength: 256 }
+        - name: traceId
+          in: query
+          required: false
+          description: 按 traceId 精确过滤（匹配重试行或父 outbox_event）。
+          schema: { type: string, maxLength: 128 }
+        - name: keyword
+          in: query
+          required: false
+          description: 关键字模糊匹配（大小写不敏感子串，覆盖 outboxEventId/eventType/eventKey/traceId）。
+          schema: { type: string, maxLength: 128 }
       responses:
         '200':
           description: Outbox retry list
@@ -5755,18 +5840,28 @@ paths:
           required: false
           schema: { type: string }
           description: 不透明分页游标；空字符串表示游标首页，省略时使用普通分页。
+        - name: outboxEventId
+          in: query
+          required: false
+          description: 按关联的 outbox_event.id 精确过滤。
+          schema: { type: integer, format: int64, minimum: 1 }
         - $ref: '#/components/parameters/EventTypeFilter'
         - $ref: '#/components/parameters/EventKeyFilter'
         - $ref: '#/components/parameters/DeliveryStatusFilter'
         - name: deliveryStatuses
           in: query
           required: false
-          description: 逗号分隔的多投递状态过滤（如 FAILED,DEAD_LETTER）
+          description: 逗号分隔的多投递状态过滤（如 FAILED,GIVE_UP）
           schema: { type: string, maxLength: 256 }
         - $ref: '#/components/parameters/TargetTopicFilter'
         - name: traceId
           in: query
           required: false
+          schema: { type: string, maxLength: 128 }
+        - name: keyword
+          in: query
+          required: false
+          description: 关键字模糊匹配（大小写不敏感子串，覆盖 outboxEventId/eventType/eventKey/traceId/targetTopic）。
           schema: { type: string, maxLength: 128 }
       responses:
         '200':
@@ -6017,18 +6112,18 @@ paths:
           description: Filter by job display name (case-insensitive substring match).
           schema:
             type: string
-            maxLength: 128
+            maxLength: 256
         - name: workerGroup
           in: query
           required: false
-          description: Filter by target worker group.
+          description: Filter by target worker group (case-insensitive substring match).
           schema:
             type: string
             maxLength: 64
         - name: queueCode
           in: query
           required: false
-          description: Filter by scheduler resource queue code.
+          description: Filter by scheduler resource queue code (case-insensitive substring match).
           schema:
             type: string
             maxLength: 64
@@ -6252,13 +6347,20 @@ paths:
         - name: workflowCode
           in: query
           required: false
-          description: Filter by workflow code (partial match)
+          description: Filter by workflow code (case-insensitive substring match)
           schema:
             type: string
+        - name: exactWorkflowCode
+          in: query
+          required: false
+          description: Filter by exact workflow code
+          schema:
+            type: string
+            maxLength: 64
         - name: workflowName
           in: query
           required: false
-          description: Filter by workflow name (partial match)
+          description: Filter by workflow name (case-insensitive substring match)
           schema:
             type: string
         - name: workflowType
@@ -6348,6 +6450,11 @@ paths:
         - $ref: '#/components/parameters/TenantIdQuery'
         - $ref: '#/components/parameters/PageNoQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string }
+          description: 不透明分页游标；空字符串表示游标首页，省略时使用普通分页。
         - $ref: '#/components/parameters/WorkflowDefinitionIdFilter'
         - name: workflowCode
           in: query
@@ -6355,6 +6462,16 @@ paths:
           description: 按工作流编码精确匹配，包含该编码的所有定义版本。
           schema: { type: string }
         - $ref: '#/components/parameters/RunStatusFilter'
+        - name: runStatuses
+          in: query
+          required: false
+          description: 逗号分隔的多运行状态过滤（如 FAILED,TERMINATED），优先生效。
+          schema: { type: string, maxLength: 256 }
+        - name: bizDate
+          in: query
+          required: false
+          description: 按业务日期精确匹配（YYYY-MM-DD）。
+          schema: { type: string, format: date }
         - $ref: '#/components/parameters/TraceIdFilter'
         - name: requestId
           in: query
@@ -16035,6 +16152,13 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/PageResponse'
+    CommonResponseConsoleOutboxEventList:
+      allOf:
+        - $ref: '#/components/schemas/CommonResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/PageResponse'
     CommonResponseConsoleOutboxRetryLogList:
       allOf:
         - $ref: '#/components/schemas/CommonResponseBase'
@@ -22057,6 +22181,59 @@ components:
       $ref: '#/components/schemas/ExcelApplyResponse'
     ConsoleFileChannelExcelRowIssueResponse:
       $ref: '#/components/schemas/ExcelRowIssue'
+    ConsoleOutboxEventResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 权威 outbox_event.id；重投接口 POST /api/console/ops/outbox/republish 使用该值。
+        tenantId:
+          type: string
+        aggregateType:
+          type: string
+        aggregateId:
+          type: integer
+          format: int64
+        eventType:
+          type: string
+        eventKey:
+          type: string
+        publishStatus:
+          type: string
+          description: 发布状态（NEW/PUBLISHING/PUBLISHED/FAILED/GIVE_UP）。
+        publishAttempt:
+          type: integer
+          format: int32
+        nextPublishAt:
+          type: string
+          format: date-time
+          nullable: true
+        traceId:
+          type: string
+          nullable: true
+        priority:
+          type: integer
+          format: int32
+          nullable: true
+        retryRecordCount:
+          type: integer
+          format: int32
+          description: 关联的 event_outbox_retry 记录条数；0 表示尚无重试日志记录。
+        latestRetryStatus:
+          type: string
+          nullable: true
+          description: 最近一条重试日志状态；无重试记录时为 null。
+        republishable:
+          type: boolean
+          description: 服务端判定的当前可重投标记（仅 FAILED 或 GIVE_UP 为 true）。
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, tenantId, aggregateType, aggregateId, eventType, eventKey, publishStatus, publishAttempt, retryRecordCount, republishable, createdAt, updatedAt]
     ConsoleOutboxRetryLogResponse:
       type: object
       properties:
@@ -22073,6 +22250,9 @@ components:
           type: string
         eventKey:
           type: string
+        traceId:
+          type: string
+          nullable: true
         retryStatus:
           type: string
         retryCount:
@@ -22096,6 +22276,11 @@ components:
         id:
           type: integer
           format: int64
+        outboxEventId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 关联的 outbox_event.id，便于从投递失败日志直接定位并核对重投。
         tenantId:
           type: string
         eventType:

@@ -104,6 +104,45 @@ class JobDefinitionMonitoringCategoryMapperXmlTest {
         assertThat(allStatusesSql).doesNotContain("jd.enabled = ?");
     }
 
+    @Test
+    @DisplayName("名称、Worker 组、队列采用大小写不敏感字面子串匹配，且触发模式与上游依赖同步作用于总数查询")
+    void shouldApplyNameWorkerGroupQueueTriggerAndUpstreamFiltersConsistentlyAcrossSelectAndCount() throws Exception {
+        Configuration configuration = new Configuration();
+        parseMapper(configuration, "mapper/CommonFragments.xml");
+        parseMapper(configuration, "mapper/JobDefinitionMapper.xml");
+        JobDefinitionQuery query = JobDefinitionQuery.builder()
+                .tenantId("tenant-a")
+                .jobName("Daily_Report")
+                .workerGroup("grp_a")
+                .queueCode("q_100%")
+                .triggerMode("SCHEDULED")
+                .hasUpstreamDependency(true)
+                .pageRequest(new PageRequest(1, 20))
+                .build();
+
+        String selectSql = configuration
+                .getMappedStatement(JobDefinitionMapper.class.getName() + ".selectByQuery")
+                .getBoundSql(query)
+                .getSql();
+        String countSql = configuration
+                .getMappedStatement(JobDefinitionMapper.class.getName() + ".countByQuery")
+                .getBoundSql(query)
+                .getSql();
+
+        assertThat(selectSql)
+                .contains("strpos(lower(coalesce(jd.job_name, '')), lower(?)) > 0")
+                .contains("strpos(lower(coalesce(jd.worker_group, '')), lower(?)) > 0")
+                .contains("strpos(lower(coalesce(jd.queue_code, '')), lower(?)) > 0")
+                .contains("jd.trigger_mode = ?")
+                .contains("nullif(btrim(jd.depends_on_job_code), '') is not null");
+        assertThat(countSql)
+                .contains("strpos(lower(coalesce(job_name, '')), lower(?)) > 0")
+                .contains("strpos(lower(coalesce(worker_group, '')), lower(?)) > 0")
+                .contains("strpos(lower(coalesce(queue_code, '')), lower(?)) > 0")
+                .contains("trigger_mode = ?")
+                .contains("nullif(btrim(depends_on_job_code), '') is not null");
+    }
+
     private static String categoryPredicate(String category) {
         return switch (category) {
             case "DEPENDENCY" -> "exists (select 1 from batch.job_dependency jdep";

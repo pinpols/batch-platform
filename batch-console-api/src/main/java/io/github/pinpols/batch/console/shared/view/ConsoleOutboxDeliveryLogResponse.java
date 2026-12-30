@@ -7,6 +7,7 @@ import lombok.Builder;
 @Builder
 public record ConsoleOutboxDeliveryLogResponse(
         Long id,
+        Long outboxEventId,
         String tenantId,
         String eventType,
         String eventKey,

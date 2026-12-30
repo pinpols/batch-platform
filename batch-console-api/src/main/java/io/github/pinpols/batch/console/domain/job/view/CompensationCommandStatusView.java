@@ -18,6 +18,7 @@ public class CompensationCommandStatusView {
     private String jobCode;
     private LocalDate bizDate;
     private Long relatedJobInstanceId;
+    private String relatedInstanceNo;
     private String traceId;
     private String resultSummary;
     private String errorCode;

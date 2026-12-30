@@ -111,6 +111,57 @@ class ConsoleCompensationCommandQueryServiceTest {
     }
 
     @Test
+    @DisplayName("命令处于 FAILED 或 RUNNING 时绝不将源实例 relatedJobInstanceId 误报为 newJobInstanceId，并保留跨日 bizDate")
+    void shouldNotExposeSourceInstanceIdAsNewJobInstanceId_whenCommandNotSucceeded() {
+        var service = new ConsoleCompensationCommandQueryService(mapper, objectMapper, tenantGuard);
+        when(tenantGuard.resolveTenant("ta")).thenReturn("ta");
+        var failedView = new CompensationCommandStatusView();
+        failedView.setCommandNo("CMD-RERUN-FAIL");
+        failedView.setTenantId("ta");
+        failedView.setCompensationType("JOB");
+        failedView.setCommandStatus("FAILED");
+        failedView.setJobCode("TA_CROSS_DAY");
+        failedView.setBizDate(LocalDate.of(2026, 12, 27));
+        failedView.setRelatedJobInstanceId(1001L);
+        failedView.setRelatedInstanceNo("INST-OLD-1001");
+        failedView.setErrorCode("CONFLICT");
+        failedView.setErrorMessage("job disabled");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-RERUN-FAIL")).thenReturn(failedView);
+
+        ConsoleCompensationCommandStatusResponse response = service.getByCommandNo("ta", "CMD-RERUN-FAIL");
+
+        assertThat(response.commandStatus()).isEqualTo("FAILED");
+        assertThat(response.jobCode()).isEqualTo("TA_CROSS_DAY");
+        assertThat(response.bizDate()).isEqualTo(LocalDate.of(2026, 12, 27));
+        assertThat(response.newJobInstanceId()).isNull();
+        assertThat(response.newInstanceNo()).isNull();
+        assertThat(response.errorCode()).isEqualTo("CONFLICT");
+    }
+
+    @Test
+    @DisplayName("成功态缺少 summary.newInstanceNo 时回退到关联实例号")
+    void shouldFallbackToRelatedInstanceNo_whenSummaryOmitsNewInstanceNo() {
+        var service = new ConsoleCompensationCommandQueryService(mapper, objectMapper, tenantGuard);
+        when(tenantGuard.resolveTenant("ta")).thenReturn("ta");
+        var view = new CompensationCommandStatusView();
+        view.setCommandNo("CMD-RERUN-OK");
+        view.setTenantId("ta");
+        view.setCompensationType("JOB");
+        view.setCommandStatus("SUCCESS");
+        view.setJobCode("TA_JOB");
+        view.setBizDate(LocalDate.of(2026, 12, 27));
+        view.setRelatedJobInstanceId(24001L);
+        view.setRelatedInstanceNo("INST-24001");
+        view.setResultSummary("{}");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-RERUN-OK")).thenReturn(view);
+
+        ConsoleCompensationCommandStatusResponse response = service.getByCommandNo("ta", "CMD-RERUN-OK");
+
+        assertThat(response.newJobInstanceId()).isEqualTo(24001L);
+        assertThat(response.newInstanceNo()).isEqualTo("INST-24001");
+    }
+
+    @Test
     @DisplayName("损坏 JSON 的降级日志净化命令号与异常摘要且不附加堆栈")
     void shouldSanitizeLogFields_whenSummaryMalformed() {
         var logger = (Logger) LoggerFactory.getLogger(ConsoleCompensationCommandQueryService.class);

@@ -5,6 +5,7 @@ import lombok.EqualsAndHashCode;
 
 import io.github.pinpols.batch.common.validation.ValidTenantId;
 
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 @Data
@@ -13,6 +14,9 @@ public class OutboxDeliveryLogQueryRequest extends PageQueryRequest {
 
     @ValidTenantId
     private String tenantId;
+
+    @Positive(message = "outboxEventId must be positive")
+    private Long outboxEventId;
 
     @Size(max = 32, message = "deliveryStatus too long (max 32)")
     private String deliveryStatus;
@@ -31,4 +35,7 @@ public class OutboxDeliveryLogQueryRequest extends PageQueryRequest {
 
     @Size(max = 128, message = "traceId too long (max 128)")
     private String traceId;
+
+    @Size(max = 128, message = "keyword too long (max 128)")
+    private String keyword;
 }

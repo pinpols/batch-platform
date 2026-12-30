@@ -10,10 +10,12 @@ import io.github.pinpols.batch.common.model.PageRequest;
 @Builder
 public record OutboxDeliveryLogCountQuery(
         String tenantId,
+        Long outboxEventId,
         String deliveryStatus,
         List<String> deliveryStatuses,
         String eventType,
         String eventKey,
         String targetTopic,
         String traceId,
+        String keyword,
         PageRequest pageRequest) {}

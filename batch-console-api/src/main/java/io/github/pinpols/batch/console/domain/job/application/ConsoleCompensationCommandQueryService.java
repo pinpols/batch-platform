@@ -45,8 +45,9 @@ public class ConsoleCompensationCommandQueryService {
             throw BizException.of(ResultCode.NOT_FOUND, ResultCode.NOT_FOUND.detailKey(), commandNo);
         }
         Map<String, Object> summary = parseSummary(view.getResultSummary(), commandNo);
-        Long newJobInstanceId = resolveNewJobInstanceId(view, summary);
-        String newInstanceNo = extractString(summary, "newInstanceNo");
+        boolean succeeded = isSuccessStatus(view.getCommandStatus());
+        Long newJobInstanceId = succeeded ? resolveNewJobInstanceId(view, summary) : null;
+        String newInstanceNo = succeeded ? resolveNewInstanceNo(view, summary) : null;
         String traceId = EmptyValues.hasText(extractString(summary, "newTraceId"))
                 ? extractString(summary, "newTraceId")
                 : view.getTraceId();
@@ -82,10 +83,15 @@ public class ConsoleCompensationCommandQueryService {
         }
     }
 
-    private static Long resolveNewJobInstanceId(CompensationCommandStatusView view, Map<String, Object> summary) {
-        if (view.getRelatedJobInstanceId() != null) {
-            return view.getRelatedJobInstanceId();
+    private static boolean isSuccessStatus(String status) {
+        if (EmptyValues.isBlank(status)) {
+            return false;
         }
+        String normalized = status.trim();
+        return "SUCCESS".equalsIgnoreCase(normalized) || "SUCCEEDED".equalsIgnoreCase(normalized);
+    }
+
+    private static Long resolveNewJobInstanceId(CompensationCommandStatusView view, Map<String, Object> summary) {
         Object targetId = summary.get("targetJobInstanceId");
         if (targetId instanceof Number number) {
             return number.longValue();
@@ -94,10 +100,18 @@ public class ConsoleCompensationCommandQueryService {
             try {
                 return Long.parseLong(text.trim());
             } catch (NumberFormatException ignored) {
-                return null;
+                // 无法解析为整数时回退至 relatedJobInstanceId
             }
         }
-        return null;
+        return view.getRelatedJobInstanceId();
+    }
+
+    private static String resolveNewInstanceNo(CompensationCommandStatusView view, Map<String, Object> summary) {
+        String fromSummary = extractString(summary, "newInstanceNo");
+        if (EmptyValues.hasText(fromSummary)) {
+            return fromSummary;
+        }
+        return EmptyValues.hasText(view.getRelatedInstanceNo()) ? view.getRelatedInstanceNo() : null;
     }
 
     private static String extractString(Map<String, Object> map, String key) {
