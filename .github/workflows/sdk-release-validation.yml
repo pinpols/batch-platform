@@ -98,7 +98,7 @@ jobs:
 
       - name: Set up Node
         if: matrix.lang == 'typescript'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.node-version'
           package-manager-cache: false
@@ -218,10 +218,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           package-manager-cache: false
+      # Node 22 是 SDK 声明的最低兼容运行时，保留该线验证打包产物可安装、可运行；
+      # 日常发布工具与 conformance gate 使用根 .node-version（Node 26）。
       - name: Build + npm pack(产出可发布 tarball)
         working-directory: sdk/typescript
         run: |
@@ -539,9 +541,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version-file: '.node-version'
           package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
       - name: Build + publish to npm(--provenance)

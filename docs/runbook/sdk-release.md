@@ -33,7 +33,7 @@ flowchart TB
 1. **conformance-gate**:复跑 5 语言 contract job(Java/Python/TS/Go/Rust),任一红即拒。
 2. **breaking-change-gate**:对 SDK 面向的协议 spec `docs/api/orchestrator-internal.openapi.yaml`,用 `oasdiff breaking --fail-on ERR` 比**上一个 release tag**。删端点 / 删必填 / 改类型即拒(已发出去的旧 SDK 会运行时崩)。首发(无上个 tag)自动跳过。
 3. **build + package + smoke install**(最关键):
-   - **TypeScript**:`npm run build`(tsc 编译 `src/*.ts` → `dist/*.js + *.d.ts`)→ `npm pack` 出 tarball → 新临时目录 `npm i <tarball>` + 跑最小脚本 `classifyHttp(500,1)`。
+   - **TypeScript**:`npm run build`(tsc 编译 `src/*.ts` → `dist/*.js + *.d.ts`)→ `npm pack` 出 tarball → 新临时目录 `npm i <tarball>` + 跑最小脚本 `classifyHttp(500,1)`。`package-smoke-typescript` 保留 Node 22 验证最低兼容运行时；conformance gate 与 `publish-npm` 使用根 `.node-version`（Node 26）。
      > ⚠️ TS SDK **必须编译后发布**:Node 拒绝对 `node_modules` 下的 `.ts` 做 type-stripping,直接发原始 `.ts` 装上后 `import` 即 `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`。`package.json` 的 `exports`/`main`/`types` 指向 `dist/`,`files` 只含 `dist`。
    - **Python**:`python -m build` 出 sdist + wheel → 全新 venv `pip install <wheel>` → `import batch_worker_sdk` + 引用公共 SPI(`SdkAbstractTaskHandler` / `SdkTaskResult`)。
    - **Java**:`mvn -pl sdk/java/core,sdk/java/spring -am install` 装 core + starter → 独立消费 pom 同时引 `batch-worker-sdk` 与 `batch-worker-sdk-spring-boot-starter`，编译后用 `exec:java` 启动最小 `SpringApplication` 上下文（`batch.worker-sdk.enabled=false`），验证打包后的 starter 自动装配、属性绑定和依赖闭包能在外部工程加载。
