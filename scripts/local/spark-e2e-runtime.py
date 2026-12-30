@@ -8,6 +8,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -17,6 +19,8 @@ import urllib.request
 
 
 SPARK_VERSION = "4.0.1"
+SPARK_SUPPORTED_JAVA_MAJORS = (17, 21)
+JAVA_VERSION_RE = re.compile(r'version "(\d+)(?:\.[^"]*)?"')
 ARCHIVE_SHA512 = (
     "ed81e63979c504178906bec0efff3f054e40e222b9353f57b77299bea1f661007196"
     "39d20e7ad9bb1642195b629c4eafa6058f2e175d1071b395ea3a91c53d55"
@@ -56,10 +60,102 @@ def needs_spark(command):
     return False
 
 
-def isolated_environment(spark_home):
+def java_major_version(java_home):
+    java_bin = Path(java_home) / "bin" / "java"
+    if not java_bin.is_file() or not os.access(java_bin, os.X_OK):
+        return None
+    result = subprocess.run(
+        [str(java_bin), "-version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    match = JAVA_VERSION_RE.search(f"{result.stderr}\n{result.stdout}")
+    return int(match.group(1)) if match else None
+
+
+def resolve_spark_java_home():
+    """Apache Spark 4.0.1 仅支持 JDK 17/21（JDK 24+ JEP 486 移除 Subject.getSubject）；
+    平台本身运行在 JDK 25 时，为 spark-submit 子进程定位兼容的 JDK 21/17。"""
+    explicit = os.environ.get("BATCH_E2E_SPARK_JAVA_HOME", "").strip()
+    if explicit:
+        major = java_major_version(explicit)
+        if major not in SPARK_SUPPORTED_JAVA_MAJORS:
+            raise ValueError(
+                f"BATCH_E2E_SPARK_JAVA_HOME={explicit} 不是受支持的 JDK 17/21（检测结果：{major}）"
+            )
+        return Path(explicit).expanduser().resolve()
+
+    candidates = []
+    for env_key in (
+        "JAVA_HOME_21_X64",
+        "JAVA_HOME_21_ARM64",
+        "JAVA_HOME_17_X64",
+        "JAVA_HOME_17_ARM64",
+        "JAVA_HOME",
+    ):
+        value = os.environ.get(env_key, "").strip()
+        if value:
+            candidates.append(value)
+
+    if Path("/usr/libexec/java_home").is_file():
+        for version in ("21", "17"):
+            probe = subprocess.run(
+                ["/usr/libexec/java_home", "-v", version],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if probe.returncode == 0 and probe.stdout.strip():
+                candidates.append(probe.stdout.strip())
+
+    jvm_root = Path("/usr/lib/jvm")
+    if jvm_root.is_dir():
+        for pattern in ("*temurin*21*", "*21*", "*temurin*17*", "*17*"):
+            for entry in sorted(jvm_root.glob(pattern)):
+                if entry.is_dir():
+                    candidates.append(str(entry))
+
+    seen = set()
+    for candidate in candidates:
+        resolved = str(Path(candidate).expanduser().resolve())
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if java_major_version(resolved) in SPARK_SUPPORTED_JAVA_MAJORS:
+            return Path(resolved)
+
+    raise ValueError(
+        f"Apache Spark {SPARK_VERSION} 仅支持 JDK 17/21，未找到兼容 JDK；"
+        "请安装 Temurin 21 或设置 BATCH_E2E_SPARK_JAVA_HOME"
+    )
+
+
+def write_spark_env(runtime, spark_java_home):
+    """在 runtime/conf/spark-env.sh 注入 Spark 子进程专用 JAVA_HOME，不污染平台 JDK 25 环境。"""
+    conf_dir = runtime / "conf"
+    conf_dir.mkdir(parents=True, exist_ok=True)
+    spark_env = conf_dir / "spark-env.sh"
+    quoted = shlex.quote(str(spark_java_home))
+    spark_env.write_text(
+        "#!/usr/bin/env bash\n"
+        "# 由 spark-e2e-runtime.py 生成：为 Apache Spark 4.0.1 固定 JDK 17/21，平台 JVM 仍运行在 JDK 25。\n"
+        f"export JAVA_HOME={quoted}\n"
+        'export PATH="${JAVA_HOME}/bin:${PATH}"\n',
+        encoding="utf-8",
+    )
+    spark_env.chmod(0o644)
+    return conf_dir
+
+
+def isolated_environment(spark_home, spark_conf_dir=None):
     environment = os.environ.copy()
     environment.pop("PYTHONHOME", None)
     environment["SPARK_HOME"] = str(spark_home)
+    if spark_conf_dir is not None:
+        environment["SPARK_CONF_DIR"] = str(spark_conf_dir)
     environment["PYTHONNOUSERSITE"] = "1"
     environment["PYTHONPATH"] = os.pathsep.join(
         str(spark_home / "python/lib" / name)
@@ -182,12 +278,16 @@ def main():
     if arguments.prepare:
         prepare(runtime, arguments.archive)
     spark_home, python = validate(runtime)
+    spark_java_home = resolve_spark_java_home()
+    spark_conf_dir = write_spark_env(runtime, spark_java_home)
     if not command or arguments.check:
-        print(f"Spark {SPARK_VERSION} / Python 3.12 缓存校验通过: {runtime}")
+        print(
+            f"Spark {SPARK_VERSION} / Python 3.12 / Spark JDK ({spark_java_home}) 缓存校验通过: {runtime}"
+        )
         return 0
     # 参数使用 argv 传递；不生成待 eval 的 shell 文本，也不隐式下载依赖。
     command += [f"-Dr25.spark.home={spark_home}", f"-Dr25.spark.python={python}"]
-    return subprocess.call(command, env=isolated_environment(spark_home))
+    return subprocess.call(command, env=isolated_environment(spark_home, spark_conf_dir))
 
 
 if __name__ == "__main__":
