@@ -253,7 +253,7 @@ core_image_tag_var() {
   case "$1" in
     POSTGRES) printf 'POSTGRES_IMAGE_TAG' ;;
     KAFKA) printf 'KAFKA_IMAGE_TAG' ;;
-    MINIO) printf 'MINIO_IMAGE_TAG' ;;
+    RUSTFS) printf 'MINIO_IMAGE_TAG' ;;
     VALKEY) printf 'VALKEY_IMAGE_TAG' ;;
     *) return 1 ;;
   esac
@@ -267,10 +267,10 @@ core_image_prefix() {
   esac
 }
 
-for service in POSTGRES KAFKA MINIO VALKEY; do
+for service in POSTGRES KAFKA RUSTFS VALKEY; do
   tag_name="$(core_image_tag_var "$service")"
   tag_value="$(env_value "$tag_name" "$ROOT/.env.example")"
-  if [[ "$service" == "MINIO" ]]; then
+  if [[ "$service" == "RUSTFS" ]]; then
     repo_value="$(env_value MINIO_IMAGE_REPOSITORY "$ROOT/.env.example")"
     expected="${repo_value}:${tag_value}"
   else

@@ -17,4 +17,4 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: minio             # MinIO Tenant
+  name: oss               # 通用对象存储（RustFS StatefulSet）
