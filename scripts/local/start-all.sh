@@ -70,11 +70,10 @@ REDIS_CONTAINER="${REDIS_CONTAINER:-$BATCH_DEFAULT_REDIS_CONTAINER}"
 # 用户可在外部 export LOCAL_FAST_JVM_OPTS="" 禁用；JAVA_OPTS 追加在后面，同 flag 以后者为准。
 LOCAL_FAST_JVM_OPTS="${LOCAL_FAST_JVM_OPTS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xshare:off ${BATCH_JVM_NETWORK_OPTS}}"
 
-# AppCDS：当前本地启动栈下 dump/runtime 的 native-access 状态可能错位，
-# 导致 MyBatis ExceptionUtil / Spring MVC PartialMatchHelper / Tomcat RequestUtil 等内部类
-# 运行时 NoClassDefFoundError。统一关 CDS 规避；待 JDK / Spring Boot 修复后再恢复。
-SKIP_CDS="${SKIP_CDS:-1}"
-CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v3-share-off}"
+# JDK 25 AOT Cache（JEP 514/515，兼容旧 SKIP_CDS 环境变量名）：
+# 默认关闭以保持本地 dev 零预热开销；传 SKIP_AOT=0 或 SKIP_CDS=0 时启用单步 AOT Cache 训练与复用。
+SKIP_CDS="${SKIP_AOT:-${SKIP_CDS:-1}}"
+CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v4-jdk25-aot}"
 
 LOG_DIR="$(log_current_dir "$ROOT" app app)"
 log_current_dir "$ROOT" docker docker >/dev/null
@@ -114,9 +113,9 @@ module_jar() {
   printf '%s' "$jar"
 }
 
-# AppCDS：首次 training run 生成 .jsa；后续启动 mmap 复用
+# JDK 25 AOT Cache（JEP 514/515）：首次 training run 生成 .aot；后续启动直接 -XX:AOTCache 复用
 # 训练期禁用外部依赖（Flyway/Quartz/Kafka listener）减少失败面
-# SKIP_CDS=1 可关；jar 内容 hash / 路径 / mtime / size 或 JVM 指纹变化时自动重训。
+# SKIP_AOT=1 / SKIP_CDS=1 可关；jar 内容 hash / 路径 / mtime / size 或 JVM 指纹变化时自动重训。
 __CDS_FLAG=""
 sha256_file() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -141,34 +140,37 @@ cds_metadata() {
 warm_cds() {
   __CDS_FLAG=""
   local name="$1" jar="$2"
-  local archive="$CDS_DIR/${name}.jsa"
+  local archive="$CDS_DIR/${name}.aot"
   local hash_file="$archive.sha256"
 
   if [[ "${SKIP_CDS:-0}" == "1" ]]; then
     return 0
   fi
 
+  local aot_jvm_opts="${LOCAL_FAST_JVM_OPTS//-Xshare:off/}"
   local expected_meta
   expected_meta="$(cds_metadata "$jar")"
-  # archive 存在且 jar 指纹 + jar 元数据 + CDS 训练 JVM 指纹一致 —— 直接用
+  # archive 存在且 jar 指纹 + jar 元数据 + 训练 JVM 指纹一致 —— 直接复用 AOT Cache
   if [[ -f "$archive" && -f "$hash_file" && -n "$expected_meta" \
         && "$(cat "$hash_file" 2>/dev/null)" == "$expected_meta" ]]; then
-    __CDS_FLAG="-XX:SharedArchiveFile=$archive"
+    __CDS_FLAG="-XX:AOTCache=$archive"
     return 0
   fi
 
-  echo "  预热 CDS 缓存 ${name}（首次约 15-30s；jar 字节变化时会重训）..."
+  echo "  预热 JDK 25 AOT Cache ${name}（首次约 15-30s；jar 字节变化时会重训）..."
   local warm_log="$LOG_DIR/${name}-cds-warmup.log"
   rm -f "$archive" "$hash_file"
+  # shellcheck disable=SC2086
   java --enable-native-access=ALL-UNNAMED \
-    ${LOCAL_FAST_JVM_OPTS} \
+    -XX:+UseCompactObjectHeaders \
+    ${aot_jvm_opts} \
     ${JAVA_OPTS:-} \
     -Dspring.context.exit=onRefresh \
     -Dspring.main.banner-mode=off \
     -Dspring.flyway.enabled=false \
     -Dspring.quartz.auto-startup=false \
     -Dspring.kafka.listener.auto-startup=false \
-    -XX:ArchiveClassesAtExit="$archive" \
+    -XX:AOTCacheOutput="$archive" \
     -jar "$jar" --spring.profiles.active=local \
     >"$warm_log" 2>&1 &
   local pid=$! elapsed=0
@@ -176,7 +178,7 @@ warm_cds() {
     if (( elapsed >= 120 )); then
       kill -9 "$pid" 2>/dev/null
       rm -f "$archive" "$hash_file"
-      echo "  ⚠  ${name} CDS 预热超时（>120s），跳过 → $warm_log"
+      echo "  ⚠  ${name} AOT Cache 预热超时（>120s），跳过 → $warm_log"
       return 1
     fi
     sleep 2
@@ -186,11 +188,11 @@ warm_cds() {
 
   if [[ -f "$archive" ]]; then
     cds_metadata "$jar" >"$hash_file"
-    echo "  ✓ ${name} CDS 缓存就绪 ($(du -h "$archive" 2>/dev/null | cut -f1))"
-    __CDS_FLAG="-XX:SharedArchiveFile=$archive"
+    echo "  ✓ ${name} AOT Cache 就绪 ($(du -h "$archive" 2>/dev/null | cut -f1))"
+    __CDS_FLAG="-XX:AOTCache=$archive"
   else
     rm -f "$hash_file"
-    echo "  ⚠  ${name} CDS 预热未生成 .jsa，跳过 → $warm_log"
+    echo "  ⚠  ${name} AOT Cache 预热未生成 .aot，跳过 → $warm_log"
   fi
 }
 
@@ -211,8 +213,13 @@ start_java() {
   warm_cds "$name" "$jar"
   log_archive_active_log_file "$ROOT" app "$name"
 
-  # JDK 21+：Netty 等会调用 System::loadLibrary；显式允许 unnamed 模块原生访问，避免启动期 WARNING
-  nohup java --enable-native-access=ALL-UNNAMED ${LOCAL_FAST_JVM_OPTS} ${__CDS_FLAG} ${JAVA_OPTS:-} -jar "$jar" --spring.profiles.active=local >"$LOG_DIR/${name}.log" 2>&1 &
+  # JDK 25：显式允许 unnamed 模块原生访问 + 启用 JEP 519 Compact Object Headers；启用 AOTCache 时自动去除 -Xshare:off
+  local run_fast_opts="${LOCAL_FAST_JVM_OPTS}"
+  if [[ -n "${__CDS_FLAG}" ]]; then
+    run_fast_opts="${run_fast_opts//-Xshare:off/}"
+  fi
+  # shellcheck disable=SC2086
+  nohup java --enable-native-access=ALL-UNNAMED -XX:+UseCompactObjectHeaders ${run_fast_opts} ${__CDS_FLAG} ${JAVA_OPTS:-} -jar "$jar" --spring.profiles.active=local >"$LOG_DIR/${name}.log" 2>&1 &
   local pid=$!
   printf '%s\t%s\t%s\n' "$name" "$pid" "$jar" >>"$PID_FILE_NEW"
   echo "  已启动 ${name} pid=${pid} 运行包 build/runtime-jars/${name}.jar 日志 logs/current/app/${name}.log（兼容 logs/app/${name}.log）"

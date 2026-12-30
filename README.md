@@ -10,7 +10,7 @@
 [![OpenSSF Scorecard](https://img.shields.io/github/actions/workflow/status/pinpols/batch-platform/scorecard.yml?branch=main&style=flat-square&logo=openssf&logoColor=white&label=Scorecard)](https://github.com/pinpols/batch-platform/actions/workflows/scorecard.yml)
 <br />
 [![License](https://img.shields.io/badge/license-Apache--2.0-3b82f6?style=flat-square)](LICENSE)
-![JDK 21](https://img.shields.io/badge/JDK-21%20LTS-f59e0b?style=flat-square)
+![JDK 25](https://img.shields.io/badge/JDK-25%20LTS-f59e0b?style=flat-square)
 ![SDKs](https://img.shields.io/badge/SDK-Java%20%7C%20Python%20%7C%20Go%20%7C%20TS%20%7C%20Rust-059669?style=flat-square)
 ![Storage](https://img.shields.io/badge/infra-PostgreSQL%20%C2%B7%20Kafka-555?style=flat-square)
 
@@ -90,7 +90,7 @@ flowchart LR
 
 ## 快速开始
 
-环境要求：**JDK 21（LTS）**、**Maven 3.9+**（或 `./mvnw`）、**Docker**。
+环境要求：**JDK 25（LTS）**、**Maven 3.9+**（或 `./mvnw`）、**Docker**（租户 Java SDK 保持 JDK 21+ 兼容）。
 
 ```bash
 # 1. 准备本地环境变量并启动基础设施（PostgreSQL / Valkey / Kafka / MinIO）

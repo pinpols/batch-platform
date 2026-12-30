@@ -1,6 +1,6 @@
 # JVM 调优 与 性能 / 堆栈分析
 
-生产 JDK 21 + Spring Boot 4 环境的 JVM 参数推荐 + 排障工具链 + 应急 SOP。本文档分 3 段:
+生产 JDK 25 LTS + Spring Boot 4 环境的 JVM 参数推荐 + 排障工具链 + 应急 SOP。本文档分 3 段:
 
 - **§1 参数**:统一基础 + 按模块分档,直接抄进 Helm values
 - **§2 工具**:profiling / 排障 toolkit + 装方式
@@ -31,8 +31,9 @@
 # === GC log(永久留,出问题不依赖 metrics)===
 -Xlog:gc*=info,gc+age=trace,safepoint=info:file=/var/log/app/gc-%t.log:time,uptime,level,tags:filecount=10,filesize=50M
 
-# === JIT / String 优化 ===
+# === JIT / String / 对象头优化 ===
 -XX:+UseStringDeduplication        # G1 配 80%+ Spring app String 重复,省 5-15% heap
+-XX:+UseCompactObjectHeaders       # JDK 25 JEP 519 正式特性:对象头 12-16B → 8B,省 10-20% heap（兼容 G1/ZGC,可单点移除回退）
 -Djava.security.egd=file:/dev/./urandom
 
 # === 时区 / 编码硬约束(对齐 docs/agent-baseline.md)===
@@ -43,7 +44,7 @@
 # === JFR 持续 in-flight(几乎零开销,出事故能 dump 最后 10 分钟)===
 -XX:StartFlightRecording=name=continuous,settings=profile,maxsize=256m,maxage=10m,dumponexit=true,filename=/var/log/app/jfr-exit.jfr
 
-# === JDK 21 native access ===
+# === JDK 25 native access ===
 --enable-native-access=ALL-UNNAMED
 ```
 
@@ -51,18 +52,18 @@
 
 公共 `javaOpts` 不选择垃圾收集器，每个服务在 `javaOptsExtra` 中恰好选择一种。
 普通服务显式选择 G1，Orchestrator 选择 ZGC。不能依赖 JDK 自动选择：容器 CPU
-或内存限制较小时，JDK 21 可能自动改用 Serial GC。禁止在公共参数启用 G1 后再为
+或内存限制较小时，JDK 25 可能自动改用 Serial GC。禁止在公共参数启用 G1 后再为
 单个服务追加 ZGC，否则 JVM 会因同时选择多个垃圾收集器而拒绝启动。
 
 | 模块 | heap | GC | direct mem | 备注 |
 |---|---|---|---|---|
 | `batch-trigger` | 256-512M | G1(显式) | 默认 512M | 轻量 I/O,默认够 |
-| `batch-orchestrator` | 1-2G | **Generational ZGC** | 默认 512M | 状态机大量短命对象,需要 sub-ms pause |
+| `batch-orchestrator` | 1-2G | **ZGC（JDK 25 默认且唯一分代 ZGC）** | 默认 512M | 状态机大量短命对象,需要 sub-ms pause；不再传已移除的 `-XX:+ZGenerational` |
 | `batch-worker-{import,export,process,dispatch}` | 1-2G | G1(显式) | **1G** | 大文件流,direct 要扩 |
 | `batch-worker-atomic` | 512M-1G | G1(显式) | 默认 512M | 短任务为主；按 HTTP 响应上限和 SQL 并发定容，保持独立安全隔离 |
 | `batch-console-api` | 768M-1.5G | G1(显式) | 默认 512M | HTTP + SSE,中等 |
 
-**Orchestrator 用 ZGC 的判断依据**:状态机 transition 链路每次生成大量短命对象(event / record / DTO),G1 容易 promote 到 old gen 触发 200ms+ Stop-the-world。ZGenerational(JDK 21+)在 1-2G heap 上 pause < 1ms,代价是吞吐 -10% 但**调度延迟换比 10% CPU 值**。
+**Orchestrator 用 ZGC 的判断依据**:状态机 transition 链路每次生成大量短命对象(event / record / DTO),G1 容易 promote 到 old gen 触发 200ms+ Stop-the-world。JDK 24（JEP 490）移除非分代模式后，JDK 25 中 `-XX:+UseZGC` 即唯一且默认的分代 ZGC，在 1-2G heap 上 pause < 1ms,代价是吞吐 -10% 但**调度延迟换比 10% CPU 值**。禁止继续传入 `-XX:+ZGenerational`（JDK 25 会打印废弃忽略警告，由 `check-production-overlay-safety.py` 拦截）。
 
 **Worker direct 扩到 1G 的判断依据**:Worker 通过 MinIO SDK(Netty)上传/下载,导出可能并发 4-8 个 1-300MB 文件。Direct buffer 用 `okhttp` 的 pool 复用,峰值 ~600-800MB。
 
@@ -82,6 +83,7 @@ javaOpts: >-
   -XX:+ExitOnOutOfMemoryError
   -Xlog:gc*=info,gc+age=trace,safepoint=info:file=/var/log/app/gc-%t.log:time,uptime,level,tags:filecount=10,filesize=50M
   -XX:+UseStringDeduplication
+  -XX:+UseCompactObjectHeaders
   -Djava.security.egd=file:/dev/./urandom
   -Duser.timezone=UTC -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8
   -XX:StartFlightRecording=name=continuous,settings=profile,maxsize=256m,maxage=10m,dumponexit=true,filename=/var/log/app/jfr-exit.jfr
@@ -93,7 +95,7 @@ javaOpts: >-
 consoleApi:
   javaOptsExtra: "-XX:+UseG1GC"
 orchestrator:
-  javaOptsExtra: "-XX:+UseZGC -XX:+ZGenerational"
+  javaOptsExtra: "-XX:+UseZGC"
 workerImport:
   javaOptsExtra: "-XX:+UseG1GC -XX:MaxDirectMemorySize=1g"
 workerExport:
@@ -108,24 +110,27 @@ workerDispatch:
 > 顺序覆盖。`scripts/ci/check-production-overlay-safety.py` 会检查每个最终服务配置恰好
 > 选择一种 GC，并拒绝公共层 GC 和服务层 GC 冲突。
 
-### 1.4 Spring Boot 4 / JDK 21 新机制
+### 1.4 Spring Boot 4 / JDK 25 新机制
 
-**Virtual threads(Project Loom)**:
-- Console API 已提供 `BATCH_CONSOLE_VIRTUAL_THREADS_ENABLED` 实验开关，默认关闭；仅在 A/B
-  压测证明 p95/p99、Hikari 等待和 SSE 稳定性均不退化后按环境灰度开启。
-- worker / orchestrator 不接该开关：Kafka client、JDBC 与本地执行池存在 pinning 和容量上限，不能用
-  虚拟线程绕过连接池、信号量或 pre-claim 背压。
+**Compact Object Headers（JEP 519）**：
+- 已在 Helm 公共 `javaOpts` 与 Compose 默认参数启用 `-XX:+UseCompactObjectHeaders`；JDK 25 已转正无需实验开关，可与 G1GC / ZGC 组合使用，出现异常时移除该单参即可回退。
 
-**AppCDS / 动态 CDS(JDK 21)**:启动快 30-50%
-（AOT cache 为 JDK 24+ 特性,当前平台 JDK 21 不适用,保留备未来升级）
+**Scoped Values（JEP 506）**：
+- `RlsTenantContextHolder.runWithTenant(...)` 已升级为不可变 `ScopedValue` 词法作用域绑定（保留 `set`/`clear` 兼容层供既有测试使用），消除遗漏清理导致的租户上下文泄漏，并为未来虚拟线程扩展铺平路径。
+
+**Virtual threads(Project Loom + JEP 491)**：
+- JDK 24/25（JEP 491）已消除 `synchronized` 对虚拟线程的载体线程 pinning；Console API 已提供 `BATCH_CONSOLE_VIRTUAL_THREADS_ENABLED` 实验开关，默认仍保持关闭，待 A/B 压测证明 p95/p99、Hikari 等待和 SSE 稳定性均不退化后按环境灰度开启。
+- worker / orchestrator 不接该开关：Kafka client、JDBC 与本地执行池仍受连接池、信号量与 pre-claim 背压约束，不能用虚拟线程绕过容量上限。
+
+**AOT Cache（JEP 514/515，取代旧版手动 AppCDS）**：启动快 30-50%
 ```bash
-# Dockerfile 中第一次启动写 archive
--XX:ArchiveClassesAtExit=/var/cache/app/app.jsa
-# 第二次启动读
--XX:SharedArchiveFile=/var/cache/app/app.jsa
+# JDK 25 单步训练生成 AOT Cache（本地 start-all.sh / restart.sh 传 SKIP_AOT=0 启用）
+-XX:AOTCacheOutput=/var/cache/app/app.aot
+# 后续启动直接加载
+-XX:AOTCache=/var/cache/app/app.aot
 ```
 
-落地:Dockerfile 多阶段构建,build 阶段跑一次 dummy main 生成 jsa,运行阶段挂 read。
+> 生产容器按需在镜像构建或独立训练阶段生成 `.aot` 并在运行期挂载 `-XX:AOTCache`，不默认开启训练写入以免影响只读根文件系统。
 
 ---
 
@@ -163,16 +168,11 @@ jcmd <pid> Thread.print                            # 等价 jstack
 jcmd <pid> JFR.start name=adhoc duration=120s filename=/tmp/adhoc.jfr  # ad-hoc 录制
 jcmd <pid> JFR.dump name=continuous filename=/tmp/now.jfr              # 从 §1.1 持续录制里 dump
 
-# === JFR Method Timing & Tracing 注意:JEP 520 为 JDK 25 特性,当前平台 JDK 21 不可用 ===
-# JEP 520(jdk.MethodTiming / jdk.MethodTrace)是 JDK 25 新增,21 上没有,不要直接套用下方“需 JDK 25”示例。
-# 21 上用常规 JFR 替代(jcmd JFR.start),配合 JMC 离线分析定位慢方法:
-jcmd <pid> JFR.start name=adhoc settings=profile duration=120s filename=/tmp/adhoc.jfr  # 常规 JFR profile 录制(JDK 21 可用)
-jcmd <pid> JFR.dump name=adhoc filename=/tmp/method-profile.jfr        # 用 JMC 打开看 Method Profiling 视图定位热点
-#
-# 以下为 JEP 520 method timing 示例,仅当平台升级到 JDK 25+ 才可用(当前 JDK 21 不可用):
-jcmd <pid> help JFR.start                                              # 需 JDK 25:看本机支持的 filter 写法
-jcmd <pid> JFR.start name=mt jdk.MethodTiming#filter=io.github.pinpols.batch.<Class>::<method>  # 需 JDK 25
-jcmd <pid> JFR.dump name=mt filename=/tmp/method-timing.jfr            # 需 JDK 25:用 JMC 打开看每方法累计耗时/调用次数
+# === JFR Method Timing & Tracing（JDK 25 JEP 520 已正式可用） ===
+jcmd <pid> help JFR.start                                              # 查看本机支持的 filter 写法
+jcmd <pid> JFR.start name=mt jdk.MethodTiming#filter=io.github.pinpols.batch.<Class>::<method>
+jcmd <pid> JFR.dump name=mt filename=/tmp/method-timing.jfr            # 用 JMC 打开看每方法累计耗时/调用次数
+jcmd <pid> JFR.start name=adhoc settings=profile duration=120s filename=/tmp/adhoc.jfr  # 常规全量 profile 录制
 
 # === async-profiler:CPU / Alloc / Lock 火焰图 ===
 ./profiler.sh -d 60 -f /tmp/cpu.html <pid>                  # 60s CPU 火焰图(HTML)

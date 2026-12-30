@@ -64,7 +64,7 @@ class ConcreteService {
                 f"""<project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
   <groupId>local.governance</groupId><artifactId>parameter-policy</artifactId><version>1</version>
-  <properties><maven.compiler.release>21</maven.compiler.release></properties>
+  <properties><maven.compiler.release>25</maven.compiler.release></properties>
   <build><plugins><plugin>
     <groupId>org.apache.maven.plugins</groupId><artifactId>maven-pmd-plugin</artifactId>
     <version>{version}</version>

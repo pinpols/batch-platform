@@ -6,14 +6,14 @@
 ## 1. 覆盖范围
 
 - 只扫 Maven reactor 的 Java 模块（命令统一带 `--projects '!batch-e2e-tests'`，e2e 模块不参与）。
-- 覆盖率数据来自 JaCoCo XML（仓库 Maven Wrapper 与 POM 对齐至 JaCoCo `0.8.15`）。
+- 覆盖率数据来自 JaCoCo XML（仓库 Maven Wrapper 与 POM 对齐至 JaCoCo `0.8.16`）。
 - 质量配置：以 Sonar Way 为底复制出自定义 profile **「Batch Platform Sonar Way」**，唯一定制是 S3776 认知复杂度阈值 15 → 20（避免把 CC 16-21 的轻度越限当作必须重构项）。
 
 ## 2. 本地扫描
 
 ### 前置条件
 
-- `docker`、Java 21 JDK、可执行的仓库 Maven Wrapper `./mvnw`、`curl`、Python 3（默认找 `python3`，可用 `PYTHON_BIN` 或 `PYTHON` 覆盖）；无需单独安装 Maven
+- `docker`、Java 25 JDK、可执行的仓库 Maven Wrapper `./mvnw`、`curl`、Python 3（默认找 `python3`，可用 `PYTHON_BIN` 或 `PYTHON` 覆盖）；无需单独安装 Maven
 - 首次运行会按脚本内已验证的 SonarQube digest 启动容器（端口 9001，可用 `SONAR_PORT` 覆盖）；升级时通过 `SONAR_IMAGE` 显式指定并验证后再更新默认 digest
 
 ### 命令
@@ -92,7 +92,7 @@ Java PR 的本地审阅按需运行增量模式，并检查变更行 issues 与�
 |---|---|
 | 端口 9001 被占用 | `SONAR_PORT=9002 ./scripts/dev/sonar-scan.sh` |
 | 容器 3 分钟未就绪 | 脚本会自动打印 `docker logs sonarqube-batch --tail 30`，据此排查镜像拉取 / 内存 |
-| 全量模式 `--skip-build` 报 “No JaCoCo XML report found” | 先不带 `--skip-build` 跑一次，或手动执行 `./mvnw clean test org.jacoco:jacoco-maven-plugin:0.8.15:report --projects '!batch-e2e-tests'` |
+| 全量模式 `--skip-build` 报 “No JaCoCo XML report found” | 先不带 `--skip-build` 跑一次，或手动执行 `./mvnw clean test org.jacoco:jacoco-maven-plugin:0.8.16:report --projects '!batch-e2e-tests'` |
 | 增量模式提示找不到基线 | 先 `git fetch` 对应远端，或通过 `--base-ref <本地可解析 ref>` 指定基线 |
 | 报告指标出现 `?` | 服务端分析任务未成功完成，查看脚本输出的 task id 与 `docker logs` |
 | 扫描完想清理 | `./scripts/dev/sonar-scan.sh --stop` |

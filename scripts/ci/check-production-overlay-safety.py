@@ -57,8 +57,10 @@ def enabled_collectors(options: str) -> set[str]:
 
 
 def validate_gc_configuration(label: str, values: dict, errors: list[str]) -> None:
-    """禁止公共层选择 GC，并确保每个最终服务恰好选择一种 GC。"""
+    """禁止公共层选择 GC，确保每个最终服务恰好选择一种 GC，并拦截 JDK 24+ 已移除的 ZGenerational 选项。"""
     common_java_opts = str(get(values, "javaOpts") or "")
+    if "ZGenerational" in common_java_opts:
+        errors.append(f"{label} javaOpts must not pass removed JDK 24+ option ZGenerational")
     common_collectors = enabled_collectors(common_java_opts)
     if common_collectors:
         errors.append(
@@ -77,6 +79,8 @@ def validate_gc_configuration(label: str, values: dict, errors: list[str]) -> No
         "workerDispatch",
     ):
         service_java_opts = str(get(values, service_name, "javaOptsExtra") or "")
+        if "ZGenerational" in service_java_opts:
+            errors.append(f"{label} {service_name}.javaOptsExtra must not pass removed JDK 24+ option ZGenerational")
         collectors = enabled_collectors(f"{common_java_opts} {service_java_opts}")
         if len(collectors) != 1:
             errors.append(
@@ -87,6 +91,10 @@ def validate_gc_configuration(label: str, values: dict, errors: list[str]) -> No
     for pool_key in ("tenantWorkerPools", "workerResourcePools"):
         for index, pool in enumerate(get(values, pool_key) or []):
             pool_java_opts = str(pool.get("javaOptsExtra") or "-XX:+UseG1GC")
+            if "ZGenerational" in pool_java_opts:
+                errors.append(
+                    f"{label} {pool_key}[{index}].javaOptsExtra must not pass removed JDK 24+ option ZGenerational"
+                )
             collectors = enabled_collectors(f"{common_java_opts} {pool_java_opts}")
             if len(collectors) != 1:
                 errors.append(

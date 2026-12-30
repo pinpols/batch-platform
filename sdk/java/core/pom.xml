@@ -54,10 +54,22 @@
 
     <properties>
         <!-- 租户自托管 SDK 面向租户环境:编译目标显式锁 Java 21(LTS,广泛部署)。
-             该设置避免未来平台运行时 JDK 升级时意外抬高 SDK bytecode 门槛,保持
-             quickstart 声明的「JDK 21+」兼容性。core 不使用 >21 语法。 -->
+             同时在 maven-compiler-plugin 中硬锁 <release>21</release>，防止外部命令行
+             -Dmaven.compiler.release=25 覆盖子模块属性，确保始终产出 major 65 字节码。 -->
         <maven.compiler.release>21</maven.compiler.release>
     </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <release>21</release>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 
     <dependencies>
         <!-- 仅 jackson(JSON 序列化)+ kafka-client(派单消费)+ slf4j-api(日志门面)

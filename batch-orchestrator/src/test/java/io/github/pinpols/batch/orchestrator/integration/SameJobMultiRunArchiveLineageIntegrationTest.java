@@ -48,6 +48,9 @@ import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 @DisplayName("同 Job 多节点与多 WorkflowRun 的结果版本经生产归档后保持精确血缘")
 class SameJobMultiRunArchiveLineageIntegrationTest extends AbstractIntegrationTest {
 
+    private static final int ARCHIVE_BATCH_SIZE = 10;
+    private static final int MAX_DRAIN_ROUNDS = 100;
+
     private final JdbcTemplate jdbcTemplate;
     private final WorkflowArchiveService workflowArchiveService;
     private final SuccessInstanceArchiveService successInstanceArchiveService;
@@ -130,22 +133,22 @@ class SameJobMultiRunArchiveLineageIntegrationTest extends AbstractIntegrationTe
         Long thirdVersionId = resultVersionIdFor(thirdInstanceId);
 
         jdbcTemplate.update(updateResultVersionSql, tenantId, firstVersionId, secondVersionId);
-        resultVersionRetentionScheduler.demoteSupersededBatch(Instant.now());
+        drainResultVersionDemotion(Instant.now());
         assertThat(resultVersionStatus("archive.result_version_archive", firstVersionId))
                 .isEqualTo("ARCHIVED");
         assertThat(resultVersionStatus("archive.result_version_archive", secondVersionId))
                 .isEqualTo("ARCHIVED");
         jdbcTemplate.update(updateResultVersionSql2, tenantId, firstVersionId, secondVersionId);
-        resultVersionRetentionScheduler.purgeArchivedBatch(Instant.now());
+        drainResultVersionPurge(Instant.now());
         assertThat(count("batch.result_version", firstVersionId)).isZero();
         assertThat(count("batch.result_version", secondVersionId)).isZero();
         assertThat(count("batch.result_version", thirdVersionId)).isOne();
 
-        workflowArchiveService.archiveOnce();
+        drainWorkflowArchive();
         assertWorkflowArchived(firstRun);
         assertWorkflowArchived(secondRun);
 
-        successInstanceArchiveService.archiveOnce();
+        drainSuccessInstanceArchive();
         assertJobArtifactsArchived(firstInstanceId, firstArtifact);
         assertJobArtifactsArchived(secondInstanceId, secondArtifact);
         assertJobArtifactsArchived(thirdInstanceId, thirdArtifact);
@@ -430,6 +433,47 @@ class SameJobMultiRunArchiveLineageIntegrationTest extends AbstractIntegrationTe
       select count(*) from %s where id = ?\
       """.formatted(tableName);
         return jdbcTemplate.queryForObject(selectCountSql, Integer.class, id);
+    }
+
+    /** 共享测试库中其他集成测试可能遗留更早 ID 的可归档行；按批排干直至本批不足 batch-size，避免单批截断本用例。 */
+    private void drainResultVersionDemotion(Instant now) {
+        for (int round = 0; round < MAX_DRAIN_ROUNDS; round++) {
+            if (resultVersionRetentionScheduler.demoteSupersededBatch(now) < ARCHIVE_BATCH_SIZE) {
+                return;
+            }
+        }
+        throw new AssertionError("结果版本降级归档在上限轮次内未排干");
+    }
+
+    private void drainResultVersionPurge(Instant now) {
+        for (int round = 0; round < MAX_DRAIN_ROUNDS; round++) {
+            if (resultVersionRetentionScheduler.purgeArchivedBatch(now) < ARCHIVE_BATCH_SIZE) {
+                return;
+            }
+        }
+        throw new AssertionError("结果版本归档清理在上限轮次内未排干");
+    }
+
+    private void drainWorkflowArchive() {
+        for (int round = 0; round < MAX_DRAIN_ROUNDS; round++) {
+            if (!workflowArchiveService.archiveOnce().hasMore(ARCHIVE_BATCH_SIZE)) {
+                return;
+            }
+        }
+        throw new AssertionError("workflow_run 归档在上限轮次内未排干");
+    }
+
+    private void drainSuccessInstanceArchive() {
+        SuccessInstanceArchiveService.ArchiveBatchResult first = successInstanceArchiveService.archiveOnce();
+        if (!first.hasMore(ARCHIVE_BATCH_SIZE)) {
+            return;
+        }
+        for (int round = 1; round < MAX_DRAIN_ROUNDS; round++) {
+            if (!successInstanceArchiveService.archiveNextBatch().hasMore(ARCHIVE_BATCH_SIZE)) {
+                return;
+            }
+        }
+        throw new AssertionError("job_instance 归档在上限轮次内未排干");
     }
 
     private static String unique(String prefix) {

@@ -394,9 +394,9 @@ orchestrator:
     namespace: "batch-platform"
     consumerGroupId: "batch-openlineage-emitter"
     retryBackoffMs: 5000
-  # 状态机大量短命对象,用 Generational ZGC sub-ms pause(JDK 21+)
-  # 代价:吞吐 -10% 换调度延迟稳定。详见 docs/runbook/jvm-tuning-and-profiling.md §1.2
-  javaOptsExtra: "-XX:+UseZGC -XX:+ZGenerational"
+  # 状态机大量短命对象,用 ZGC（JDK 25 唯一且默认 Generational ZGC）实现 sub-ms pause；
+  # -XX:+ZGenerational 已于 JDK 24 移除，不再传入。代价:吞吐 -10% 换调度延迟稳定。详见 docs/runbook/jvm-tuning-and-profiling.md §1.2
+  javaOptsExtra: "-XX:+UseZGC"
   replicaCount: 2
   # ADR-022 取证包目录。多副本必须挂载所有 Pod 可读写的共享卷（NFS/CephFS/EFS 等 RWX），
   # 否则生成副本以外的 Pod 无法下载已完成的 ZIP，副本重建后旧包也会丢失。
@@ -962,6 +962,7 @@ javaOpts: >-
   -XX:+ExitOnOutOfMemoryError
   -Xlog:gc*=info,gc+age=trace,safepoint=info:file=/var/log/app/gc-%t.log:time,uptime,level,tags:filecount=10,filesize=50M
   -XX:+UseStringDeduplication
+  -XX:+UseCompactObjectHeaders
   -Djava.security.egd=file:/dev/./urandom
   -Duser.timezone=UTC
   -Dfile.encoding=UTF-8

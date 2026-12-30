@@ -83,10 +83,9 @@ mkdir -p "$LOG_DIR" "$CDS_DIR"
 # 与 start-all.sh 保持一致的本地 dev 启动加速参数（说明见 start-all.sh）
 LOCAL_FAST_JVM_OPTS="${LOCAL_FAST_JVM_OPTS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xshare:off ${BATCH_JVM_NETWORK_OPTS}}"
 
-# AppCDS：当前本地启动栈下 native-access 状态可能错位（dump/runtime 不一致 →
-# MyBatis/Spring MVC/Tomcat 内部类 NoClassDefFoundError）。统一关 CDS；说明同 start-all.sh。
-SKIP_CDS="${SKIP_CDS:-1}"
-CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v3-share-off}"
+# JDK 25 AOT Cache（JEP 514/515，兼容旧 SKIP_CDS 环境变量名）；默认关闭，说明同 start-all.sh。
+SKIP_CDS="${SKIP_AOT:-${SKIP_CDS:-1}}"
+CDS_ARCHIVE_STAMP="${CDS_ARCHIVE_STAMP:-v4-jdk25-aot}"
 
 # AppCDS：同 start-all.sh，见那里的完整说明（jar SHA-256 + jar 元数据 + CDS 指纹判重）
 __CDS_FLAG=""
@@ -113,33 +112,36 @@ cds_metadata() {
 warm_cds() {
   __CDS_FLAG=""
   local name="$1" jar="$2"
-  local archive="$CDS_DIR/${name}.jsa"
+  local archive="$CDS_DIR/${name}.aot"
   local hash_file="$archive.sha256"
 
   if [[ "${SKIP_CDS:-0}" == "1" ]]; then
     return 0
   fi
 
+  local aot_jvm_opts="${LOCAL_FAST_JVM_OPTS//-Xshare:off/}"
   local expected_meta
   expected_meta="$(cds_metadata "$jar")"
   if [[ -f "$archive" && -f "$hash_file" && -n "$expected_meta" \
         && "$(cat "$hash_file" 2>/dev/null)" == "$expected_meta" ]]; then
-    __CDS_FLAG="-XX:SharedArchiveFile=$archive"
+    __CDS_FLAG="-XX:AOTCache=$archive"
     return 0
   fi
 
-  echo "  预热 CDS 缓存 ${name}（首次约 15-30s；jar 字节变化时会重训）..."
+  echo "  预热 JDK 25 AOT Cache ${name}（首次约 15-30s；jar 字节变化时会重训）..."
   local warm_log="$LOG_DIR/${name}-cds-warmup.log"
   rm -f "$archive" "$hash_file"
+  # shellcheck disable=SC2086
   java --enable-native-access=ALL-UNNAMED \
-    ${LOCAL_FAST_JVM_OPTS} \
+    -XX:+UseCompactObjectHeaders \
+    ${aot_jvm_opts} \
     ${JAVA_OPTS:-} \
     -Dspring.context.exit=onRefresh \
     -Dspring.main.banner-mode=off \
     -Dspring.flyway.enabled=false \
     -Dspring.quartz.auto-startup=false \
     -Dspring.kafka.listener.auto-startup=false \
-    -XX:ArchiveClassesAtExit="$archive" \
+    -XX:AOTCacheOutput="$archive" \
     -jar "$jar" --spring.profiles.active=local \
     >"$warm_log" 2>&1 &
   local pid=$! elapsed=0
@@ -147,7 +149,7 @@ warm_cds() {
     if (( elapsed >= 120 )); then
       kill -9 "$pid" 2>/dev/null
       rm -f "$archive" "$hash_file"
-      echo "  ⚠  ${name} CDS 预热超时，跳过 → $warm_log"
+      echo "  ⚠  ${name} AOT Cache 预热超时，跳过 → $warm_log"
       return 1
     fi
     sleep 2
@@ -157,11 +159,11 @@ warm_cds() {
 
   if [[ -f "$archive" ]]; then
     cds_metadata "$jar" >"$hash_file"
-    echo "  ✓ ${name} CDS 缓存就绪"
-    __CDS_FLAG="-XX:SharedArchiveFile=$archive"
+    echo "  ✓ ${name} AOT Cache 就绪"
+    __CDS_FLAG="-XX:AOTCache=$archive"
   else
     rm -f "$hash_file"
-    echo "  ⚠  ${name} CDS 预热未生成 .jsa，跳过 → $warm_log"
+    echo "  ⚠  ${name} AOT Cache 预热未生成 .aot，跳过 → $warm_log"
   fi
 }
 
@@ -286,7 +288,7 @@ compose_restart_module() {
   service="$(compose_service_for "$name")"
   local compose_app
   compose_app="$(compose_app_file)"
-  local app_java_opts="${BATCH_APP_JAVA_OPTS:---enable-native-access=ALL-UNNAMED -XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=50.0 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -XX:MaxMetaspaceSize=192m}"
+  local app_java_opts="${BATCH_APP_JAVA_OPTS:---enable-native-access=ALL-UNNAMED -XX:+UseCompactObjectHeaders -XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=50.0 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -XX:MaxMetaspaceSize=192m}"
   if [[ -n "${JAVA_OPTS:-}" ]]; then
     app_java_opts+=" ${JAVA_OPTS}"
   fi
@@ -414,7 +416,12 @@ start_module() {
   fi
   warm_cds "$name" "$jar"
   log_archive_active_log_file "$ROOT" app "$name"
-  nohup java --enable-native-access=ALL-UNNAMED ${LOCAL_FAST_JVM_OPTS} ${__CDS_FLAG} ${JAVA_OPTS:-} \
+  local run_fast_opts="${LOCAL_FAST_JVM_OPTS}"
+  if [[ -n "${__CDS_FLAG}" ]]; then
+    run_fast_opts="${run_fast_opts//-Xshare:off/}"
+  fi
+  # shellcheck disable=SC2086
+  nohup java --enable-native-access=ALL-UNNAMED -XX:+UseCompactObjectHeaders ${run_fast_opts} ${__CDS_FLAG} ${JAVA_OPTS:-} \
     -jar "$jar" --spring.profiles.active=local \
     >"$LOG_DIR/$name.log" 2>&1 &
   local pid=$!
