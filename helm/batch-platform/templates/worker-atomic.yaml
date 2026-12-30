@@ -79,9 +79,29 @@ spec:
             - name: BATCH_WORKER_ATOMIC_STORED_PROC_ENABLED
               value: {{ index $executors "storedProcEnabled" | quote }}
             {{- end }}
+            {{- if hasKey $executors "storedProcDataSourceBeanName" }}
+            - name: BATCH_WORKER_EXECUTORS_STORED_PROC_DATA_SOURCE_BEAN_NAME
+              value: {{ index $executors "storedProcDataSourceBeanName" | quote }}
+            {{- end }}
+            {{- if hasKey $executors "storedProcAllowedDataSourceBeans" }}
+            - name: BATCH_WORKER_EXECUTORS_STORED_PROC_ALLOWED_DATA_SOURCE_BEANS
+              value: {{ index $executors "storedProcAllowedDataSourceBeans" | quote }}
+            {{- end }}
+            {{- if hasKey $executors "storedProcAllowedSchemas" }}
+            - name: BATCH_WORKER_EXECUTORS_STORED_PROC_ALLOWED_SCHEMAS
+              value: {{ index $executors "storedProcAllowedSchemas" | quote }}
+            {{- end }}
             {{- if hasKey $executors "sqlEnabled" }}
             - name: BATCH_WORKER_ATOMIC_SQL_ENABLED
               value: {{ index $executors "sqlEnabled" | quote }}
+            {{- end }}
+            {{- if hasKey $executors "sqlDataSourceBeanName" }}
+            - name: BATCH_WORKER_EXECUTORS_SQL_DATA_SOURCE_BEAN_NAME
+              value: {{ index $executors "sqlDataSourceBeanName" | quote }}
+            {{- end }}
+            {{- if hasKey $executors "sqlAllowedDataSourceBeans" }}
+            - name: BATCH_WORKER_EXECUTORS_SQL_ALLOWED_DATA_SOURCE_BEANS
+              value: {{ index $executors "sqlAllowedDataSourceBeans" | quote }}
             {{- end }}
             {{- if hasKey $executors "httpEnabled" }}
             - name: BATCH_WORKER_ATOMIC_HTTP_ENABLED

@@ -53,6 +53,7 @@ case "$shard" in
     run_group batch-worker/import 'ImportIngressScannerIntegrationTest,JdbcMappedImportCopyIntegrationTest,JdbcMappedImportCompensatorIntegrationTest,ImportDryRunBadRecordIntegrationTest,PreprocessStepObjectLoadIntegrationTest,LoadStepCheckpointCrashResumeIntegrationTest'
     run_group batch-worker/export 'ExportPartitionMixedFallbackIntegrationTest,GenerateDryRunSqlIntegrationTest'
     run_group batch-worker/export 'ExportKeysetRangeIT,ExportPartitionSliceIT'
+    run_group batch-worker/atomic 'BatchWorkerAtomicApplicationIntegrationTest'
     ;;
   b2-console)
     run_group batch-console-api 'WorkflowDefinitionWriteContractIntegrationTest,WorkflowCreateVersionSnapshotIntegrationTest'

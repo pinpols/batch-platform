@@ -118,7 +118,7 @@ class PrCoverageIntegrationTest(unittest.TestCase):
             "a": {"batch-orchestrator", "batch-worker/core"},
             "a-extra": {"batch-orchestrator"},
             "b1": {"batch-trigger", "batch-worker/process", "batch-worker/dispatch"},
-            "b2-workers": {"batch-worker/import", "batch-worker/export"},
+            "b2-workers": {"batch-worker/import", "batch-worker/export", "batch-worker/atomic"},
             "b2-console": {"batch-console-api"},
             "b2-console-extra": {"batch-console-api"},
         }

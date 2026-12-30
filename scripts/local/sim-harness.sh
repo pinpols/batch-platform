@@ -405,6 +405,9 @@ prereq() {
   sim_platform_sql ensure-sim-atomic-prerequisites.sql -q >"$SIM_LOG_DIR/atomic-prerequisites.log" 2>&1 \
     && ok "atomic prerequisites" \
     || { c_red "  ❌ atomic prerequisites(见 $SIM_LOG_DIR/atomic-prerequisites.log)"; return 1; }
+  sim_business_sql ensure-sim-atomic-business-prerequisites.sql -q >"$SIM_LOG_DIR/atomic-business-prerequisites.log" 2>&1 \
+    && ok "atomic business prerequisites" \
+    || { c_red "  ❌ atomic business prerequisites(见 $SIM_LOG_DIR/atomic-business-prerequisites.log)"; return 1; }
 
   # 清理已经过期的 WAITING 样例，避免历史数据被 scheduler 反复重派并污染场景时序。
   sim_platform_sql delete-expired-waiting-retries.sql -q >/dev/null \
