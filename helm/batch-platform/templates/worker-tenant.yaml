@@ -106,7 +106,7 @@ spec:
             - secretRef:
                 name: {{ include "batch-platform.secretName" $root }}
             {{- if $secretName }}
-            # per-tenant 凭据（SFTP / MinIO / 业务库专属账号）覆盖共享 Secret 中的同名 key
+            # per-tenant 凭据（SFTP / OSS / 业务库专属账号）覆盖共享 Secret 中的同名 key
             - secretRef:
                 name: {{ $secretName }}
             {{- end }}

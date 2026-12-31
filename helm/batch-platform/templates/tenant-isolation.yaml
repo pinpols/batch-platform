@@ -4,7 +4,7 @@ Phase D · per-tenant 凭据 / 资源 / 网络隔离（D4 + D5）。
 见 docs/runbook/per-tenant-worker-onboarding.md
 
 遍历 .Values.tenantIsolation，为每个租户按需渲染：
-  - Secret        (D5) per-tenant 凭据（SFTP / MinIO / 业务库专属账号）。worker-tenant.yaml
+  - Secret        (D5) per-tenant 凭据（SFTP / OSS / 业务库专属账号）。worker-tenant.yaml
                   里 pool.secretName 引用它，envFrom 覆盖共享 Secret 同名 key。
   - NetworkPolicy (D4) 按 pod label batch.example.com/tenant 选中本租户 worker，限制 ingress。
   - ResourceQuota (D4) 噪声邻居防护。⚠ ResourceQuota 是 namespace 级、无 pod selector，
@@ -76,7 +76,7 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # 只放行同 namespace 的 orchestrator；Kafka/Postgres/Redis/MinIO 等集群外依赖
+    # 只放行同 namespace 的 orchestrator；Kafka/Postgres/Valkey/OSS 等集群外依赖
     # 必须通过 extraEgress 显式声明 ipBlock/namespaceSelector。
     - to:
         - podSelector:

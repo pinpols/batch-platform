@@ -158,4 +158,4 @@ for t in "${TENANTS[@]}"; do
   esac
   echo
 done
-echo "==> bizDate=$BD 触发完成: $ok/$total 接受。worker 真跑(写 biz/MinIO)再等 60-120s,用 50-watch.sh 看。"
+echo "==> bizDate=$BD 触发完成: $ok/$total 接受。worker 真跑(写 biz/OSS)再等 60-120s,用 50-watch.sh 看。"

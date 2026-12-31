@@ -8,7 +8,7 @@ SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 # shellcheck source=scripts/lib/runtime-defaults.sh
 . "$SCRIPT_DIR/../lib/runtime-defaults.sh"
 
-environment="${OSS_LIFECYCLE_ENVIRONMENT:-${MINIO_LIFECYCLE_ENVIRONMENT:-local}}"
+environment="${OSS_LIFECYCLE_ENVIRONMENT:-local}"
 apply="false"
 
 usage() {
@@ -57,14 +57,14 @@ profile_file="$SCRIPT_DIR/lifecycle-profiles/${environment}.env"
 # shellcheck disable=SC1090
 . "$profile_file"
 
-endpoint="${OSS_ENDPOINT:-${MINIO_ENDPOINT:-http://localhost:${BATCH_DEFAULT_OSS_API_PORT}}}"
-access_key="${OSS_ROOT_USER:-${MINIO_ROOT_USER:-${BATCH_S3_ACCESS_KEY:-$BATCH_DEFAULT_OSS_ACCESS_KEY}}}"
-secret_key="${OSS_ROOT_PASSWORD:-${MINIO_ROOT_PASSWORD:-${BATCH_S3_SECRET_KEY:-$BATCH_DEFAULT_OSS_SECRET_KEY}}}"
+endpoint="${OSS_ENDPOINT:-http://localhost:${BATCH_DEFAULT_OSS_API_PORT}}"
+access_key="${OSS_ROOT_USER:-${BATCH_S3_ACCESS_KEY:-$BATCH_DEFAULT_OSS_ACCESS_KEY}}"
+secret_key="${OSS_ROOT_PASSWORD:-${BATCH_S3_SECRET_KEY:-$BATCH_DEFAULT_OSS_SECRET_KEY}}"
 region="${OSS_REGION:-${BATCH_S3_REGION:-us-east-1}}"
-batch_bucket="${OSS_BUCKET:-${MINIO_BUCKET:-${BATCH_S3_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}}"
-ai_bucket="${OSS_AI_ATTACHMENT_BUCKET:-${MINIO_AI_ATTACHMENT_BUCKET:-${BATCH_CONSOLE_AI_ATTACHMENT_STORAGE_BUCKET:-batch-ai-attachments}}}"
-rules="${OSS_LIFECYCLE_BUCKET_RULES:-${MINIO_LIFECYCLE_BUCKET_RULES:-}}"
-prod_ack="${OSS_LIFECYCLE_PROD_ACK:-${MINIO_LIFECYCLE_PROD_ACK:-}}"
+batch_bucket="${OSS_BUCKET:-${BATCH_S3_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}"
+ai_bucket="${OSS_AI_ATTACHMENT_BUCKET:-${BATCH_CONSOLE_AI_ATTACHMENT_STORAGE_BUCKET:-batch-ai-attachments}}"
+rules="${OSS_LIFECYCLE_BUCKET_RULES:-}"
+prod_ack="${OSS_LIFECYCLE_PROD_ACK:-}"
 
 [ -n "$rules" ] || { echo "OSS_LIFECYCLE_BUCKET_RULES is empty in $profile_file" >&2; exit 2; }
 
@@ -99,7 +99,10 @@ if [ "$apply" = "true" ]; then
       exit 2
     }
     local_default_credentials="${BATCH_DEFAULT_OSS_ACCESS_KEY}:${BATCH_DEFAULT_OSS_SECRET_KEY}"
-    if [ "${access_key}:${secret_key}" = "$local_default_credentials" ]; then
+    if [ "${access_key}:${secret_key}" = "$local_default_credentials" ] \
+        || [ "$access_key" = "rustfsadmin" ] \
+        || [ "$secret_key" = "rustfsadmin" ] \
+        || [ "$secret_key" = "rustfsadmin123" ]; then
       echo "prod apply refuses local default OSS root credentials" >&2
       exit 2
     fi

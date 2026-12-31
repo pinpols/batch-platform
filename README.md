@@ -93,7 +93,7 @@ flowchart LR
 环境要求：**JDK 25（LTS）**、**Maven 3.9+**（或 `./mvnw`）、**Docker**（租户 Java SDK 保持 JDK 21+ 兼容）。
 
 ```bash
-# 1. 准备本地环境变量并启动基础设施（PostgreSQL / Valkey / Kafka / MinIO）
+# 1. 准备本地环境变量并启动基础设施（PostgreSQL / Valkey / Kafka / OSS(RustFS)）
 cp .env.example .env.local
 docker compose --env-file .env.local -f docker-compose.yml up -d
 

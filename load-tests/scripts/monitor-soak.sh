@@ -5,7 +5,7 @@
 # monitor-soak.sh — 后台周期 jcmd heap dump + 健康检查 + 退出条件评估
 #
 # 由 run-worker-soak-tests.sh 在后台启动。每 30s 一次轮询:
-#   - 健康:health-check-infra.sh(PG/Kafka/Redis/MinIO)
+#   - 健康:health-check-infra.sh(PG/Kafka/Valkey/OSS)
 #   - 每 4h 一次 jcmd $pid GC.heap_dump
 #   - 退出条件 5 项(plan 表):任一触发就 touch $SOAK_STOP_FLAG
 #       1) 堆使用率 > HEAP_USAGE_THRESHOLD_PCT 持续 HEAP_USAGE_BREACH_SECONDS

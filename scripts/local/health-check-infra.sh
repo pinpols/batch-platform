@@ -57,8 +57,8 @@ REDIS_PORT="${REDIS_PORT:-$BATCH_DEFAULT_REDIS_PORT}"
 
 KAFKA_BOOTSTRAP="${KAFKA_BOOTSTRAP:-$(batch_format_host_port "${KAFKA_HOST:-localhost}" "${KAFKA_HOST_PORT:-$BATCH_DEFAULT_KAFKA_HOST_PORT}")}"
 
-OSS_URL="${OSS_URL:-${MINIO_URL:-http://localhost:${OSS_API_PORT:-${MINIO_API_PORT:-$BATCH_DEFAULT_OSS_API_PORT}}}}"
-OSS_BUCKET="${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}"
+OSS_URL="${OSS_URL:-http://localhost:${OSS_API_PORT:-$BATCH_DEFAULT_OSS_API_PORT}}"
+OSS_BUCKET="${OSS_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}"
 
 QUIET=0
 SKIP_REPLICA=0
@@ -69,7 +69,7 @@ for arg in "$@"; do
     --quiet) QUIET=1 ;;
     --no-replica) SKIP_REPLICA=1 ;;
     --no-kafka) SKIP_KAFKA=1 ;;
-    --no-oss|--no-minio) SKIP_OSS=1 ;;
+    --no-oss) SKIP_OSS=1 ;;
     --help|-h)
       grep -E "^# " "$0" | awk 'NR <= 25 { print }' | sed 's/^# //'
       exit 0
@@ -217,7 +217,7 @@ check_kafka() {
   ok "Kafka" "$KAFKA_BOOTSTRAP 端口通"
 }
 
-# 检查对象存储（兼容 RustFS /health 与 MinIO /minio/health/live）。
+# 检查对象存储（RustFS /health）。
 check_oss() {
   if [[ $SKIP_OSS == 1 ]]; then
     skip "ObjectStore" "--no-oss 跳过"
@@ -227,15 +227,10 @@ check_oss() {
   code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$OSS_URL/health" 2>&1)
   if [[ "$code" == "200" ]]; then
     ok "ObjectStore" "$OSS_URL/health → 200 (RustFS)"
-    return
-  fi
-  code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$OSS_URL/minio/health/live" 2>&1)
-  if [[ "$code" == "200" ]]; then
-    ok "ObjectStore" "$OSS_URL/minio/health/live → 200 (MinIO)"
   elif [[ "$code" == "000" ]]; then
     ng "ObjectStore" "$OSS_URL 不通(超时 / 拒绝连接)"
   else
-    ng "ObjectStore" "$OSS_URL/health 与 /minio/health/live → HTTP $code"
+    ng "ObjectStore" "$OSS_URL/health → HTTP $code"
   fi
 }
 

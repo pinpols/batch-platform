@@ -15,7 +15,7 @@ OSS_CLI_HELPER="$ROOT/scripts/lib/oss-cli.sh"
 SQL_DIR="$HERE/sql"
 SIM4DAY_LOG_DIR="${SIM4DAY_LOG_DIR:-$(log_run_dir "$ROOT" sim-4day sim-4day-watch)}"
 log_link_dir "$ROOT" sim-4day "$SIM4DAY_LOG_DIR"
-OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+OSS_CONTAINER="${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}"
 PQF(){ docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$PLATFORM_DB" -tA -f /dev/stdin 2>/dev/null; }
 BQF(){ docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$BUSINESS_DB" -tA -f /dev/stdin 2>/dev/null; }
 

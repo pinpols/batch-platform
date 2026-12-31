@@ -44,7 +44,20 @@ class S3AutoConfigurationTest {
 
         assertThatThrownBy(() -> S3AutoConfiguration.validateCredentialsInProduction(properties, environment))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("known MinIO default credentials");
+                .hasMessageContaining("known default credentials");
+    }
+
+    @Test
+    @DisplayName("生产环境使用 RustFS 已知默认管理凭据时校验失败并提示该凭据为已知默认值")
+    void shouldRejectKnownRustFsDefaultCredentials_whenProductionProfile() {
+        S3StorageProperties properties = new S3StorageProperties();
+        properties.setAccessKey("rustfsadmin");
+        properties.setSecretKey("rustfsadmin123");
+        MockEnvironment environment = environmentWithProfile("prod");
+
+        assertThatThrownBy(() -> S3AutoConfiguration.validateCredentialsInProduction(properties, environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("known default credentials");
     }
 
     @Test

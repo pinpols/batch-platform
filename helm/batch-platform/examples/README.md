@@ -6,7 +6,7 @@
 
 | 文件 | 场景 |
 |---|---|
-| `values-local-k8s.yaml` | Mac Docker Desktop K8s + docker-compose 基础服务（Postgres/Kafka/MinIO/Redis）本地演示部署；连接走 `host.docker.internal:<HOST_PORT>` 到宿主机 compose 栈 |
+| `values-local-k8s.yaml` | Mac Docker Desktop K8s + docker-compose 基础服务（Postgres/Kafka/OSS(RustFS)/Valkey）本地演示部署；连接走 `host.docker.internal:<HOST_PORT>` 到宿主机 compose 栈 |
 | `values-minimal-replicas.yaml` | 单副本/双副本（orch）精简部署，总共 7 Pod，适合内存 8GB 的笔记本 demo |
 | `values-startup-probes.yaml` | 所有模块挂 `startupProbe`（20s delay + 18×10s failureThreshold = 200s 启动窗口），避免 K8s 资源紧张下被 livenessProbe 误杀 |
 | `values-heavy-worker-pools.yaml` | Import 内存池与 Process CPU 池的资源画像路由示例；仅用于渲染和定容起点 |
@@ -52,7 +52,7 @@ helm template batch-platform helm/batch-platform/ \
 
 ## 生产部署
 
-不要用 `values-local-k8s.yaml` 做生产部署——里面 DB/MinIO 密码是明文、`host.docker.internal`
+不要用 `values-local-k8s.yaml` 做生产部署——里面 DB/OSS 密码是明文、`host.docker.internal`
 是 Mac 专属地址。生产应：
 
 1. 复制默认 `values.yaml` 为 `values-prod.yaml`

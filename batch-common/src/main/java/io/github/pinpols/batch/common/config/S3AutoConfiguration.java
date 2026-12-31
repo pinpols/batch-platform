@@ -156,11 +156,15 @@ public class S3AutoConfiguration {
             throw new IllegalStateException(
                     "FATAL: production object-storage credentials are not configured; inject them through BATCH_S3_ACCESS_KEY / BATCH_S3_SECRET_KEY");
         }
-        boolean usesDefaultStorageCredentials =
-                "minioadmin".equals(accessKey) || "minioadmin".equals(secretKey) || "minioadmin123".equals(secretKey);
+        boolean usesDefaultStorageCredentials = "minioadmin".equals(accessKey)
+                || "minioadmin".equals(secretKey)
+                || "minioadmin123".equals(secretKey)
+                || "rustfsadmin".equals(accessKey)
+                || "rustfsadmin".equals(secretKey)
+                || "rustfsadmin123".equals(secretKey);
         if (usesDefaultStorageCredentials) {
             throw new IllegalStateException(
-                    "FATAL: production object storage still uses known MinIO default credentials; inject real credentials");
+                    "FATAL: production object storage still uses known default credentials (MinIO/RustFS); inject real credentials");
         }
     }
 
