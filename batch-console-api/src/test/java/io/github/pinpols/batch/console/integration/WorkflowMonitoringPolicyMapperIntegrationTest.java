@@ -24,9 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.postgresql.util.PSQLException;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.pinpols.batch.common.persistence.entity.WorkflowMonitoringPolicyEntity;
@@ -59,9 +57,41 @@ class WorkflowMonitoringPolicyMapperIntegrationTest {
         GRANT USAGE ON SCHEMA batch TO workflow_sla_reader
         """;
         jdbcTemplate.execute(createParentSql);
-        ClassPathResource migration = new ClassPathResource("db/migration/V353__workflow_monitoring_policy.sql");
-        ResourceDatabasePopulator populator = new ResourceDatabasePopulator(migration);
-        populator.execute(dataSource);
+        String createPolicyTableSql = """
+        CREATE TABLE batch.workflow_monitoring_policy (
+            tenant_id VARCHAR(64) NOT NULL,
+            workflow_definition_id BIGINT NOT NULL,
+            soft_runtime_seconds INTEGER NOT NULL DEFAULT 0,
+            soft_runtime_severity VARCHAR(16) NOT NULL DEFAULT 'WARN',
+            start_grace_seconds INTEGER NOT NULL DEFAULT 0,
+            start_grace_severity VARCHAR(16) NOT NULL DEFAULT 'WARN',
+            completion_deadline_local_time TIME,
+            completion_deadline_day_offset INTEGER NOT NULL DEFAULT 0,
+            completion_deadline_severity VARCHAR(16) NOT NULL DEFAULT 'WARN',
+            policy_effective_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT pk_workflow_monitoring_policy PRIMARY KEY (tenant_id, workflow_definition_id),
+            CONSTRAINT ck_workflow_monitoring_policy_severities CHECK (
+                soft_runtime_severity IN ('WARN', 'ERROR', 'CRITICAL')
+                AND start_grace_severity IN ('WARN', 'ERROR', 'CRITICAL')
+                AND completion_deadline_severity IN ('WARN', 'ERROR', 'CRITICAL')),
+            CONSTRAINT ck_workflow_monitoring_policy_thresholds CHECK (
+                soft_runtime_seconds >= 0
+                AND start_grace_seconds >= 0
+                AND completion_deadline_day_offset IN (0, 1)),
+            CONSTRAINT fk_workflow_monitoring_policy_definition
+                FOREIGN KEY (tenant_id, workflow_definition_id)
+                REFERENCES batch.workflow_definition (tenant_id, id) ON DELETE CASCADE
+        );
+        ALTER TABLE batch.workflow_monitoring_policy ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE batch.workflow_monitoring_policy FORCE ROW LEVEL SECURITY;
+        CREATE POLICY workflow_monitoring_policy_tenant_isolation
+            ON batch.workflow_monitoring_policy AS PERMISSIVE FOR ALL TO PUBLIC
+            USING ((tenant_id)::text = current_setting('app.tenant_id'::text, true))
+            WITH CHECK ((tenant_id)::text = current_setting('app.tenant_id'::text, true))
+        """;
+        jdbcTemplate.execute(createPolicyTableSql);
         String grantPolicySql = """
         GRANT SELECT, INSERT, UPDATE, DELETE ON batch.workflow_monitoring_policy TO workflow_sla_reader
         """;

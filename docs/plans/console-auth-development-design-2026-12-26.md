@@ -166,7 +166,7 @@ flowchart TD
 
 ### 4.2 持久化与运行配置
 
-[迁移 V403](../../db/migration/V403__console_auth_passkey_and_totp.sql) 与 [迁移 V404](../../db/migration/V404__console_auth_trusted_device.sql) 以租户和本地账号关联下列数据。凭证、设备和登录会话分别管理。
+`迁移 V403` 与 `迁移 V404` 以租户和本地账号关联下列数据。凭证、设备和登录会话分别管理。
 
 | 载体 | 保存内容与约束 |
 |---|---|

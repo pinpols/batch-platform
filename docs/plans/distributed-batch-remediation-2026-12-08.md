@@ -4,7 +4,7 @@
 
 ## 1. 让合法宽 DAG 可以启动 · BF-20261208-03
 
-**首选增量修复。** 新增 Flyway 迁移，把热表 `batch.workflow_run.current_node_code` 和由 V71 复制的对应归档列从 `varchar(128)` 扩为 `text`。继续写完整的逗号分隔节点编码；单个节点编码仍遵守原定义约束。运行快照、活动节点及其顺序可原样读取。TaskOutcomeStatePolicy 会拆分该值参与回报后的推进，截断或只留首节点会丢失信息。Console 的精确匹配语义留给现有调用方，另行设计按节点搜索时再定义其契约。[初始表](../../db/migration/V5__create_runtime_tables.sql) · [归档表](../../db/migration/V71__create_archive_cold_tables.sql) · [活动节点解析](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/task/TaskOutcomeStatePolicy.java)
+**首选增量修复。** 新增 Flyway 迁移，把热表 `batch.workflow_run.current_node_code` 和由 V71 复制的对应归档列从 `varchar(128)` 扩为 `text`。继续写完整的逗号分隔节点编码；单个节点编码仍遵守原定义约束。运行快照、活动节点及其顺序可原样读取。TaskOutcomeStatePolicy 会拆分该值参与回报后的推进，截断或只留首节点会丢失信息。Console 的精确匹配语义留给现有调用方，另行设计按节点搜索时再定义其契约。`初始表` · `归档表` · [活动节点解析](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/task/TaskOutcomeStatePolicy.java)
 
 **落地与验收。** 先盘点列依赖、视图、分区和归档写入，演练迁移锁等待，再用现有长编码测试把异常断言改为成功启动。验证 127、128、129 字符边界和 32 路长编码扇出：同一请求重投只有一个根运行，每个预期节点仅派发一次，汇合终态正确，冷热查询与归档回读保留完整编码。先发布扩列迁移，再开放宽 DAG。应用回退时保留已扩列的结构，避免压缩已有长值。
 

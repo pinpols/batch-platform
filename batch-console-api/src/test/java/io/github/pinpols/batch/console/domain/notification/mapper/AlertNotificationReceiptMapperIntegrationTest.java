@@ -18,6 +18,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.apache.ibatis.transaction.TransactionFactory;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -26,10 +27,8 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.transaction.SpringManagedTransactionFactory;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.aop.framework.ProxyFactory;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -56,12 +55,14 @@ class AlertNotificationReceiptMapperIntegrationTest {
         source.setPassword(POSTGRES.getPassword());
         dataSource = source;
         jdbc = new JdbcTemplate(dataSource);
-        String createSchemaSql = "create schema batch";
-        jdbc.execute(createSchemaSql);
-        new ResourceDatabasePopulator(
-                        new ClassPathResource("db/migration/V19__alert_event.sql"),
-                        new ClassPathResource("db/migration/V356__alert_notification_receipts.sql"))
-                .execute(dataSource);
+        Flyway.configure()
+                .dataSource(dataSource)
+                .schemas("batch", "quartz")
+                .defaultSchema("batch")
+                .locations("classpath:db/migration")
+                .configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
+                .load()
+                .migrate();
         sessions = mapperSessionFactory(new JdbcTransactionFactory());
     }
 

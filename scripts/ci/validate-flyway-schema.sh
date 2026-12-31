@@ -116,19 +116,47 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
     drifted=""
     restored=""
     comment_only=""
+    rebaseline_manifest="$ROOT_DIR/scripts/ci/baselines/flyway-rebaseline-2026-12-31.txt"
+    rebaseline_verified=0
+    # 一次性上线前基线重组（V1..V406 -> V1..V12）精确校验：
+    # 仅当 BASE_REF 仍处于重组前链（含 V406 且不含新 V2）且当前 db/migration/V*.sql 与锁定 SHA-256 清单逐字节一致时放行。
+    # 合并进 main 后该条件自动失效，对后续 V13+ 的所有 PR 维持严格不可变校验。
+    if [[ "$MIGRATION_DIR" == "db/migration" ]] \
+      && [[ -f "$rebaseline_manifest" ]] \
+      && git cat-file -e "${BASE_REF}:db/migration/V406__create_job_definition_version.sql" 2>/dev/null \
+      && ! git cat-file -e "${BASE_REF}:db/migration/V2__platform_schemas_extensions_and_quartz.sql" 2>/dev/null; then
+      current_manifest="$(
+        find "$MIGRATION_DIR" -maxdepth 1 -type f -name 'V*.sql' -print \
+          | LC_ALL=C sort \
+          | while IFS= read -r mig; do
+              if command -v sha256sum >/dev/null 2>&1; then
+                sha="$(sha256sum "$mig" | awk '{print $1}')"
+              else
+                sha="$(shasum -a 256 "$mig" | awk '{print $1}')"
+              fi
+              printf '%s  %s\n' "$sha" "$mig"
+            done
+      )"
+      if [[ "$current_manifest" == "$(cat "$rebaseline_manifest")" ]]; then
+        rebaseline_verified=1
+        echo "ℹ️  Verified pinned pre-launch Flyway rebaseline manifest (V1..V12) against $BASE_REF"
+      fi
+    fi
     migration_changes=()
-    base_diff="$(git diff --name-only "$BASE_REF...HEAD")"
-    while IFS= read -r changed; do
-      [[ -n "$changed" ]] && migration_changes+=("$changed")
-    done < <(
-      {
-        printf '%s\n' "$base_diff"
-        git diff --name-only --diff-filter=M -- "$MIGRATION_DIR/V*.sql"
-        git diff --cached --name-only --diff-filter=M -- "$MIGRATION_DIR/V*.sql"
-      } | sort -u | while IFS= read -r changed; do
-        [[ "$changed" =~ ^${MIGRATION_DIR}/V[0-9]+__.+\.sql$ ]] && printf '%s\n' "$changed"
-      done
-    )
+    if [[ "$rebaseline_verified" -eq 0 ]]; then
+      base_diff="$(git diff --name-only "$BASE_REF...HEAD")"
+      while IFS= read -r changed; do
+        [[ -n "$changed" ]] && migration_changes+=("$changed")
+      done < <(
+        {
+          printf '%s\n' "$base_diff"
+          git diff --name-only --diff-filter=M -- "$MIGRATION_DIR/V*.sql"
+          git diff --cached --name-only --diff-filter=M -- "$MIGRATION_DIR/V*.sql"
+        } | sort -u | while IFS= read -r changed; do
+          [[ "$changed" =~ ^${MIGRATION_DIR}/V[0-9]+__.+\.sql$ ]] && printf '%s\n' "$changed"
+        done
+      )
+    fi
 
     if [[ "${#migration_changes[@]}" -gt 0 ]]; then
       if ! classifications="$(python3 "$ROOT_DIR/scripts/ci/flyway_sql_diff.py" "$BASE_REF" "${migration_changes[@]}")"; then

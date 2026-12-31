@@ -20,9 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.pinpols.batch.common.enums.JobInstanceStatus;
@@ -49,14 +47,11 @@ class JobExecutionStartMapperIntegrationTest {
         CREATE SCHEMA archive;
         CREATE TABLE batch.job_instance (
             id BIGSERIAL PRIMARY KEY, tenant_id VARCHAR(64), instance_status VARCHAR(32),
-            started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ,
+            started_at TIMESTAMPTZ, execution_started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ,
             updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE archive.job_instance_archive (LIKE batch.job_instance INCLUDING DEFAULTS)
         """;
         jdbcTemplate.execute(createTablesSql);
-        ClassPathResource migration = new ClassPathResource("db/migration/V354__job_execution_start_time.sql");
-        ResourceDatabasePopulator populator = new ResourceDatabasePopulator(migration);
-        populator.execute(dataSource);
         JdbcTransactionFactory transactionFactory = new JdbcTransactionFactory();
         Environment environment = new Environment("execution-start", transactionFactory, dataSource);
         Configuration configuration = new Configuration(environment);

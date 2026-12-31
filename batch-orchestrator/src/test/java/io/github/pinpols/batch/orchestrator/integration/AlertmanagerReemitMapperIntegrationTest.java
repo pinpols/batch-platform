@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
@@ -14,14 +15,13 @@ import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.pinpols.batch.common.persistence.entity.AlertEventEntity;
@@ -42,13 +42,14 @@ class AlertmanagerReemitMapperIntegrationTest {
         source.setUser(POSTGRES.getUsername());
         source.setPassword(POSTGRES.getPassword());
         jdbc = new JdbcTemplate(source);
-        String createSchemaSql = "create schema batch";
-        jdbc.execute(createSchemaSql);
-        new ResourceDatabasePopulator(
-                        new ClassPathResource("db/migration/V19__alert_event.sql"),
-                        new ClassPathResource("db/migration/V356__alert_notification_receipts.sql"),
-                        new ClassPathResource("db/migration/V357__alert_resolution_delivery_state.sql"))
-                .execute(source);
+        Flyway.configure()
+                .dataSource(source)
+                .schemas("batch", "quartz")
+                .defaultSchema("batch")
+                .locations("classpath:db/migration")
+                .configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
+                .load()
+                .migrate();
         Configuration configuration =
                 new Configuration(new Environment("alert-reemit-it", new JdbcTransactionFactory(), source));
         String path = "mapper/AlertEventMapper.xml";

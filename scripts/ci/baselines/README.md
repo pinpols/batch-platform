@@ -6,3 +6,4 @@
 |---|---|
 | [java-suppression-baseline.tsv](java-suppression-baseline.tsv) | 生产 Java/YAML 的已审查抑制次数；源码取消抑制后同步减少。新增规则或扩大次数必须先核对规约、原因和影响，不直接用全量生成覆盖评审 |
 | [destructive-ops-baseline.json](destructive-ops-baseline.json) | 删除、清理、格式化和相关破坏性命令的路径/类别预算；必须先评审目标、确认机制与恢复方案，不能用 --write-baseline 吞掉未审查差异 |
+| [flyway-rebaseline-2026-12-31.txt](flyway-rebaseline-2026-12-31.txt) | 上线前一次性 Flyway 平台基线等价收口（`V1`–`V406` → `V1`–`V12`）的逐文件 SHA-256 锁定清单；仅在 `BASE_REF` 仍含 `V406` 且未含新 `V2` 时由 `validate-flyway-schema.sh` 校验逐字节匹配，合入 `main` 后自动失效，不得修改或复用 |

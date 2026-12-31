@@ -629,7 +629,7 @@ python3 -m unittest scripts.ci.tests.test_check_migration_safety
 
 静态检查迁移名称、从 V1 开始的连续性、重复版本、空文件、BOM/CRLF 和已有迁移有效 SQL 漂移。版本缺号会使检查失败；历史注释或 `COMMENT ON` 变更仍会改变 checksum，仅适用于新建空库。版本连续、缺号和重复的正反例接入本地脚本域预检及 PR/Full 的 CI 质量守卫测试组，也可单独执行：
 
-已合入基线上的迁移有效 SQL 变更一律阻断；结构调整使用连续编号的增量迁移。旧的临时例外开关已移除，设置该变量也不能放行。
+已合入基线上的迁移有效 SQL 变更一律阻断；结构调整使用连续编号的增量迁移。旧的临时例外开关已移除，设置该变量也不能放行。2026-12-31 上线前一次性基线重整（`V1`–`V406` 收口为 `V1`–`V12`）采用 [`baselines/flyway-rebaseline-2026-12-31.txt`](baselines/flyway-rebaseline-2026-12-31.txt) 逐字节 SHA-256 锁定校验：仅当 `BASE_REF` 仍处于旧链（含 `V406` 且不含新 `V2`）且当前 `db/migration/V*.sql` 与清单完全一致时放行；任一字节篡改立即 fail-closed 阻断，合入 `main` 后该分支自动失效，对后续 `V13+` 维持严格不可变校验。
 
 ```bash
 python3 -m unittest scripts.ci.tests.test_validate_flyway_schema

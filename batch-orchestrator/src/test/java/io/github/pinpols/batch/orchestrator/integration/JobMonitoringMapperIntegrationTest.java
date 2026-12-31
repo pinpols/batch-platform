@@ -29,9 +29,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.pinpols.batch.common.enums.JobInstanceStatus;
@@ -47,7 +45,6 @@ import io.github.pinpols.batch.testing.TestPostgresContainers;
 class JobMonitoringMapperIntegrationTest {
 
     private static final PostgreSQLContainer POSTGRES = TestPostgresContainers.platform();
-    private static final String LEGACY_FIXED_RATE_TENANT = "legacy-fixed-rate-migration";
     private static final String INSERT_WORKFLOW_CHILD_TRIGGER_REQUEST_SQL = """
       insert into batch.trigger_request (tenant_id, parent_workflow_run_id, parent_node_code)
       values (?, ?, ?)
@@ -164,20 +161,54 @@ class JobMonitoringMapperIntegrationTest {
             detail_json jsonb
           )
           """;
-        final String insertJobDefinitionSql = """
-          insert into batch.job_definition (
-            tenant_id, job_code, job_name, job_type, biz_type, schedule_type, timezone,
-            priority, trigger_mode, dag_enabled, shard_strategy, retry_policy,
-            retry_max_count, timeout_seconds, enabled, version
-          ) values (?, 'LEGACY_FIXED_RATE', 'legacy fixed rate', 'GENERAL', 'IT', 'FIXED_RATE',
-                    'UTC', 5, 'API', false, 'NONE', 'NONE', 0, 0, true, 1)
-          returning id
-          """;
-        final String insertJobMonitoringPolicySql = """
-          insert into batch.job_monitoring_policy (
-            tenant_id, job_definition_id, soft_runtime_seconds, start_grace_seconds,
-            completion_deadline_seconds, completion_deadline_local_time, completion_deadline_day_offset
-          ) values (?, ?, 0, 0, 0, time '04:00', 1)
+        final String createJobMonitoringTablesSql = """
+          create table batch.job_monitoring_policy (
+            id bigserial primary key,
+            tenant_id varchar(64) not null,
+            job_definition_id bigint not null references batch.job_definition(id) on delete cascade,
+            soft_runtime_seconds integer not null default 0,
+            start_grace_seconds integer not null default 0,
+            completion_deadline_seconds integer not null default 0,
+            updated_by varchar(64),
+            created_at timestamptz not null default current_timestamp,
+            updated_at timestamptz not null default current_timestamp,
+            completion_deadline_updated_at timestamptz not null default current_timestamp,
+            soft_runtime_severity varchar(16) not null default 'WARN',
+            start_grace_severity varchar(16) not null default 'WARN',
+            completion_deadline_severity varchar(16) not null default 'WARN',
+            completion_deadline_local_time time,
+            completion_deadline_day_offset smallint not null default 0,
+            dependency_completion_window_seconds integer not null default 0,
+            soft_runtime_updated_at timestamptz not null default current_timestamp,
+            start_grace_updated_at timestamptz not null default current_timestamp,
+            constraint uk_job_monitoring_policy_tenant_definition unique (tenant_id, job_definition_id),
+            constraint ck_job_monitoring_policy_completion_day_offset
+              check (completion_deadline_day_offset >= 0 and completion_deadline_day_offset <= 1),
+            constraint ck_job_monitoring_policy_completion_deadline check (completion_deadline_seconds >= 0),
+            constraint ck_job_monitoring_policy_completion_deadline_severity
+              check (completion_deadline_severity in ('WARN', 'ERROR', 'CRITICAL')),
+            constraint ck_job_monitoring_policy_dependency_completion_window
+              check (dependency_completion_window_seconds >= 0),
+            constraint ck_job_monitoring_policy_soft_runtime check (soft_runtime_seconds >= 0),
+            constraint ck_job_monitoring_policy_soft_runtime_severity
+              check (soft_runtime_severity in ('WARN', 'ERROR', 'CRITICAL')),
+            constraint ck_job_monitoring_policy_start_grace check (start_grace_seconds >= 0),
+            constraint ck_job_monitoring_policy_start_grace_severity
+              check (start_grace_severity in ('WARN', 'ERROR', 'CRITICAL'))
+          );
+          create table batch.job_monitoring_alert_claim (
+            tenant_id varchar(64) not null,
+            job_instance_id bigint not null,
+            violation_type varchar(32) not null,
+            claimed_at timestamptz not null default current_timestamp,
+            constraint pk_job_monitoring_alert_claim primary key (tenant_id, job_instance_id, violation_type),
+            constraint ck_job_monitoring_alert_claim_type check (
+              violation_type in (
+                'RUNNING_TOO_LONG', 'NOT_STARTED', 'COMPLETED_LATE',
+                'NOT_COMPLETED_BY_DEADLINE', 'FAILED_PARTITION'
+              )
+            )
+          )
           """;
 
         POSTGRES.start();
@@ -195,32 +226,7 @@ class JobMonitoringMapperIntegrationTest {
         jdbcTemplate.execute(createBatchDayWaitingLaunchSql);
         jdbcTemplate.execute(createDependencyWaitingLaunchSql);
         jdbcTemplate.execute(createAlertEventSql);
-        new ResourceDatabasePopulator(
-                        new ClassPathResource("db/migration/V224__job_monitoring_policy_and_alert_claim.sql"))
-                .execute(dataSource);
-        new ResourceDatabasePopulator(
-                        new ClassPathResource("db/migration/V225__job_monitoring_failed_partition_alert.sql"))
-                .execute(dataSource);
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V226__job_monitoring_policy_severity.sql"))
-                .execute(dataSource);
-        new ResourceDatabasePopulator(
-                        new ClassPathResource("db/migration/V227__scheduled_job_completion_deadline_time.sql"))
-                .execute(dataSource);
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V228__job_not_completed_deadline_alert.sql"))
-                .execute(dataSource);
-        Long legacyDefinitionId =
-                jdbcTemplate.queryForObject(insertJobDefinitionSql, Long.class, LEGACY_FIXED_RATE_TENANT);
-        jdbcTemplate.update(insertJobMonitoringPolicySql, LEGACY_FIXED_RATE_TENANT, legacyDefinitionId);
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V229__fixed_rate_completion_grace.sql"))
-                .execute(dataSource);
-        String backdateExistingPolicySql = """
-        UPDATE batch.job_monitoring_policy SET updated_at = CURRENT_TIMESTAMP - INTERVAL '2 hours'
-        WHERE tenant_id = ?
-        """;
-        jdbcTemplate.update(backdateExistingPolicySql, LEGACY_FIXED_RATE_TENANT);
-        new ResourceDatabasePopulator(
-                        new ClassPathResource("db/migration/V355__job_monitoring_rule_effective_times.sql"))
-                .execute(dataSource);
+        jdbcTemplate.execute(createJobMonitoringTablesSql);
 
         Configuration configuration =
                 new Configuration(new Environment("job-monitoring-it", new JdbcTransactionFactory(), dataSource));
@@ -322,18 +328,6 @@ class JobMonitoringMapperIntegrationTest {
             assertThat(mapper.selectNotCompletedByDeadline(100))
                     .noneMatch(row -> Long.valueOf(releasedRequestId).equals(row.triggerRequestId()));
         }
-    }
-
-    @Test
-    @DisplayName("升级继承旧策略可证实的最近保存时刻，不以迁移时间截断重启补报窗口")
-    void shouldRetainExistingPolicyEvidenceBoundaryDuringMigration() {
-        String selectSql = """
-        SELECT soft_runtime_updated_at = updated_at AND start_grace_updated_at = updated_at
-               AND updated_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
-        FROM batch.job_monitoring_policy WHERE tenant_id = ?
-        """;
-        Boolean retained = jdbcTemplate.queryForObject(selectSql, Boolean.class, LEGACY_FIXED_RATE_TENANT);
-        assertThat(retained).isTrue();
     }
 
     @Test
@@ -701,28 +695,6 @@ class JobMonitoringMapperIntegrationTest {
                     .extracting(JobSlaCandidate::getId)
                     .containsExactlyInAnyOrderElementsOf(expectedCandidateIds);
         }
-    }
-
-    @DisplayName("迁移清除无法换算的固定频率旧钟点，不伪造宽限时长")
-    @Test
-    void shouldClearLegacyFixedRateWallClockPolicyDuringMigration() {
-        final String selectCompletionDeadlineLocalTimeSql = """
-          select mp.completion_deadline_local_time, mp.completion_deadline_day_offset,
-                 mp.dependency_completion_window_seconds
-          from batch.job_monitoring_policy mp
-          join batch.job_definition jd
-            on jd.tenant_id = mp.tenant_id and jd.id = mp.job_definition_id
-          where mp.tenant_id = ?
-          """;
-
-        Map<String, Object> policy =
-                jdbcTemplate.queryForMap(selectCompletionDeadlineLocalTimeSql, LEGACY_FIXED_RATE_TENANT);
-
-        assertThat(policy.get("completion_deadline_local_time")).isNull();
-        assertThat(((Number) policy.get("completion_deadline_day_offset")).intValue())
-                .isZero();
-        assertThat(((Number) policy.get("dependency_completion_window_seconds")).intValue())
-                .isZero();
     }
 
     @DisplayName("识别耗时过久、启动过晚和完成过晚，并排除不适用作业与 dry-run")

@@ -20,9 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -103,13 +101,12 @@ class JobMonitoringPolicyMapperIntegrationTest {
           created_at timestamptz not null default current_timestamp,
           updated_at timestamptz not null default current_timestamp,
           completion_deadline_updated_at timestamptz not null default current_timestamp,
+          soft_runtime_updated_at timestamptz not null default current_timestamp,
+          start_grace_updated_at timestamptz not null default current_timestamp,
           unique (tenant_id, job_definition_id)
         )
         """;
         jdbcTemplate.execute(createMonitoringPolicyTableSql);
-        ClassPathResource migration =
-                new ClassPathResource("db/migration/V355__job_monitoring_rule_effective_times.sql");
-        new ResourceDatabasePopulator(migration).execute(dataSource);
         String insertJobDefinitionSql = """
         insert into batch.job_definition(id) values (1)
     """;

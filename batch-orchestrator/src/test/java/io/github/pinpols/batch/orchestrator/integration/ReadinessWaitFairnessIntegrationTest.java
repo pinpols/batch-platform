@@ -22,9 +22,7 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.pinpols.batch.orchestrator.application.readiness.ReadinessWaitService;
@@ -48,10 +46,7 @@ class ReadinessWaitFairnessIntegrationTest {
             dataSource.setUser(postgres.getUsername());
             dataSource.setPassword(postgres.getPassword());
             JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-            String createSchemaSql = "CREATE SCHEMA batch";
-            jdbc.execute(createSchemaSql);
-            new ResourceDatabasePopulator(new ClassPathResource("db/migration/V351__readiness_wait.sql"))
-                    .execute(dataSource);
+            createReadinessWaitTable(jdbc);
             Environment environment = new Environment("cancel-race", new JdbcTransactionFactory(), dataSource);
             Configuration configuration = new Configuration(environment);
             configuration.addMapper(ReadinessWaitMapper.class);
@@ -108,10 +103,7 @@ class ReadinessWaitFairnessIntegrationTest {
             dataSource.setUser(postgres.getUsername());
             dataSource.setPassword(postgres.getPassword());
             JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-            String createSchemaSql = "CREATE SCHEMA batch";
-            jdbc.execute(createSchemaSql);
-            ClassPathResource migration = new ClassPathResource("db/migration/V351__readiness_wait.sql");
-            new ResourceDatabasePopulator(migration).execute(dataSource);
+            createReadinessWaitTable(jdbc);
             Environment environment = new Environment("fairness", new JdbcTransactionFactory(), dataSource);
             Configuration configuration = new Configuration(environment);
             configuration.addMapper(ReadinessWaitMapper.class);
@@ -161,5 +153,40 @@ class ReadinessWaitFairnessIntegrationTest {
                 assertThat(released).isEqualTo(1);
             }
         }
+    }
+
+    private static void createReadinessWaitTable(JdbcTemplate jdbc) {
+        String ddl = """
+                CREATE SCHEMA batch;
+                CREATE TABLE batch.readiness_wait (
+                    id BIGSERIAL PRIMARY KEY,
+                    tenant_id VARCHAR(64) NOT NULL,
+                    workflow_definition_id BIGINT NOT NULL,
+                    workflow_code VARCHAR(128) NOT NULL,
+                    calendar_code VARCHAR(128),
+                    schedule_version INTEGER NOT NULL,
+                    depends_on_job_codes TEXT NOT NULL,
+                    biz_date DATE NOT NULL,
+                    scheduled_fire_time TIMESTAMPTZ NOT NULL,
+                    deferred_since TIMESTAMPTZ NOT NULL,
+                    deadline TIMESTAMPTZ NOT NULL,
+                    wait_status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+                    request_id VARCHAR(128),
+                    trace_id VARCHAR(128),
+                    last_error_code VARCHAR(128),
+                    released_at TIMESTAMPTZ,
+                    timed_out_at TIMESTAMPTZ,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    CONSTRAINT uk_readiness_wait_identity
+                        UNIQUE (tenant_id, workflow_definition_id, scheduled_fire_time),
+                    CONSTRAINT ck_readiness_wait_status
+                        CHECK (wait_status IN ('PENDING', 'RELEASED', 'TIMED_OUT', 'CANCELLED'))
+                );
+                CREATE INDEX idx_readiness_wait_pending_scan
+                    ON batch.readiness_wait (updated_at, id)
+                    WHERE wait_status = 'PENDING'
+                """;
+        jdbc.execute(ddl);
     }
 }

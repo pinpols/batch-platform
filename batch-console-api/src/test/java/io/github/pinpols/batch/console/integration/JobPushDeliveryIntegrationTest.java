@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,7 +28,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -156,53 +154,6 @@ class JobPushDeliveryIntegrationTest extends AbstractIntegrationTest {
         verify(sender, times(2)).sendToSubscription(any(), any());
         String selectedToRegclass = jdbc.queryForObject(selectToRegclassSql, String.class);
         assertThat(selectedToRegclass).isNull();
-    }
-
-    @DisplayName("退役守护仅允许空的旧台账")
-    @Test
-    void shouldRequireEmptyLegacyLedger_whenRetiring() throws Exception {
-        final String selectToRegclassSql = """
-        select to_regclass('batch.console_push_job_notification')::text
-    """;
-        final String createConsolePushJobNotificationSql = """
-        create table batch.console_push_job_notification (tenant_id varchar(64),job_instance_id bigint)
-    """;
-        final String insertConsolePushJobNotificationSql = """
-        insert into batch.console_push_job_notification values ('owned-legacy-fixture',10)
-    """;
-        final String selectCountSql = """
-        select count(*) from batch.console_push_job_notification
-    """;
-        final String deleteConsolePushJobNotificationSql = """
-        delete from batch.console_push_job_notification where tenant_id='owned-legacy-fixture'
-    """;
-        final String dropIfSql = """
-        drop table if exists batch.console_push_job_notification
-    """;
-
-        String selectedToRegclass = jdbc.queryForObject(selectToRegclassSql, String.class);
-        assertThat(selectedToRegclass).isNull();
-        String migration = new ClassPathResource("db/migration/V330__persist_job_push_intents.sql")
-                .getContentAsString(StandardCharsets.UTF_8);
-        int retirementStart = migration.indexOf("LOCK TABLE batch.console_push_job_notification");
-        assertThat(retirementStart).isGreaterThanOrEqualTo(0);
-        String retirement = migration.substring(retirementStart);
-        jdbc.execute(createConsolePushJobNotificationSql);
-        try {
-            jdbc.update(insertConsolePushJobNotificationSql);
-            assertThatThrownBy(
-                            () -> new TransactionTemplate(manager).executeWithoutResult(s -> jdbc.execute(retirement)))
-                    .isInstanceOf(RuntimeException.class)
-                    .hasMessageContaining("requires an empty legacy ledger");
-            Integer selectedConsolePushJobNotificationCount = jdbc.queryForObject(selectCountSql, Integer.class);
-            assertThat(selectedConsolePushJobNotificationCount).isEqualTo(1);
-            jdbc.update(deleteConsolePushJobNotificationSql);
-            new TransactionTemplate(manager).executeWithoutResult(s -> jdbc.execute(retirement));
-            String selectedToRegclassRead2 = jdbc.queryForObject(selectToRegclassSql, String.class);
-            assertThat(selectedToRegclassRead2).isNull();
-        } finally {
-            jdbc.execute(dropIfSql);
-        }
     }
 
     @DisplayName("多个实例不重复发送已领取设备")

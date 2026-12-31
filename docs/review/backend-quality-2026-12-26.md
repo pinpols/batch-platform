@@ -20,7 +20,7 @@
 
 ### P2 · BUG-1226-03 · 有历史引用时重跑在准备阶段中断
 
-Stage 6d 第 117–122 行以 ON_ERROR_STOP 顺序执行 [6c](../../test-data/sim/sim-stage6c-trigger-fixtures.sql) 第 251–253 行和 [6d](../../test-data/sim/sim-stage6d-trigger-fixtures.sql) 第 16–22 行所在脚本。6c 已先删请求，6d 同样先删父行。有 outbox 时，原 [V297](../../db/migration/V297__protect_trigger_outbox_request_reference.sql) 外键使 6c 删除报 23503，psql 退出 3。仅交换 6d 两条语句仍会失败。前序语句也可能已提交。
+Stage 6d 第 117–122 行以 ON_ERROR_STOP 顺序执行 [6c](../../test-data/sim/sim-stage6c-trigger-fixtures.sql) 第 251–253 行和 [6d](../../test-data/sim/sim-stage6d-trigger-fixtures.sql) 第 16–22 行所在脚本。6c 已先删请求，6d 同样先删父行。有 outbox 时，原 `V297` 外键使 6c 删除报 23503，psql 退出 3。仅交换 6d 两条语句仍会失败。前序语句也可能已提交。
 
 优先在停止 Trigger 和写入前拒绝复用已有批次，并明确提示换批次号。若要求原地重跑，复用受控清理流程，核对 Workflow、Job 和等待记录等引用后按依赖顺序事务清理。验收需覆盖新批次、残留 outbox、已有实例及中途失败，确保拒绝时无副作用，不放松外键。
 

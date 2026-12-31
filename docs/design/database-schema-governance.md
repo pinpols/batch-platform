@@ -2,9 +2,34 @@
 
 本文定义平台库表、索引、分区和归档的治理边界。它不是一次性审计报告；新增表、索引、分区或归档链路时，应按这里的规则补齐说明与验证。
 
-## V347表生命周期收尾
+## V1–V12 平台库基线等价收口（2026-12-31）
 
-历史迁移保留原内容，使用增量V347收敛最终结构；版本空位有显式保留号位文件，空库从V1连续执行。当前应用不承诺旧数据库/旧接口兼容，不对运行库执行自动repair。
+项目尚未正式投产上线，已在上线前空库窗口完成一次纯结构与种子 100% 等价的 Flyway 平台库基线重整：将原 `V1`–`V406`（406 个历史增量脚本）按依赖拓扑与业务域收口为 12 个自包含基线脚本，彻底移除历史先增后删的废弃表与分区改名搬迁过程：
+
+| 版本文件 | 领域范围 |
+|---|---|
+| `V1__create_schema.sql` | 保留原内容不变，维持 `baseline-version: 1` 契约，创建 `batch` 与 `quartz` 模式 |
+| `V2__platform_schemas_extensions_and_quartz.sql` | `archive` 模式、`pg_trgm` 扩展、`batch.shedlock`（兼容预建）与 Quartz 2.5.2 调度表 |
+| `V3__platform_tenant_auth_and_config.sql` | 租户、认证与 RBAC、配额/参数/步骤注册、密钥与配置变更审计 |
+| `V4__platform_calendar_and_batch_day.sql` | 业务日历、调度窗口、批量日状态机与重放治理 |
+| `V5__platform_definitions_and_workers.sql` | 作业/工作流定义与版本快照、依赖图、Worker 注册与目录 |
+| `V6__platform_files_and_pipeline.sql` | 文件到达、模板/渠道、Bundle、投递/行错/审计与 Pipeline 运行表 |
+| `V7__platform_runtime_execution_and_partitions.sql` | 工作流/作业/步骤/分片/任务运行态、`worker_report_outbox`、`outbox_event`/`job_instance` 动态月分区 |
+| `V8__platform_monitoring_alerts_and_notifications.sql` | 告警事件与路由、通知渠道与回执、Webhook、SLA/监控策略、`console_usage_daily` 动态月分区与推送 |
+| `V9__platform_console_ai_and_audit.sql` | Console AI 控制面、运维审计、维护态与取证导出 |
+| `V10__platform_archive_tables.sql` | 全部 `archive.*` 冷归档镜像表 |
+| `V11__platform_seed_data.sql` | 平台内置租户、账号、默认配置与归档策略等幂等种子数据 |
+| `V12__platform_functions_triggers_rls_and_acls.sql` | 数据库函数、触发器、43 张平台表 `RLS`（使用 `TO CURRENT_USER` 避免固定角色耦合）与基础 ACL |
+
+基线约束与运维边界：
+
+- **等价验证**：基于 PostgreSQL 19.0 实库由 `LocalFlywayPlatformMigrationsIntegrationTest` 校验目录对象摘要、迁移种子清单与测试种子清单与收口前基线等价；所有 `PRIMARY KEY`、`UNIQUE`、`CHECK` 内联至 `CREATE TABLE`，表与关键列 `COMMENT ON` 与建表语句同置。
+- **增量推进与防篡改**：后续所有结构变更严格从 `V13+` 顺序新增；`scripts/ci/validate-flyway-schema.sh` 仅对本次上线前重整校验逐字节锁定清单 `scripts/ci/baselines/flyway-rebaseline-2026-12-31.txt`，合入 `main` 后该条件自动失效，继续禁止改写已提交迁移。
+- **本地/测试库切换**：已执行过旧 `V1`–`V406` 的开发/测试库不可无动作原位启动新基线，应按空库重建流程初始化（`batch.flyway_schema_history` 记录 `V1`–`V12`）。
+
+## V347 表生命周期收尾（历史背景，已并入 V1–V12 基线）
+
+以下 `V347` 退役收尾结论已作为最终态直接并入上述 `V1`–`V12` 平台基线，保留本节说明各退役对象的业务边界与归档原则；当前应用不承诺旧数据库/旧接口兼容，不对运行库执行自动 repair。
 
 - 退役旧时间轮运行态、未接通的补偿checkpoint、平台库PROCESS旧副本及两张租户Pipeline定义表，同时清理依赖；业务库PROCESS暂存/代际围栏与Pipeline运行事实继续保留。
 - 退役原子配置、SDK类型目录、DQ规则和Workflow版本的4张无独立生命周期冷镜像；对应热表仍是在线配置/版本历史来源，不新增热清理或隐式丢弃历史。

@@ -21,9 +21,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.pinpols.batch.orchestrator.domain.query.WorkflowMonitoringQuery;
@@ -68,14 +66,62 @@ class WorkflowMonitoringMapperIntegrationTest {
         CREATE TABLE batch.alert_event (tenant_id VARCHAR(64), alert_type VARCHAR(128), detail_json JSONB)
         """;
         jdbcTemplate.execute(createTablesSql);
-        for (String name : List.of(
-                "V353__workflow_monitoring_policy.sql",
-                "V261__scheduled_occurrence_ledger.sql",
-                "V263__expected_work_occurrence.sql")) {
-            ClassPathResource migration = new ClassPathResource("db/migration/" + name);
-            ResourceDatabasePopulator populator = new ResourceDatabasePopulator(migration);
-            populator.execute(dataSource);
-        }
+        String createMonitoringTablesSql = """
+        CREATE TABLE batch.workflow_monitoring_policy (
+            tenant_id VARCHAR(64) NOT NULL,
+            workflow_definition_id BIGINT NOT NULL,
+            soft_runtime_seconds INTEGER NOT NULL DEFAULT 0,
+            soft_runtime_severity VARCHAR(16) NOT NULL DEFAULT 'WARN',
+            start_grace_seconds INTEGER NOT NULL DEFAULT 0,
+            start_grace_severity VARCHAR(16) NOT NULL DEFAULT 'WARN',
+            completion_deadline_local_time TIME,
+            completion_deadline_day_offset INTEGER NOT NULL DEFAULT 0,
+            completion_deadline_severity VARCHAR(16) NOT NULL DEFAULT 'WARN',
+            policy_effective_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT pk_workflow_monitoring_policy PRIMARY KEY (tenant_id, workflow_definition_id),
+            CONSTRAINT fk_workflow_monitoring_policy_definition
+                FOREIGN KEY (tenant_id, workflow_definition_id)
+                REFERENCES batch.workflow_definition (tenant_id, id) ON DELETE CASCADE
+        );
+        CREATE TABLE batch.scheduled_occurrence (
+            id BIGSERIAL PRIMARY KEY,
+            tenant_id VARCHAR(64) NOT NULL,
+            workflow_definition_id BIGINT NOT NULL,
+            workflow_code VARCHAR(128) NOT NULL,
+            schedule_version INTEGER NOT NULL,
+            calendar_code VARCHAR(128),
+            scheduled_fire_time TIMESTAMPTZ NOT NULL,
+            biz_date DATE,
+            occurrence_status VARCHAR(32) NOT NULL DEFAULT 'PLANNED',
+            request_id VARCHAR(128),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_rejection_reason VARCHAR(512),
+            misfire_detected_at TIMESTAMPTZ,
+            readiness_deferred_since TIMESTAMPTZ,
+            readiness_deadline TIMESTAMPTZ
+        );
+        CREATE TABLE batch.expected_work_occurrence (
+            id BIGSERIAL PRIMARY KEY,
+            tenant_id VARCHAR(64) NOT NULL,
+            calendar_code VARCHAR(128) NOT NULL,
+            biz_date DATE NOT NULL,
+            workflow_definition_id BIGINT NOT NULL,
+            source_type VARCHAR(24) NOT NULL,
+            source_key VARCHAR(256) NOT NULL,
+            generation INTEGER NOT NULL DEFAULT 1,
+            expected_at TIMESTAMPTZ,
+            due_at TIMESTAMPTZ,
+            occurrence_status VARCHAR(24) NOT NULL DEFAULT 'EXPECTED',
+            trigger_request_id VARCHAR(128),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            missing_input_alerted_at TIMESTAMPTZ
+        )
+        """;
+        jdbcTemplate.execute(createMonitoringTablesSql);
         JdbcTransactionFactory transactionFactory = new JdbcTransactionFactory();
         Environment environment = new Environment("workflow-monitoring", transactionFactory, dataSource);
         Configuration configuration = new Configuration(environment);
