@@ -1,0 +1,3 @@
+- **修复生产晋级工作流解析 `release-manifest.json` 的 Git SHA 字段错配**：
+  - `.github/workflows/compose-cd-production.yml` 将提取前后端提交哈希的 `jq` 路径由不存在的 `.backend.gitSha` / `.frontend.gitSha` 修正为与 `scripts/deploy/release_manifest.py` 一致的 `jq -er '.commits.backend'` / `jq -er '.commits.frontend'`，并补充 40 位小写十六进制 SHA 格式校验（fail-closed）；
+  - `scripts/ci/tests/test_release_manifest.py` 新增回归测试锁定生产晋级工作流与发布清单 schema 字段对齐。

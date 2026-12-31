@@ -214,6 +214,19 @@ class ReleaseManifestTest(unittest.TestCase):
 
         self.assertEqual(result["images"], written["images"])
 
+    def test_production_promotion_workflow_reads_canonical_manifest_commit_fields(self) -> None:
+        workflow_text = (
+            ROOT / ".github" / "workflows" / "compose-cd-production.yml"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("jq -er '.commits.backend'", workflow_text)
+        self.assertIn("jq -er '.commits.frontend'", workflow_text)
+        self.assertNotIn(".backend.gitSha", workflow_text)
+        self.assertNotIn(".frontend.gitSha", workflow_text)
+
+        self.assertEqual(40, len(self.manifest["commits"]["backend"]))
+        self.assertEqual(40, len(self.manifest["commits"]["frontend"]))
+
 
 if __name__ == "__main__":
     unittest.main()
