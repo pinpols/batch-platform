@@ -245,12 +245,24 @@ verify_data
         self.assertIn("cleanup_sim_shard_secrets", teardown)
 
     def test_stale_shard_cleanup_is_scoped_to_compose_project_and_removes_anonymous_data(self):
+        defaults = subprocess.run(
+            ["bash", "-ec", 'source scripts/lib/runtime-defaults.sh; printf "%s|%s\\n" "$BATCH_TESTCONTAINERS_OWNER_LABEL" "$BATCH_SIM_PROJECT_LABEL"'],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        self.assertEqual(
+            "io.github.pinpols.batch.testcontainers.owner|io.github.pinpols.batch.sim.project",
+            defaults,
+        )
         cleanup = (ROOT / "scripts/local/clean-stale-test-env.sh").read_text()
-        self.assertIn("io.github.pinpols.batch.sim.project=${shard_project}", cleanup)
+        self.assertIn("source \"$ROOT/scripts/lib/runtime-defaults.sh\"", cleanup)
+        self.assertIn('label=${BATCH_SIM_PROJECT_LABEL}=${shard_project}', cleanup)
         self.assertIn('docker rm -fv "$cid"', cleanup)
         self.assertNotIn("--filter 'name=^/batch-postgres-biz-shard-'", cleanup)
         provision = (ROOT / "scripts/local/provision-biz-shard.sh").read_text()
-        self.assertIn("io.github.pinpols.batch.sim.project=${COMPOSE_PROJECT_NAME:-batch-platform}", provision)
+        self.assertIn('${BATCH_SIM_PROJECT_LABEL}=${COMPOSE_PROJECT_NAME:-batch-platform}', provision)
         self.assertIn("拒绝把未知容器当作临时分片复用", provision)
 
     def test_routing_teardown_reports_restore_and_shard_cleanup_failures(self):

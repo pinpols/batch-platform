@@ -7,9 +7,27 @@ x-observability-logging: &observability-logging
     max-size: ${BATCH_DOCKER_LOG_MAX_SIZE:-50m}
     max-file: ${BATCH_DOCKER_LOG_MAX_FILES:-3}
 
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
+x-observability-labels: &observability-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: observability
+  io.github.pinpols.batch.role: observability
+
+x-observability-init-labels: &observability-init-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: observability
+  io.github.pinpols.batch.role: init
+
 services:
   console-api:
     logging: *observability-logging
+    labels:
+      <<: *batch-labels
+      io.github.pinpols.batch.stack: app
+      io.github.pinpols.batch.role: app
     environment:
       SPRING_CONFIG_IMPORT: optional:configtree:/run/secrets/
     secrets:
@@ -19,6 +37,7 @@ services:
   # ── 指标 ──────────────────────────────────────────────────────────
   prometheus:
     logging: *observability-logging
+    labels: *observability-labels
     image: prom/prometheus:${PROMETHEUS_IMAGE_TAG:-v3.11.3}
     container_name: batch-prometheus
     restart: unless-stopped
@@ -56,6 +75,7 @@ services:
 
   alertmanager:
     logging: *observability-logging
+    labels: *observability-labels
     image: prom/alertmanager:${ALERTMANAGER_IMAGE_TAG:-v0.28.1}
     container_name: batch-alertmanager
     restart: unless-stopped
@@ -76,6 +96,7 @@ services:
   # ── 链路 ──────────────────────────────────────────────────────────
   jaeger:
     logging: *observability-logging
+    labels: *observability-labels
     image: jaegertracing/jaeger:${JAEGER_IMAGE_TAG:-2.7.0}
     container_name: batch-jaeger
     restart: unless-stopped
@@ -90,6 +111,7 @@ services:
 
   tempo-init:
     logging: *observability-logging
+    labels: *observability-init-labels
     build:
       context: .
       dockerfile: deploy/docker/Dockerfile.volume-init
@@ -106,6 +128,7 @@ services:
 
   tempo:
     logging: *observability-logging
+    labels: *observability-labels
     image: grafana/tempo:${TEMPO_IMAGE_TAG:-2.6.1}
     container_name: batch-tempo
     restart: unless-stopped
@@ -131,6 +154,7 @@ services:
   # ── 日志 ──────────────────────────────────────────────────────────
   loki:
     logging: *observability-logging
+    labels: *observability-labels
     image: grafana/loki:${LOKI_IMAGE_TAG:-3.5.0}
     container_name: batch-loki
     restart: unless-stopped
@@ -146,6 +170,7 @@ services:
   # ── OTel Collector ────────────────────────────────────────────────
   otel-collector-init:
     logging: *observability-logging
+    labels: *observability-init-labels
     build:
       context: .
       dockerfile: deploy/docker/Dockerfile.volume-init
@@ -162,6 +187,7 @@ services:
 
   otel-collector:
     logging: *observability-logging
+    labels: *observability-labels
     image: otel/opentelemetry-collector-contrib:${OTEL_COLLECTOR_IMAGE_TAG:-0.127.0}
     container_name: batch-otel-collector
     restart: unless-stopped
@@ -194,6 +220,7 @@ services:
   # ── 仪表盘 ───────────────────────────────────────────────────────
   grafana:
     logging: *observability-logging
+    labels: *observability-labels
     image: grafana/grafana:${GRAFANA_IMAGE_TAG:-11.6.0}
     container_name: batch-grafana
     restart: unless-stopped
@@ -223,6 +250,7 @@ services:
   # ── 基础设施 Exporters ───────────────────────────────────────────
   redis-exporter:
     logging: *observability-logging
+    labels: *observability-labels
     image: oliver006/redis_exporter:${REDIS_EXPORTER_IMAGE_TAG:-v1.84.0}
     container_name: batch-redis-exporter
     restart: unless-stopped
@@ -238,6 +266,7 @@ services:
 
   postgres-exporter:
     logging: *observability-logging
+    labels: *observability-labels
     image: prometheuscommunity/postgres-exporter:${POSTGRES_EXPORTER_IMAGE_TAG:-v0.19.1}
     container_name: batch-postgres-exporter
     restart: unless-stopped
@@ -257,6 +286,7 @@ services:
 
   kafka-exporter:
     logging: *observability-logging
+    labels: *observability-labels
     image: danielqsj/kafka-exporter:${KAFKA_EXPORTER_IMAGE_TAG:-v1.9.0}
     container_name: batch-kafka-exporter
     restart: unless-stopped
@@ -271,6 +301,7 @@ services:
 
   node-exporter:
     logging: *observability-logging
+    labels: *observability-labels
     image: prom/node-exporter:${NODE_EXPORTER_IMAGE_TAG:-v1.11.1}
     container_name: batch-node-exporter
     restart: unless-stopped
@@ -291,6 +322,7 @@ services:
 
   cadvisor:
     logging: *observability-logging
+    labels: *observability-labels
     image: gcr.io/cadvisor/cadvisor:${CADVISOR_IMAGE_TAG:-v0.52.1}
     container_name: batch-cadvisor
     restart: unless-stopped

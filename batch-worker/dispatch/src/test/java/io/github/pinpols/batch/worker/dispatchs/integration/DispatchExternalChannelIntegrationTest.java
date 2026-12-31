@@ -36,6 +36,7 @@ import com.icegreen.greenmail.util.ServerSetupTest;
 
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.testing.OrchestratorWireMockSupport;
+import io.github.pinpols.batch.testing.TestContainerImages;
 import io.github.pinpols.batch.testing.TestContainerLabels;
 import io.github.pinpols.batch.worker.dispatchs.BatchWorkerDispatchApplication;
 import io.github.pinpols.batch.worker.dispatchs.domain.DispatchPayload;
@@ -65,7 +66,7 @@ class DispatchExternalChannelIntegrationTest extends AbstractIntegrationTest {
     @TempDir
     Path tempDir;
 
-    private static final DockerImageName SFTP_IMAGE = DockerImageName.parse("jmcombs/sftp:alpine");
+    private static final DockerImageName SFTP_IMAGE = DockerImageName.parse(TestContainerImages.SFTP);
     private static final String SFTP_USER = "batch";
     private static final String SFTP_PASSWORD = "batch-pass";
     private static final String SMTP_USER = "sender@example.com";

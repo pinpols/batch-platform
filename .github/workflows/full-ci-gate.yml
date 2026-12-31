@@ -184,6 +184,14 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_INFRASTRUCTURE_UTF8 "基础设施 UTF-8 配置" -- python3 scripts/ci/check-infrastructure-utf8.py
 
+      - name: Verify container labels, OCI metadata, and immutable digests
+        shell: bash
+        run: bash scripts/ci/run-gate.sh FULL_CONTAINER_GOVERNANCE "容器标签、OCI 元数据与镜像摘要治理" -- python3 scripts/ci/check-container-governance.py
+
+      - name: Test container governance checker
+        shell: bash
+        run: bash scripts/ci/run-gate.sh FULL_CONTAINER_GOVERNANCE_TEST "容器治理门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_container_governance.py
+
       - name: Verify SQL/config placement boundaries
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_SQL_CONFIG_BOUNDARIES "SQL 与配置边界" -- bash scripts/ci/check-sql-config-boundaries.sh
@@ -1077,6 +1085,12 @@ jobs:
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
           dockerfile: deploy/docker/Dockerfile.ops-toolbox
+          failure-threshold: warning
+
+      - name: Lint volume initializer Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: deploy/docker/Dockerfile.volume-init
           failure-threshold: warning
 
       - name: Repository security scan — Trivy fs

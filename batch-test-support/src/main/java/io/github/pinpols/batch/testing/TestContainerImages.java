@@ -18,5 +18,12 @@ public final class TestContainerImages {
     /** 应与 .env.example 中的 OSS_IMAGE_REPOSITORY 和 OSS_IMAGE_TAG 保持一致（BE-S3-1230 选型胜出：Apache-2.0）。 */
     public static final String RUSTFS = "rustfs/rustfs:1.1.0";
 
+    /** 应与 .env.example 中的 SFTP_IMAGE_TAG 及 test/sim Compose 保持一致（不可变多架构摘要）。 */
+    public static final String SFTP =
+            "jmcombs/sftp:alpine@sha256:8683a0b724d6ad8aa43b858a6e3dc6b940f3613bb600fbbeafecf8995b524464";
+
+    /** 混沌测试代理容器镜像；固定 2.5.0 以保持与 testcontainers-toxiproxy 客户端兼容。 */
+    public static final String TOXIPROXY = "ghcr.io/shopify/toxiproxy:2.5.0";
+
     private TestContainerImages() {}
 }

@@ -4,7 +4,7 @@
 # 版本对齐校验（CI 门禁）
 #   1. 应用版本关键落点对齐（pom / load-tests parent / helm / OpenAPI / SDK 文档 / CHANGELOG）
 #   2. .env 文件里的每个 *_IMAGE_TAG 值一致               （基础服务版本跨环境不漂移）
-#   3. PostgreSQL/Kafka/OSS(RustFS)/Valkey 的 Testcontainers 镜像与 .env.example 对齐
+#   3. PostgreSQL/Kafka/OSS(RustFS)/Valkey/SFTP 的 Testcontainers 镜像与 .env.example 对齐，且禁止测试硬编码 SFTP/Toxiproxy 镜像
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -243,17 +243,28 @@ for tag in "${TAGS[@]}"; do
   fi
 done
 
-# ─── 3. 四项核心基础设施测试镜像对齐 ─────────────────────────────
+# ─── 3. 核心基础设施与测试替身镜像对齐 ─────────────────────────────
 echo ""
 echo "── 核心基础设施测试镜像（Testcontainers ↔ .env.example） ─────"
 
 TEST_IMAGE_SOURCE="$ROOT/batch-test-support/src/main/java/io/github/pinpols/batch/testing/TestContainerImages.java"
+read_test_image_constant() {
+  local field="$1"
+  "$PYTHON_BIN" - "$TEST_IMAGE_SOURCE" "$field" <<'PY'
+import pathlib, re, sys
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+field = re.escape(sys.argv[2])
+m = re.search(rf'public\s+static\s+final\s+String\s+{field}\s*=\s*"([^"]+)"\s*;', text, re.S)
+print(m.group(1) if m else "")
+PY
+}
 core_image_tag_var() {
   case "$1" in
     POSTGRES) printf 'POSTGRES_IMAGE_TAG' ;;
     KAFKA) printf 'KAFKA_IMAGE_TAG' ;;
     RUSTFS) printf 'OSS_IMAGE_TAG' ;;
     VALKEY) printf 'VALKEY_IMAGE_TAG' ;;
+    SFTP) printf 'SFTP_IMAGE_TAG' ;;
     *) return 1 ;;
   esac
 }
@@ -262,11 +273,12 @@ core_image_prefix() {
     POSTGRES) printf 'postgres' ;;
     KAFKA) printf 'apache/kafka' ;;
     VALKEY) printf 'valkey/valkey' ;;
+    SFTP) printf 'jmcombs/sftp' ;;
     *) return 1 ;;
   esac
 }
 
-for service in POSTGRES KAFKA RUSTFS VALKEY; do
+for service in POSTGRES KAFKA RUSTFS VALKEY SFTP; do
   tag_name="$(core_image_tag_var "$service")"
   tag_value="$(env_value "$tag_name" "$ROOT/.env.example")"
   if [[ "$service" == "RUSTFS" ]]; then
@@ -275,8 +287,7 @@ for service in POSTGRES KAFKA RUSTFS VALKEY; do
   else
     expected="$(core_image_prefix "$service"):${tag_value}"
   fi
-  actual=$(sed -nE "s/.*public static final String ${service} = \"([^\"]+)\";.*/\1/p" \
-    "$TEST_IMAGE_SOURCE")
+  actual="$(read_test_image_constant "$service")"
   if [[ -z "$actual" ]]; then
     echo "  ✗ TestContainerImages.${service} 缺失或无法解析" >&2
     FAIL=1
@@ -287,6 +298,45 @@ for service in POSTGRES KAFKA RUSTFS VALKEY; do
     echo "  ✓ ${service} = ${actual}"
   fi
 done
+
+TOXIPROXY_ACTUAL="$(read_test_image_constant TOXIPROXY)"
+if [[ -z "$TOXIPROXY_ACTUAL" ]]; then
+  echo "  ✗ TestContainerImages.TOXIPROXY 缺失或无法解析" >&2
+  FAIL=1
+else
+  echo "  ✓ TOXIPROXY = ${TOXIPROXY_ACTUAL}"
+fi
+
+# 禁止在 TestContainerImages.java 之外的 Java 源码中硬编码 SFTP 或 Toxiproxy 镜像引用。
+HARDCODED_TEST_IMAGES="$("$PYTHON_BIN" - "$ROOT" <<'PY'
+import pathlib, re, subprocess, sys
+root = pathlib.Path(sys.argv[1])
+tracked = subprocess.check_output(["git", "ls-files", "--", "*.java"], cwd=root, text=True).splitlines()
+untracked = subprocess.check_output(
+    ["git", "ls-files", "--others", "--exclude-standard", "--", "*.java"], cwd=root, text=True
+).splitlines()
+allow = "batch-test-support/src/main/java/io/github/pinpols/batch/testing/TestContainerImages.java"
+pattern = re.compile(r'"[^"]*(?:jmcombs/sftp|shopify/toxiproxy|toxiproxy:[0-9a-zA-Z._@-]+)[^"]*"')
+hits = []
+for rel in sorted(set(tracked + untracked)):
+    if not rel or rel == allow:
+        continue
+    path = root / rel
+    if not path.is_file():
+        continue
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if pattern.search(line):
+            hits.append(f"{rel}:{lineno}: {line.strip()}")
+print("\n".join(hits))
+PY
+)"
+if [[ -n "$HARDCODED_TEST_IMAGES" ]]; then
+  echo "  ✗ 发现绕过 TestContainerImages.java 的 SFTP/Toxiproxy 硬编码镜像：" >&2
+  printf '    %s\n' "$HARDCODED_TEST_IMAGES" >&2
+  FAIL=1
+else
+  echo "  ✓ Java 测试未在 TestContainerImages.java 外硬编码 SFTP/Toxiproxy 镜像"
+fi
 
 # 这些运行入口使用字面镜像或 Compose fallback，不能由 Testcontainers 守卫覆盖。
 POSTGRES_TAG="$(env_value POSTGRES_IMAGE_TAG "$ROOT/.env.example")"
@@ -343,9 +393,6 @@ check_image_reference "docs/runbook/base-services-deployment.md" '${OSS_IMAGE_RE
 check_image_reference "docs/runbook/base-services-deployment.md" 'valkey/valkey:${VALKEY_IMAGE_TAG}' "部署手册"
 while IFS=: read -r container_variable container_name compose_file; do
   [[ -n "$container_variable" ]] || continue
-  if [[ "$container_variable" == VALKEY_CONTAINER ]]; then
-    container_name="\${REDIS_CONTAINER:-$container_name}"
-  fi
   if ! grep -Fq -- "container_name: \${${container_variable}:-${container_name}}" "$ROOT/$compose_file"; then
     echo "  ✗ Compose 容器名默认值漂移: ${container_variable}=${container_name}" >&2
     FAIL=1
@@ -359,6 +406,7 @@ BIZ_SHARD_1_CONTAINER:batch-postgres-biz-shard-1:docker-compose.yml
 KAFKA_CONTAINER:${BATCH_DEFAULT_KAFKA_CONTAINER}:docker-compose.yml
 KAFKA_INIT_CONTAINER:batch-kafka-init:docker-compose.yml
 KAFKA_UI_CONTAINER:batch-kafka-ui:docker-compose.yml
+OSS_VOLUME_INIT_CONTAINER:${BATCH_DEFAULT_OSS_VOLUME_INIT_CONTAINER}:docker-compose.yml
 OSS_CONTAINER:${BATCH_DEFAULT_OSS_CONTAINER}:docker-compose.yml
 OSS_INIT_CONTAINER:${BATCH_DEFAULT_OSS_INIT_CONTAINER}:docker-compose.yml
 VALKEY_CONTAINER:$BATCH_DEFAULT_VALKEY_CONTAINER:docker-compose.yml

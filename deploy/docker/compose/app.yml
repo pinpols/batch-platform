@@ -250,9 +250,19 @@ x-app-logging: &app-logging
     max-size: ${BATCH_DOCKER_LOG_MAX_SIZE:-50m}
     max-file: ${BATCH_DOCKER_LOG_MAX_FILES:-3}
 
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
+x-app-labels: &app-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: app
+  io.github.pinpols.batch.role: app
+
 services:
   console-api:
     logging: *app-logging
+    labels: *app-labels
     profiles: ["apps"]
     image: batch-console-api:${APP_IMAGE_TAG:-dev}
     build:
@@ -260,6 +270,7 @@ services:
       dockerfile: deploy/docker/Dockerfile.app
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${APP_IMAGE_TAG:-dev}
         MODULE: batch-console-api
     container_name: ${CONSOLE_API_CONTAINER:-batch-console-api}
     restart: unless-stopped
@@ -371,6 +382,7 @@ services:
 
   trigger:
     logging: *app-logging
+    labels: *app-labels
     profiles: ["apps"]
     image: batch-trigger:${APP_IMAGE_TAG:-dev}
     build:
@@ -378,6 +390,7 @@ services:
       dockerfile: deploy/docker/Dockerfile.app
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${APP_IMAGE_TAG:-dev}
         MODULE: batch-trigger
     container_name: ${TRIGGER_CONTAINER:-batch-trigger}
     restart: unless-stopped
@@ -429,6 +442,7 @@ services:
 
   orchestrator:
     logging: *app-logging
+    labels: *app-labels
     profiles: ["apps"]
     image: batch-orchestrator:${APP_IMAGE_TAG:-dev}
     build:
@@ -436,6 +450,7 @@ services:
       dockerfile: deploy/docker/Dockerfile.app
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${APP_IMAGE_TAG:-dev}
         MODULE: batch-orchestrator
     container_name: ${ORCHESTRATOR_CONTAINER:-batch-orchestrator}
     restart: unless-stopped
@@ -496,6 +511,7 @@ services:
 
   worker-import:
     logging: *app-logging
+    labels: *app-labels
     profiles: ["apps"]
     image: batch-worker-import:${APP_IMAGE_TAG:-dev}
     build:
@@ -503,6 +519,7 @@ services:
       dockerfile: deploy/docker/Dockerfile.app
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${APP_IMAGE_TAG:-dev}
         MODULE: batch-worker-import
     container_name: ${WORKER_IMPORT_CONTAINER:-batch-worker-import}
     restart: unless-stopped
@@ -560,6 +577,7 @@ services:
 
   worker-export:
     logging: *app-logging
+    labels: *app-labels
     profiles: ["apps"]
     image: batch-worker-export:${APP_IMAGE_TAG:-dev}
     build:
@@ -567,6 +585,7 @@ services:
       dockerfile: deploy/docker/Dockerfile.app
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${APP_IMAGE_TAG:-dev}
         MODULE: batch-worker-export
     container_name: ${WORKER_EXPORT_CONTAINER:-batch-worker-export}
     restart: unless-stopped
@@ -622,6 +641,7 @@ services:
 
   worker-process:
     logging: *app-logging
+    labels: *app-labels
     profiles: ["apps"]
     image: batch-worker-process:${APP_IMAGE_TAG:-dev}
     build:
@@ -629,6 +649,7 @@ services:
       dockerfile: deploy/docker/Dockerfile.app
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${APP_IMAGE_TAG:-dev}
         MODULE: batch-worker-process
     container_name: ${WORKER_PROCESS_CONTAINER:-batch-worker-process}
     restart: unless-stopped
@@ -686,6 +707,7 @@ services:
 
   worker-dispatch:
     logging: *app-logging
+    labels: *app-labels
     profiles: ["apps"]
     image: batch-worker-dispatch:${APP_IMAGE_TAG:-dev}
     build:
@@ -693,6 +715,7 @@ services:
       dockerfile: deploy/docker/Dockerfile.app
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${APP_IMAGE_TAG:-dev}
         MODULE: batch-worker-dispatch
     container_name: ${WORKER_DISPATCH_CONTAINER:-batch-worker-dispatch}
     restart: unless-stopped
@@ -755,6 +778,7 @@ services:
   # (独立低权限 DB role / IAM / 网络策略)由 helm chart(PR-3 worker-atomic.yaml)下放,compose 不强制。
   worker-atomic:
     logging: *app-logging
+    labels: *app-labels
     profiles: ["apps"]
     image: batch-worker-atomic:${APP_IMAGE_TAG:-dev}
     build:
@@ -762,6 +786,7 @@ services:
       dockerfile: deploy/docker/Dockerfile.app
       args:
         BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${APP_IMAGE_TAG:-dev}
         MODULE: batch-worker-atomic
     container_name: ${WORKER_ATOMIC_CONTAINER:-batch-worker-atomic}
     restart: unless-stopped

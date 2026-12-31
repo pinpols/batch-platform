@@ -5,9 +5,10 @@ import org.testcontainers.containers.GenericContainer;
 /** Testcontainers 的仓库归属标签，供本地清理工具精确识别测试容器。 */
 public final class TestContainerLabels {
 
-    public static final String OWNER = "io.github.pinpols.batch.testcontainers.owner";
+    public static final String PREFIX = "io.github.pinpols.batch";
+    public static final String OWNER = PREFIX + ".testcontainers.owner";
     public static final String OWNER_VALUE = "batch-platform";
-    public static final String LOCAL_REUSE = "io.github.pinpols.batch.testcontainers.reuse";
+    public static final String LOCAL_REUSE = PREFIX + ".testcontainers.reuse";
     public static final String LOCAL_REUSE_VALUE = "local-opt-in";
 
     private TestContainerLabels() {}

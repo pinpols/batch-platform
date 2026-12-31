@@ -109,6 +109,7 @@ biz_table_changed=0
 sql_script_changed=0
 baseline_changed=0
 observability_changed=0
+container_governance_changed=0
 for file in "${staged_files[@]}"; do
   case "$file" in
     docs/governance/java-contract-governance*.json|scripts/ci/check-java-contract-governance.py|scripts/ci/tests/test_check_java_contract_governance.py)
@@ -133,6 +134,9 @@ for file in "${staged_files[@]}"; do
   fi
   if [[ "$file" == deploy/docker/observability/* || "$file" == docker-compose*.yml || "$file" == helm/* || "$file" == scripts/ci/check-observability-contract.py ]]; then
     observability_changed=1
+  fi
+  if [[ "$file" == docker-compose*.yml || "$file" == deploy/docker/* || "$file" == scripts/sim/compose.yml || "$file" == docker-bake*.hcl || "$file" == .env* || "$file" == scripts/ci/check-container-governance.py || "$file" == scripts/ci/tests/test_check_container_governance.py ]]; then
+    container_governance_changed=1
   fi
   if [[ "$file" == */src/main/resources/application*.yml || "$file" == */src/main/resources/application*.yaml ]] && source_exists "$file"; then
     suppression_files+=("$file")
@@ -551,7 +555,11 @@ if ((observability_changed == 1)); then
   gate_run PRE_COMMIT_OBSERVABILITY_CONTRACT "日志与遥测交付契约" \
     "$PYTHON_BIN" scripts/ci/check-observability-contract.py
 fi
-if ((maven_descriptor_changed == 1 || env_file_changed == 1 || helm_changed == 1)); then
+if ((container_governance_changed == 1)); then
+  gate_run PRE_COMMIT_CONTAINER_GOVERNANCE "容器标签、OCI 元数据与镜像摘要治理" \
+    "$PYTHON_BIN" scripts/ci/check-container-governance.py
+fi
+if ((maven_descriptor_changed == 1 || env_file_changed == 1 || helm_changed == 1 || container_governance_changed == 1)); then
   gate_run PRE_COMMIT_VERSION_ALIGNMENT "应用与基础设施版本对齐" \
     bash scripts/ci/check-version-alignment.sh
 fi
