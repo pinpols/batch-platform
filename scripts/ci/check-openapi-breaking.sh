@@ -45,6 +45,12 @@ if ! command -v oasdiff >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! git rev-parse --verify "${BASE_REF}^{commit}" >/dev/null 2>&1; then
+  echo "❌ 不通过 | code=${GATE_CODE} | gate=${GATE_NAME} | exit_code=1"
+  echo "  - 无法解析基线提交 BASE_REF='${BASE_REF}'，拒绝静默跳过 OpenAPI breaking 检查（fail-closed）"
+  exit 1
+fi
+
 if is_pure_merge_revert; then
   echo "✅ 通过 | code=${GATE_CODE} | gate=${GATE_NAME} | reason=pure merge revert restores the base API"
   exit 0

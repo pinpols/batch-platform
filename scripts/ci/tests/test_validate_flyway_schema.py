@@ -86,6 +86,26 @@ class ValidateFlywaySchemaTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("expected V2", result.stdout)
 
+    def test_missing_base_ref_in_git_repo_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="flyway-base-ref-test-") as workdir:
+            root = Path(workdir)
+            migrations = root / "db" / "migration"
+            migrations.mkdir(parents=True)
+            (migrations / "V1__first.sql").write_text("SELECT 1;\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            env = os.environ.copy()
+            env["BASE_REF"] = "refs/heads/nonexistent-base"
+            result = subprocess.run(
+                ["bash", str(SCRIPT), "db/migration"],
+                cwd=root,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("is not a valid commit", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

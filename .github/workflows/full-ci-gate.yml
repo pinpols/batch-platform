@@ -551,13 +551,13 @@ jobs:
         # `mvn verify -DskipITs=false` shard;E2E 模块由上面的 shard 守护单独覆盖。
         run: bash scripts/ci/run-gate.sh FULL_INTEGRATION_TEST_COVERAGE "集成测试覆盖" -- python3 scripts/ci/check-integration-test-coverage.py
 
-      - name: PMD + Spotless + dependency boundary
+      - name: PMD + SpotBugs + Spotless + dependency boundary
         shell: bash
         run: |
           bash scripts/ci/run-gate.sh FULL_JAVA_SUPPRESSION_REGISTRY "Java 抑制项注册表" -- python3 scripts/ci/check-java-suppression-registry.py
           bash scripts/ci/run-gate.sh FULL_JAVA_SUPPRESSION_REGISTRY_TEST "Java 抑制项注册表门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_java_suppression_registry.py
-          # test-compile 必要(PMD 需要 class 文件分析),不跑 surefire
-          bash scripts/ci/run-gate.sh FULL_JAVA_STATIC_ANALYSIS "PMD、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -DskipTests test-compile pmd:check spotless:check -fae -B
+          # test-compile 必要(PMD 与 SpotBugs 均需要 class 文件分析),不跑 surefire
+          bash scripts/ci/run-gate.sh FULL_JAVA_STATIC_ANALYSIS "PMD、SpotBugs、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -P spotbugs -DskipTests test-compile pmd:check spotbugs:check spotless:check -fae -B
 
       - name: Build TIA bytecode reverse index (main)
         if: github.ref == 'refs/heads/main'
