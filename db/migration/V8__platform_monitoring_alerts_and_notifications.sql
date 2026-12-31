@@ -214,7 +214,7 @@ CREATE TABLE batch.event_delivery_log (
     outbox_event_created_at timestamp with time zone NOT NULL,
     CONSTRAINT event_delivery_log_pkey PRIMARY KEY (id),
     CONSTRAINT ck_event_delivery_status CHECK ((delivery_status IN ('PUBLISHED', 'FAILED', 'GIVE_UP'))),
-    CONSTRAINT fk_event_delivery_log_outbox_event_reference FOREIGN KEY (tenant_id, outbox_event_id, outbox_event_created_at) REFERENCES outbox_event(tenant_id, id, created_at)
+    CONSTRAINT fk_event_delivery_log_outbox_event_reference FOREIGN KEY (tenant_id, outbox_event_id, outbox_event_created_at) REFERENCES batch.outbox_event(tenant_id, id, created_at)
 );
 ALTER SEQUENCE batch.event_delivery_log_id_seq OWNED BY batch.event_delivery_log.id;
 CREATE INDEX idx_event_delivery_log_outbox_event_id ON batch.event_delivery_log USING btree (outbox_event_id);
@@ -256,7 +256,7 @@ CREATE TABLE batch.event_outbox_retry (
     outbox_event_created_at timestamp with time zone NOT NULL,
     CONSTRAINT event_outbox_retry_pkey PRIMARY KEY (id),
     CONSTRAINT ck_event_outbox_retry_status CHECK ((retry_status IN ('WAITING', 'RUNNING', 'SUCCESS', 'FAILED', 'EXHAUSTED', 'CANCELLED'))),
-    CONSTRAINT fk_event_outbox_retry_outbox_event_reference FOREIGN KEY (tenant_id, outbox_event_id, outbox_event_created_at) REFERENCES outbox_event(tenant_id, id, created_at)
+    CONSTRAINT fk_event_outbox_retry_outbox_event_reference FOREIGN KEY (tenant_id, outbox_event_id, outbox_event_created_at) REFERENCES batch.outbox_event(tenant_id, id, created_at)
 );
 ALTER SEQUENCE batch.event_outbox_retry_id_seq OWNED BY batch.event_outbox_retry.id;
 CREATE INDEX idx_event_outbox_retry_outbox_reference ON batch.event_outbox_retry USING btree (tenant_id, outbox_event_id, outbox_event_created_at);
@@ -319,7 +319,7 @@ CREATE TABLE batch.job_monitoring_policy (
     CONSTRAINT ck_job_monitoring_policy_soft_runtime_severity CHECK ((soft_runtime_severity IN ('WARN', 'ERROR', 'CRITICAL'))),
     CONSTRAINT ck_job_monitoring_policy_start_grace CHECK ((start_grace_seconds >= 0)),
     CONSTRAINT ck_job_monitoring_policy_start_grace_severity CHECK ((start_grace_severity IN ('WARN', 'ERROR', 'CRITICAL'))),
-    CONSTRAINT fk_job_monitoring_policy_job_definition_tenant FOREIGN KEY (tenant_id, job_definition_id) REFERENCES job_definition(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_job_monitoring_policy_job_definition_tenant FOREIGN KEY (tenant_id, job_definition_id) REFERENCES batch.job_definition(tenant_id, id) ON DELETE CASCADE
 );
 ALTER SEQUENCE batch.job_monitoring_policy_id_seq OWNED BY batch.job_monitoring_policy.id;
 COMMENT ON TABLE batch.job_monitoring_policy IS '按租户配置的作业监控阈值。零表示关闭对应监控；硬执行超时仍由 job_definition.timeout_seconds 控制。';
@@ -417,7 +417,7 @@ CREATE TABLE batch.workflow_monitoring_policy (
     CONSTRAINT pk_workflow_monitoring_policy PRIMARY KEY (tenant_id, workflow_definition_id),
     CONSTRAINT ck_workflow_monitoring_policy_severities CHECK (((soft_runtime_severity IN ('WARN', 'ERROR', 'CRITICAL')) AND (start_grace_severity IN ('WARN', 'ERROR', 'CRITICAL')) AND (completion_deadline_severity IN ('WARN', 'ERROR', 'CRITICAL')))),
     CONSTRAINT ck_workflow_monitoring_policy_thresholds CHECK (((soft_runtime_seconds >= 0) AND (start_grace_seconds >= 0) AND (completion_deadline_day_offset = ANY (ARRAY[0, 1])))),
-    CONSTRAINT fk_workflow_monitoring_policy_definition FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_workflow_monitoring_policy_definition FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id) ON DELETE CASCADE
 );
 COMMENT ON TABLE batch.workflow_monitoring_policy IS 'Workflow 根运行的软时限策略；不改变运行状态或硬超时，不继承为子 Job 策略。';
 COMMENT ON COLUMN batch.workflow_monitoring_policy.tenant_id IS '策略所属租户。';
@@ -457,7 +457,7 @@ CREATE TABLE batch.alert_notification_receipt (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT pk_alert_notification_receipt PRIMARY KEY (tenant_id, dedup_fingerprint, receiver_code),
     CONSTRAINT ck_alert_notification_receipt_delivered CHECK (((firing_delivered_at IS NOT NULL) OR (resolved_delivered_at IS NOT NULL))),
-    CONSTRAINT fk_alert_notification_receipt_event FOREIGN KEY (tenant_id, dedup_fingerprint) REFERENCES alert_event(tenant_id, dedup_fingerprint) ON DELETE CASCADE
+    CONSTRAINT fk_alert_notification_receipt_event FOREIGN KEY (tenant_id, dedup_fingerprint) REFERENCES batch.alert_event(tenant_id, dedup_fingerprint) ON DELETE CASCADE
 );
 COMMENT ON TABLE batch.alert_notification_receipt IS '告警最终通知成功回执；保留每个实体和接收渠道的发生/恢复证据，跟随原告警删除。';
 COMMENT ON COLUMN batch.alert_notification_receipt.tenant_id IS '通知所属租户，与原告警复合外键绑定。';
@@ -491,7 +491,7 @@ CREATE TABLE batch.subscription_rule (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT subscription_rule_pkey PRIMARY KEY (id),
     CONSTRAINT uk_subscription_rule_tenant_name UNIQUE (tenant_id, rule_name),
-    CONSTRAINT fk_subscription_rule_channel_tenant FOREIGN KEY (tenant_id, channel_code) REFERENCES notification_channel(tenant_id, channel_code) ON DELETE RESTRICT
+    CONSTRAINT fk_subscription_rule_channel_tenant FOREIGN KEY (tenant_id, channel_code) REFERENCES batch.notification_channel(tenant_id, channel_code) ON DELETE RESTRICT
 );
 ALTER SEQUENCE batch.subscription_rule_id_seq OWNED BY batch.subscription_rule.id;
 CREATE INDEX idx_subscription_rule_tenant_channel ON batch.subscription_rule USING btree (tenant_id, channel_code);
@@ -534,7 +534,7 @@ CREATE TABLE batch.console_push_job_delivery (
     CONSTRAINT console_push_job_delivery_decision_check CHECK ((decision IN ('DISABLED', 'DRY_RUN', 'NO_OPERATOR', 'NO_SUBSCRIPTIONS', 'QUEUED'))),
     CONSTRAINT console_push_job_delivery_delivery_status_check CHECK ((delivery_status IN ('PENDING', 'IN_FLIGHT', 'ACCEPTED', 'GONE', 'EXHAUSTED'))),
     CONSTRAINT console_push_job_delivery_record_type_check CHECK ((record_type IN ('DECISION', 'DEVICE'))),
-    CONSTRAINT fk_job_push_receipt FOREIGN KEY (tenant_id, terminal_event_key) REFERENCES workflow_terminal_notification_receipt(tenant_id, event_key)
+    CONSTRAINT fk_job_push_receipt FOREIGN KEY (tenant_id, terminal_event_key) REFERENCES batch.workflow_terminal_notification_receipt(tenant_id, event_key)
 );
 ALTER SEQUENCE batch.console_push_job_delivery_id_seq OWNED BY batch.console_push_job_delivery.id;
 CREATE INDEX idx_job_push_in_flight ON batch.console_push_job_delivery USING btree (tenant_id, delivery_claim_until, id) WHERE ((delivery_status)::text = 'IN_FLIGHT'::text);
@@ -588,7 +588,7 @@ CREATE TABLE batch.notification_delivery_log (
     delivery_claim_until timestamp with time zone,
     CONSTRAINT notification_delivery_log_pkey PRIMARY KEY (id),
     CONSTRAINT ck_notification_delivery_status CHECK ((delivery_status IN ('PENDING', 'SUCCESS', 'FAILED', 'EXHAUSTED'))),
-    CONSTRAINT fk_notification_terminal_receipt FOREIGN KEY (tenant_id, terminal_event_key) REFERENCES workflow_terminal_notification_receipt(tenant_id, event_key)
+    CONSTRAINT fk_notification_terminal_receipt FOREIGN KEY (tenant_id, terminal_event_key) REFERENCES batch.workflow_terminal_notification_receipt(tenant_id, event_key)
 );
 ALTER SEQUENCE batch.notification_delivery_log_id_seq OWNED BY batch.notification_delivery_log.id;
 CREATE INDEX idx_notification_delivery_log_tenant ON batch.notification_delivery_log USING btree (tenant_id, created_at DESC);
@@ -631,8 +631,8 @@ CREATE TABLE batch.webhook_delivery_log (
     delivery_claim_until timestamp with time zone,
     CONSTRAINT webhook_delivery_log_pkey PRIMARY KEY (id),
     CONSTRAINT ck_webhook_delivery_status CHECK ((delivery_status IN ('PENDING', 'SUCCESS', 'FAILED', 'EXHAUSTED', 'GIVE_UP'))),
-    CONSTRAINT fk_webhook_delivery_log_subscription_tenant FOREIGN KEY (tenant_id, subscription_id) REFERENCES webhook_subscription(tenant_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_webhook_terminal_receipt FOREIGN KEY (tenant_id, terminal_event_key) REFERENCES workflow_terminal_notification_receipt(tenant_id, event_key)
+    CONSTRAINT fk_webhook_delivery_log_subscription_tenant FOREIGN KEY (tenant_id, subscription_id) REFERENCES batch.webhook_subscription(tenant_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_webhook_terminal_receipt FOREIGN KEY (tenant_id, terminal_event_key) REFERENCES batch.workflow_terminal_notification_receipt(tenant_id, event_key)
 );
 ALTER SEQUENCE batch.webhook_delivery_log_id_seq OWNED BY batch.webhook_delivery_log.id;
 CREATE INDEX idx_webhook_delivery_log_legacy_retry ON batch.webhook_delivery_log USING btree (next_retry_at, id) WHERE ((terminal_event_key IS NULL) AND (next_retry_at IS NOT NULL));

@@ -38,7 +38,7 @@ BFS 的下游 readiness 不能只看 `job_instance` 最新 attempt 是否成功�
 - V189 为重放条目和 `asset_partition` 版本指针补充索引约束，支持同一源实例的多版本输出及单调版本校验。
 - V200 仅为 `ARCHIVED` 的 `result_version` 建立清理索引；`EFFECTIVE` 与 `PENDING` 不属于热表清理候选。
 
-以上迁移分别约束调度重检、readiness 物化版本和结果保留清理，不改变 `result_version` 作为权威版本来源的边界。
+以上迁移分别约束调度重检、readiness 物化版本和结果保留清理，不改变 `result_version` 作为权威版本来源的边界。2026-12-31 上线前 `V1`–`V12` 基线收口后，相关热表与外键定义统一归并至 `V7__platform_runtime_execution_and_partitions.sql`（外键均显式限定 `batch.` schema，确保默认 `search_path=public` 迁移一致），冷归档镜像表 `archive.result_version_archive` 归并至 `V10__platform_archive_tables.sql` 并移除热库序列 `DEFAULT`，readiness 判定与版本物化语义保持不变。
 
 | 字段 | 来源 |
 |---|---|

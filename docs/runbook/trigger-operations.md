@@ -61,7 +61,7 @@ bash scripts/ops/manage-trigger.sh drain-status
 
 CRON 定义的时区必须非空且为 Java 可识别的时区。空值与非法值均明确拒绝，不静默退回 GMT 或默认业务时区。对账逐条隔离定义校验错误，日志保留 tenant/workflow 身份，其他合法 Workflow 继续注册、计划物化和恢复；基础设施失败仍按既有整轮错误处理。失败定义不会误触发 Quartz 残留清理；已有旧注册不会因此自动暂停，运维需按日志定位并通过受支持的管理/配置 API 决定处置。
 
-存量配置了调度（`schedule_enabled = TRUE`、非 `MANUAL` 调度/触发模式或非空 `schedule_expr`）的受管单作业 Workflow 已由 Flyway 迁移 `V405__promote_scheduled_single_job_workflows.sql` 原地升格为标准用户 Workflow（保留原 `id`、`workflow_code`、Quartz JobKey 与历史运行连续性，并为原作业补建严格 `MANUAL` / `schedule_enabled = FALSE` 的内部托管壳，迁移审计记录见 `batch.workflow_single_job_promotion_log`）。日常核查时，可先在已核实的平台库用只读权限执行 [调度缺省值审计 SQL](../../scripts/db/audit-workflow-schedule-defaults.sql)（必须提供单租户 `tenant_id`），列出当前版本的活跃空时区定义、受管 Workflow/Job 时区差异以及仍异常开启调度的受管单作业 Workflow。若审计发现任何受管单作业 Workflow 仍存在非 `MANUAL` 调度或 `schedule_enabled = TRUE`，属于异常配置而非合法状态，应先核对 `batch.workflow_single_job_promotion_log` 与配置审计记录，确认 V405 迁移执行情况并通过受支持的迁移/配置 API 处置；不得直接改 Quartz 表。SQL 不把 PostgreSQL 时区目录当作 Java 时区合法性的完整替代。
+新库平台基线原生遵循方案 B 约束（受管单作业 Workflow 固定为 `MANUAL` / `schedule_enabled = FALSE`）。日常核查时，可先在已核实的平台库用只读权限执行 [调度缺省值审计 SQL](../../scripts/db/audit-workflow-schedule-defaults.sql)（必须提供单租户 `tenant_id`），列出当前版本的活跃空时区定义、受管 Workflow/Job 时区差异以及仍异常开启调度的受管单作业 Workflow。若审计发现任何受管单作业 Workflow 仍存在非 `MANUAL` 调度或 `schedule_enabled = TRUE`，属于异常配置而非合法状态，应先核对配置审计记录并通过受支持的管理/配置 API 处置；不得直接改 Quartz 表。SQL 不把 PostgreSQL 时区目录当作 Java 时区合法性的完整替代。
 
 ## 状态变更
 

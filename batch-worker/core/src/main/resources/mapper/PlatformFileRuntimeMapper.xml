@@ -455,7 +455,6 @@
           and coalesce(f.storage_bucket, '') = coalesce(#{storageBucket}, '')
           and f.storage_path = #{storagePath}
           and f.metadata_json @> '{"reconciled": true}'::jsonb
-          and f.legacy_channel_fallback = false
           and f.file_size_bytes = #{fileSizeBytes}
           and (f.metadata_json -&gt;&gt; 'etag') is not distinct from #{etag,jdbcType=VARCHAR}
           and (f.biz_date is null or f.biz_date = #{bizDate})

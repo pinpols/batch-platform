@@ -110,7 +110,7 @@
 #### 改动 3a：退役 `workflow_single_job_promotion_log` 及配套存量回滚脚本
 - **数据库与运维脚本**：
   - 从基线 DDL 中移除 `batch.workflow_single_job_promotion_log`；
-  - 删除 [`scripts/db/rollback-workflow-single-job-promotion.sql`](../../scripts/db/rollback-workflow-single-job-promotion.sql)，并同步更新 [`scripts/db/README.md`](../../scripts/db/README.md)（确保 `check-script-governance.py` 通过）；
+  - 删除 `scripts/db/rollback-workflow-single-job-promotion.sql`（已在 PR2 退役删除），并同步更新 [`scripts/db/README.md`](../../scripts/db/README.md)（确保 `check-script-governance.py` 通过）；
   - 从 [`scripts/db/wipe-non-system-tenants.sql`](../../scripts/db/wipe-non-system-tenants.sql) 与 [`scripts/db/wipe-tenants.sql`](../../scripts/db/wipe-tenants.sql) 移除该表 `DELETE` 语句；
   - 退役 `WorkflowSingleJobPromotionMigrationIntegrationTest`，跑通 `TenantWipeScriptsIntegrityIntegrationTest`。
 - **文档同步**：

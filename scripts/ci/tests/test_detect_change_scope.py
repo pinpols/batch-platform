@@ -382,7 +382,7 @@ class DetectChangeScopeTest(unittest.TestCase):
 
         for l3_path in (
             "db/migration/V410__example.sql",
-            "scripts/db/rollback-workflow-single-job-promotion.sql",
+            "scripts/db/wipe-tenants.sql",
             "batch-console-api/src/main/resources/mapper/JobDefinitionMapper.xml",
             "batch-common/src/main/java/io/github/pinpols/batch/common/enums/JobStatus.java",
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/lease/PartitionLeaseService.java",
@@ -392,10 +392,10 @@ class DetectChangeScopeTest(unittest.TestCase):
                 self.assertEqual("L3", res["risk-tier"])
                 self.assertTrue(res["disable-tia-pruning"])
 
-        rollback_sql = MODULE.classify_paths(["scripts/db/rollback-workflow-single-job-promotion.sql"])
-        self.assertTrue(rollback_sql["db-contract-required"])
-        self.assertTrue(rollback_sql["unit-a-required"])
-        self.assertTrue(rollback_sql["unit-b2-console-required"])
+        db_script_sql = MODULE.classify_paths(["scripts/db/wipe-tenants.sql"])
+        self.assertTrue(db_script_sql["db-contract-required"])
+        self.assertTrue(db_script_sql["unit-a-required"])
+        self.assertTrue(db_script_sql["unit-b2-console-required"])
 
     def test_atomic_datasource_and_sql_executor_changes_escalate_to_l2_and_e2e_guard(self) -> None:
         for path in (

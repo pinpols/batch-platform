@@ -5,7 +5,7 @@
 -- =========================================================
 
 CREATE TABLE archive.batch_day_replay_entry_archive (
-    id bigint DEFAULT nextval('batch.batch_day_replay_entry_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     session_id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     job_code character varying(128) NOT NULL,
@@ -29,7 +29,7 @@ COMMENT ON TABLE archive.batch_day_replay_entry_archive IS 'V110 新增的 batch
 COMMENT ON COLUMN archive.batch_day_replay_entry_archive.plan_snapshot IS '归档镜像：计划来源候选的不可变快照。';
 
 CREATE TABLE archive.batch_day_replay_session_archive (
-    id bigint DEFAULT nextval('batch.batch_day_replay_session_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     calendar_code character varying(128) NOT NULL,
     biz_date date NOT NULL,
@@ -71,7 +71,7 @@ COMMENT ON COLUMN archive.batch_day_replay_session_archive.candidate_source IS '
 COMMENT ON COLUMN archive.batch_day_replay_session_archive.replay_operation_id IS '子日期会话归档时保留的 ADR-049 父操作身份。';
 
 CREATE TABLE archive.compensation_command_archive (
-    id bigint DEFAULT nextval('batch.compensation_command_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     command_no character varying(128) NOT NULL,
     compensation_type character varying(32) NOT NULL,
@@ -139,7 +139,7 @@ COMMENT ON COLUMN archive.console_operation_audit_archive.ua_hash IS '浏览器 
 COMMENT ON COLUMN archive.console_operation_audit_archive.event_version IS '审计事件契约版本。';
 
 CREATE TABLE archive.data_quality_check_archive (
-    id bigint DEFAULT nextval('batch.data_quality_check_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     job_instance_id bigint NOT NULL,
     rule_id bigint,
@@ -160,7 +160,7 @@ CREATE INDEX idx_data_quality_check_archive_tenant_instance ON archive.data_qual
 COMMENT ON TABLE archive.data_quality_check_archive IS 'batch.data_quality_check 的冷表镜像。';
 
 CREATE TABLE archive.dead_letter_task_archive (
-    id bigint DEFAULT nextval('batch.dead_letter_task_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     source_type character varying(32) NOT NULL,
     source_id bigint NOT NULL,
@@ -186,7 +186,7 @@ CREATE INDEX idx_dead_letter_task_archive_replay_status_created ON archive.dead_
 COMMENT ON TABLE archive.dead_letter_task_archive IS 'batch.dead_letter_task 的冷表镜像；保留死信和重放历史。';
 
 CREATE TABLE archive.event_delivery_log_archive (
-    id bigint DEFAULT nextval('batch.event_delivery_log_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     outbox_event_id bigint NOT NULL,
     event_type character varying(64) NOT NULL,
@@ -212,7 +212,7 @@ COMMENT ON COLUMN archive.event_delivery_log_archive.error_key IS '镜像 batch.
 COMMENT ON COLUMN archive.event_delivery_log_archive.error_args IS '镜像 batch.event_delivery_log.error_args';
 
 CREATE TABLE archive.event_outbox_retry_archive (
-    id bigint DEFAULT nextval('batch.event_outbox_retry_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     outbox_event_id bigint NOT NULL,
     event_key character varying(256) NOT NULL,
@@ -231,7 +231,7 @@ CREATE INDEX idx_event_outbox_retry_archive_outbox ON archive.event_outbox_retry
 COMMENT ON TABLE archive.event_outbox_retry_archive IS 'batch.event_outbox_retry 的冷表镜像。';
 
 CREATE TABLE archive.file_dispatch_record_archive (
-    id bigint DEFAULT nextval('batch.file_dispatch_record_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     file_id bigint NOT NULL,
     pipeline_instance_id bigint,
@@ -264,7 +264,7 @@ COMMENT ON COLUMN archive.file_dispatch_record_archive.error_key IS '镜像 batc
 COMMENT ON COLUMN archive.file_dispatch_record_archive.error_args IS '镜像 batch.file_dispatch_record.error_args';
 
 CREATE TABLE archive.file_record_archive (
-    id bigint DEFAULT nextval('batch.file_record_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     file_code character varying(128),
     biz_type character varying(64),
@@ -293,7 +293,6 @@ CREATE TABLE archive.file_record_archive (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     arrival_channel_code character varying(128),
-    legacy_channel_fallback boolean DEFAULT false NOT NULL,
     CONSTRAINT pk_file_record_archive PRIMARY KEY (id),
     CONSTRAINT ck_file_record_category_v2 CHECK ((file_category IN ('INPUT', 'OUTPUT', 'INTERMEDIATE', 'ARCHIVE', 'EXPORT_TRIGGER'))),
     CONSTRAINT ck_file_record_checksum_type CHECK ((checksum_type IN ('NONE', 'MD5', 'SHA-1', 'SHA-256'))),
@@ -309,10 +308,9 @@ CREATE INDEX idx_file_record_archive_status ON archive.file_record_archive USING
 CREATE INDEX idx_file_record_archive_trace_id ON archive.file_record_archive USING btree (trace_id);
 COMMENT ON TABLE archive.file_record_archive IS 'batch.file_record 的冷表镜像;用于历史文件证据链和归档后 forensic 查询';
 COMMENT ON COLUMN archive.file_record_archive.arrival_channel_code IS '归档时保留可信文件到达渠道编码。';
-COMMENT ON COLUMN archive.file_record_archive.legacy_channel_fallback IS '归档时保留历史来源匹配资格。';
 
 CREATE TABLE archive.job_execution_log_archive (
-    id bigint DEFAULT nextval('batch.job_execution_log_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     job_instance_id bigint,
     job_partition_id bigint,
@@ -330,7 +328,7 @@ CREATE TABLE archive.job_execution_log_archive (
 COMMENT ON TABLE archive.job_execution_log_archive IS 'batch.job_execution_log 的冷表镜像。';
 
 CREATE TABLE archive.job_instance_archive (
-    id bigint DEFAULT nextval('batch.job_instance_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     job_definition_id bigint NOT NULL,
     trigger_request_id bigint,
@@ -405,7 +403,7 @@ COMMENT ON COLUMN archive.job_instance_archive.terminated_partition_count IS '�
 COMMENT ON COLUMN archive.job_instance_archive.execution_started_at IS '归档保留的首次实际执行入口时间，不从派发或认领时间推算。';
 
 CREATE TABLE archive.job_partition_archive (
-    id bigint DEFAULT nextval('batch.job_partition_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     job_instance_id bigint NOT NULL,
     partition_no integer NOT NULL,
@@ -440,7 +438,7 @@ CREATE INDEX idx_job_partition_archive_instance ON archive.job_partition_archive
 COMMENT ON TABLE archive.job_partition_archive IS 'batch.job_partition 的冷表镜像。';
 
 CREATE TABLE archive.job_step_instance_archive (
-    id bigint DEFAULT nextval('batch.job_step_instance_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     job_instance_id bigint NOT NULL,
     job_partition_id bigint,
@@ -472,7 +470,7 @@ COMMENT ON COLUMN archive.job_step_instance_archive.error_args IS '镜像 batch.
 COMMENT ON COLUMN archive.job_step_instance_archive.job_partition_ref_key IS '生成的 Step 分区引用身份的冷归档镜像。';
 
 CREATE TABLE archive.job_task_archive (
-    id bigint DEFAULT nextval('batch.job_task_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     job_instance_id bigint NOT NULL,
     job_partition_id bigint,
@@ -530,7 +528,7 @@ COMMENT ON COLUMN archive.job_task_archive.external_outcome_resolution_consumed_
 COMMENT ON COLUMN archive.job_task_archive.execution_attempt_id IS '归档任务最终认领的执行尝试标识';
 
 CREATE TABLE archive.outbox_event_archive (
-    id bigint DEFAULT nextval('batch.outbox_event_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     aggregate_type character varying(64) NOT NULL,
     aggregate_id bigint NOT NULL,
@@ -553,7 +551,7 @@ COMMENT ON TABLE archive.outbox_event_archive IS 'batch.outbox_event 的冷表�
 COMMENT ON COLUMN archive.outbox_event_archive.priority IS 'V88 镜像列, 默认从 batch.outbox_event 拷, 用于历史投递事件的优先级回溯';
 
 CREATE TABLE archive.pipeline_instance_archive (
-    id bigint DEFAULT nextval('batch.pipeline_instance_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     job_code character varying(128) NOT NULL,
     pipeline_type character varying(32) NOT NULL,
@@ -578,7 +576,7 @@ CREATE TABLE archive.pipeline_instance_archive (
 COMMENT ON TABLE archive.pipeline_instance_archive IS 'batch.pipeline_instance 的冷表镜像。';
 
 CREATE TABLE archive.pipeline_progress_archive (
-    id bigint DEFAULT nextval('batch.pipeline_progress_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     pipeline_instance_id bigint NOT NULL,
     stage character varying(32) NOT NULL,
@@ -595,7 +593,7 @@ CREATE TABLE archive.pipeline_progress_archive (
 COMMENT ON TABLE archive.pipeline_progress_archive IS 'V164 新增的 batch.pipeline_progress 归档镜像。';
 
 CREATE TABLE archive.pipeline_step_run_archive (
-    id bigint DEFAULT nextval('batch.pipeline_step_run_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     pipeline_instance_id bigint NOT NULL,
     step_code character varying(128) NOT NULL,
     stage_code character varying(64) NOT NULL,
@@ -621,7 +619,7 @@ COMMENT ON COLUMN archive.pipeline_step_run_archive.error_key IS '镜像 batch.p
 COMMENT ON COLUMN archive.pipeline_step_run_archive.error_args IS '镜像 batch.pipeline_step_run.error_args';
 
 CREATE TABLE archive.result_version_archive (
-    id bigint DEFAULT nextval('batch.result_version_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     business_key character varying(256) NOT NULL,
     version_no integer NOT NULL,
@@ -656,7 +654,7 @@ COMMENT ON COLUMN archive.result_version_archive.payload_storage IS 'INLINE_JSON
 COMMENT ON COLUMN archive.result_version_archive.promotion_policy IS 'AUTO_LATEST: 立即 EFFECTIVE; MANUAL_APPROVAL: 创建 PENDING 等审批';
 
 CREATE TABLE archive.trigger_outbox_event_archive (
-    id bigint DEFAULT nextval('batch.trigger_outbox_event_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     request_id character varying(128) NOT NULL,
     topic character varying(128) DEFAULT 'batch.trigger.launch.v1'::character varying NOT NULL,
@@ -678,7 +676,7 @@ CREATE INDEX idx_trigger_outbox_event_archive_created ON archive.trigger_outbox_
 COMMENT ON TABLE archive.trigger_outbox_event_archive IS 'batch.trigger_outbox_event 的冷表镜像。';
 
 CREATE TABLE archive.workflow_node_run_archive (
-    id bigint DEFAULT nextval('batch.workflow_node_run_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     workflow_run_id bigint NOT NULL,
     node_code character varying(128) NOT NULL,
     node_type character varying(32) NOT NULL,
@@ -715,7 +713,7 @@ COMMENT ON COLUMN archive.workflow_node_run_archive.job_instance_id IS 'batch.wo
 COMMENT ON COLUMN archive.workflow_node_run_archive.source_payload_protected IS '经 KMS 保护的源载荷快照，用于恢复跨业务日依赖等待。';
 
 CREATE TABLE archive.workflow_run_archive (
-    id bigint DEFAULT nextval('batch.workflow_run_id_seq'::regclass) NOT NULL,
+    id bigint NOT NULL,
     tenant_id character varying(64) NOT NULL,
     workflow_definition_id bigint NOT NULL,
     related_job_instance_id bigint,

@@ -1,7 +1,7 @@
 -- =========================================================
 -- V5 - 作业与工作流定义、版本快照、步骤/原子任务注册、Worker 与数据资产定义
 -- 说明：依赖 V3–V4；覆盖作业/工作流定义与不可变版本、DAG 节点边、原子/自定义任务目录、Worker 与数据质量规则。
--- 范围：共 17 张基表（由 V1–V406 全量结构基线等价收口，后续变更请递增 V13+）
+-- 范围：共 16 张基表（由 V1–V406 全量结构基线等价收口，后续变更请递增 V13+）
 -- =========================================================
 
 CREATE SEQUENCE batch.atomic_task_config_id_seq
@@ -441,7 +441,7 @@ CREATE TABLE batch.asset_freshness_policy (
     CONSTRAINT ck_asset_freshness_policy_severity CHECK ((severity IN ('INFO', 'WARN', 'ERROR', 'CRITICAL'))),
     CONSTRAINT ck_asset_freshness_policy_stale_after CHECK ((stale_after_seconds >= 0)),
     CONSTRAINT ck_asset_freshness_policy_type CHECK (((asset_type)::text = 'JOB'::text)),
-    CONSTRAINT fk_asset_freshness_policy_job_definition_tenant FOREIGN KEY (tenant_id, asset_code) REFERENCES job_definition(tenant_id, job_code) ON DELETE CASCADE
+    CONSTRAINT fk_asset_freshness_policy_job_definition_tenant FOREIGN KEY (tenant_id, asset_code) REFERENCES batch.job_definition(tenant_id, job_code) ON DELETE CASCADE
 );
 ALTER SEQUENCE batch.asset_freshness_policy_id_seq OWNED BY batch.asset_freshness_policy.id;
 CREATE INDEX idx_asset_freshness_policy_enabled ON batch.asset_freshness_policy USING btree (enabled, tenant_id, asset_code) WHERE (enabled = true);
@@ -470,7 +470,7 @@ CREATE TABLE batch.job_definition_version (
     CONSTRAINT uk_job_definition_version_tenant_def_ver UNIQUE (tenant_id, job_definition_id, version),
     CONSTRAINT ck_job_definition_version_change_type CHECK ((change_type IN ('CREATE', 'UPDATE', 'ROLLBACK', 'IMPORT', 'BACKFILL'))),
     CONSTRAINT ck_job_definition_version_positive CHECK ((version >= 1)),
-    CONSTRAINT fk_job_definition_version_job_def FOREIGN KEY (tenant_id, job_definition_id) REFERENCES job_definition(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_job_definition_version_job_def FOREIGN KEY (tenant_id, job_definition_id) REFERENCES batch.job_definition(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_job_definition_version_def_ver_desc ON batch.job_definition_version USING btree (tenant_id, job_definition_id, version DESC);
 COMMENT ON TABLE batch.job_definition_version IS '作业定义不可变执行配置版本快照表，支持版本历史查询、字段级对比与追加式回滚。';
@@ -497,8 +497,8 @@ CREATE TABLE batch.job_dependency (
     CONSTRAINT ck_job_dependency_not_self CHECK (((downstream_job_code)::text <> (upstream_job_code)::text)),
     CONSTRAINT ck_job_dependency_order CHECK ((dependency_order >= 0)),
     CONSTRAINT ck_job_dependency_readiness_mode CHECK (((readiness_mode)::text = 'EFFECTIVE_RESULT'::text)),
-    CONSTRAINT fk_job_dependency_downstream FOREIGN KEY (tenant_id, downstream_job_code) REFERENCES job_definition(tenant_id, job_code) ON DELETE CASCADE,
-    CONSTRAINT fk_job_dependency_upstream FOREIGN KEY (tenant_id, upstream_job_code) REFERENCES job_definition(tenant_id, job_code)
+    CONSTRAINT fk_job_dependency_downstream FOREIGN KEY (tenant_id, downstream_job_code) REFERENCES batch.job_definition(tenant_id, job_code) ON DELETE CASCADE,
+    CONSTRAINT fk_job_dependency_upstream FOREIGN KEY (tenant_id, upstream_job_code) REFERENCES batch.job_definition(tenant_id, job_code)
 );
 CREATE INDEX idx_job_dependency_upstream ON batch.job_dependency USING btree (tenant_id, upstream_job_code, downstream_job_code);
 COMMENT ON TABLE batch.job_dependency IS '作业间调度依赖；一个下游可声明多个上游，调度 fire 需全部满足 readiness_mode';
@@ -543,7 +543,7 @@ CREATE TABLE batch.workflow_definition (
     CONSTRAINT ck_workflow_definition_schedule_type CHECK ((schedule_type IN ('CRON', 'FIXED_RATE', 'MANUAL', 'EVENT', 'ONE_TIME'))),
     CONSTRAINT ck_workflow_definition_trigger_mode CHECK ((trigger_mode IN ('SCHEDULED', 'API', 'MANUAL', 'EVENT', 'MIXED'))),
     CONSTRAINT ck_workflow_definition_type CHECK ((workflow_type IN ('DAG', 'PIPELINE', 'MIXED'))),
-    CONSTRAINT fk_workflow_single_job_definition FOREIGN KEY (tenant_id, single_job_definition_id) REFERENCES job_definition(tenant_id, id)
+    CONSTRAINT fk_workflow_single_job_definition FOREIGN KEY (tenant_id, single_job_definition_id) REFERENCES batch.job_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.workflow_definition_id_seq OWNED BY batch.workflow_definition.id;
 CREATE INDEX idx_workflow_definition_enabled ON batch.workflow_definition USING btree (tenant_id, enabled);
@@ -587,7 +587,7 @@ CREATE TABLE batch.workflow_edge (
     CONSTRAINT workflow_edge_pkey PRIMARY KEY (id),
     CONSTRAINT uk_workflow_edge UNIQUE (tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type),
     CONSTRAINT ck_workflow_edge_type CHECK ((edge_type IN ('SUCCESS', 'FAILURE', 'CONDITION', 'ALWAYS'))),
-    CONSTRAINT fk_workflow_edge_definition_tenant FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_workflow_edge_definition_tenant FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.workflow_edge_id_seq OWNED BY batch.workflow_edge.id;
 CREATE INDEX idx_workflow_edge_from ON batch.workflow_edge USING btree (workflow_definition_id, from_node_code);
@@ -635,7 +635,7 @@ CREATE TABLE batch.workflow_node (
     CONSTRAINT ck_workflow_node_retry_policy CHECK ((retry_policy IN ('NONE', 'FIXED', 'EXPONENTIAL'))),
     CONSTRAINT ck_workflow_node_timeout_seconds CHECK ((timeout_seconds >= 0)),
     CONSTRAINT ck_workflow_node_type CHECK ((node_type IN ('TASK', 'GATEWAY', 'START', 'END', 'WAIT', 'JOB'))),
-    CONSTRAINT fk_workflow_node_definition_tenant FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_workflow_node_definition_tenant FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.workflow_node_id_seq OWNED BY batch.workflow_node.id;
 CREATE INDEX idx_workflow_node_tenant_code ON batch.workflow_node USING btree (tenant_id, node_code);
@@ -652,23 +652,3 @@ COMMENT ON COLUMN batch.workflow_node.tenant_id IS 'V84(2026-05-03) 补充,取�
 COMMENT ON COLUMN batch.workflow_node.cross_day_dependencies IS 'ADR-018 跨批量日上游依赖声明；JSONB 数组元素包含 alias、jobCode、bizDateOffset 或 bizDateRange、scope、consumeVersionStrategy 和可选 specificVersionNo；NULL 表示无跨日依赖。';
 COMMENT ON COLUMN batch.workflow_node.cross_day_dependency_timeout_seconds IS 'ADR-018 依赖未齐的等待上限秒数; 0 表示永不超时; 超时后按 scope: REQUIRED→FAIL, OPTIONAL→continue';
 COMMENT ON COLUMN batch.workflow_node.task_timeout_seconds IS 'ORCH-P4-2 task 级 startToClose timeout（秒）；NULL/0 = 无 timeout，超时平台主动 cancel';
-
-CREATE TABLE batch.workflow_single_job_promotion_log (
-    tenant_id character varying(64) NOT NULL,
-    workflow_definition_id bigint NOT NULL,
-    original_single_job_definition_id bigint NOT NULL,
-    original_workflow_code character varying(128) NOT NULL,
-    replacement_shell_workflow_id bigint,
-    promoted_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT pk_workflow_single_job_promotion_log PRIMARY KEY (tenant_id, workflow_definition_id),
-    CONSTRAINT uk_workflow_single_job_promotion_log_job UNIQUE (tenant_id, original_single_job_definition_id),
-    CONSTRAINT fk_wf_promo_log_job_def FOREIGN KEY (tenant_id, original_single_job_definition_id) REFERENCES job_definition(tenant_id, id),
-    CONSTRAINT fk_wf_promo_log_replacement_shell FOREIGN KEY (tenant_id, replacement_shell_workflow_id) REFERENCES workflow_definition(tenant_id, id),
-    CONSTRAINT fk_wf_promo_log_workflow_def FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
-);
-COMMENT ON TABLE batch.workflow_single_job_promotion_log IS '方案 B 存量定时受管单作业工作流原地升格迁移审计表，支持幂等重跑与安全回滚。';
-COMMENT ON COLUMN batch.workflow_single_job_promotion_log.workflow_definition_id IS '原地升格为标准工作流的原 workflow_definition.id（保持 id 与 workflow_code 不变）。';
-COMMENT ON COLUMN batch.workflow_single_job_promotion_log.original_single_job_definition_id IS '升格前该工作流绑定的 job_definition.id，用于回滚恢复 single_job_definition_id。';
-COMMENT ON COLUMN batch.workflow_single_job_promotion_log.original_workflow_code IS '升格前原工作流的 workflow_code 快照，用于核对 Quartz JobKey 连续性。';
-COMMENT ON COLUMN batch.workflow_single_job_promotion_log.replacement_shell_workflow_id IS '升格后为原作业补建的纯手动内部托管壳 workflow_definition.id。';
-COMMENT ON COLUMN batch.workflow_single_job_promotion_log.promoted_at IS '执行原地升格迁移的时间戳。';
