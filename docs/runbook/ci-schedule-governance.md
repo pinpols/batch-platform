@@ -12,6 +12,7 @@
 | `CI_ENABLE_FUZZING` | Jazzer 边界模糊测试 |
 | `CI_ENABLE_DEPENDENCY_INVENTORY` | 季度依赖盘点 |
 | `CI_ENABLE_SONAR` | SonarQube Quality Gate |
+| `CI_ENABLE_SERIAL_PR_SYNC` | 串行队头 PR 自动同步（迁入 Organization 开启原生 Merge Queue 后设为 `false` 停用） |
 
 这些工作流在引入开关时未列入主干 required checks。后续如要将其中一项升级为 required，先移除该项的可选开关并核对实际触发条件。PR Gate、Full Gate、合并规则和分片仍通过受版本控制的工作流与 Ruleset 维护。
 
@@ -37,6 +38,7 @@
 | BE fuzzing | 手动 | 每周二 03:15 UTC | 维护责任：后端安全/CI；保留为安全边界随机/性质测试，不提升为每日全量任务 |
 | BE Scorecard | main push | 每周三 02:23 UTC | 维护责任：后端安全/CI；保留为仓库供应链姿态快照 |
 | BE quarterly dependency review | 手动 | 每季度首日 03:00 UTC | 维护责任：依赖治理；低频盘点，不自动改依赖或创建 PR |
+| BE `serial-pr-branch-sync` | main push、手动（默认 dry-run） | 每小时 7/22/37/52 分 UTC（与 watchdog 错峰） | 维护责任：后端 CI；个人仓库无原生 Merge Queue 时的严格 1-at-a-time 队头分支推进，受 `CI_ENABLE_SERIAL_PR_SYNC` 开关控制，迁 Org 开启 Merge Queue 后停用 |
 | FE `pr-gate` / `frontend-ci` | PR、main push；兼容套件手动 | 无 | PR 主门禁执行 Node 基线的类型、单测与构建；文档站自动构建，同版本重复兼容套件仅手动运行 |
 | FE `full-ci-gate` | PR、main push | 每周一 02:00 UTC | 维护责任：前端 CI；每周 runner/依赖/门禁漂移检查；Docker/Trivy/Lighthouse 仅非 PR 事件执行 |
 | FE `build-image` | main push、版本 tag | 每日 19:00 UTC | 维护责任：前端交付；定时先检查前后端前一日变更；无相关变更不构建，后端变更还要等待 BE sim 成功 |

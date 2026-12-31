@@ -399,7 +399,7 @@ pre-commit 分组为 `hygiene`、`quality`、`docs`、`config`、`supply-chain`�
 5. **轻量无副作用的本地 `pre-commit`**：本地提交钩子只跑秒级静态检查；不再在 `git commit` 阶段默认启动 Docker 刷新 schema 清单（`PRE_COMMIT_REFRESH_SCHEMA=1` 可显式启用）、不再启动 Maven 重建 1 MB `sbom.json`（`PRE_COMMIT_SYNC_SBOM=1` 可显式启用）、也不再因未命中同名测试而回退跑 100 秒全量脚本测试。
 6. **同 PR 跨 commit 分片输入指纹复用（[compute-pr-shard-hash.py](../../scripts/ci/compute-pr-shard-hash.py)）**：`pr-gate.yml` 的 `Unit & IT / 01..08` 共 9 个分片均基于 `git ls-tree` 计算完整依赖闭包（含 `pom.xml`、`batch-common`、`batch-test-support`、`db/migration`、目标模块及 workflow/脚本）与 `PR号 + base_sha` 的精确 SHA-256 键；仅在 `pull_request` 事件且同 PR 精确命中时复用已通过的覆盖率与 Surefire 产物，`main` push / `merge_group` / rebase 新基线或任何上游改动自动失效重跑（严格 fail-closed，不失真差异覆盖率）。
 7. **陈旧 PR 巡检（[stale-prs.yml](../../.github/workflows/stale-prs.yml)）**：每日 `04:00 UTC` 自动巡检，超过 14 天无活动打 `stale` 标签并提醒，再过 14 天自动关闭；标注 `keep-open` / `pinned` / `release` / `automerge` 的 PR 豁免。
-8. **Merge Queue 说明**：`pr-gate.yml` 与 `sdk-contract-parity.yml` 已原生支持 `merge_group`；GitHub 原生 Merge Queue 仅对 Organization 仓库开放，个人账号仓库需迁入 Organization 后方可在 Ruleset 启用。
+8. **Merge Queue 与个人仓库串行队头同步**：`pr-gate.yml` 与 `sdk-contract-parity.yml` 已原生支持 `merge_group`；GitHub 原生 Merge Queue 仅对 Organization 仓库开放，个人账号仓库需迁入 Organization 后方可在 Ruleset 启用。在此过渡阶段，`.github/workflows/serial-pr-branch-sync.yml` 配合 `scripts/ci/select-serial-pr-to-update.py` 严格按 1-at-a-time 串行推进队头 `BEHIND` PR（主干 Full CI 为 `pending`/`red` 时暂停普通 PR、仅放行 `fix-main`/`hotfix`/`revert` 恢复 PR；已有队头 PR 在跑门禁时跳过，避免多 PR 并发重跑惊群与主干红灯连带污染）。迁入 Organization 并启用原生 Merge Queue 后，设置仓库变量 `CI_ENABLE_SERIAL_PR_SYNC=false` 即可零冲突停用。
 
 配置治理扫描范围的回归由本地 pre-commit、PR 与 Full CI 的现有质量守护组执行。测试覆盖当前工作树中的新增源码和 Maven 依赖，并验证预推送缓存副本不会参与检查。[配置治理检查](../../scripts/ci/README.md#check-config-governancepy)
 
