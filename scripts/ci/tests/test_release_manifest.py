@@ -227,6 +227,82 @@ class ReleaseManifestTest(unittest.TestCase):
         self.assertEqual(40, len(self.manifest["commits"]["backend"]))
         self.assertEqual(40, len(self.manifest["commits"]["frontend"]))
 
+    def test_private_registry_with_port_works_for_backend_fragment_and_frontend_override(
+        self,
+    ) -> None:
+        digest = "sha256:" + "e" * 64
+        metadata = {
+            service: {"containerimage.digest": digest}
+            for service in release_manifest.BACKEND_SERVICES
+        }
+        bake_plan = {
+            "target": {
+                service: {"tags": [f"harbor.internal:5000/batch/{service}:sha-test"]}
+                for service in release_manifest.BACKEND_SERVICES
+            }
+        }
+        backend = release_manifest.backend_fragment(metadata, bake_plan, "a" * 40)
+        self.assertEqual(
+            f"harbor.internal:5000/batch/console-api@{digest}",
+            backend["images"]["console-api"],
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            backend_path = Path(directory) / "backend.json"
+            output_path = Path(directory) / "release.json"
+            release_manifest.write_json(backend_path, backend)
+
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "platform-manifest",
+                    "--backend",
+                    str(backend_path),
+                    "--backend-sha",
+                    "a" * 40,
+                    "--frontend-sha",
+                    "b" * 40,
+                    "--frontend-digest",
+                    digest,
+                    "--frontend-repository",
+                    "harbor.internal:5000/batch/batch-console",
+                    "--release-id",
+                    "cd-harbor",
+                    "--output",
+                    str(output_path),
+                ],
+                check=True,
+            )
+            written = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            f"harbor.internal:5000/batch/batch-console@{digest}",
+            written["images"]["frontend"],
+        )
+        release_manifest.validate_manifest(written)
+
+    def test_platform_manifest_rejects_invalid_frontend_repository(self) -> None:
+        digest = "sha256:" + "a" * 64
+        backend = {
+            "kind": "BackendImageSet",
+            "gitSha": "b" * 40,
+            "images": {
+                service: f"harbor.internal/batch/{service}@{digest}"
+                for service in release_manifest.BACKEND_SERVICES
+            },
+        }
+
+        with self.assertRaisesRegex(release_manifest.ManifestError, "frontend-repository"):
+            release_manifest.platform_manifest(
+                backend,
+                "b" * 40,
+                "c" * 40,
+                digest,
+                "cd-invalid-repo",
+                frontend_repository="harbor.internal/batch/batch-console:latest",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
