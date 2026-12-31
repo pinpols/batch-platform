@@ -107,67 +107,73 @@ done
 echo "ℹ️  No BOM / CRLF in migration files"
 
 # ── 校验 5: checksum drift(已 commit 的 V## 文件被改动) ──────────────────────
-# 仅在 git 仓库里 + 有 BASE_REF 时跑
-if git rev-parse --git-dir >/dev/null 2>&1 && git rev-parse "$BASE_REF" >/dev/null 2>&1; then
-  drifted=""
-  restored=""
-  comment_only=""
-  migration_changes=()
-  while IFS= read -r changed; do
-    migration_changes+=("$changed")
-  done < <(
-    {
-      git diff --name-only "$BASE_REF...HEAD" 2>/dev/null || true
-      git diff --name-only --diff-filter=M -- "$MIGRATION_DIR/V*.sql"
-      git diff --cached --name-only --diff-filter=M -- "$MIGRATION_DIR/V*.sql"
-    } | sort -u | while IFS= read -r changed; do
-      [[ "$changed" =~ ^${MIGRATION_DIR}/V[0-9]+__.+\.sql$ ]] && printf '%s\n' "$changed"
-    done
-  )
-
-  if [[ "${#migration_changes[@]}" -gt 0 ]]; then
-    if ! classifications="$(python3 "$ROOT_DIR/scripts/ci/flyway_sql_diff.py" "$BASE_REF" "${migration_changes[@]}")"; then
-      echo "❌ ERROR: cannot classify existing migration changes safely"
-      errors=$((errors + 1))
-    else
-      while IFS=$'\t' read -r classification changed; do
-        case "$classification" in
-          COMMENT)
-            comment_only="${comment_only:+$comment_only$'\n'}   - $changed"
-            ;;
-          SQL)
-            # 允许把刚在 base 中误改的 migration 精确恢复为 base^ 内容。
-            if git cat-file -e "$BASE_REF^:$changed" 2>/dev/null \
-              && git show "$BASE_REF^:$changed" | cmp -s - "$changed"; then
-              restored="${restored:+$restored$'\n'}   - $changed"
-            else
-              drifted="${drifted:+$drifted$'\n'}   - $changed"
-            fi
-            ;;
-        esac
-      done <<< "$classifications"
-    fi
-  fi
-
-  if [[ -n "$restored" ]]; then
-    echo "⚠️  migration checksum restored exactly to $BASE_REF^:"
-    echo "$restored"
-  fi
-  if [[ -n "$comment_only" ]]; then
-    count=$(printf '%s\n' "$comment_only" | wc -l | tr -d ' ')
-    echo "⚠️  $count existing migration(s) only change SQL comments / COMMENT ON metadata."
-    echo "   Flyway checksums change; deploy only by creating a fresh empty database."
-  fi
-  if [[ -n "$drifted" ]]; then
-    echo "❌ ERROR: existing migration file(s) modified in this PR (Flyway checksum drift):"
-    echo "$drifted"
-    echo "   action: 不要改已 commit 的 V<num>__*.sql,要修就新建 V<next>__fix_xxx.sql 走重做语义"
+# 在 git 仓库里强校验 BASE_REF 可解析（fail-closed），避免浅克隆/基线缺失时静默跳过漂移检查。
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  if ! git rev-parse --verify "${BASE_REF}^{commit}" >/dev/null 2>&1; then
+    echo "❌ ERROR: BASE_REF '${BASE_REF}' is not a valid commit; cannot verify Flyway checksum drift"
     errors=$((errors + 1))
   else
-    echo "ℹ️  No effective SQL drift on existing migrations vs $BASE_REF"
+    drifted=""
+    restored=""
+    comment_only=""
+    migration_changes=()
+    base_diff="$(git diff --name-only "$BASE_REF...HEAD")"
+    while IFS= read -r changed; do
+      [[ -n "$changed" ]] && migration_changes+=("$changed")
+    done < <(
+      {
+        printf '%s\n' "$base_diff"
+        git diff --name-only --diff-filter=M -- "$MIGRATION_DIR/V*.sql"
+        git diff --cached --name-only --diff-filter=M -- "$MIGRATION_DIR/V*.sql"
+      } | sort -u | while IFS= read -r changed; do
+        [[ "$changed" =~ ^${MIGRATION_DIR}/V[0-9]+__.+\.sql$ ]] && printf '%s\n' "$changed"
+      done
+    )
+
+    if [[ "${#migration_changes[@]}" -gt 0 ]]; then
+      if ! classifications="$(python3 "$ROOT_DIR/scripts/ci/flyway_sql_diff.py" "$BASE_REF" "${migration_changes[@]}")"; then
+        echo "❌ ERROR: cannot classify existing migration changes safely"
+        errors=$((errors + 1))
+      else
+        while IFS=$'\t' read -r classification changed; do
+          case "$classification" in
+            COMMENT)
+              comment_only="${comment_only:+$comment_only$'\n'}   - $changed"
+              ;;
+            SQL)
+              # 允许把刚在 base 中误改的 migration 精确恢复为 base^ 内容。
+              if git cat-file -e "$BASE_REF^:$changed" 2>/dev/null \
+                && git show "$BASE_REF^:$changed" | cmp -s - "$changed"; then
+                restored="${restored:+$restored$'\n'}   - $changed"
+              else
+                drifted="${drifted:+$drifted$'\n'}   - $changed"
+              fi
+              ;;
+          esac
+        done <<< "$classifications"
+      fi
+    fi
+
+    if [[ -n "$restored" ]]; then
+      echo "⚠️  migration checksum restored exactly to $BASE_REF^:"
+      echo "$restored"
+    fi
+    if [[ -n "$comment_only" ]]; then
+      count=$(printf '%s\n' "$comment_only" | wc -l | tr -d ' ')
+      echo "⚠️  $count existing migration(s) only change SQL comments / COMMENT ON metadata."
+      echo "   Flyway checksums change; deploy only by creating a fresh empty database."
+    fi
+    if [[ -n "$drifted" ]]; then
+      echo "❌ ERROR: existing migration file(s) modified in this PR (Flyway checksum drift):"
+      echo "$drifted"
+      echo "   action: 不要改已 commit 的 V<num>__*.sql,要修就新建 V<next>__fix_xxx.sql 走重做语义"
+      errors=$((errors + 1))
+    else
+      echo "ℹ️  No effective SQL drift on existing migrations vs $BASE_REF"
+    fi
   fi
 else
-  echo "⚠️  skipping checksum drift check (not in git repo or BASE_REF unavailable)"
+  echo "⚠️  skipping checksum drift check (not in git repo)"
 fi
 
 if [[ $errors -gt 0 ]]; then
