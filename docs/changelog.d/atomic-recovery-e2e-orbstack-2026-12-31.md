@@ -1,0 +1,3 @@
+- **修复 Atomic 恢复 E2E 业务库数据源参数并统一 macOS 测试首选 OrbStack**：
+  - `WorkerReportLostAfterBusinessCommitE2eIT` 启动 Atomic Worker 子进程时补齐动态 Testcontainers 业务库数据源连接参数，并将 SQL/存储过程恢复测试副作用表、存储过程与结果断言迁移至独立业务库（`biz.*`），修复 `#1719` 合入后主干 E2E 17/18 失败问题；
+  - 根 `pom.xml` 统一管理 macOS 下 OrbStack 默认 Docker 套接字（`~/.orbstack/run/docker.sock`）与 Ryuk 挂载配置，保留显式环境变量优先并在缺失时自动回退，清理 `batch-e2e-tests/pom.xml`、`scripts/local/run-tests.sh` 与 `scripts/ci/run-full-regression.sh` 的重复覆盖并同步更新 `scripts/local/README.md` 与 `docs/testing/e2e-coverage.md`。

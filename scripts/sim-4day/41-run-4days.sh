@@ -64,7 +64,7 @@ baseline_fixture_risk_count="${baseline_fixture_risk_count:-0}"
 echo "########## 业务基线: customer_account=$baseline_customer_count transaction=$baseline_transaction_count risk_score=$baseline_risk_count ##########"
 echo "########## Workflow fixture 基线: customer=$baseline_fixture_customer_count transaction=$baseline_fixture_transaction_count risk_score=$baseline_fixture_risk_count ##########"
 # Day0 先投大文件一次(演示大文件摄取)
-echo "==> Day0 预热:投放大文件到 MinIO ingress"
+echo "==> Day0 预热:投放大文件到 OSS ingress"
 ROWS_BIG=${ROWS_BIG:-800000} bash "$HERE/30-gen-bigfiles.sh" "${START//-/}" \
   > "$SIM4DAY_LOG_DIR/01-day0-bigfiles.log" 2>&1 || true
 

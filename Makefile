@@ -4,7 +4,7 @@ PYTHON_BIN ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
 .PHONY: dev-build dev-start dev-stop dev-restart dev-restart-clean dev-restart-one dev-health python-env governance-checks
 .PHONY: test test-unit test-it test-e2e test-all test-build test-parallel
-.PHONY: data-system data-kafka data-oss data-minio
+.PHONY: data-system data-kafka data-oss
 .PHONY: db-reset-flyway
 .PHONY: ops-inspect ops-inspect-stuck-outbox ops-inspect-zombie-pipelines ops-inspect-dead-letters ops-heal-drain ops-heal-retry ops-heal-partitions ops-compensate
 .PHONY: ci ci-pr ci-module
@@ -128,9 +128,6 @@ data-kafka:
 # 初始化对象存储（OSS）buckets
 data-oss:
 	bash scripts/data/init-oss.sh
-
-# 兼容别名（已更名为 data-oss）
-data-minio: data-oss
 
 ## ── 数据库 ────────────────────────────────────────────────────────────────────
 

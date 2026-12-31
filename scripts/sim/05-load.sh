@@ -8,7 +8,7 @@
 # 需要不同的 params 才能端到端跑通(经实测确认):
 #   - IMPORT  : params.templateCode + params.content(内联 CSV,列必须匹配模板
 #               query_param_schema.jdbcMappedImport.columnMappings 的 from 列)→ 解析 → 加载 biz.*
-#   - EXPORT  : params.templateCode(export_data_ref 必须在模板配好)→ 读 biz.* → 写 MinIO outbound
+#   - EXPORT  : params.templateCode(export_data_ref 必须在模板配好)→ 读 biz.* → 写 OSS outbound
 #   - DISPATCH: params.fileId(派发一个已存在的文件,通常取最近 EXPORT 产物)→ 推到 channel/HTTP
 #   - IMPORT / EXPORT / DISPATCH: 解析受管单作业 Workflow ID 后作为顶层目标
 #   - WORKFLOW: workflowDefinitionId 根触发
@@ -31,7 +31,7 @@ export ROWS="${ROUNDS:-5}"               # 每个 import 生成多少数据行
 export ONLY="${ONLY:-}"
 export CLEAN_SIM_OUTPUTS="${CLEAN_SIM_OUTPUTS:-false}"
 export SIM_QUIESCE_SCHEDULES="${SIM_QUIESCE_SCHEDULES:-true}"
-export OSS_BUCKET="${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_S3_BUCKET}}"
+export OSS_BUCKET="${OSS_BUCKET:-$BATCH_S3_BUCKET}"
 
 batch_require_python
 
@@ -55,7 +55,7 @@ if not re.fullmatch(r"[A-Za-z0-9._-]{1,48}", BATCH):
 ROWS   = int(os.environ.get("ROWS", "5"))
 ONLY   = os.environ.get("ONLY", "").strip()
 CLEAN  = os.environ.get("CLEAN_SIM_OUTPUTS", "true").lower() == "true"
-BUCKET = os.environ.get("OSS_BUCKET") or os.environ.get("MINIO_BUCKET", "batch-dev")
+BUCKET = os.environ.get("OSS_BUCKET", "batch-dev")
 SQL_DIR = os.path.join(os.environ["SIM_ROOT"], "scripts", "sim", "sql")
 
 # ── IMPORT 规格:job -> (template, [列], 行生成器) ────────────────────────────
@@ -283,7 +283,7 @@ for t in TENANTS:
         run("WORKFLOW", t, job, {"batchNo": workflow_batch})
 
 print(f"\n==> 完成:total={tot} succ={ok}")
-print("提示:worker 真正写 MinIO/biz.* 需 60~120s,建议 sleep 120 后跑 06-verify.sh")
+print("提示:worker 真正写 OSS/biz.* 需 60~120s,建议 sleep 120 后跑 06-verify.sh")
 if errors:
     print("\n==> 失败明细:", file=sys.stderr)
     for err in errors:

@@ -2,7 +2,7 @@
   ADR-029 专用 Task SPI worker:dual-use(RCE 级)能力隔离。
   最小权限部署要点(ops 在 values 填):
     - serviceAccountName:独立 SA,最小 IAM,不给业务系统访问权
-    - envFromSecretName:独立受限 secret(平台库 claim/lease 用低权限账号,不含业务库/MinIO 凭据)
+    - envFromSecretName:独立受限 secret(平台库 claim/lease 用低权限账号,不含业务库/OSS 凭据)
     - 配 NetworkPolicy 限制出向(只允许平台库 + kafka + 显式放行的 SPI 目标)
 */ -}}
 {{- $component := "worker-atomic" }}

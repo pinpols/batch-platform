@@ -27,7 +27,7 @@
 | [local-lifecycle-lock.sh](local-lifecycle-lock.sh) | 串行化本地构建、启停操作，避免端口探测和 PID 文件更新互相覆盖。 |
 | [local-build-identity.sh](local-build-identity.sh) | 供构建/启停脚本生成 commit 标记，并向 `logs/current/app/lifecycle.jsonl` 追加启动/停止事件（时间、模块、pid、JAR 摘要、源码 commit）。 |
 | [logging.sh](logging.sh) | 统一本地日志布局:。 |
-| [oss-cli.sh](oss-cli.sh) | 使用固定版本的 AWS CLI 容器访问 S3 兼容对象存储；不依赖服务端内置 CLI 或 bitnamilegacy/minio。 |
+| [oss-cli.sh](oss-cli.sh) | 使用固定版本的 AWS CLI 容器访问 S3 兼容对象存储（RustFS / 外部 S3）。 |
 | [postgres-client.py](postgres-client.py) | 为运维和压测脚本提供一个最小的 psql 兼容执行入口。 |
 | [process.sh](process.sh) | 可执行: source scripts/lib/process.sh; process_listen_pids <port>。 |
 | [python-runtime.sh](python-runtime.sh) | Shell 脚本共用的 Python 运行时选择器。 |

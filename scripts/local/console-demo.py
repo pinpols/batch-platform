@@ -621,10 +621,10 @@ def main():
                         default=int(env_or_default(('DEMO_TIMEOUT_SECONDS',), str(defaults['timeoutSeconds']))))
     parser.add_argument('--pg-container',
                         default=env_or_default(('DEMO_PG_CONTAINER',), defaults['pgContainer']))
-    parser.add_argument('--oss-container', '--minio-container', dest='oss_container',
-                        default=env_or_default(('DEMO_OSS_CONTAINER', 'DEMO_MINIO_CONTAINER'), defaults['ossContainer']))
-    parser.add_argument('--oss-internal-url', '--minio-internal-url', dest='oss_internal_url',
-                        default=env_or_default(('DEMO_OSS_INTERNAL_URL', 'DEMO_MINIO_INTERNAL_URL'), defaults['ossInternalUrl']))
+    parser.add_argument('--oss-container', dest='oss_container',
+                        default=env_or_default(('DEMO_OSS_CONTAINER',), defaults['ossContainer']))
+    parser.add_argument('--oss-internal-url', dest='oss_internal_url',
+                        default=env_or_default(('DEMO_OSS_INTERNAL_URL',), defaults['ossInternalUrl']))
     parser.add_argument('--notification-host',
                         default=env_or_default(('DEMO_NOTIFICATION_HOST',), defaults['notificationBindHost']))
     parser.add_argument('--apply', action='store_true', help='仅用于执行已经核对范围的 clean')

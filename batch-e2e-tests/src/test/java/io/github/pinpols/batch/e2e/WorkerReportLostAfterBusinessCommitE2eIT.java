@@ -3591,8 +3591,8 @@ class WorkerReportLostAfterBusinessCommitE2eIT extends AbstractIntegrationTest {
         final String selectProcedureAbsentSql = "select to_regprocedure(?) is null";
 
         String suffix = Long.toUnsignedString(System.nanoTime());
-        String effectTable = "batch.r25_atomic_effect_" + suffix;
-        String effectProcedure = "batch.r25_atomic_commit_" + suffix;
+        String effectTable = "biz.r25_atomic_effect_" + suffix;
+        String effectProcedure = "biz.r25_atomic_commit_" + suffix;
         String createTableSql = """
         create table %s (execution_id bigint generated always as identity primary key)
         """.formatted(effectTable);
@@ -3658,12 +3658,14 @@ class WorkerReportLostAfterBusinessCommitE2eIT extends AbstractIntegrationTest {
                 Files.createTempFile(workerLogDirectory, "r25-atomic-" + taskType + "-commit-worker-2-", ".log");
         Process firstWorker = null;
         Process replacementWorker = null;
-        platformJdbc.execute(createTableSql);
+        // 只在业务库准备副作用，执行器误用平台库时不能通过恢复断言。
+        JdbcTemplate businessJdbc = new JdbcTemplate(businessDataSource);
+        businessJdbc.execute(createTableSql);
         try {
             Map<String, Object> parameters = new LinkedHashMap<>();
             parameters.put("taskType", taskType);
             if ("stored_proc".equals(taskType)) {
-                platformJdbc.execute(createProcedureSql);
+                businessJdbc.execute(createProcedureSql);
                 parameters.put("procedureName", effectProcedure);
             } else {
                 parameters.put("sql", databaseMutationSql);
@@ -3697,7 +3699,7 @@ class WorkerReportLostAfterBusinessCommitE2eIT extends AbstractIntegrationTest {
             assertThat(firstReport.get().success())
                     .as("the database executor committed successfully")
                     .isTrue();
-            Integer committedBusinessRows = platformJdbc.queryForObject(selectBusinessCountSql, Integer.class);
+            Integer committedBusinessRows = businessJdbc.queryForObject(selectBusinessCountSql, Integer.class);
             assertThat(committedBusinessRows)
                     .as("a separate connection observes the committed effect")
                     .isEqualTo(1);
@@ -3757,7 +3759,7 @@ class WorkerReportLostAfterBusinessCommitE2eIT extends AbstractIntegrationTest {
             assertThat(duplicateClaimFailure.get().getCode()).isEqualTo(ResultCode.NOT_FOUND);
             assertThat(duplicateClaimFailure.get().getMessageKey()).isEqualTo("error.task.claim_not_available");
             Map<String, Object> afterRedelivery = platformJdbc.queryForMap(selectTaskSql, TENANT, seed.dedupKey());
-            Integer finalBusinessRows = platformJdbc.queryForObject(selectBusinessCountSql, Integer.class);
+            Integer finalBusinessRows = businessJdbc.queryForObject(selectBusinessCountSql, Integer.class);
             assertThat(afterRedelivery)
                     .containsEntry("task_status", "FAILED")
                     .containsEntry("error_code", "EXTERNAL_OUTCOME_UNKNOWN")
@@ -3769,11 +3771,11 @@ class WorkerReportLostAfterBusinessCommitE2eIT extends AbstractIntegrationTest {
             releaseFirstReport.countDown();
             stopProcess(firstWorker);
             stopProcess(replacementWorker);
-            platformJdbc.execute(dropProcedureSql);
-            platformJdbc.execute(dropTableSql);
-            Boolean tableAbsent = platformJdbc.queryForObject(selectTableAbsentSql, Boolean.class, effectTable);
+            businessJdbc.execute(dropProcedureSql);
+            businessJdbc.execute(dropTableSql);
+            Boolean tableAbsent = businessJdbc.queryForObject(selectTableAbsentSql, Boolean.class, effectTable);
             Boolean procedureAbsent =
-                    platformJdbc.queryForObject(selectProcedureAbsentSql, Boolean.class, effectProcedure + "()");
+                    businessJdbc.queryForObject(selectProcedureAbsentSql, Boolean.class, effectProcedure + "()");
             assertThat(tableAbsent).isTrue();
             assertThat(procedureAbsent).isTrue();
         }
@@ -4395,6 +4397,14 @@ class WorkerReportLostAfterBusinessCommitE2eIT extends AbstractIntegrationTest {
                 "--spring.datasource.username=" + platformJdbcUsername(),
                 "--spring.datasource.password=" + platformJdbcPassword(),
                 "--spring.datasource.driver-class-name=org.postgresql.Driver",
+                "--batch.datasource.business.url=" + businessJdbcUrl(),
+                "--batch.datasource.business.username=" + businessJdbcUsername(),
+                "--batch.datasource.business.password=" + businessJdbcPassword(),
+                "--batch.worker.executors.sql.data-source-bean-name=atomicBusinessDataSource",
+                "--batch.worker.executors.sql.allowed-data-source-beans=atomicBusinessDataSource",
+                "--batch.worker.executors.stored-proc.data-source-bean-name=atomicBusinessDataSource",
+                "--batch.worker.executors.stored-proc.allowed-data-source-beans=atomicBusinessDataSource",
+                "--batch.worker.executors.stored-proc.allowed-schemas=biz",
                 "--spring.kafka.bootstrap-servers=" + kafkaBootstrapServers(),
                 "--batch.rls.startup-fail-fast=false",
                 "--batch.orchestrator.base-url=http://127.0.0.1:" + localServerPort,

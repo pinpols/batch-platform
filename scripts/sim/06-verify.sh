@@ -26,7 +26,7 @@ source "$ROOT/scripts/lib/process.sh"
 # =========================================================
 set -uo pipefail
 
-OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+OSS_CONTAINER="${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}"
 PG="$PG_CONTAINER"
 OSS="$OSS_CONTAINER"
 BUCKET="$OSS_BUCKET"
