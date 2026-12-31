@@ -2,23 +2,31 @@ package io.github.pinpols.batch.worker.atomic.runtime;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import javax.sql.DataSource;
+
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.config.BatchProfileSupport;
 import io.github.pinpols.batch.common.utils.EmptyValues;
+import io.github.pinpols.batch.worker.atomic.config.AtomicPlatformDataSourceConfiguration;
 import io.github.pinpols.batch.worker.atomic.http.HttpExecutorProperties;
 import io.github.pinpols.batch.worker.atomic.shell.ShellExecutorProperties;
 import io.github.pinpols.batch.worker.atomic.spark.SparkSubmitExecutorProperties;
@@ -45,8 +53,12 @@ import io.github.pinpols.batch.worker.atomic.storedproc.StoredProcExecutorProper
 @RequiredArgsConstructor
 public class AtomicExecutorProductionGuard {
 
-    /** Atomic 进程的平台库 DataSource bean 名（Spring Boot 主数据源），SQL/存储过程任务不得使用。 */
-    static final String PLATFORM_DATA_SOURCE_BEAN = "dataSource";
+    /** Atomic 进程的平台库 DataSource 主 bean 名（Spring Boot 主数据源），SQL/存储过程任务不得使用。 */
+    static final String PLATFORM_DATA_SOURCE_BEAN = AtomicPlatformDataSourceConfiguration.PLATFORM_DATA_SOURCE_BEAN;
+
+    /** Atomic 进程的所有已知平台库 DataSource bean 名（含底层 Hikari 池），SQL/存储过程任务均不得使用。 */
+    static final Set<String> PLATFORM_DATA_SOURCE_BEANS =
+            AtomicPlatformDataSourceConfiguration.PLATFORM_DATA_SOURCE_BEANS;
 
     private final Environment environment;
     private final AtomicExecutorGuardProperties guardProperties;
@@ -55,6 +67,7 @@ public class AtomicExecutorProductionGuard {
     private final ObjectProvider<HttpExecutorProperties> httpProps;
     private final ObjectProvider<ShellExecutorProperties> shellProps;
     private final ObjectProvider<SparkSubmitExecutorProperties> sparkProps;
+    private final ConfigurableListableBeanFactory beanFactory;
 
     @EventListener(ApplicationReadyEvent.class)
     public void verifyProductionFailClosed() {
@@ -117,15 +130,16 @@ public class AtomicExecutorProductionGuard {
     /** 包私有:供单测直接喂 mock properties 触发同样逻辑,不必拉 Spring context。 */
     List<String> collectViolations() {
         List<String> violations = new ArrayList<>();
-        auditSqlExecutor(violations);
-        auditStoredProcExecutor(violations);
+        Set<String> platformBeans = resolvePlatformDataSourceBeans();
+        auditSqlExecutor(violations, platformBeans);
+        auditStoredProcExecutor(violations, platformBeans);
         auditHttpExecutor(violations);
         auditShellExecutor(violations);
         auditSparkSubmitExecutor(violations);
         return violations;
     }
 
-    private void auditSqlExecutor(List<String> violations) {
+    private void auditSqlExecutor(List<String> violations, Set<String> platformBeans) {
         SqlExecutorProperties sql = sqlProps.getIfAvailable();
         boolean enabledSqlHasNoDataSourceAllowlist =
                 sql != null && sql.isEnabled() && EmptyValues.isEmpty(sql.getAllowedDataSourceBeans());
@@ -136,11 +150,11 @@ public class AtomicExecutorProductionGuard {
         }
         if (sql != null && sql.isEnabled()) {
             addBusinessDataSourceViolations(
-                    violations, "sql", sql.getDataSourceBeanName(), sql.getAllowedDataSourceBeans());
+                    violations, "sql", sql.getDataSourceBeanName(), sql.getAllowedDataSourceBeans(), platformBeans);
         }
     }
 
-    private void auditStoredProcExecutor(List<String> violations) {
+    private void auditStoredProcExecutor(List<String> violations, Set<String> platformBeans) {
         StoredProcExecutorProperties sp = storedProcProps.getIfAvailable();
         boolean enabledStoredProcedureHasNoSchemaAllowlist =
                 sp != null && sp.isEnabled() && EmptyValues.isEmpty(sp.getAllowedSchemas());
@@ -154,7 +168,11 @@ public class AtomicExecutorProductionGuard {
                 violations.add("batch.worker.executors.stored-proc.allowed-data-source-beans must not be null");
             }
             addBusinessDataSourceViolations(
-                    violations, "stored-proc", sp.getDataSourceBeanName(), sp.getAllowedDataSourceBeans());
+                    violations,
+                    "stored-proc",
+                    sp.getDataSourceBeanName(),
+                    sp.getAllowedDataSourceBeans(),
+                    platformBeans);
         }
     }
 
@@ -196,21 +214,104 @@ public class AtomicExecutorProductionGuard {
     }
 
     /**
+     * 解析当前容器中所有指向平台库的 DataSource bean 名称（含静态平台库 bean、Spring 别名及包装平台库实例的 DelegatingDataSource）。
+     */
+    Set<String> resolvePlatformDataSourceBeans() {
+        Set<String> platformBeans = new LinkedHashSet<>(PLATFORM_DATA_SOURCE_BEANS);
+        if (beanFactory == null) {
+            return platformBeans;
+        }
+        Set<DataSource> platformTargets = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (String platformBean : PLATFORM_DATA_SOURCE_BEANS) {
+            platformBeans.addAll(Arrays.asList(beanFactory.getAliases(platformBean)));
+            collectPlatformTargets(platformBean, platformTargets);
+        }
+        if (EmptyValues.isEmpty(platformTargets)) {
+            return platformBeans;
+        }
+        for (String candidateName : beanFactory.getBeanNamesForType(DataSource.class, false, false)) {
+            if (!beanFactory.containsSingleton(candidateName)) {
+                continue;
+            }
+            Object candidateBean = beanFactory.getSingleton(candidateName);
+            if (candidateBean instanceof DataSource candidateDataSource
+                    && pointsToAnyTarget(candidateDataSource, platformTargets)) {
+                platformBeans.add(candidateName);
+                platformBeans.addAll(Arrays.asList(beanFactory.getAliases(candidateName)));
+            }
+        }
+        return platformBeans;
+    }
+
+    private void collectPlatformTargets(String beanName, Set<DataSource> platformTargets) {
+        if (!beanFactory.containsSingleton(beanName)) {
+            return;
+        }
+        Object rawBean = beanFactory.getSingleton(beanName);
+        if (!(rawBean instanceof DataSource dataSource)) {
+            return;
+        }
+        DataSource current = dataSource;
+        while (current != null && platformTargets.add(current)) {
+            if (current instanceof DelegatingDataSource delegating) {
+                current = delegating.getTargetDataSource();
+            } else {
+                current = null;
+            }
+        }
+    }
+
+    private static boolean pointsToAnyTarget(DataSource candidate, Set<DataSource> platformTargets) {
+        Set<DataSource> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        DataSource current = candidate;
+        while (current != null && visited.add(current)) {
+            if (platformTargets.contains(current)) {
+                return true;
+            }
+            if (current instanceof DelegatingDataSource delegating) {
+                current = delegating.getTargetDataSource();
+            } else {
+                current = null;
+            }
+        }
+        return false;
+    }
+
+    /**
      * SQL/存储过程任务只能连业务库：未配置默认 bean 时任务会回落到 Atomic 进程的平台库，用 Worker 账号读写平台表，
-     * 绕过 Orchestrator 的状态所有权；把平台库 bean 列为默认或白名单同理。
+     * 绕过 Orchestrator 的状态所有权；把平台库 bean（含底层池、别名及代理包装）列为默认或白名单同理。
      */
     private static void addBusinessDataSourceViolations(
-            List<String> violations, String executor, String defaultBean, Set<String> allowedBeans) {
+            List<String> violations,
+            String executor,
+            String defaultBean,
+            Set<String> allowedBeans,
+            Set<String> platformBeans) {
         String prefix = "batch.worker.executors." + executor;
         if (EmptyValues.isBlank(defaultBean)) {
             violations.add(prefix + ".enabled=true 但未配置 " + prefix + ".data-source-bean-name"
                     + " — 任务不带 dataSourceBean 时会回落到平台库,必须显式指定业务库 DataSource bean");
         }
-        boolean usesPlatformDataSource = PLATFORM_DATA_SOURCE_BEAN.equals(defaultBean)
-                || (allowedBeans != null && allowedBeans.contains(PLATFORM_DATA_SOURCE_BEAN));
-        if (usesPlatformDataSource) {
-            violations.add(prefix + " 的 data-source-bean-name / allowed-data-source-beans 含平台库 bean '"
-                    + PLATFORM_DATA_SOURCE_BEAN + "' — 原子任务只能连业务库,不能使用平台库连接");
+        Set<String> matchedPlatformBeans = new LinkedHashSet<>();
+        if (EmptyValues.isNotBlank(defaultBean)) {
+            String trimmedDefault = defaultBean.trim();
+            if (platformBeans.contains(trimmedDefault)) {
+                matchedPlatformBeans.add(trimmedDefault);
+            }
+        }
+        if (allowedBeans != null) {
+            for (String allowed : allowedBeans) {
+                if (EmptyValues.isNotBlank(allowed)) {
+                    String trimmedAllowed = allowed.trim();
+                    if (platformBeans.contains(trimmedAllowed)) {
+                        matchedPlatformBeans.add(trimmedAllowed);
+                    }
+                }
+            }
+        }
+        if (EmptyValues.isNotEmpty(matchedPlatformBeans)) {
+            violations.add(prefix + " 的 data-source-bean-name / allowed-data-source-beans 含平台库 bean "
+                    + matchedPlatformBeans + " — 原子任务只能连业务库,不能使用平台库连接");
         }
     }
 }

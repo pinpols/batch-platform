@@ -119,6 +119,23 @@ class ShellPortabilityTest(unittest.TestCase):
                 self.assertEqual(CHECKER.main([]), 1)
             self.assertIn("untracked.sh:1: bsd-date-v", output.getvalue())
 
+    def test_nested_inline_shell_syntax_errors_are_rejected(self):
+        broken = (
+            "#!/usr/bin/env bash\n"
+            'if wait_until 180 bash -c "kubectl get pods | grep -vqx Running; then false; else true; fi"; then\n'
+            "  echo ok\n"
+            "fi\n"
+        )
+        output = self.scan(broken)
+        self.assertIn("nested-shell-syntax", output)
+
+        valid = (
+            "#!/usr/bin/env bash\n"
+            'bash -c "if true; then echo ok; fi"\n'
+            'bash -c "$DYNAMIC_CMD"\n'
+        )
+        self.assertEqual(self.scan(valid), "")
+
 
 if __name__ == "__main__":
     unittest.main()

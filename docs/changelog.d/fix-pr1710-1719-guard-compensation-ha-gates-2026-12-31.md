@@ -1,0 +1,5 @@
+- **修复 `#1710`～`#1719` 复核发现的平台库隔离守卫、补偿回执语义、RustFS HA 脚本及 PR Gate 覆盖缺口**：
+  - `AtomicPlatformDataSourceConfiguration` 导出平台库数据源 bean 常量，`AtomicExecutorProductionGuard` 统一拦截 `dataSource`、`atomicPlatformDataSource`、Spring 别名与包装平台库连接的 `DelegatingDataSource`，补齐 SQL 与存储过程生产隔离反例单测与上下文断言；
+  - `ConsoleCompensationCommandQueryService` 按补偿类型与执行动作区分新建实例（`JOB` / `BATCH` / `WORKFLOW_NODE` / `DLQ_VERIFIED_UNKNOWN_OUTCOME_NEW_WORKFLOW`）与原地补偿（`STEP` / `PARTITION` / `FILE` / `DLQ_REPLAY`），修复 `STEP`/`PARTITION` 将原实例误报为新实例的问题，并将 `ConsoleCompensationCommandQueryServiceTest` 登记至 `shard-critical-tests.json`；
+  - `scripts/ha/apply-stage123.sh` 移除 PG/Kafka/RustFS 就绪等待的 `|| true`，保留真实失败退出码；`scripts/ha/failover-drill.sh` 移除破损的内嵌 `bash -c` 语法，校验 StatefulSet 副本与 Pod `Running + Ready=True` 及 RustFS S3 读写闭环；
+  - `check-shell-portability.py` 新增内嵌 `bash -c` / `sh -c` 语法校验，新增 `scripts/ci/tests/test_ha_scripts.py` 并接入 `pr-gate.yml`；`detect-change-scope.py` 与 `select-high-risk-integration-tests.py` 将 Worker 数据源配置、Atomic SQL/存储过程与生产守卫变更升档为 L2 并前移触发 Atomic 集成测试及目标 DB 恢复 E2E。

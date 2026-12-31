@@ -1,5 +1,7 @@
 package io.github.pinpols.batch.worker.atomic.config;
 
+import java.util.Set;
+
 import javax.sql.DataSource;
 
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -34,6 +36,16 @@ import io.github.pinpols.batch.worker.core.config.WorkerDataSourceSupport;
 @RequiredArgsConstructor
 public class AtomicPlatformDataSourceConfiguration {
 
+    /** 对外保持的平台库主数据源 bean 名（claim/lease/report 与 guard 契约）。 */
+    public static final String PLATFORM_DATA_SOURCE_BEAN = "dataSource";
+
+    /** 底层平台库 HikariDataSource bean 名，同样指向平台库，原子任务不得使用。 */
+    public static final String ATOMIC_PLATFORM_DATA_SOURCE_BEAN = "atomicPlatformDataSource";
+
+    /** 所有已知平台库数据源 bean 名集合，供生产隔离守卫统一拦截。 */
+    public static final Set<String> PLATFORM_DATA_SOURCE_BEANS =
+            Set.of(PLATFORM_DATA_SOURCE_BEAN, ATOMIC_PLATFORM_DATA_SOURCE_BEAN);
+
     private final BatchPgSessionProperties pgSessionProperties;
     private final Environment environment;
 
@@ -43,16 +55,16 @@ public class AtomicPlatformDataSourceConfiguration {
         return new HikariConfig();
     }
 
-    @Bean(name = "atomicPlatformDataSource", destroyMethod = "close")
+    @Bean(name = ATOMIC_PLATFORM_DATA_SOURCE_BEAN, destroyMethod = "close")
     public HikariDataSource atomicPlatformDataSource(
             DataSourceProperties properties, @Qualifier("atomicPlatformHikariConfig") HikariConfig hikariConfig) {
         return (HikariDataSource) WorkerDataSourceSupport.buildPlatformDataSource(
                 properties, hikariConfig, pgSessionProperties, environment, "batch-worker-atomic");
     }
 
-    @Bean(name = "dataSource")
+    @Bean(name = PLATFORM_DATA_SOURCE_BEAN)
     @Primary
-    public DataSource dataSource(@Qualifier("atomicPlatformDataSource") DataSource atomicPlatformDataSource) {
+    public DataSource dataSource(@Qualifier(ATOMIC_PLATFORM_DATA_SOURCE_BEAN) DataSource atomicPlatformDataSource) {
         return new DelegatingDataSource(atomicPlatformDataSource);
     }
 }

@@ -17,6 +17,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.testing.OrchestratorWireMockSupport;
 import io.github.pinpols.batch.worker.atomic.BatchWorkerAtomicApplication;
+import io.github.pinpols.batch.worker.atomic.config.AtomicPlatformDataSourceConfiguration;
+import io.github.pinpols.batch.worker.atomic.runtime.AtomicExecutorProductionGuard;
 import io.github.pinpols.batch.worker.core.support.AbstractWorkerLoop;
 
 /**
@@ -52,11 +54,17 @@ class BatchWorkerAtomicApplicationIntegrationTest extends AbstractIntegrationTes
     @Test
     @DisplayName("原子业务库 DataSource 独立于平台库 dataSource 且可连接业务库")
     void shouldProvideSeparateBusinessDataSource() throws Exception {
-        DataSource platformDataSource = applicationContext.getBean("dataSource", DataSource.class);
+        DataSource platformDataSource = applicationContext.getBean(
+                AtomicPlatformDataSourceConfiguration.PLATFORM_DATA_SOURCE_BEAN, DataSource.class);
+        DataSource rawPlatformDataSource = applicationContext.getBean(
+                AtomicPlatformDataSourceConfiguration.ATOMIC_PLATFORM_DATA_SOURCE_BEAN, DataSource.class);
         DataSource businessDataSource = applicationContext.getBean("atomicBusinessDataSource", DataSource.class);
         assertThat(businessDataSource).isNotSameAs(platformDataSource);
+        assertThat(businessDataSource).isNotSameAs(rawPlatformDataSource);
         try (Connection connection = businessDataSource.getConnection()) {
             assertThat(connection.isValid(2)).isTrue();
         }
+        assertThat(applicationContext.getBean(AtomicExecutorProductionGuard.class))
+                .isNotNull();
     }
 }

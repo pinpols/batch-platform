@@ -162,6 +162,140 @@ class ConsoleCompensationCommandQueryServiceTest {
     }
 
     @Test
+    @DisplayName("STEP 原地重试复用原作业实例时，绝不将 relatedJobInstanceId 误报为新实例")
+    void shouldNotExposeOriginalInstanceAsNew_whenStepRerunSucceeded() {
+        var service = new ConsoleCompensationCommandQueryService(mapper, objectMapper, tenantGuard);
+        when(tenantGuard.resolveTenant("ta")).thenReturn("ta");
+        var view = new CompensationCommandStatusView();
+        view.setCommandNo("CMD-STEP-001");
+        view.setTenantId("ta");
+        view.setCompensationType("STEP");
+        view.setCommandStatus("SUCCESS");
+        view.setJobCode("TA_IMPORT");
+        view.setBizDate(LocalDate.of(2026, 12, 30));
+        view.setRelatedJobInstanceId(10086L);
+        view.setRelatedInstanceNo("INST-ORIG-10086");
+        view.setTraceId("trace-step-1");
+        view.setResultSummary(
+                "{\"action\":\"STEP_RERUN\",\"stepInstanceId\":501,\"jobInstanceId\":10086,\"traceId\":\"trace-step-1\"}");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-STEP-001")).thenReturn(view);
+
+        ConsoleCompensationCommandStatusResponse response = service.getByCommandNo("ta", "CMD-STEP-001");
+
+        assertThat(response.commandStatus()).isEqualTo("SUCCESS");
+        assertThat(response.compensationType()).isEqualTo("STEP");
+        assertThat(response.newJobInstanceId()).isNull();
+        assertThat(response.newInstanceNo()).isNull();
+        assertThat(response.traceId()).isEqualTo("trace-step-1");
+    }
+
+    @Test
+    @DisplayName("PARTITION 与 FILE 原地补偿即使携带关联实例也不应误报为新实例")
+    void shouldNotExposeOriginalInstanceAsNew_whenPartitionOrFileCompensationSucceeded() {
+        var service = new ConsoleCompensationCommandQueryService(mapper, objectMapper, tenantGuard);
+        when(tenantGuard.resolveTenant("ta")).thenReturn("ta");
+
+        var partitionView = new CompensationCommandStatusView();
+        partitionView.setCommandNo("CMD-PART-001");
+        partitionView.setTenantId("ta");
+        partitionView.setCompensationType("PARTITION");
+        partitionView.setCommandStatus("SUCCESS");
+        partitionView.setRelatedJobInstanceId(20001L);
+        partitionView.setRelatedInstanceNo("INST-ORIG-20001");
+        partitionView.setResultSummary("{\"action\":\"PARTITION_RETRY\",\"partitionId\":77}");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-PART-001")).thenReturn(partitionView);
+
+        var fileView = new CompensationCommandStatusView();
+        fileView.setCommandNo("CMD-FILE-001");
+        fileView.setTenantId("ta");
+        fileView.setCompensationType("FILE");
+        fileView.setCommandStatus("SUCCESS");
+        fileView.setRelatedJobInstanceId(20002L);
+        fileView.setRelatedInstanceNo("INST-ORIG-20002");
+        fileView.setResultSummary("{\"action\":\"FILE_REPROCESS\",\"fileId\":88}");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-FILE-001")).thenReturn(fileView);
+
+        ConsoleCompensationCommandStatusResponse partitionResp = service.getByCommandNo("ta", "CMD-PART-001");
+        ConsoleCompensationCommandStatusResponse fileResp = service.getByCommandNo("ta", "CMD-FILE-001");
+
+        assertThat(partitionResp.newJobInstanceId()).isNull();
+        assertThat(partitionResp.newInstanceNo()).isNull();
+        assertThat(fileResp.newJobInstanceId()).isNull();
+        assertThat(fileResp.newInstanceNo()).isNull();
+    }
+
+    @Test
+    @DisplayName("DLQ 原地重放不返回新实例，但经核实未执行的 DLQ 新拉起流程应返回新实例")
+    void shouldDistinguishDlqReplayFromVerifiedNewWorkflowLaunch() {
+        var service = new ConsoleCompensationCommandQueryService(mapper, objectMapper, tenantGuard);
+        when(tenantGuard.resolveTenant("ta")).thenReturn("ta");
+
+        var replayView = new CompensationCommandStatusView();
+        replayView.setCommandNo("CMD-DLQ-REPLAY");
+        replayView.setTenantId("ta");
+        replayView.setCompensationType("DLQ");
+        replayView.setCommandStatus("SUCCESS");
+        replayView.setRelatedJobInstanceId(30001L);
+        replayView.setRelatedInstanceNo("INST-ORIG-30001");
+        replayView.setResultSummary("{\"action\":\"DLQ_REPLAY\",\"deadLetterId\":9}");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-DLQ-REPLAY")).thenReturn(replayView);
+
+        var newWorkflowView = new CompensationCommandStatusView();
+        newWorkflowView.setCommandNo("CMD-DLQ-NEW-WF");
+        newWorkflowView.setTenantId("ta");
+        newWorkflowView.setCompensationType("DLQ");
+        newWorkflowView.setCommandStatus("SUCCESS");
+        newWorkflowView.setRelatedJobInstanceId(30009L);
+        newWorkflowView.setRelatedInstanceNo("INST-NEW-30009");
+        newWorkflowView.setResultSummary(
+                "{\"action\":\"DLQ_VERIFIED_UNKNOWN_OUTCOME_NEW_WORKFLOW\",\"targetJobInstanceId\":30009,\"newInstanceNo\":\"INST-NEW-30009\"}");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-DLQ-NEW-WF")).thenReturn(newWorkflowView);
+
+        ConsoleCompensationCommandStatusResponse replayResp = service.getByCommandNo("ta", "CMD-DLQ-REPLAY");
+        ConsoleCompensationCommandStatusResponse newWorkflowResp = service.getByCommandNo("ta", "CMD-DLQ-NEW-WF");
+
+        assertThat(replayResp.newJobInstanceId()).isNull();
+        assertThat(replayResp.newInstanceNo()).isNull();
+        assertThat(newWorkflowResp.newJobInstanceId()).isEqualTo(30009L);
+        assertThat(newWorkflowResp.newInstanceNo()).isEqualTo("INST-NEW-30009");
+    }
+
+    @Test
+    @DisplayName("BATCH 与 WORKFLOW_NODE 补偿创建新实例时应正常返回新实例编号")
+    void shouldReturnNewInstance_whenBatchOrWorkflowNodeCompensationSucceeded() {
+        var service = new ConsoleCompensationCommandQueryService(mapper, objectMapper, tenantGuard);
+        when(tenantGuard.resolveTenant("ta")).thenReturn("ta");
+
+        var batchView = new CompensationCommandStatusView();
+        batchView.setCommandNo("CMD-BATCH-001");
+        batchView.setTenantId("ta");
+        batchView.setCompensationType("BATCH");
+        batchView.setCommandStatus("SUCCESS");
+        batchView.setRelatedJobInstanceId(40001L);
+        batchView.setRelatedInstanceNo("INST-BATCH-40001");
+        batchView.setResultSummary("{\"action\":\"BATCH_RERUN\",\"newInstanceNo\":\"INST-BATCH-40001\"}");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-BATCH-001")).thenReturn(batchView);
+
+        var wfNodeView = new CompensationCommandStatusView();
+        wfNodeView.setCommandNo("CMD-WFNODE-001");
+        wfNodeView.setTenantId("ta");
+        wfNodeView.setCompensationType("WORKFLOW_NODE");
+        wfNodeView.setCommandStatus("SUCCESS");
+        wfNodeView.setRelatedJobInstanceId(40002L);
+        wfNodeView.setResultSummary(
+                "{\"action\":\"JOB_RERUN\",\"targetJobInstanceId\":40002,\"newInstanceNo\":\"INST-WFNODE-40002\"}");
+        when(mapper.selectByTenantAndCommandNo("ta", "CMD-WFNODE-001")).thenReturn(wfNodeView);
+
+        ConsoleCompensationCommandStatusResponse batchResp = service.getByCommandNo("ta", "CMD-BATCH-001");
+        ConsoleCompensationCommandStatusResponse wfNodeResp = service.getByCommandNo("ta", "CMD-WFNODE-001");
+
+        assertThat(batchResp.newJobInstanceId()).isEqualTo(40001L);
+        assertThat(batchResp.newInstanceNo()).isEqualTo("INST-BATCH-40001");
+        assertThat(wfNodeResp.newJobInstanceId()).isEqualTo(40002L);
+        assertThat(wfNodeResp.newInstanceNo()).isEqualTo("INST-WFNODE-40002");
+    }
+
+    @Test
     @DisplayName("损坏 JSON 的降级日志净化命令号与异常摘要且不附加堆栈")
     void shouldSanitizeLogFields_whenSummaryMalformed() {
         var logger = (Logger) LoggerFactory.getLogger(ConsoleCompensationCommandQueryService.class);

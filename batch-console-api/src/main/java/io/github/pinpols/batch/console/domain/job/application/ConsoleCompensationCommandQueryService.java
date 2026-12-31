@@ -1,6 +1,8 @@
 package io.github.pinpols.batch.console.domain.job.application;
 
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
@@ -33,6 +35,17 @@ public class ConsoleCompensationCommandQueryService {
 
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
+    /** 必然生成新作业实例的补偿类型（缺省 summary 时的兜底依据）。 */
+    private static final Set<String> NEW_INSTANCE_COMPENSATION_TYPES = Set.of("JOB", "BATCH", "WORKFLOW_NODE");
+
+    /** 执行结果明确创建了新作业实例的动作类型。 */
+    private static final Set<String> NEW_INSTANCE_ACTIONS =
+            Set.of("JOB_RERUN", "BATCH_RERUN", "DLQ_VERIFIED_UNKNOWN_OUTCOME_NEW_WORKFLOW");
+
+    /** 原地重试/重投动作，复用原实例且不会创建新的作业实例。 */
+    private static final Set<String> IN_PLACE_ACTIONS =
+            Set.of("STEP_RERUN", "PARTITION_RETRY", "FILE_REPROCESS", "DLQ_REPLAY");
+
     private final CompensationCommandReadMapper compensationCommandReadMapper;
     private final ObjectMapper objectMapper;
     private final TenantIdResolver tenantGuard;
@@ -45,9 +58,10 @@ public class ConsoleCompensationCommandQueryService {
             throw BizException.of(ResultCode.NOT_FOUND, ResultCode.NOT_FOUND.detailKey(), commandNo);
         }
         Map<String, Object> summary = parseSummary(view.getResultSummary(), commandNo);
-        boolean succeeded = isSuccessStatus(view.getCommandStatus());
-        Long newJobInstanceId = succeeded ? resolveNewJobInstanceId(view, summary) : null;
-        String newInstanceNo = succeeded ? resolveNewInstanceNo(view, summary) : null;
+        boolean producesNewInstance =
+                isSuccessStatus(view.getCommandStatus()) && createsNewJobInstance(view.getCompensationType(), summary);
+        Long newJobInstanceId = producesNewInstance ? resolveNewJobInstanceId(view, summary) : null;
+        String newInstanceNo = producesNewInstance ? resolveNewInstanceNo(view, summary) : null;
         String traceId = EmptyValues.hasText(extractString(summary, "newTraceId"))
                 ? extractString(summary, "newTraceId")
                 : view.getTraceId();
@@ -89,6 +103,26 @@ public class ConsoleCompensationCommandQueryService {
         }
         String normalized = status.trim();
         return "SUCCESS".equalsIgnoreCase(normalized) || "SUCCEEDED".equalsIgnoreCase(normalized);
+    }
+
+    /**
+     * 按实际执行动作与补偿类型判定是否创建了新作业实例，避免 STEP/PARTITION 等原地补偿把原关联实例误报为新实例。
+     */
+    private static boolean createsNewJobInstance(String compensationType, Map<String, Object> summary) {
+        String action = extractString(summary, "action");
+        if (action != null) {
+            String normalizedAction = action.trim().toUpperCase(Locale.ROOT);
+            if (IN_PLACE_ACTIONS.contains(normalizedAction)) {
+                return false;
+            }
+            if (NEW_INSTANCE_ACTIONS.contains(normalizedAction)) {
+                return true;
+            }
+        }
+        if (EmptyValues.isBlank(compensationType)) {
+            return false;
+        }
+        return NEW_INSTANCE_COMPENSATION_TYPES.contains(compensationType.trim().toUpperCase(Locale.ROOT));
     }
 
     private static Long resolveNewJobInstanceId(CompensationCommandStatusView view, Map<String, Object> summary) {

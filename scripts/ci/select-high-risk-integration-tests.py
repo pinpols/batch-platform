@@ -94,6 +94,46 @@ def _has_mapper_change(paths: list[str]) -> bool:
     return False
 
 
+def _has_worker_datasource_change(paths: list[str]) -> bool:
+    for raw in paths:
+        p = raw.removeprefix("./")
+        if not p.endswith(".java") or "/src/main/" not in f"/{p}":
+            continue
+        if p == "batch-worker/core/src/main/java/io/github/pinpols/batch/worker/core/config/WorkerDataSourceSupport.java":
+            return True
+        if p.startswith("batch-worker/") and "DataSource" in Path(p).name:
+            return True
+    return False
+
+
+def _has_atomic_datasource_or_executor_change(paths: list[str]) -> bool:
+    for raw in paths:
+        p = raw.removeprefix("./")
+        if p == "batch-worker/core/src/main/java/io/github/pinpols/batch/worker/core/config/WorkerDataSourceSupport.java":
+            return True
+        if not (p.startswith("batch-worker/atomic/src/main/java/") and p.endswith(".java")):
+            continue
+        lowered = f"/{p.lower()}"
+        if (
+            "/config/" in lowered
+            or "/sql/" in lowered
+            or "/storedproc/" in lowered
+            or Path(p).name == "AtomicExecutorProductionGuard.java"
+        ):
+            return True
+    return False
+
+
+ATOMIC_RECOVERY_INTEGRATION_TESTS = frozenset(
+    {
+        "BatchWorkerAtomicApplicationIntegrationTest",
+        "BatchWorkerAtomicEndToEndIntegrationTest",
+        "SqlTaskExecutorIntegrationTest",
+        "StoredProcHardeningIntegrationTest",
+    }
+)
+
+
 def select_high_risk_its(
     *,
     root: Path,
@@ -111,7 +151,16 @@ def select_high_risk_its(
 
     migration_changed = _has_migration_change(paths)
     mapper_changed = _has_mapper_change(paths)
-    escalated = tier in {"L2", "L3"} or db_contract_required or migration_changed or mapper_changed
+    worker_datasource_changed = _has_worker_datasource_change(paths)
+    atomic_datasource_or_executor_changed = _has_atomic_datasource_or_executor_change(paths)
+    escalated = (
+        tier in {"L2", "L3"}
+        or db_contract_required
+        or migration_changed
+        or mapper_changed
+        or worker_datasource_changed
+        or atomic_datasource_or_executor_changed
+    )
     if not escalated:
         return {}
 
@@ -135,6 +184,10 @@ def select_high_risk_its(
             if (migration_changed or tier == "L3") and "Migration" in cls:
                 include = True
             if (mapper_changed or db_contract_required or tier == "L3") and "Mapper" in cls:
+                include = True
+            if worker_datasource_changed and module.startswith("batch-worker/") and cls.endswith("ApplicationIntegrationTest"):
+                include = True
+            if atomic_datasource_or_executor_changed and module == "batch-worker/atomic" and cls in ATOMIC_RECOVERY_INTEGRATION_TESTS:
                 include = True
             if not include and changed_stems:
                 text = it_file.read_text(encoding="utf-8", errors="ignore")

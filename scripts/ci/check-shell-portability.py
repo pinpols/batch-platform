@@ -22,6 +22,9 @@ GATE_NAME = "Shell 可移植性（Bash 3.2 + Linux）"
 EXEMPTION = re.compile(r"^#\s*shell-min-version:\s*4\b", re.MULTILINE)
 EXEMPTION_SCAN_LINES = 15
 EXTRA_SHELL_FILES = (".githooks/pre-commit", ".githooks/pre-push")
+NESTED_SHELL_CALL = re.compile(
+    r"""(?<![A-Za-z0-9_/-])(?:/bin/)?(?P<shell>ba?sh|sh)\s+-c\s+(?:\\\n\s*)?(?P<quote>['"])"""
+)
 
 
 @dataclass(frozen=True)
@@ -176,6 +179,88 @@ def first_matching_line(lines: list[str], pattern: re.Pattern[str]) -> int:
     return 1
 
 
+def extract_nested_shell_snippets(text: str) -> list[tuple[int, str, str]]:
+    """提取脚本中 `bash -c` / `sh -c` 后紧跟的静态单/双引号内嵌脚本，用于二次语法校验。"""
+    snippets: list[tuple[int, str, str]] = []
+    pos = 0
+    length = len(text)
+    while pos < length:
+        match = NESTED_SHELL_CALL.search(text, pos)
+        if not match:
+            break
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        prefix = text[line_start : match.start()].lstrip()
+        if prefix.startswith("#"):
+            pos = match.end()
+            continue
+        shell_name = "bash" if match.group("shell") == "bash" else "sh"
+        quote = match.group("quote")
+        start_idx = match.end()
+        line_number = text.count("\n", 0, match.start()) + 1
+        idx = start_idx
+        buf: list[str] = []
+        closed = False
+        while idx < length:
+            ch = text[idx]
+            if quote == "'":
+                if ch == "'":
+                    closed = True
+                    idx += 1
+                    break
+                buf.append(ch)
+                idx += 1
+            else:
+                if ch == "\\" and idx + 1 < length:
+                    nxt = text[idx + 1]
+                    if nxt in ('"', "$", "\\", "`"):
+                        buf.append(nxt)
+                        idx += 2
+                        continue
+                    if nxt == "\n":
+                        idx += 2
+                        continue
+                if ch == '"':
+                    closed = True
+                    idx += 1
+                    break
+                buf.append(ch)
+                idx += 1
+        pos = idx
+        if not closed:
+            continue
+        snippet = "".join(buf).strip()
+        if not snippet:
+            continue
+        # 纯变量占位（如 `bash -c "$CMD"`）由调用方动态传入，跳过静态语法检查。
+        if re.fullmatch(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?", snippet):
+            continue
+        snippets.append((line_number, shell_name, snippet))
+    return snippets
+
+
+def check_nested_inline_shells(path: Path, text: str) -> list[str]:
+    """用对应 Shell 解释器对 `bash -c` / `sh -c` 内嵌脚本文本执行 `-n` 语法校验。"""
+    errors: list[str] = []
+    relative = path.relative_to(ROOT)
+    for line_number, shell_name, snippet in extract_nested_shell_snippets(text):
+        proc = subprocess.run(
+            [shell_name, "-n"],
+            input=snippet,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).strip().splitlines()
+            first = detail[0] if detail else f"exit code {proc.returncode}"
+            errors.append(
+                f"{relative}:{line_number}: nested-shell-syntax: "
+                f"invalid inline `{shell_name} -c` script: {first}"
+            )
+    return errors
+
+
 def scan_file(path: Path) -> list[str]:
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
@@ -201,6 +286,7 @@ def scan_file(path: Path) -> list[str]:
         if usage.search(text) and not fallback.search(text):
             line_number = first_matching_line(lines, usage)
             errors.append(f"{relative}:{line_number}: {name}: {message}")
+    errors.extend(check_nested_inline_shells(path, text))
     return errors
 
 

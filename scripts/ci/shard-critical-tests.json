@@ -61,6 +61,10 @@
     {
       "class": "io.github.pinpols.batch.console.domain.ops.infrastructure.DefaultConsoleOutboxOpsApplicationServiceTest",
       "reason": "Console outbox 运维链路"
+    },
+    {
+      "class": "io.github.pinpols.batch.console.domain.job.application.ConsoleCompensationCommandQueryServiceTest",
+      "reason": "补偿回执按补偿类型区分新旧实例身份"
     }
   ]
 }
