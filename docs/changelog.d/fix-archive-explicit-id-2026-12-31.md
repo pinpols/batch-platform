@@ -1,0 +1,1 @@
+- 修复归档冷表剥离热表序列 `DEFAULT`（`#1732`）后，`EventDeliveryLogMapper.insertIntoArchive` 与 `EventOutboxRetryMapper.insertIntoArchive` 显式通过热表序列生成 `id`，并同步补齐 `BatchDayReplayOutputsOnlyIntegrationTest`、`LineageEvidenceArchiveFallbackIntegrationTest`、`MonitoringAlertRecoveryIntegrationTest` 的冷表显式 `id` 写入。
