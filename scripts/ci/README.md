@@ -46,7 +46,7 @@
 | SDK 双栈 | `run-sdk-happy-eyeballs-gate.sh`（五语言真实 loopback socket 单栈/双栈/黑洞矩阵） |
 | 文档与变更 | `check-docs-structure.py`、`check-doc-timestamp-policy.py`、`check-code-doc-references.py`、`check-terminology-doc-sync.py`、`check-changelog-sync.py`、`check-loc-snapshot.py`、`check-readiness-doc-sync.py`、`check-slo-sli-catalog.py`、`check-comment-language.py` |
 | 脚本与仓库 | `check-shell-scripts.sh`、`check-shell-portability.py`、`check-script-governance.py`、`check-destructive-ops-governance.py`（删除类命令增量基线）、`check-governance-baseline-expansion.py`（基线扩张限期审批 + 空基线清理）、`check-repository-hygiene.py`、`check-env-file-shell-safety.py`、`check-hardcoded-runtime-config.sh`（含 BE 验收端口及观测脚本 Console/Orchestrator 地址来源）、`check-utf8-encoding.py`（全仓 UTF-8 字节扫描）、`check-testcontainers-reuse-label.py`（Testcontainers 复用容器清理谓词）、`check-github-action-pinning.py`（外部 Action 固定 40 位 SHA并保留版本注释）、`check-soft-gate-governance.py`（报告/忽略模式责任与期限） |
-| 配置与部署 | `check-key-literals.py`（Redis/MDC/header/Map 字面量边界）、`check-config-defaults-sync.py`、`check-config-governance.py`、`check-direct-config-key-access.py`、`check-env-variable-governance.py`、`check-feature-switch-registry.py`、`check-five-worker-parity.py`、`check-keda-autoscaling.py`、`check-helm-env-sync.py`、`check-infrastructure-utf8.py`（Compose/Sim/Dockerfile/Helm/Testcontainers locale 与数据库编码）、`check-production-capacity-governance.py`、`check-production-overlay-safety.py`、`check-version-alignment.sh`、`validate-kafka-topics.sh`（全仓 topic 字面量 ↔ `BatchTopics.java`：env 模板 / `batch-defaults.yml` / helm / init 脚本 / load-tests） |
+| 配置与部署 | `check-key-literals.py`（Redis/MDC/header/Map 字面量边界）、`check-config-defaults-sync.py`、`check-config-governance.py`、`check-container-governance.py`（Compose `io.github.pinpols.batch.*` 容器标签、Dockerfile 运行时 OCI `LABEL`、不可变镜像摘要与容器名基线）、`check-direct-config-key-access.py`、`check-env-variable-governance.py`、`check-feature-switch-registry.py`、`check-five-worker-parity.py`、`check-keda-autoscaling.py`、`check-helm-env-sync.py`、`check-infrastructure-utf8.py`（Compose/Sim/Dockerfile/Helm/Testcontainers locale 与数据库编码）、`check-production-capacity-governance.py`、`check-production-overlay-safety.py`、`check-version-alignment.sh`、`validate-kafka-topics.sh`（全仓 topic 字面量 ↔ `BatchTopics.java`：env 模板 / `batch-defaults.yml` / helm / init 脚本 / load-tests） |
 | 数据库与 SQL | `check-biz-table-tenant-rls.py`、`check-db-comment-coverage.sh`、`check-db-scripts-safety.sh`、`check-migration-safety.sh`、`check-mybatis-generated-key-columns.py`、`check-new-table-doc-coverage.py`、`check-no-positional-insert-select-star.py`、`check-postgres-client-fallback.sh`、`check-schema-governance-assets.py`、`check-sql-config-boundaries.py`、`check-sql-config-boundaries.sh`、`check-test-ddl-schema-drift.py`、`validate-flyway-schema.sh` |
 | API 与兼容 | `check-console-openapi-paths.py`、`check-openapi-breaking.sh`、`check-api-field-naming.py` |
 | Java 质量 | `check-empty-checks.py`、`check-java-control-flow.py`、`check-java-lombok-injection.py`、`check-java-logging-governance.py`、`check-java-readability.py`、`check-java-text-block-style.py`、`check-java-structured-string-concat.py`（增量阻止结构化多行模板拼接）、`check-java-suppression-registry.py`、`check-mapof-null-values.py`、`check-pipeline-summary-keys.py`（stage 摘要键 / 续跑回灌键 / 前端计数键契约）、`check-required-java-docs.sh` |
@@ -62,7 +62,7 @@
 |---|---|---|---|
 | 文档与变更记录 | 破坏文档结构/链接、核心状态字典未同步、版本变更缺少 Changelog | 不影响发布行为的普通文字修订；允许按日期策略存放的归档文档 | `check-docs-structure.py`、`check-terminology-doc-sync.py`、`check-changelog-sync.py` |
 | Shell / Python / 仓库卫生 | Shell 语法或 ShellCheck 告警、Linux 不兼容语法、脚本未登记、提交本机产物 | 通过公共配置读取平台服务端口和基础地址；脚本自有的临时端口和显式可覆盖的场景参数 | `check-shell-scripts.sh`、`check-shell-portability.py`、`check-script-governance.py`、`check-repository-hygiene.py`、`check-hardcoded-runtime-config.sh` |
-| 配置与部署 | 环境默认值、Helm、Compose、功能开关或生产覆盖彼此漂移；生产配置启用不安全值 | 只在一个场景使用且有明确 owner 的测试参数；不属于平台配置源的临时客户端端口 | `check-config-defaults-sync.py`、`check-env-variable-governance.py`、`check-helm-env-sync.py`、`check-production-overlay-safety.py` |
+| 配置与部署 | 环境默认值、Helm、Compose、功能开关或生产覆盖彼此漂移；生产配置启用不安全值；Compose 服务缺少标准容器标签、Dockerfile 缺少 OCI 元数据或引入未固定摘要的 `:latest`/`:alpine` 标签 | 只在一个场景使用且有明确 owner 的测试参数；不属于平台配置源的临时客户端端口；本地构建镜像的 `:dev` 标签与带 `@sha256:` 摘要的固定镜像 | `check-config-defaults-sync.py`、`check-container-governance.py`、`check-env-variable-governance.py`、`check-helm-env-sync.py`、`check-production-overlay-safety.py` |
 | 数据库 / SQL | 业务表缺租户隔离、迁移有破坏风险、位置式 `INSERT ... SELECT *`、SQL 绕过独立文件与变量传值 | 由权威状态/配置来源驱动的 SQL；经过登记并有专项测试的精确例外 | `check-biz-table-tenant-rls.py`、`check-migration-safety.sh`、`check-no-positional-insert-select-star.py`、`check-sql-config-boundaries.sh` |
 | API 与 SDK | OpenAPI 出现未登记破坏性变更、五语言共享契约不一致、运行时版本超出声明范围 | 只改变实现且不改变公开契约的内部重构；允许的兼容新增字段；ADR-048 切换及已授权请求限制仅登记精确差异（含 Workflow 节点名称和边条件长度，详见 [CI 手册](../../docs/runbook/ci.md)），其他 breaking 仍失败 | `check-openapi-breaking.sh`、`check-console-openapi-paths.py`、`check-api-field-naming.py`、`check-key-literals.py`、SDK parity workflow |
 | Java 规约与架构 | 新增空检查、冗余 else/业务层通用异常捕获、字段注入/日志违规、固定协议值漂移、结构化多行字符串退化、依赖越界 | 不在规则覆盖范围内的测试 fixture/说明文本；边界类按脚本白名单豁免；已精确登记且有理由的例外 | `check-empty-checks.py`、`check-java-control-flow.py`、`check-java-contract-governance.py`、`check-java-lombok-injection.py`、`check-dependency-boundaries.py` |
@@ -96,7 +96,7 @@ Console 的认证文档勘误通过前后两个 OpenAPI 文件的 Git blob ID �
 
 校验应用发布版本和基础服务镜像版本的一致性。镜像检查以 `.env.example` 为模板，
 并与本机存在的 `.env.local`、`.env.test`、`.env.prod` 比较；同时核对 Testcontainers
-镜像及 CI、Compose、Sim 等运行入口的引用。OSS 客户端镜像单独使用
+镜像（含 `SFTP` 与 `TOXIPROXY`，并禁止在 `TestContainerImages.java` 之外硬编码 SFTP/Toxiproxy 镜像）及 CI、Compose、Sim 等运行入口的引用与容器名默认值（含 `OSS_VOLUME_INIT_CONTAINER` 与 `VALKEY_CONTAINER`）。OSS 客户端镜像单独使用
 `OSS_CLI_IMAGE_REPOSITORY` / `OSS_CLI_IMAGE_TAG`（默认 `amazon/aws-cli:2.44.10`），并校验 Compose 初始化容器（`oss-init`、`oss-ha-client`）与
 `scripts/lib/oss-cli.sh` 的 fallback 和环境模板一致。
 
@@ -1019,6 +1019,7 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 | [check-comment-language.py](check-comment-language.py) | 检查新增的纯英文说明性注释。 |
 | [check-config-defaults-sync.py](check-config-defaults-sync.py) | 配置默认值同步。 |
 | [check-config-governance.py](check-config-governance.py) | 配置治理注册表。 |
+| [check-container-governance.py](check-container-governance.py) | 校验 Compose `io.github.pinpols.batch.*` 容器标签、Dockerfile 运行时 OCI `LABEL`、不可变镜像摘要与容器名基线；单测 `scripts/ci/tests/test_check_container_governance.py`。 |
 | [check-key-literals.py](check-key-literals.py) | Redis/MDC/header/Map 字面量边界。 |
 | [check-api-field-naming.py](check-api-field-naming.py) | OpenAPI schema/参数与 `@JsonProperty` 字段统一 camelCase。 |
 | [check-console-openapi-paths.py](check-console-openapi-paths.py) | Console controller 与 OpenAPI 路由同步。 |

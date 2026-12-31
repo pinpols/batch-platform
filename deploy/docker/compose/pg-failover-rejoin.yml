@@ -1,6 +1,14 @@
 # PG failover drill 的收尾覆盖：把旧 primary 的隔离卷重新从 promoted replica 克隆为 standby。
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
 services:
   postgres-primary:
+    labels:
+      <<: *batch-labels
+      io.github.pinpols.batch.stack: ha
+      io.github.pinpols.batch.role: infra
     entrypoint: ["/usr/local/bin/replica-entrypoint.sh"]
     environment:
       POSTGRES_PRIMARY_HOST: postgres-replica

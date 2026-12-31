@@ -30,6 +30,7 @@ import com.jcraft.jsch.KeyPair;
 
 import io.github.pinpols.batch.common.config.BatchSecurityProperties;
 import io.github.pinpols.batch.common.security.DnsResolveGuard;
+import io.github.pinpols.batch.testing.TestContainerImages;
 import io.github.pinpols.batch.testing.TestContainerLabels;
 import io.github.pinpols.batch.worker.dispatchs.domain.DispatchPayload;
 import io.github.pinpols.batch.worker.dispatchs.infrastructure.DispatchFileContentResolver;
@@ -42,7 +43,7 @@ class SftpStrictHostKeyIntegrationTest {
     @Test
     @DisplayName("非默认端口连接使用原始主机名匹配公钥，错误公钥必须拒绝")
     void shouldVerifyOriginalHostnameAndRejectWrongKey() throws Exception {
-        try (GenericContainer<?> server = new GenericContainer<>(DockerImageName.parse("jmcombs/sftp:alpine"))
+        try (GenericContainer<?> server = new GenericContainer<>(DockerImageName.parse(TestContainerImages.SFTP))
                 .withLabel(TestContainerLabels.OWNER, TestContainerLabels.OWNER_VALUE)
                 .withExposedPorts(22)
                 .withCommand("batch:test-pass:::upload")

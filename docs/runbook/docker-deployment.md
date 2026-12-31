@@ -60,6 +60,52 @@ flowchart LR
 - `COMPOSE_PROJECT_NAME` 仍可由压测或隔离环境显式覆盖，但不同工作树不能共用固定的
   `batch-*` 容器名；切换工作树前应先停止上一套栈。
 
+## 容器标签、命名、OCI 元数据与不可变镜像策略
+
+为统一本机多栈排障、容器清理筛选、镜像来源溯源与供应链可复现性，仓库全部 Compose 编排与 Dockerfile 统一遵循以下四项基线，并由 `scripts/ci/check-container-governance.py`（本地 `pre-commit`、PR Gate、Full CI Gate 三层防线）与 `scripts/ci/check-version-alignment.sh` 强制守护。
+
+### 1. Compose 容器标签规范（`io.github.pinpols.batch.*`）
+
+所有受控 Compose 文件（`docker-compose.yml`、`docker-compose.{kafka-ha,oss-ha,redis-sentinel-ha}.yml`、`deploy/docker/compose/{app,test,observability,benchmark,pg-failover-isolated,pg-failover-rejoin}.yml`、`scripts/sim/compose.yml`）的每个服务均必须声明以下 4 个标准标签；前缀 `io.github.pinpols.batch` 统一集中维护在 Java `TestContainerLabels.PREFIX`、Shell `scripts/lib/runtime-defaults.sh`（`BATCH_CONTAINER_LABEL_PREFIX` / `BATCH_TESTCONTAINERS_OWNER_LABEL` / `BATCH_SIM_PROJECT_LABEL`）、各 Compose 文件顶层 `x-batch-labels: &batch-labels` 锚点及 `check-container-governance.py`（`CONTAINER_LABEL_PREFIX`）中，与 Testcontainers 清理标签及仿真标签保持同一反向域名命名空间：
+
+| 标签键 | 允许值 | 说明 |
+|---|---|---|
+| `io.github.pinpols.batch.project` | `batch-platform` | 标识所属仓库（配对前端仓库为 `batch-console`） |
+| `io.github.pinpols.batch.stack` | `core` \| `app` \| `test` \| `sim` \| `observability` \| `ha` \| `benchmark` | 标识所属编排栈或演练叠加层 |
+| `io.github.pinpols.batch.role` | `infra` \| `init` \| `app` \| `observability` \| `test-double` \| `toolbox` | 标识容器职责角色 |
+| `io.github.pinpols.batch.managed-by` | `compose` | 标识由 Docker Compose 编排托管 |
+
+纯应用覆盖叠加层（`app.deploy.yml`、`app.external.deploy.yml`、`app-redis-sentinel.yml`）仅覆盖 `deploy/docker/compose/app.yml` 中已定义服务的镜像、环境变量或依赖，合并时自动继承 `app.yml` 的 `stack=app` / `role=app` 标签。可通过以下方式按项目或栈精准筛选容器：
+
+```bash
+docker ps -a --filter label=io.github.pinpols.batch.project=batch-platform
+docker ps -a --filter label=io.github.pinpols.batch.stack=observability
+```
+
+### 2. `container_name` 命名边界
+
+- **标准单栈与可隔离开发栈**：统一使用显式环境变量覆盖与 `batch-*` 默认值（如 `OSS_VOLUME_INIT_CONTAINER:-batch-oss-volume-init`、`VALKEY_CONTAINER:-batch-valkey`），方便在共享 Docker daemon 中通过独立 `.env` 避免同名冲突。`docker-compose.yml` 中的 Valkey 容器已移除历史 `REDIS_CONTAINER` 回退；`redis-exporter` 服务名及 Prometheus 采集任务名保持兼容不变。
+- **并发演练隔离叠加层**：`deploy/docker/compose/pg-failover-isolated.yml` 与 `docker-compose.redis-sentinel-ha.yml` 刻意采用 `${COMPOSE_PROJECT_NAME:-batch-platform}-*` 命名，用于在同一宿主机与默认开发栈并行拉起独立 HA 演练拓扑而不覆盖主栈容器。
+
+### 3. Dockerfile OCI 标准 `LABEL`
+
+仓库全部 3 个 Dockerfile（`deploy/docker/Dockerfile.app`、`deploy/docker/Dockerfile.ops-toolbox`、`deploy/docker/Dockerfile.volume-init`）的运行时阶段均必须声明标准 OCI 镜像元数据：
+
+- `org.opencontainers.image.title`
+- `org.opencontainers.image.description`
+- `org.opencontainers.image.source="https://github.com/pinpols/batch-platform"`
+- `org.opencontainers.image.revision="${BUILD_REVISION}"`
+- `org.opencontainers.image.version="${BUILD_VERSION}"`
+- `org.opencontainers.image.vendor="pinpols"`
+- `org.opencontainers.image.licenses="Apache-2.0"`
+
+标准构建入口（`docker-bake.hcl`、`deploy/docker/compose/app.yml`、`docker-compose.yml`）显式注入 `BUILD_REVISION` 与 `BUILD_VERSION`；`full-ci-gate.yml` 使用 Hadolint 覆盖全部 3 个 Dockerfile。
+
+### 4. 不可变镜像摘要与测试镜像单一事实源
+
+- Compose 文件、Dockerfile 与 `.env.example` 禁止使用未固定 `@sha256:` 多架构摘要的可变 `:latest` 或 `:alpine` 标签（如 `SFTP_IMAGE_TAG=alpine@sha256:...`、`alpine:3.23@sha256:...`）；本地开发构建镜像（如 `batch-console-api:${APP_IMAGE_TAG:-dev}`、`batch-ops-toolbox:${OPS_TOOLBOX_IMAGE_TAG:-dev}`）与部署必填参数（`${IMAGE_TAG:?...}`）按规则放行。
+- 集成与 E2E 测试使用的基础设施及测试替身镜像（`POSTGRES`、`KAFKA`、`VALKEY`、`RUSTFS`、`SFTP`、`TOXIPROXY`）统一集中定义在 `batch-test-support/.../TestContainerImages.java`，禁止在测试类中直接硬编码 `jmcombs/sftp` 或 `toxiproxy` 镜像字符串；`check-version-alignment.sh` 校验 `TestContainerImages` 与 `.env.example` / Compose 保持一致。
+
 ## 应用容器停机宽限
 
 `deploy/docker/compose/app.yml` 的 8 个应用服务（Console API、Trigger、Orchestrator 和五类 Worker）共用 `stop_grace_period`，默认 `300s`。在所选 env 文件中设置 `BATCH_APP_STOP_GRACE_PERIOD` 可覆盖，例如 `600s` 或 `10m`；该配置由 Compose 消费，修改后需重新创建应用容器才生效；仅重启已有容器不会更新其停止宽限。

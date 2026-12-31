@@ -82,6 +82,7 @@ import io.github.pinpols.batch.orchestrator.application.service.workflow.Workflo
 import io.github.pinpols.batch.orchestrator.domain.command.FileGovernanceCommand;
 import io.github.pinpols.batch.orchestrator.service.DispatchChannelSnapshotService;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
+import io.github.pinpols.batch.testing.TestContainerImages;
 import io.github.pinpols.batch.testing.TestContainerLabels;
 import io.github.pinpols.batch.worker.dispatchs.config.DispatchReceiptPollProperties;
 import io.github.pinpols.batch.worker.dispatchs.infrastructure.DispatchReceiptPollScheduler;
@@ -128,7 +129,7 @@ class DispatchPipelineE2eIT extends AbstractIntegrationTest {
     @Container
     @SuppressWarnings("resource")
     private static final GenericContainer<?> SFTP_SERVER = new GenericContainer<>(
-                    DockerImageName.parse("jmcombs/sftp:alpine"))
+                    DockerImageName.parse(TestContainerImages.SFTP))
             .withLabel(TestContainerLabels.OWNER, TestContainerLabels.OWNER_VALUE)
             .withExposedPorts(22)
             .withCommand(SFTP_USER + ":" + SFTP_PASSWORD + ":::upload")

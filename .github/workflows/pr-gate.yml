@@ -208,13 +208,13 @@ jobs:
 
       # 固定解释器须先于依赖安装：中途切换 python3 会丢失已装的 PyYAML/openpyxl，后续门禁 ImportError。
       - name: Set up pinned Python
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.sdk == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.tests == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.helm == 'true'
+        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.sdk == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docker == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.tests == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.helm == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version-file: .python-version
 
       - name: Setup Python guard environment
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.sdk == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.tests == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.helm == 'true'
+        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.sdk == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docker == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.tests == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.helm == 'true'
         uses: ./.github/actions/setup-python-guard-env
 
       - name: Verify repository text encoding
@@ -752,10 +752,20 @@ jobs:
         run: bash scripts/ci/run-gate.sh PR_DB_SCRIPTS_SAFETY "数据库脚本安全" -- bash scripts/ci/check-db-scripts-safety.sh
 
       - name: Version and infrastructure image alignment
-        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.ci == 'true'
+        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docker == 'true' || needs.changes.outputs.ci == 'true'
         shell: bash
-        # 校验应用版本落点、环境镜像标签和四项核心 Testcontainers 镜像一致。
+        # 校验应用版本落点、环境镜像标签和核心 Testcontainers 镜像一致。
         run: bash scripts/ci/run-gate.sh PR_VERSION_ALIGNMENT "应用与基础设施版本对齐" -- bash scripts/ci/check-version-alignment.sh
+
+      - name: Verify container labels, OCI metadata, and immutable digests
+        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.docker == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci == 'true'
+        shell: bash
+        run: bash scripts/ci/run-gate.sh PR_CONTAINER_GOVERNANCE "容器标签、OCI 元数据与镜像摘要治理" -- python3 scripts/ci/check-container-governance.py
+
+      - name: Test container governance checker
+        if: needs.changes.outputs.java == 'true' || needs.changes.outputs.docker == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.ci == 'true'
+        shell: bash
+        run: bash scripts/ci/run-gate.sh PR_CONTAINER_GOVERNANCE_TEST "容器治理门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_container_governance.py
 
       - name: SDK and frontend runtime alignment
         shell: bash

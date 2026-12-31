@@ -17,7 +17,7 @@
 
 另有 2 个 init 容器：`batch-kafka-init` 建 topic、`batch-oss-init` 建 bucket 与下发 lifecycle。
 
-**Valkey 配置**（静态，重建容器后生效）：镜像版本统一使用 `VALKEY_IMAGE_TAG`。升级旧环境文件时将版本迁入此键，移除重复的 `REDIS_IMAGE_TAG`。容器名依次取 `VALKEY_CONTAINER`、旧键 `REDIS_CONTAINER`、默认值 `batch-valkey`。应用保留 `BATCH_REDIS_HOST` 和 `spring.data.redis`，Compose 内通过服务名 `valkey` 连接。
+**Valkey 配置**（静态，重建容器后生效）：镜像版本统一使用 `VALKEY_IMAGE_TAG`。升级旧环境文件时将版本迁入此键，移除重复的 `REDIS_IMAGE_TAG`。`docker-compose.yml` 容器名统一使用 `${VALKEY_CONTAINER:-batch-valkey}`（不再在 Compose 中回退旧键 `REDIS_CONTAINER`；宿主机脚本辅助函数 `batch_valkey_container` 暂保留对旧环境文件的读取兼容）。应用保留 `BATCH_REDIS_HOST` 和 `spring.data.redis`，Compose 内通过服务名 `valkey` 连接。
 
 **HA 迁移**：新建环境使用 `redis` 命名空间的 `RedisFailover/batch-valkey`，Sentinel 服务为 `rfs-batch-valkey:26379`，启用鉴权时使用 `batch-valkey-auth`。已有 `batch-redis` 集群直接套用新资源名会创建另一套实例，不会迁移 PVC。先保留旧资源及连接配置，完成数据迁移、验证锁和配额状态后再切换客户端。回退前停止写入并核对切换后的数据差异。
 

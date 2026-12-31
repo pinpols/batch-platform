@@ -1,5 +1,16 @@
 # syntax=docker/dockerfile:1.7
-FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+
+ARG BUILD_REVISION=unknown
+ARG BUILD_VERSION=dev
+
+LABEL org.opencontainers.image.title="batch-volume-init" \
+      org.opencontainers.image.description="OtterFlow Batch Platform non-root named volume initializer" \
+      org.opencontainers.image.source="https://github.com/pinpols/batch-platform" \
+      org.opencontainers.image.revision="${BUILD_REVISION}" \
+      org.opencontainers.image.version="${BUILD_VERSION}" \
+      org.opencontainers.image.vendor="pinpols" \
+      org.opencontainers.image.licenses="Apache-2.0"
 
 # Docker copies the ownership of these image directories into fresh named volumes.
 RUN addgroup -S -g 10001 batch \

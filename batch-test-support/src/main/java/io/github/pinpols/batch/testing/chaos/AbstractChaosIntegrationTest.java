@@ -13,6 +13,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
+import io.github.pinpols.batch.testing.TestContainerImages;
 import io.github.pinpols.batch.testing.TestContainerLabels;
 
 import eu.rekawek.toxiproxy.Proxy;
@@ -50,12 +51,10 @@ public abstract class AbstractChaosIntegrationTest extends AbstractIntegrationTe
     private static final int REDIS_PROXY_PORT = 8668;
     private static final int OBJECT_STORE_PROXY_PORT = 8669;
     private static final int TOXIPROXY_CONTROL_PORT = 8474;
-    // 2.5.0:与 testcontainers-toxiproxy 1.21.4 模块默认 tag 对齐,manifest 在 ghcr 上完整可拉取。
-    // 2.12.0 在某些主机网络下 manifest 拉取偶发 404,故钉到 2.5.0。
-    private static final String TOXIPROXY_IMAGE = "ghcr.io/shopify/toxiproxy:2.5.0";
 
     @SuppressWarnings("resource")
-    private static final GenericContainer<?> TOXIPROXY = new GenericContainer<>(DockerImageName.parse(TOXIPROXY_IMAGE))
+    private static final GenericContainer<?> TOXIPROXY = new GenericContainer<>(
+                    DockerImageName.parse(TestContainerImages.TOXIPROXY))
             .withExposedPorts(
                     TOXIPROXY_CONTROL_PORT, PG_PROXY_PORT, KAFKA_PROXY_PORT, REDIS_PROXY_PORT, OBJECT_STORE_PROXY_PORT)
             .withLabel(TestContainerLabels.OWNER, TestContainerLabels.OWNER_VALUE)

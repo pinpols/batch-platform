@@ -124,10 +124,17 @@ FROM eclipse-temurin:25-jre-jammy@sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c8
 
 ARG MODULE
 ARG BUILD_REVISION=unknown
+ARG BUILD_VERSION=dev
 
 # 容量基线必须能证明运行镜像对应哪一版源码。不要沿用基础镜像的 version 标签
-# 代替应用版本；revision 由标准构建入口或 CI 注入。
-LABEL org.opencontainers.image.revision="${BUILD_REVISION}"
+# 代替应用版本；revision 与 version 由标准构建入口或 CI 注入。
+LABEL org.opencontainers.image.title="${MODULE}" \
+      org.opencontainers.image.description="OtterFlow Batch Platform application service (${MODULE})" \
+      org.opencontainers.image.source="https://github.com/pinpols/batch-platform" \
+      org.opencontainers.image.revision="${BUILD_REVISION}" \
+      org.opencontainers.image.version="${BUILD_VERSION}" \
+      org.opencontainers.image.vendor="pinpols" \
+      org.opencontainers.image.licenses="Apache-2.0"
 
 ENV BATCH_TIMEZONE_DEFAULT_ZONE="Asia/Shanghai" \
     TZ="Asia/Shanghai" \

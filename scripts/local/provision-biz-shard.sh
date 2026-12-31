@@ -55,8 +55,8 @@ echo "    network=$NETWORK image=$IMAGE container=$CONTAINER host=:$PORT"
 
 if docker ps -a --format '{{.Names}}' | grep -Fx "$CONTAINER" >/dev/null; then
   if [ "${BATCH_SIM_RESIDUE_CONTAINER:-false}" = true ]; then
-    existing_owner="$(docker inspect --format '{{ index .Config.Labels "io.github.pinpols.batch.testcontainers.owner" }}' "$CONTAINER" 2>/dev/null)" || existing_owner=""
-    existing_sim_project="$(docker inspect --format '{{ index .Config.Labels "io.github.pinpols.batch.sim.project" }}' "$CONTAINER" 2>/dev/null)" || existing_sim_project=""
+    existing_owner="$(docker inspect --format "{{ index .Config.Labels \"${BATCH_TESTCONTAINERS_OWNER_LABEL}\" }}" "$CONTAINER" 2>/dev/null)" || existing_owner=""
+    existing_sim_project="$(docker inspect --format "{{ index .Config.Labels \"${BATCH_SIM_PROJECT_LABEL}\" }}" "$CONTAINER" 2>/dev/null)" || existing_sim_project=""
     existing_project="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$CONTAINER" 2>/dev/null)" || existing_project=""
     if [[ ! ( "$existing_owner" == batch-platform \
         && "$existing_sim_project" == "${COMPOSE_PROJECT_NAME:-batch-platform}" ) \
@@ -71,8 +71,8 @@ else
   ownership_label_args=()
   if [ "${BATCH_SIM_RESIDUE_CONTAINER:-false}" = true ]; then
     ownership_label_args=(
-      --label io.github.pinpols.batch.testcontainers.owner=batch-platform
-      --label "io.github.pinpols.batch.sim.project=${COMPOSE_PROJECT_NAME:-batch-platform}"
+      --label "${BATCH_TESTCONTAINERS_OWNER_LABEL}=batch-platform"
+      --label "${BATCH_SIM_PROJECT_LABEL}=${COMPOSE_PROJECT_NAME:-batch-platform}"
     )
   fi
   docker run -d --name "$CONTAINER" "${ownership_label_args[@]}" --network "$NETWORK" \

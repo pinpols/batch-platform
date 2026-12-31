@@ -1,9 +1,17 @@
 # 可选的本地对象存储（RustFS 1.1.0）分布式纠删码演练栈。独立 project/卷，不覆盖默认单节点对象存储。
 
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
 x-oss-ha-runtime: &oss-ha-runtime
   image: ${OSS_IMAGE_REPOSITORY:-rustfs/rustfs}:${OSS_IMAGE_TAG:-1.1.0}
   user: "10001:10001"
   restart: unless-stopped
+  labels:
+    <<: *batch-labels
+    io.github.pinpols.batch.stack: ha
+    io.github.pinpols.batch.role: infra
   mem_limit: 512m
   environment: &oss-ha-env
     RUSTFS_ACCESS_KEY: ${OSS_ROOT_USER}
@@ -27,9 +35,13 @@ x-oss-ha-runtime: &oss-ha-runtime
     retries: 30
 
 x-oss-ha-volume-init: &oss-ha-volume-init
-  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  image: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
   user: "0:0"
   restart: "no"
+  labels:
+    <<: *batch-labels
+    io.github.pinpols.batch.stack: ha
+    io.github.pinpols.batch.role: init
   network_mode: none
   read_only: true
   cap_drop: [ALL]
@@ -95,6 +107,10 @@ services:
   oss-ha-client:
     image: ${OSS_CLI_IMAGE_REPOSITORY:-amazon/aws-cli}:${OSS_CLI_IMAGE_TAG:-2.44.10}
     user: "10001:10001"
+    labels:
+      <<: *batch-labels
+      io.github.pinpols.batch.stack: ha
+      io.github.pinpols.batch.role: toolbox
     entrypoint: ["/bin/sh", "-ec"]
     command: ["sleep infinity"]
     environment:

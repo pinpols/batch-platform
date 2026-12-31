@@ -33,9 +33,17 @@
 #     KAFKA_TOPIC_MIN_INSYNC_REPLICAS 可配开关（默认 dev 1 / 空，这里覆盖成 3 / 2）。
 # =============================================================================
 
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
 x-kafka-broker-common: &kafka-broker-common
   image: apache/kafka:${KAFKA_IMAGE_TAG}
   restart: unless-stopped
+  labels:
+    <<: *batch-labels
+    io.github.pinpols.batch.stack: ha
+    io.github.pinpols.batch.role: infra
   environment: &kafka-broker-env
     LANG: ${BATCH_LOCALE:-C.UTF-8}
     LC_ALL: ${BATCH_LOCALE:-C.UTF-8}
@@ -110,6 +118,10 @@ services:
 
   # topic 初始化：等 3 broker 全就绪后建 topic，RF=3 + min.insync.replicas=2。
   kafka-init:
+    labels:
+      <<: *batch-labels
+      io.github.pinpols.batch.stack: ha
+      io.github.pinpols.batch.role: init
     depends_on:
       kafka:
         condition: service_healthy

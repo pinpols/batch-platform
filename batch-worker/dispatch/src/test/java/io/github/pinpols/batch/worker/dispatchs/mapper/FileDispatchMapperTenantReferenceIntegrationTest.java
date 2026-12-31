@@ -43,6 +43,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import io.github.pinpols.batch.common.config.BatchSecurityProperties;
+import io.github.pinpols.batch.testing.TestContainerImages;
 import io.github.pinpols.batch.testing.TestContainerLabels;
 import io.github.pinpols.batch.testing.TestPostgresContainers;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineRuntimeKeys;
@@ -76,7 +77,7 @@ class FileDispatchMapperTenantReferenceIntegrationTest {
     private static final String SFTP_USER = "batch";
     private static final String SFTP_PASSWORD = "batch-pass";
     private static final GenericContainer<?> SFTP_SERVER = new GenericContainer<>(
-                    DockerImageName.parse("jmcombs/sftp:alpine"))
+                    DockerImageName.parse(TestContainerImages.SFTP))
             .withLabel(TestContainerLabels.OWNER, TestContainerLabels.OWNER_VALUE)
             .withExposedPorts(22)
             .withCommand(SFTP_USER + ":" + SFTP_PASSWORD + ":::upload")
