@@ -6,6 +6,9 @@
 # ==========================================================
 
 spring:
+  flyway:
+    # BE-REL-1231: 生产环境禁止静默 baseline，防止误连空库/错库跳过历史迁移
+    baseline-on-migrate: false
   lifecycle:
     # A-5.4: 生产环境优雅关闭超时加长
     timeout-per-shutdown-phase: ${BATCH_SHUTDOWN_TIMEOUT:180s}

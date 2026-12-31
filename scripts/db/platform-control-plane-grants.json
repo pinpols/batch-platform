@@ -1256,6 +1256,14 @@
             "batch-trigger/src/main/resources/mapper/TriggerRequestMapper.xml"
           ]
         },
+        "batch.flyway_schema_history": {
+          "privileges": [
+            "SELECT"
+          ],
+          "sources": [
+            "BE-REL-1231:validate-only"
+          ]
+        },
         "batch.job_definition": {
           "privileges": [
             "SELECT"
@@ -2343,6 +2351,14 @@
             "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileTemplateSnapshotMapper.xml"
+          ]
+        },
+        "batch.flyway_schema_history": {
+          "privileges": [
+            "SELECT"
+          ],
+          "sources": [
+            "BE-REL-1231:validate-only"
           ]
         },
         "batch.forensic_export_log": {

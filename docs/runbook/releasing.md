@@ -180,6 +180,47 @@ bash scripts/ci/check-version-alignment.sh
 
 重复运行时 workflow 以目标版本分支名查找已有 PR，避免为同一版本创建重复 PR；若上次运行只成功创建了一侧 PR，可重跑以补齐另一侧。自动化不推断版本级别，发布负责人需按本周期最高影响选择 bump 类型；不得移动已存在 tag。
 
+### 2.5 生产部署前门禁、独立发版边界与分波次灰度规范
+
+> 凡具备「**带持久化状态 / 不可瞬时回滚 / 权限高于业务进程 / 生命周期不由业务迭代决定**」任一特征的资产，均不得与常规业务应用镜像绑在一起隐式变更，必须先过前置硬门禁，再走独立发版或 Pre-Deploy 独立阶段；常规应用发版只做**无状态容器镜像滚动替换**。当前自动化差距与分批落地路线见 [`docs/plans/release-decoupling-remediation-plan-2026-12-31.md`](../plans/release-decoupling-remediation-plan-2026-12-31.md)（`BE-REL-1231`）。
+
+#### 1) 生产部署前双层硬门禁（Fail-Closed，未通过严禁执行任何生产写操作）
+
+- **Stage 0 制品与晋级准入门禁**：
+  1. 双仓版本号一致（`check-version-alignment.sh` + 前端 `npm run check:version`）、提交均可达 `main`，且双仓 `full-ci-gate`、`squawk`、`validate-flyway-schema.sh`、`oasdiff`、安全扫描与五语言 SDK 实时契约全绿；
+  2. `release_manifest.py validate` 校验通过，全部 9 个服务（`orchestrator` / `trigger` / `console-api` / 5 类 `worker-*` / `frontend`）均为不可变 `@sha256:` 摘要引用（禁止可变 tag）；
+  3. **同 Digest Staging 晋级证据**：同一 `releaseId` 与完全一致的镜像 digest 集合已在 Staging 完成升级、Ingress/OIDC/SSE 跨边界检查、新旧混跑及回滚验证（严禁 Staging 验收后重打镜像直发生产）；
+  4. 通过受保护 `production` 环境审批，且避开核心租户日切（Cutoff）与批末结算保护窗口。
+- **Stage 1 目标环境现场 Pre-Flight 只读预检门禁**：
+  1. **配置与安全红线**：最终渲染配置（Compose 渲染 JSON / `helm template`）通过生产 profile、强密钥/无占位符、`BATCH_SECURITY_BYPASS_MODE=false`、登录加密 PEM 成对非空及 `spring.flyway.baseline-on-migrate=false` 校验，所有目标镜像 digest 可拉取；
+  2. **备份与数据库健康只读预检**：平台库与业务库均具备最新有效备份且 WAL 归档连续（**无有效可恢复备份点严禁执行生产 DDL**）；`scripts/ops/inspect-db.sh` 确认 `flyway_schema_history` 中 `success=false` 记录为 `0`、历史 checksum 无漂移、无阻塞长事务/异常锁等待/复制延迟超限，且新唯一约束前置脏数据只读探针返回 `0` 行；
+  3. **排空与回滚基线预检**：Outbox / Kafka Lag 水位受控（`COORDINATED` / `MAINTENANCE` 模式下 `orchestrator` 排空端点可达），且上一稳定版（`previous/stable`）Release Manifest 与旧镜像 digest 可随时拉取回退。
+
+#### 2) 9 类资产独立发版与兼容约束
+
+| 资产类别 | 变更 / 发布方式 | 强制约束与兼容口径（区分现行能力与目标态） |
+|---|---|---|
+| **平台库（`batch_platform`）迁移与角色授权** | 同一 Release 内的 **Pre-Deploy 独立 Migration Job**（Compose 使用 `compose-release.sh migrate` / `BATCH_RELEASE_PRE_MIGRATE=1`；K8s 目标态使用 `pre-install,pre-upgrade` Hook Job） | 迁移强制注入 `lock_timeout=5s`、`statement_timeout=60s`、`baseline-on-migrate=false` 并串联 `platform-control-plane-roles.sql` + `platform-worker-roles.sql` 及专项角色授权；坚持 **Expand & Contract** 前向兼容（应用回滚不降库）；目标态（`BE-REL-1231` 批次一）将 DDL owner 凭据移出共享 `envFrom` Secret，业务 Pod 以最小权限角色在启动前执行 `validate-only`（含 `pending == 0`）fail-fast 阻断校验 |
+| **业务库（`batch_business` / `biz.*`）结构、RLS 与分区** | **独立业务库变更流程 / 定时预建分区 Job**（`scripts/db/business/`，非 Flyway 托管） | 强制 `FORCE ROW LEVEL SECURITY`（`check-biz-table-tenant-rls.py` + 启动期 `RlsStartupFailFastCheck`）；未来月/日分区由独立特权任务提前预建，业务 Worker 禁止持有 DDL 权限 |
+| **Kafka Topic / 分区 / 副本 / ACL** | **Pre-Deploy 独立 Job**（`init-kafka-topics.sh`）或 Strimzi `KafkaTopic` CRD / GitOps | 生产 Broker 关闭 `auto.create.topics.enable`，显式声明副本因子 `>= 3` 与 `min.insync.replicas >= 2`；消息协议只增可选字段，**消费者先于生产者上线** |
+| **对象存储 Bucket 与策略** | **独立 IaC / Pre-Deploy 初始化**（RustFS / S3，`deploy/ha/`） | 桶创建、加密、保留与生命周期策略独立管理；业务 Pod 仅持目标桶对象最小读写权限 |
+| **多语言 Worker SDK** | **独立 SemVer 发包**（`sdk-release-validation.yml`） | 不与平台后端镜像强绑同步升级，靠 `orchestrator-internal.openapi.yaml` 向后兼容、`oasdiff` 与五语言实时传输门禁解耦 |
+| **基础设施大版本与 HA 拓扑** | **独立基建变更窗口**（PG / Valkey / Kafka / RustFS） | 绝不夹带在业务迭代发版中；须先在隔离/Staging 完成升级、故障切换与回滚演练 |
+| **凭据、证书与密钥轮换** | **独立密钥管理流程**（DB 角色密码、TLS、S3 AK/SK、KMS、`internal-secret`、JWT、登录 RSA PEM） | 对象加密 KMS 已支持多 `keyRef` 并存轮换；`internal-secret` 与 `jwt-secret` 当前仍为单密钥（在 `BE-REL-1231` 批次三补齐双密钥验签列表前，轮换须走受控维护窗口） |
+| **大表回填与历史归档** | **低峰期独立一次性运维 Job / 批任务** | **严禁写入 Flyway 迁移脚本**（避免长事务锁表与启动超时）；须分批限流、幂等可断点续跑 |
+| **可观测规则与 Collector 配置** | **独立配置发布 / GitOps**（`prometheusrule.yaml`、`otel-collector.yaml`、Dashboard） | 调整告警阈值、看板或采集管道不得触发业务应用重启 |
+
+#### 3) 联合清单内的标准执行与分波次灰度顺序
+
+1. **执行 Stage 0 准入核验与 Stage 1 现场 Pre-Flight 只读预检**：任一失败即中止，零副作用退出。
+2. **完成独立前置基建与业务库变更**（Kafka Topic / Bucket / ACL / `biz.*` 分区或结构，如有）。
+3. **执行平台库独立 DB Migration Job**（Flyway + 超时保护 + 控制面/Worker 角色授权校验）；失败即阻断，不进入应用滚动。
+4. **控制面与执行面按契约方向分波次滚动**：
+   - 常规控制面/API 兼容变更采用 `control-first`（`orchestrator` / `trigger` → 常规 Worker `import`/`export`/`process`/`dispatch`）；
+   - 含 Orchestrator → Worker 新 Kafka 消息字段/指令变更时采用 `worker-first`（先滚动 Worker 消费端，再滚动 `orchestrator` / `trigger` 生产端）；
+   - 承载租户自定义 SQL/存储过程与独立网络策略边界的 `worker-atomic` 作为执行面末尾独立子波次按资源池/租户池灰度。
+5. **后端 `console-api` 健康就绪后再切换前端 `batch-console`**（坚持**后端先兼容上线 → 前端后发**；注：`compose-release.sh` 当前 `console-api` 与 `frontend` 同组更新待 `BE-REL-1231` 批次一拆分为先后两步，过渡期含新查询参数时须先单独确认 `console-api` 全部实例就绪再更新前端；纯前端紧急 UI 修复可独立发前端镜像）。
+
 ## 3. Patch 发布 flow（hotfix）
 
 从当前生产 GA tag 建 hotfix 分支，版本号使用实际 hotfix 计划，不照抄下例：

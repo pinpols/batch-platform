@@ -266,6 +266,9 @@ logging:
 # Batch 平台共享配置
 # ------------------------------------------------------------------
 batch:
+  flyway:
+    # BE-REL-1231: 平台库 Flyway 执行模式（migrate | validate-only），开发/测试默认 migrate，生产业务 Pod 覆写为 validate-only
+    mode: ${BATCH_FLYWAY_MODE:migrate}
   replay:
     dispatch:
       enabled: true

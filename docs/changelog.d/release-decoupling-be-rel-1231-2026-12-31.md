@@ -1,0 +1,7 @@
+- **生产发布解耦、前置门禁与双密钥平滑轮换（`BE-REL-1231`）**：
+  - `batch-common` 新增 `batch.flyway.mode`（`migrate` | `validate-only`）及 `FlywayMigrationStrategy`，生产业务 Pod 在 Quartz/Kafka 启动前同步执行 `validate + pending==0` fail-fast 阻断校验，`application-prod.yml` 关闭 `spring.flyway.baseline-on-migrate=false`；
+  - `generate-platform-worker-grants.py` 为 `orchestrator`/`trigger` 控制面最小权限角色自动生成 `GRANT SELECT ON batch.flyway_schema_history`；
+  - Helm 新增 `db-migrate-job.yaml`（`pre-install,pre-upgrade` Hook + 独立 `ownerCredentialsSecretName` + `lock_timeout`/`statement_timeout`），`values-prod.yaml` 默认启用 `dbMigration.mode=hook-job`，业务 Pod 注入 `BATCH_FLYWAY_MODE=validate-only` 并剥离 `BATCH_PLATFORM_FLYWAY_*` owner 凭据；
+  - `deploy/docker/compose/app.deploy.yml` 默认 `BATCH_FLYWAY_MODE=validate-only`，`compose-release.sh` 在 `prod`/`production` 默认启用 `BATCH_RELEASE_PRE_MIGRATE=1` 并将 `console-api` 与 `frontend` 拆分为先后两波次；
+  - `check-production-overlay-safety.py` 强制守护生产 `dbMigration.mode=hook-job`、`objectStorage.autoCreateBucket=false`、Kafka HA 副本与禁自动建 Topic、Compose `validate-only`；
+  - `BatchSecurityProperties` 与 `ConsoleSecurityProperties`/`ConsoleJwtService` 新增 `previous-internal-secrets` 与 `previous-jwt-secrets` 双密钥重叠验签列表，并同步更新 `docs/runbook/releasing.md` §2.5、`helm/batch-platform/README.md` 与 `scripts/deploy/README.md`。

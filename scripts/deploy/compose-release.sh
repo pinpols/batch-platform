@@ -640,6 +640,8 @@ run_pre_migration() {
     -e SPRING_QUARTZ_AUTO_STARTUP=false \
     -e SPRING_KAFKA_LISTENER_AUTO_STARTUP=false \
     -e SPRING_FLYWAY_ENABLED=true \
+    -e BATCH_FLYWAY_MODE=migrate \
+    -e SPRING_FLYWAY_BASELINE_ON_MIGRATE=false \
     -e "PGOPTIONS=${pg_options}" \
     orchestrator
 }
@@ -726,25 +728,30 @@ rollout_service_waves() {
   fi
 
   if [[ "$rollout_order" == "worker-first" ]]; then
-    echo "staged controlled replacement 1/3 (worker-first): workers (${WORKER_SERVICES[*]})"
+    echo "staged controlled replacement 1/4 (worker-first): workers (${WORKER_SERVICES[*]})"
     docker compose "${COMPOSE_ARGS[@]}" up -d --no-build "${WORKER_SERVICES[@]}" \
       && wait_for_service_group "$manifest" "${WORKER_SERVICES[@]}" || return 1
 
-    echo "staged controlled replacement 2/3 (worker-first): control plane (${CONTROL_PLANE_SERVICES[*]})"
+    echo "staged controlled replacement 2/4 (worker-first): control plane (${CONTROL_PLANE_SERVICES[*]})"
     docker compose "${COMPOSE_ARGS[@]}" up -d --no-build "${CONTROL_PLANE_SERVICES[@]}" \
       && wait_for_service_group "$manifest" "${CONTROL_PLANE_SERVICES[@]}" || return 1
   else
-    echo "staged controlled replacement 1/3 (control-first): control plane (${CONTROL_PLANE_SERVICES[*]})"
+    echo "staged controlled replacement 1/4 (control-first): control plane (${CONTROL_PLANE_SERVICES[*]})"
     docker compose "${COMPOSE_ARGS[@]}" up -d --no-build "${CONTROL_PLANE_SERVICES[@]}" \
       && wait_for_service_group "$manifest" "${CONTROL_PLANE_SERVICES[@]}" || return 1
 
-    echo "staged controlled replacement 2/3 (control-first): workers (${WORKER_SERVICES[*]})"
+    echo "staged controlled replacement 2/4 (control-first): workers (${WORKER_SERVICES[*]})"
     docker compose "${COMPOSE_ARGS[@]}" up -d --no-build "${WORKER_SERVICES[@]}" \
       && wait_for_service_group "$manifest" "${WORKER_SERVICES[@]}" || return 1
   fi
 
-  echo "staged controlled replacement 3/3: console and frontend (${CONSOLE_SERVICES[*]})"
-  docker compose "${COMPOSE_ARGS[@]}" up -d --no-build "${CONSOLE_SERVICES[@]}"
+  # BE-REL-1231: 后端 console-api 全健康后再切换 frontend 静态资源，避免前端新契约请求打到旧版 console-api。
+  echo "staged controlled replacement 3/4: console-api"
+  docker compose "${COMPOSE_ARGS[@]}" up -d --no-build console-api \
+    && wait_for_service_group "$manifest" console-api || return 1
+
+  echo "staged controlled replacement 4/4: frontend"
+  docker compose "${COMPOSE_ARGS[@]}" up -d --no-build frontend
 }
 
 activate_manifest() {
@@ -779,7 +786,11 @@ activate_manifest() {
     return 1
   fi
 
-  local pre_migrate="${BATCH_RELEASE_PRE_MIGRATE:-0}"
+  local default_pre_migrate="0"
+  if [[ "$environment" == "prod" || "$environment" == "production" ]]; then
+    default_pre_migrate="1"
+  fi
+  local pre_migrate="${BATCH_RELEASE_PRE_MIGRATE:-$default_pre_migrate}"
   local rollout_ok=true
   local failure_reason=""
   local skip_auto_rollback=false
