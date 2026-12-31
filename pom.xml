@@ -405,7 +405,7 @@
                   - forkedProcessTimeoutInSeconds=1800: 单 fork 超时 30min,覆盖 GitHub Actions
                     冷启动拉镜像 + Testcontainers Spring 上下文启动的最差情况
                   - Testcontainers reuse 默认关闭，测试 fork 退出后由 Ryuk 清理容器；本地仅通过
-                    `-Plocal-testcontainers-reuse` 显式开启 Valkey/MinIO 跨 Maven 运行复用
+                    `-Plocal-testcontainers-reuse` 显式开启 Valkey/OSS（RustFS）跨 Maven 运行复用
                 跨 module 并行(`mvn -T`)无法在 surefire 层控制,见 docs/coding-conventions.md
                 §测试运行 部分:全 reactor 测试请用 `mvn test`(不带 -T)。
             -->

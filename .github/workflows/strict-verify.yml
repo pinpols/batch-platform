@@ -98,7 +98,7 @@ jobs:
       - name: Bring up postgres and Valkey (docker compose)
         shell: bash
         # strict-verify 需要 primary PG；Console 的实时 Pub/Sub 是启动必需项，因此同时启动 Valkey。
-        # Kafka / MinIO 不在本门禁验证范围内，不为本 job 扩大基础设施集合。
+        # Kafka / OSS 不在本门禁验证范围内，不为本 job 扩大基础设施集合。
         run: |
           if [[ -f .env.example ]]; then cp .env.example .env.local; fi
           # docker-compose.yml 的 batch-network 声明为 external,本地由 deploy.ps1 创建;
@@ -163,7 +163,7 @@ jobs:
           batch_load_default_env
           # 此 job 只启动 primary PG；禁止 local env 把应用指向未启动的 replica。
           export BATCH_CONSOLE_READ_REPLICA_ENABLED=false
-          # strict-verify 不验证对象存储；禁用会主动写 MinIO 的启动探针，S3 客户端仍保持装配。
+          # strict-verify 不验证对象存储；禁用会主动写对象存储（OSS）的启动探针，S3 客户端仍保持装配。
           export BATCH_STORAGE_STARTUP_CHECK_ENABLED=false
           # 隔离的一次性 CI 栈使用 strict-verify 脚本提供的显式测试角色头，绝不用于生产部署。
           export BATCH_SECURITY_BYPASS_MODE=true

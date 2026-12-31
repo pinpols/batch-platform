@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用途：使用固定版本的 AWS CLI 容器访问 S3 兼容对象存储；不依赖服务端内置 CLI 或 bitnamilegacy/minio。
+# 用途：使用固定版本的 AWS CLI 容器访问 S3 兼容对象存储（RustFS / 外部 S3）。
 # 用法：在仓库根目录执行 bash scripts/lib/oss-cli.sh <aws 子命令与参数...>；如 bash scripts/lib/oss-cli.sh s3 ls。
 # 本工具仅通过 Docker 运行，与 scripts/sim 的执行方式保持一致。
 set -euo pipefail
@@ -9,17 +9,14 @@ cd "$ROOT"
 # shellcheck source=env-common.sh
 source "$ROOT/scripts/lib/env-common.sh"
 
-OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+OSS_CONTAINER="${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}"
 OSS_CLI_IMAGE_REPOSITORY="${OSS_CLI_IMAGE_REPOSITORY:-amazon/aws-cli}"
 OSS_CLI_IMAGE_TAG="${OSS_CLI_IMAGE_TAG:-2.44.10}"
-OSS_CLI_ENDPOINT="${OSS_CLI_ENDPOINT:-${MINIO_MC_ENDPOINT:-$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT}}"
+OSS_CLI_ENDPOINT="${OSS_CLI_ENDPOINT:-$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT}"
 OSS_CLI_REGION="${OSS_CLI_REGION:-${BATCH_S3_REGION:-us-east-1}}"
-OSS_CLI_ACCESS_KEY="${OSS_CLI_ACCESS_KEY:-${MINIO_MC_ACCESS_KEY:-${BATCH_S3_ACCESS_KEY:-${OSS_ROOT_USER:-${MINIO_ROOT_USER:-}}}}}"
-OSS_CLI_SECRET_KEY="${OSS_CLI_SECRET_KEY:-${MINIO_MC_SECRET_KEY:-${BATCH_S3_SECRET_KEY:-${OSS_ROOT_PASSWORD:-${MINIO_ROOT_PASSWORD:-}}}}}"
+OSS_CLI_ACCESS_KEY="${OSS_CLI_ACCESS_KEY:-${BATCH_S3_ACCESS_KEY:-${OSS_ROOT_USER:-}}}"
+OSS_CLI_SECRET_KEY="${OSS_CLI_SECRET_KEY:-${BATCH_S3_SECRET_KEY:-${OSS_ROOT_PASSWORD:-}}}"
 
-if [[ -z "${OSS_CLI_NETWORK:-}" ]]; then
-  OSS_CLI_NETWORK="${MINIO_MC_NETWORK:-}"
-fi
 if [[ -z "${OSS_CLI_NETWORK:-}" ]]; then
   OSS_CLI_NETWORK="$(docker inspect -f '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' \
     "$OSS_CONTAINER" 2>/dev/null | head -n 1 || true)"

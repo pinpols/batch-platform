@@ -4,7 +4,7 @@
 # =========================================================
 # 26-bundle-import.sh:ADR-046 文件束导入「全链」sim 阶段
 #
-#   投 2 个数据文件 + 1 个按业务日命名的 .batch.json v2 清单到 MinIO ingress/ta/ →
+#   投 2 个数据文件 + 1 个按业务日命名的 .batch.json v2 清单到 OSS ingress/ta/ →
 #   ImportIngressScanner 扫到、按清单 fileMapping 给每文件 file_record 落
 #   bundleTemplateCode + bundleWorkflowCode → 到达组满足完整性条件 → BundleArrivalLauncher 发
 #   TA_BUNDLE_IMPORT(BUNDLE_IMPORT)launch → DefaultSchedulePlanBuilder 展 2 个
@@ -43,7 +43,7 @@ docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$PG_PLATFORM_DB" \
 docker exec -i "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$PG_PLATFORM_DB" \
   -v ON_ERROR_STOP=1 -f /dev/stdin < test-data/sim/sim-bundle-import-fixtures.sql >/dev/null
 
-export OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+export OSS_CONTAINER="${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}"
 # 文件组必须与归属绑定一致；清单键只允许一个业务日占位符，不能再把每次运行号写进组编码。
 export SIM_BUNDLE_FILE_GROUP="${SIM_BUNDLE_FILE_GROUP:-simBundleImport}"
 # 默认值含 {bizDate}。不能写进 ${VAR:-...}，Bash 会把占位符里的 } 当成展开结束符，

@@ -10,7 +10,7 @@
 规划原写"etcd + 手搓 Patroni + 独立 PgBouncer";落地改用 **Zalando postgres-operator**——它本身就是 Patroni,一个 `postgresql` CR 同时提供:
 - PG HA(Patroni,**用 K8s 原生 DCS,免单独 etcd**)+ 自动 failover
 - **内置 PgBouncer** 连接池(`enableConnectionPooler`)= P1-2
-- **WAL 归档 + 逻辑备份**到 S3/MinIO(`logical_backup` + WAL-E/WAL-G)= P0-3 基础
+- **WAL 归档 + 逻辑备份**到 S3 兼容对象存储(`logical_backup` + WAL-E/WAL-G)= P0-3 基础
 - **原生 Citus 支持**(后续阶段 4 同 operator 加 worker group,不换栈)
 
 其余:Kafka=Strimzi、Redis=spotahome redis-operator(`RedisFailover`)、对象存储=RustFS 1.1.0 原生 `StatefulSet`（MNMD 4×4 纠删码，无需额外 Operator）。

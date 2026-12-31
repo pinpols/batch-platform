@@ -21,7 +21,7 @@
 | 运行积压深度 | 运行态排队是否超过容量假设 | WAITING partition、oldest queued age、tenant / queue 并发 | [`heavy-workload-operations.md`](./heavy-workload-operations.md)、[`autoscaling-strategy.md`](./autoscaling-strategy.md) |
 | Outbox 投递健康 | 控制面事件是否持续可投递 | `outbox_event` backlog、oldest unpublished age、retry / DLQ | [`outbox-architecture.md`](../architecture/outbox-architecture.md)、[`compensation-cleanup.md`](./compensation-cleanup.md) |
 | Kafka 消费滞后 | Worker / 下游消费者是否跟上生产速率 | consumer group lag、topic backlog、KEDA scaler 信号 | [`autoscaling-strategy.md`](./autoscaling-strategy.md)、[`base-services-deployment.md`](./base-services-deployment.md) |
-| 基础依赖可用性 | 应用依赖是否可连接，关键集群是否仍有可用成员 | exporter target `up`、PostgreSQL `pg_up`、Redis `redis_up`、Kafka `kafka_brokers`、MinIO 离线节点/磁盘数 | 本节依赖故障告警；实际目标清单和 Kafka 期望 Broker 数由部署环境提供 |
+| 基础依赖可用性 | 应用依赖是否可连接，关键集群是否仍有可用成员 | exporter target `up`、PostgreSQL `pg_up`、Redis `redis_up`、Kafka `kafka_brokers`、OSS（RustFS）`/health` 与应用 `S3HealthIndicator` | 本节依赖故障告警；实际目标清单和 Kafka 期望 Broker 数由部署环境提供 |
 | 文件到达准点率 | 上游文件组是否在 SLA 内完整到达并通过完整性门禁 | file arrival group、`batch_file_arrival_group_waiting_count`、`batch_file_arrival_group_oldest_wait_seconds`、manifest / checksum、missing / stale 告警 | [`event-driven-arrival.md`](./event-driven-arrival.md)、[后端 Sim 可靠性场景组](../testing/backend-sim-reliability.md) |
 | 重试恢复率 | 失败任务是否在重试预算内恢复,未耗尽进入 DLQ | `retry_schedule`、`dead_letter_task`、worker report 失败原因 | [`forensic-replay-howto.md`](./forensic-replay-howto.md)、[`compensation-cleanup.md`](./compensation-cleanup.md) |
 | Worker 在线健康 | Worker 是否按能力和租约稳定参与执行 | `worker_registry` 心跳、lease renew、fast retry、offline count | [`rolling-upgrade-workers.md`](./rolling-upgrade-workers.md)、[后端 Sim 可靠性场景组](../testing/backend-sim-reliability.md) |
@@ -36,7 +36,7 @@
 | `Outbox backlog` / oldest unpublished age | Outbox 投递健康 | 先判定数据库写入、publisher、Kafka 或下游 topic 是否异常；不要直接清表 |
 | `Kafka lag` / KEDA lag scaler | Kafka 消费滞后、运行积压深度 | 先看消费者在线、rebalance、partition 数和 worker 饱和度，再扩容 |
 | `BatchKafkaConsumerLagHigh` | Kafka 消费滞后 | 检查 Worker、Trigger、Console Job/Workflow 通知及 OpenLineage 消费组的 topic/partition 和命名空间；确认积压后再检查消费回执与重试 |
-| `BatchPostgresUnavailable`、`BatchRedisUnavailable`、`BatchKafkaUnavailable`、`BatchMinioNodesOffline` | 基础依赖可用性 | 先区分 exporter target 不可抓取与服务自身健康失败；Kafka 当前只告警零 Broker，部分 Broker 故障须按环境期望数量判定 |
+| `BatchPostgresUnavailable`、`BatchRedisUnavailable`、`BatchKafkaUnavailable`、`BatchDependencyExporterDown` | 基础依赖可用性 | 先区分 exporter target 不可抓取与服务自身健康失败；Kafka 当前只告警零 Broker，部分 Broker 故障须按环境期望数量判定；OSS（RustFS）另结合 `/health`、应用 `S3HealthIndicator` 与 `BatchImportIngressScanFailure` 判定 |
 | `BatchJobMonitoringScanFailures`、`BatchJobMonitoringEventFailures`、`BatchWorkflowMonitoringFailures` | Job / Workflow SLA 监控覆盖 | 按告警标签查看失败阶段；扫描或整轮扫描恢复成功后自动解除，累计 counter 仅用于频次分析 |
 | `file arrival SLA violation` | 文件到达准点率 | 先定位到达组、上游渠道和 manifest / checksum；缺文件不应手工伪造成功 |
 | `ONLINE workers have stale heartbeats` | Worker 在线健康 | 检查 Worker 网络、心跳间隔、租约续期和发布中的滚动升级 |
@@ -70,7 +70,7 @@ Prometheus 规则入口：
 | Prometheus 规则引擎、Alertmanager | `BatchPrometheusDown`、`BatchPrometheusConfigReloadFailed`、`BatchPrometheusRuleEvaluationFailures`、`BatchAlertmanagerDown` | Docker Prometheus 抓取自身；Helm 外部 Prometheus 须把自身和 Alertmanager metrics target 分别标为 `job=prometheus`、`job=alertmanager`。目标抓取失败或消失、配置重载失败及规则计算失败均有规则；两者整体停止仍须栈外监控发现 | 查 Prometheus Targets、稳定 `job` 标签、配置重载状态、规则评估日志及栈外探针 |
 | Worker 在线状态、drain 和 lease | `BatchWorkerStaleOnlinePresent`、`BatchWorkerDrainOverduePresent`、`BatchDecommissionedWorkerActiveClaims`、`WorkerLeaseCircuitOpen`、`WorkerLeaseCircuitCurrentlyOpen` | 已覆盖心跳陈旧、drain 超期、下线仍持有任务和租约熔断 | 查 worker registry、心跳/续租、任务回收和滚动发布 |
 | PostgreSQL / 连接池 | `PostgresReplicationStopped`、`PostgresReplicationLagHigh/Critical`、`HikariCpConnectionExhausted`、`HikariCpAcquireTimeout`、锁等待/长事务规则 | 覆盖主从保护、连接池耗尽和关键锁等待；需区分单库部署与启用副本的环境 | 查主库、复制状态、慢 SQL、连接池和长事务 |
-| Kafka、Valkey/Redis、对象存储 | `BatchKafkaConsumerLagHigh`、Redis 容量/连接数规则、`BatchDependencyExporterDown`、Dispatch channel probe | Docker 已配置的 Kafka/Redis/PG/MinIO scrape target 不可达会告警；Kubernetes 仅对实际发现的 target 生效，缺失 target 由部署监控核验 | 联查依赖探针、Exporter `up`、客户端错误率和队列积压 |
+| Kafka、Valkey/Redis、对象存储 | `BatchKafkaConsumerLagHigh`、Redis 容量/连接数规则、`BatchDependencyExporterDown`、`BatchImportIngressScanFailure`、Dispatch channel probe | Docker 已配置的 Kafka/Valkey/PG/OSS scrape target 不可达会告警；RustFS `/health` 与应用 `S3HealthIndicator` / Import 入站扫描规则覆盖对象存储健康；Kubernetes 仅对实际发现的 target 生效，缺失 target 由部署监控核验 | 联查依赖探针、Exporter `up`、客户端错误率和队列积压 |
 | 告警和遥测基础设施 | Collector、Loki、Tempo 存活/丢弃/拒收规则；Prometheus/Alertmanager 自身状态、通知失败/配置重载；`BatchAlertmanagerNotifySkipped`、`BatchAlertmanagerDeliveryFailed` | 无渠道、Console 发送器失败及 Prometheus/Alertmanager 可观测到的失效均有规则；两者整体停止仍须栈外独立监控发现。本地已完成规则 firing/resolved 和 Alertmanager 路由演练（2026-12-21，见 `observability-stack.md` §5.3），目标环境 token、路由、真实接收渠道及最终送达仍需实测 | 按 `observability-stack.md` 做 firing 到最终通知的端到端演练，并用独立通道监控 Prometheus/Alertmanager |
 | 用户访问路径/API 可用性 | `HttpServerErrorRateHigh`、HTTP 请求指标 | 仅覆盖服务级 5xx 比率（5 分钟至少 20 个请求，持续 5 分钟），并排除 `/internal/am-notify/**` 告警回调；未发现黑盒探测、端到端 API 合成事务、通用 HTTP 延迟告警或已批准的可用性 SLO/error-budget burn 规则 | 需由平台明确目标路径、探测身份、采样频率、可用性/延迟目标和告警阈值；验证 DNS/Ingress/TLS 到 API 的真实路径，并与应用内 5xx 信号互补 |
 

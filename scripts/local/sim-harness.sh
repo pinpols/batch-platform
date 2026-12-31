@@ -55,7 +55,7 @@ WORKER_ATOMIC_PORT="${WORKER_ATOMIC_PORT:-${BATCH_WORKER_ATOMIC_PORT:-$BATCH_DEF
 CONSOLE="${CONSOLE_BASE:-http://localhost:${CONSOLE_API_PORT}}"
 SIM_JAVA_OPTS="${SIM_JAVA_OPTS:--Xmx384m -XX:MaxMetaspaceSize=256m}"
 KAFKA_CONTAINER="${KAFKA_CONTAINER:-$BATCH_DEFAULT_KAFKA_CONTAINER}"
-OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+OSS_CONTAINER="${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}"
 VALKEY_CONTAINER="$(batch_valkey_container)"
 BIZ_SHARD_1_CONTAINER="${BIZ_SHARD_1_CONTAINER:-batch-postgres-biz-shard-1}"
 SFTP_CONTAINER="${SFTP_CONTAINER:-batch-sim-sftp}"
@@ -232,12 +232,12 @@ preflight() {
   local oss_network
   oss_network=$(docker inspect -f '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' \
     "$OSS_CONTAINER" 2>/dev/null | head -n 1 || true)
-  local oss_endpoint="${OSS_CLI_ENDPOINT:-${MINIO_MC_ENDPOINT:-$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT}}"
+  local oss_endpoint="${OSS_CLI_ENDPOINT:-$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT}"
   if [[ "$oss_endpoint" != "$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT" ]]; then
     fail "SIM OSS 清理只允许当前本地 Compose 网络服务 oss:9000"
   elif [[ -z "$oss_network" ]]; then
     fail "无法读取本地 OSS 容器的 Docker 网络"
-  elif [[ -n "${OSS_CLI_NETWORK:-${MINIO_MC_NETWORK:-}}" && "${OSS_CLI_NETWORK:-${MINIO_MC_NETWORK:-}}" != "$oss_network" ]]; then
+  elif [[ -n "${OSS_CLI_NETWORK:-}" && "${OSS_CLI_NETWORK:-}" != "$oss_network" ]]; then
     fail "OSS_CLI_NETWORK 不属于当前 OSS 容器网络"
   else
     ok "OSS 清理目标绑定本机容器及其 Compose 网络"
@@ -498,7 +498,7 @@ PY
 
 # Stage 25/26 的 SIM 入站对象会留在持久 OSS bucket 中；只按脚本生成的命名规则清理。
 clean_sim_oss_inputs() {
-  local bucket="${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}"
+  local bucket="${OSS_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}"
   local prefix="ingress/ta"
   local generated_name_regex='^(bundle-[ab]-[0-9]{8}-[0-9]+\.csv|bundle-import-[0-9]+\.batch\.json|bundle-import-[0-9]{4}-[0-9]{2}-[0-9]{2}\.batch\.json|stage2e-checkpoint/sim-stage2e-ckpt-[0-9]+\.xml)$'
   local cleanup_phase="${1:-pre-run}"
