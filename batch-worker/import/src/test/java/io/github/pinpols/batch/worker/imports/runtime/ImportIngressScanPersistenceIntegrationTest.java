@@ -95,6 +95,8 @@ class ImportIngressScanPersistenceIntegrationTest {
                 new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         Flyway.configure()
                 .dataSource(dataSource)
+                .schemas("batch", "quartz")
+                .defaultSchema("batch")
                 .locations("classpath:db/migration")
                 .configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
                 .load()
