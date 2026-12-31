@@ -26,11 +26,20 @@ variable "KAFKA_IMAGE_TAG" {
   default = "4.4.0"
 }
 
+// 可选逗号分隔目标平台（如 linux/amd64,linux/arm64）；留空时默认构建当前宿主机单架构，保持本地与 E2E --load 兼容。
+variable "IMAGE_PLATFORMS" {
+  default = ""
+}
+
 // CI overlay 可向该抽象目标注入远程缓存，本地构建不依赖 GitHub Actions 环境。
 target "_cache" {}
 
+target "_platform" {
+  platforms = IMAGE_PLATFORMS != "" ? split(",", IMAGE_PLATFORMS) : []
+}
+
 target "_app" {
-  inherits   = ["_cache"]
+  inherits   = ["_cache", "_platform"]
   context    = "."
   dockerfile = "deploy/docker/Dockerfile.app"
   args = {
@@ -105,6 +114,7 @@ target "worker-atomic" {
 }
 
 target "ops-toolbox" {
+  inherits   = ["_platform"]
   context    = "."
   dockerfile = "deploy/docker/Dockerfile.ops-toolbox"
   args = {

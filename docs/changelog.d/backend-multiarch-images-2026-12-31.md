@@ -1,0 +1,5 @@
+- **后端容器镜像多架构（`linux/amd64,linux/arm64`）发布与跨平台构建优化**：
+  - `.github/workflows/docker-image-build.yml` 新增 `docker/setup-qemu-action`（固定 v4 完整提交 SHA）与可选 `platforms` 输入（默认 `linux/amd64,linux/arm64`），`publish=true` 时向 GHCR 推送双架构 OCI 镜像索引并继续由 `release_manifest.py` 输出同一不可变 `@sha256:` digest，与前端 `batch-console` 多架构能力对齐；
+  - `deploy/docker/Dockerfile.app` 与 `deploy/docker/Dockerfile.ops-toolbox` 将架构无关的 Maven 编译/分层提取与 Kafka CLI 提取阶段固定为 `--platform=$BUILDPLATFORM`，避免 QEMU 模拟编译，同时为 `Dockerfile.app` 新增 `APT_PORTS_MIRROR`（CI 指向官方 HTTPS `https://ports.ubuntu.com`，本地默认 `https://mirrors.aliyun.com`）以修复 Ubuntu Jammy `arm64` 镜像源适配；
+  - `docker-bake.hcl` 新增 `IMAGE_PLATFORMS` 参数化目标平台：留空时默认构建宿主机单架构，保持本地开发及 `sdk-orchestrator-e2e.yml` 的 `load: true` 零破坏兼容；
+  - 新增 `scripts/ci/tests/test_docker_multiarch_build.py` 守护多架构工作流、Dockerfile 跨平台源与 Bake 解析，并同步更新 `.github/workflows/README.md`、`docs/runbook/ci.md` 与 `docs/runbook/docker-deployment.md`。

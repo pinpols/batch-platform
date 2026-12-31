@@ -209,8 +209,9 @@ docker compose --env-file .env.local ps -a oss-init
 
 ## 说明
 
-- 应用镜像使用统一的 `deploy/docker/Dockerfile.app`
-- 运维工具箱镜像使用 `deploy/docker/Dockerfile.ops-toolbox`，CI 会随 `docker-image-build` 一起构建校验；该镜像只用于临时巡检容器 / Job，不作为业务服务基础镜像
+- 应用镜像使用统一的 `deploy/docker/Dockerfile.app`（Maven 编译与 Spring Boot 分层阶段固定 `--platform=$BUILDPLATFORM`，运行时按目标平台切换 `eclipse-temurin:25-jre-jammy`，并同时支持 `APT_MIRROR` / `APT_PORTS_MIRROR` 覆盖 amd64 与 arm64 Ubuntu 源）
+- 运维工具箱镜像使用 `deploy/docker/Dockerfile.ops-toolbox`（Kafka CLI 提取阶段固定 `--platform=$BUILDPLATFORM`），CI 会随 `docker-image-build` 一起构建 `linux/amd64,linux/arm64` 多架构镜像校验；该镜像只用于临时巡检容器 / Job，不作为业务服务基础镜像
+- `docker-bake.hcl` 通过 `IMAGE_PLATFORMS` 控制目标架构：本地开发与 E2E `--load` 场景默认留空（构建当前宿主机单架构），`docker-image-build.yml` 与 `compose-cd.yml` 默认构建并发布 `linux/amd64,linux/arm64` 多架构 OCI 索引，同一不可变 `@sha256:` digest 同时支持 x86_64 与 Apple Silicon / ARM64 主机
 - 构建时通过 `MODULE` 参数选择模块
 - 运行时通过 `depends_on` 等待数据库、Kafka topic 初始化和 MinIO bucket 初始化完成
 - 镜像内置 `curl`，用于容器健康检查
