@@ -45,15 +45,15 @@ bash scripts/sim-4day/50-watch.sh --loop
 - **IMPORT**:`launch{jobCode, params:{templateCode, content:<CSV>}}` → ParseStep(preserveLogicalRow)
   → LoadStep 按模板 `query_param_schema.jdbcMappedImport.columnMappings`(identity 映射)写 biz 表,
   `conflictColumns` UPSERT。行 key 含 bizDate ⇒ 每天新增 = 增量。
-- **EXPORT**:`launch{jobCode, params:{templateCode, batchNo}}` → 读 biz 表 → 写 MinIO
+- **EXPORT**:`launch{jobCode, params:{templateCode, batchNo}}` → 读 biz 表 → 写 OSS
   `batch-dev/outbound/<JOB>/<bizDate>/<batchNo>/v1/*.csv`,file_record=GENERATED。
 - **DISPATCH**:`launch{jobCode, params:{fileId:<GENERATED 文件>, channelCode}}`。LOCAL / API_PUSH(→mockserver)已通;
   OSS 暂不支持、SFTP 需 sftp 容器。驱动里自动取最新 GENERATED 文件分发(export→dispatch 链)。
-- **大文件**:投 MinIO `batch-dev/ingress/<tenant>/<...yyyyMMdd...>.csv`,ImportIngressScanner(30s+30s稳定窗)
+- **大文件**:投 OSS `batch-dev/ingress/<tenant>/<...yyyyMMdd...>.csv`,ImportIngressScanner(30s+30s稳定窗)
   登记 file_record=RECEIVED(真实体积)。
 
 ## 已知边界(诚实记录)
-- **大文件的“真加载入库”**走的是内联 content 路径(40-run-day)。基于 MinIO 对象的 import 自动加载
+- **大文件的“真加载入库”**走的是内联 content 路径(40-run-day)。基于 OSS 对象的 import 自动加载
   在本环境用 trigger 参数(storagePath/fileId)未驱通(RECEIVE 默认 sourceType=UPLOAD/LOCAL,需更多 source-type
   接线),所以大文件主要演示**摄取/扫描/登记大对象**;入库体积由 content 驱动(可调 ROWS 到数千)。
 - `TA_IMPORT_ORDER_TPL` 等模板是**占位规格**(无 columnMappings)→ 触发会 LOAD 失败;驱动只用已补全的
@@ -64,7 +64,7 @@ bash scripts/sim-4day/50-watch.sh --loop
 ## 文件
 - `00-clean.sh` 清空异常数据(保留 config)，同时清理 Kafka runtime topic 历史消息
 - `10-clone-tenants.sql` 克隆 ta/tb/tc → t04–t10(幂等)
-- `30-gen-bigfiles.sh` 生成大文件投 MinIO ingress
+- `30-gen-bigfiles.sh` 生成大文件投 OSS ingress
 - `40-run-day.sh <bizDate> [ROWS]` 单日驱动(10 租户)
 - `41-run-4days.sh <startDate> [baseRows]` 4 天驱动(行数递增 + Day0 大文件)
 - `50-watch.sh [--loop]` 监控仪表盘

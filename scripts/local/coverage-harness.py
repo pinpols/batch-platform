@@ -325,7 +325,7 @@ def is_coverage_oss_object(path):
 
 
 def oss_objects():
-    bucket = os.environ.get('OSS_BUCKET') or os.environ.get('MINIO_BUCKET') or os.environ['BATCH_S3_BUCKET']
+    bucket = os.environ.get('OSS_BUCKET') or os.environ['BATCH_S3_BUCKET']
     result = subprocess.run(
         ['bash', str(OSS_CLI), 's3api', 'list-objects-v2', '--bucket', bucket, '--output', 'json'],
         cwd=ROOT, check=True, capture_output=True, text=True)

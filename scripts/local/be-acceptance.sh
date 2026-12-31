@@ -53,7 +53,7 @@ FE_DIR="${FE_DIR:-$ROOT_DIR/../batch-console}"
 AGENT_TASK_OUTPUT_ROOT="${AGENT_TASK_OUTPUT_ROOT:-}"
 CONSOLE_PORT="${CONSOLE_PORT:-$CONSOLE_API_PORT}"
 FE_PORT="${FE_PORT:-5173}"
-DOCKER_CONTAINER_NAME_PATTERN="${DOCKER_CONTAINER_NAME_PATTERN:-batch-(postgres|kafka|valkey|oss|minio)}"
+DOCKER_CONTAINER_NAME_PATTERN="${DOCKER_CONTAINER_NAME_PATTERN:-batch-(postgres|kafka|valkey|oss)}"
 BE_MODULES=(orchestrator trigger console worker-import worker-export worker-process worker-dispatch worker-atomic)
 mkdir -p "$ROOT_DIR/reports/acceptance"
 

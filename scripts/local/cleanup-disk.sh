@@ -261,7 +261,7 @@ cleanup_compose_init_containers() {
     service="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.service" }}' "$cid" 2>/dev/null || true)"
     [ "$project" = "${COMPOSE_PROJECT_NAME:-batch-platform}" ] || continue
     case "$service" in
-      kafka-init|oss-init|oss-volume-init|minio-init|minio-volume-init)
+      kafka-init|oss-init|oss-volume-init)
         init_container_ids+="${cid}"$'\n'
         ;;
     esac

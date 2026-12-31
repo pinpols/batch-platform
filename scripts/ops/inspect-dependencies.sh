@@ -24,11 +24,11 @@ VALKEY_HOST="${BATCH_INFRA_VALKEY_HOST:-$BATCH_DEFAULT_REDIS_HOST}"
 VALKEY_PORT="${BATCH_INFRA_VALKEY_PORT:-${REDIS_PORT:-$BATCH_DEFAULT_REDIS_PORT}}"
 VALKEY_CONTAINER="${BATCH_INFRA_VALKEY_CONTAINER:-$(batch_valkey_container)}"
 VALKEY_PASSWORD="${BATCH_INFRA_VALKEY_PASSWORD:-${REDIS_PASSWORD:-}}"
-OSS_ENDPOINT="${BATCH_INFRA_OSS_ENDPOINT:-${BATCH_INFRA_MINIO_ENDPOINT:-${BATCH_S3_ENDPOINT:-http://localhost:${OSS_API_PORT:-${MINIO_API_PORT:-$BATCH_DEFAULT_OSS_API_PORT}}}}}"
-OSS_BUCKET_NAME="${BATCH_INFRA_OSS_BUCKET:-${BATCH_INFRA_MINIO_BUCKET:-${OSS_BUCKET:-${MINIO_BUCKET:-${BATCH_S3_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}}}}"
-OSS_ACCESS_KEY="${BATCH_INFRA_OSS_ACCESS_KEY:-${BATCH_INFRA_MINIO_ACCESS_KEY:-${OSS_ROOT_USER:-${MINIO_ROOT_USER:-${BATCH_S3_ACCESS_KEY:-}}}}}"
-OSS_SECRET_KEY="${BATCH_INFRA_OSS_SECRET_KEY:-${BATCH_INFRA_MINIO_SECRET_KEY:-${OSS_ROOT_PASSWORD:-${MINIO_ROOT_PASSWORD:-${BATCH_S3_SECRET_KEY:-}}}}}"
-OSS_REGION="${BATCH_INFRA_OSS_REGION:-${BATCH_INFRA_MINIO_REGION:-${BATCH_S3_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}}}"
+OSS_ENDPOINT="${BATCH_INFRA_OSS_ENDPOINT:-${BATCH_S3_ENDPOINT:-http://localhost:${OSS_API_PORT:-$BATCH_DEFAULT_OSS_API_PORT}}}"
+OSS_BUCKET_NAME="${BATCH_INFRA_OSS_BUCKET:-${OSS_BUCKET:-${BATCH_S3_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}}"
+OSS_ACCESS_KEY="${BATCH_INFRA_OSS_ACCESS_KEY:-${OSS_ROOT_USER:-${BATCH_S3_ACCESS_KEY:-}}}"
+OSS_SECRET_KEY="${BATCH_INFRA_OSS_SECRET_KEY:-${OSS_ROOT_PASSWORD:-${BATCH_S3_SECRET_KEY:-}}}"
+OSS_REGION="${BATCH_INFRA_OSS_REGION:-${BATCH_S3_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}}"
 
 failures=0
 warnings=0
@@ -139,46 +139,34 @@ check_oss() {
   log "--- ObjectStore (RustFS/S3) ${OSS_ENDPOINT} bucket=${OSS_BUCKET_NAME} ---"
   local http_timeout="${BATCH_INFRA_HTTP_TIMEOUT_SECONDS:-5}"
   if curl -fsS --max-time "$http_timeout" "${OSS_ENDPOINT%/}/health" >/dev/null 2>&1; then ok "ObjectStore /health endpoint responds"
-  elif curl -fsS --max-time "$http_timeout" "${OSS_ENDPOINT%/}/minio/health/live" >/dev/null 2>&1; then ok "ObjectStore /minio/health/live endpoint responds"
   else fail "ObjectStore /health endpoint is not reachable"; return; fi
   if [[ -z "$OSS_ACCESS_KEY" || -z "$OSS_SECRET_KEY" ]]; then optional_issue "ObjectStore bucket check skipped: credentials were not provided"; return; fi
-  local aws_bin="" mc_bin="" config_dir=""
+  local aws_bin="" config_dir=""
   aws_bin="$(command -v aws 2>/dev/null || true)"
-  mc_bin="$(command -v mc 2>/dev/null || true)"
-  if [[ -z "$aws_bin" && -z "$mc_bin" ]]; then optional_issue "ObjectStore bucket check skipped: neither aws nor mc is installed"; return; fi
+  if [[ -z "$aws_bin" ]]; then optional_issue "ObjectStore bucket check skipped: aws CLI is not installed"; return; fi
   config_dir="$(mktemp -d "${TMPDIR:-/tmp}/batch-oss-check.XXXXXX")"
-  if [[ -n "$aws_bin" ]]; then
-    local aws_config="$config_dir/aws-config"
-    cat >"$aws_config" <<EOF
+  local aws_config="$config_dir/aws-config"
+  cat >"$aws_config" <<EOF
 [default]
 region = ${OSS_REGION}
 s3 =
     addressing_style = path
 EOF
-    if AWS_ACCESS_KEY_ID="$OSS_ACCESS_KEY" \
-        AWS_SECRET_ACCESS_KEY="$OSS_SECRET_KEY" \
-        AWS_DEFAULT_REGION="$OSS_REGION" \
-        AWS_CONFIG_FILE="$aws_config" \
-        AWS_SHARED_CREDENTIALS_FILE="$config_dir/aws-credentials" \
-        AWS_EC2_METADATA_DISABLED=true \
-        AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
-        AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
-        "$aws_bin" --endpoint-url "$OSS_ENDPOINT" \
-          --cli-connect-timeout "$http_timeout" \
-          --cli-read-timeout "$http_timeout" \
-          s3api head-bucket --bucket "$OSS_BUCKET_NAME" >/dev/null 2>&1; then
-      ok "ObjectStore bucket is accessible (awscli)"
-    else
-      fail "ObjectStore bucket is not accessible: ${OSS_BUCKET_NAME}"
-    fi
+  if AWS_ACCESS_KEY_ID="$OSS_ACCESS_KEY" \
+      AWS_SECRET_ACCESS_KEY="$OSS_SECRET_KEY" \
+      AWS_DEFAULT_REGION="$OSS_REGION" \
+      AWS_CONFIG_FILE="$aws_config" \
+      AWS_SHARED_CREDENTIALS_FILE="$config_dir/aws-credentials" \
+      AWS_EC2_METADATA_DISABLED=true \
+      AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
+      AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+      "$aws_bin" --endpoint-url "$OSS_ENDPOINT" \
+        --cli-connect-timeout "$http_timeout" \
+        --cli-read-timeout "$http_timeout" \
+        s3api head-bucket --bucket "$OSS_BUCKET_NAME" >/dev/null 2>&1; then
+    ok "ObjectStore bucket is accessible (awscli)"
   else
-    local alias_name="batch-check"
-    if MC_CONFIG_DIR="$config_dir" "$mc_bin" alias set "$alias_name" "$OSS_ENDPOINT" "$OSS_ACCESS_KEY" "$OSS_SECRET_KEY" >/dev/null 2>&1 \
-        && MC_CONFIG_DIR="$config_dir" "$mc_bin" ls "$alias_name/$OSS_BUCKET_NAME" >/dev/null 2>&1; then
-      ok "ObjectStore bucket is accessible (mc)"
-    else
-      fail "ObjectStore bucket is not accessible: ${OSS_BUCKET_NAME}"
-    fi
+    fail "ObjectStore bucket is not accessible: ${OSS_BUCKET_NAME}"
   fi
   rm -rf "$config_dir"
 }
@@ -188,7 +176,7 @@ run_component() {
     postgres|pg) check_postgres ;;
     kafka|kfk) check_kafka ;;
     valkey|redis) check_valkey ;;
-    rustfs|oss|s3|minio) check_oss ;;
+    rustfs|oss|s3) check_oss ;;
     *) log "Unknown component: $1 (expected postgres, kafka, valkey, rustfs|s3|oss)"; failures=$((failures + 1)) ;;
   esac
 }

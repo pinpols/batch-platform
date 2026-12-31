@@ -491,7 +491,7 @@ fi
 #   PASS 标准 = trigger_request 推到 LAUNCHED 且 job_instance 创建(ADR-010 链路通)
 #   终态(SUCCESS / FAILED / 还在 CREATED 等待 worker claim)都算 PASS — 这一节验证
 #   的是 "fire → outbox → Kafka → orch → instance 写表" 这段;worker terminal state
-#   依赖业务数据完整性(biz 表 / MinIO 文件 / 模板加密 key 等),非本脚本目标。
+#   依赖业务数据完整性(biz 表 / OSS 文件 / 模板加密 key 等),非本脚本目标。
 #   严格的 worker SUCCESS 验证看 batch-e2e-tests 模块。
 
 # 等待一个 Workflow 根运行结束；所有顶层探测都必须使用 Workflow ID。

@@ -486,7 +486,7 @@ make scan-dast          # DAST（需本地服务已启动）
 ```bash
 make data-system        # 系统测试数据
 make data-kafka         # 初始化 Kafka topics
-make data-oss           # 初始化 OSS buckets 与 lifecycle（兼容别名：data-minio）
+make data-oss           # 初始化 OSS buckets 与 lifecycle
 make db-reset-flyway    # 清空 Flyway 历史
 ```
 

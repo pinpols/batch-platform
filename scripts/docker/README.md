@@ -33,8 +33,8 @@
   bash scripts/docker/reset-dev.sh --apply --include-images
   ```
 
-  命名卷包含 PostgreSQL、Kafka、MinIO 和 Valkey 数据；删除后需要重新执行 Flyway、seed 和
-  MinIO/Kafka 初始化。BuildKit 缓存是 Docker 全局资源，不由该脚本处理；按保留周期清理请用
+  命名卷包含 PostgreSQL、Kafka、OSS（RustFS）和 Valkey 数据；删除后需要重新执行 Flyway、seed 和
+  OSS/Kafka 初始化。BuildKit 缓存是 Docker 全局资源，不由该脚本处理；按保留周期清理请用
   `scripts/local/cleanup-disk.sh`。
 - 应用启动前的业务库 bootstrap 使用 `--no-recreate`，仅确保 PostgreSQL 已启动并补齐 DDL/RLS；因此从不同 worktree 定向重启应用不会误滚动数据库容器。无参数全量启动仍会按 Compose 配置正常收敛基础设施。
 - 构建应用镜像时优先使用 `./scripts/docker/build-apps.sh`，这样会默认开启 BuildKit 和 Docker CLI build
@@ -66,7 +66,7 @@ bash scripts/local/cleanup-disk.sh --apply --confirm-root batch-platform --batch
 # 合并执行上述两批；保留所有镜像和数据卷
 bash scripts/local/cleanup-disk.sh --apply --confirm-root batch-platform --batch safe
 
-# 可选：清理本地显式复用的 Valkey/MinIO 测试容器。只在测试已停止后使用
+# 可选：清理本地显式复用的 Valkey/OSS（RustFS）测试容器。只在测试已停止后使用
 bash scripts/local/cleanup-disk.sh --apply --confirm-root batch-platform --include-local-reuse-containers
 
 # 磁盘紧张时，额外清理全部未使用的 BuildKit 缓存（仍不删除镜像）
