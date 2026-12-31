@@ -99,11 +99,7 @@ PR/Full Gate 对已编码的规则和已写出的用例有效，但不能证明�
 
 ## 同步清单
 
-本地验收清理边界由 `test_sim_runtime_cleanup.py` 与 `test_control_plane_benchmark_cleanup.py` 守护；PR / Full 使用 `*_SIM_RUNTIME_CLEANUP_TEST`，分别归属 policy / full-static 组，本地 pre-commit 在脚本测试组执行容量用例。测试覆盖清理失败传播、两步都尝试和主流程失败码保留，不能以压测完成掩盖环境残留。
-
-同组的 `test_control_plane_mixed_pressure.py` 检查压测入口的 Workflow 身份传递、全局业务日分配和完整子运行数量，避免旧 Job 根计数或同日根去重伪装成容量结果；真实数据库和负载测量仍分别留证。
-
-同组的 `test_dr_drill_rls_rebuild.py` 验证DR脚本必须传播RLS重建失败/脚本缺失并保留恢复库，成功不误标失败；该组件测试的Docker为替身，不提供真实恢复或容量证据。门禁ID保持 `*_SIM_RUNTIME_CLEANUP_TEST`，按既有scripts/database/CI路由执行。
+本地验收清理边界由 `test_sim_runtime_cleanup.py` 与 `test_ops_capacity_and_dr_scripts.py`（原容量清理、混合压测与 DR 演练三项测试合并）守护；PR / Full 使用 `*_SIM_RUNTIME_CLEANUP_TEST`，分别归属 policy / full-static 组，本地 pre-commit 在脚本测试组执行容量用例。测试覆盖清理失败传播、两步都尝试、主流程失败码保留、Workflow 身份传递、全局业务日分配、完整子运行数量，以及 DR 脚本传播 RLS 重建失败/脚本缺失并保留恢复库（该组件测试的 Docker 为替身，不提供真实恢复或容量证据）。门禁 ID 保持 `*_SIM_RUNTIME_CLEANUP_TEST`，按既有 scripts/database/CI 路由执行。
 
 | 如果改了 | 必须同步 |
 |---|---|

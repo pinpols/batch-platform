@@ -1,0 +1,6 @@
+- **按领域收敛 `scripts/ci/tests/` 碎片化脚本测试文件（14 → 4，净减 10 个文件，零丢现役防线）**：
+  - 将 `test_import_ingress_ownership_id.py` 与 `test_import_scanner_channel_bindings.py` 合并为 `test_import_ingress_ownership.py`；
+  - 将 `test_select_high_risk_integration_tests.py` 并入 `test_select_affected_tests.py`；
+  - 将 `test_control_plane_benchmark_cleanup.py`、`test_control_plane_mixed_pressure.py` 与 `test_dr_drill_rls_rebuild.py` 合并为 `test_ops_capacity_and_dr_scripts.py`；
+  - 将 7 个 SIM 轻量阶段与夹具测试（`export_partition_evidence`、`fault_channel_cleanup`、`load_orchestration`、`oss_listing`、`profile_ownership`、`sftp_known_hosts`、`tenant_fixture`）合并为 `test_sim_stage_contracts.py`；
+  - 同步更新 `.github/workflows/pr-gate.yml`、`full-ci-gate.yml`、`docs/standards/convention-drift-guard-index.md`、`scripts/ci/README.md` 与 `scripts/db/backup/README.md` 路径引用。
