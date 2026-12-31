@@ -17,7 +17,6 @@ import io.github.pinpols.batch.common.config.BatchSecurityProperties;
 import io.github.pinpols.batch.common.constants.CommonConstants;
 import io.github.pinpols.batch.common.logging.BatchMdc;
 import io.github.pinpols.batch.common.logging.StructuredLogField;
-import io.github.pinpols.batch.common.security.SecretComparator;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.web.ServletRequestPaths;
 import io.github.pinpols.batch.orchestrator.auth.ApiKeyCandidate;
@@ -132,9 +131,9 @@ public class InternalAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Path 2: legacy X-Internal-Secret(主项目 worker / orchestrator 内部互调)
+        // Path 2: legacy X-Internal-Secret(主项目 worker / orchestrator 内部互调，支持主密钥与轮换过渡期旧密钥)
         String header = request.getHeader(HEADER_SECRET);
-        if (header != null && SecretComparator.constantTimeEquals(securityProperties.getInternalSecret(), header)) {
+        if (securityProperties.matchesInternalSecret(header)) {
             chain.doFilter(request, response);
             return;
         }

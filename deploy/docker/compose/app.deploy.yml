@@ -37,6 +37,8 @@ services:
     pull_policy: always
     environment:
       <<: *deploy-runtime-env
+      # BE-REL-1231: 生产/预发布部署默认启用 validate-only（启动前 fail-fast 校验且不执行 DDL），由独立 migrate 阶段前置迁移
+      BATCH_FLYWAY_MODE: ${BATCH_FLYWAY_MODE:-validate-only}
 
   orchestrator:
     build: !reset null
@@ -44,6 +46,8 @@ services:
     pull_policy: always
     environment:
       <<: *deploy-runtime-env
+      # BE-REL-1231: 生产/预发布部署默认启用 validate-only（启动前 fail-fast 校验且不执行 DDL），由独立 migrate 阶段前置迁移
+      BATCH_FLYWAY_MODE: ${BATCH_FLYWAY_MODE:-validate-only}
 
   worker-import:
     build: !reset null

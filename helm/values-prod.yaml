@@ -26,6 +26,11 @@ postgresql:
     username: "batch_business_writer"
     schema: "biz"
 
+# BE-REL-1231: 生产强制使用 pre-install/pre-upgrade 独立 Migration Job，
+# 业务 Pod 禁用应用内 Flyway 且不挂载 BATCH_PLATFORM_FLYWAY_* owner 凭据。
+dbMigration:
+  mode: "hook-job"
+
 kafka:
   bootstrapServers: ""
   namespace: "batch-platform-prod"

@@ -133,6 +133,10 @@ def main() -> int:
         errors.append("Compose deployment overlay must require BATCH_CONSOLE_JWT_SECRET for console-api")
     if "BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED: ${BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED:-true}" not in deploy_compose:
         errors.append("Compose deployment overlay must default BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED=true")
+    if deploy_compose.count("BATCH_FLYWAY_MODE: ${BATCH_FLYWAY_MODE:-validate-only}") < 2:
+        errors.append(
+            "Compose deployment overlay must default BATCH_FLYWAY_MODE=validate-only for trigger and orchestrator (BE-REL-1231)"
+        )
     if "BATCH_CONSOLE_PRIMARY_URL:" not in external_compose:
         errors.append("External Compose deployment must bind BATCH_CONSOLE_PRIMARY_URL from the external platform DB URL")
     for endpoint in (
@@ -182,6 +186,17 @@ def main() -> int:
 
     if get(values, "orchestrator", "quota", "redisFailureMode") != "FAIL_CLOSED":
         errors.append("orchestrator.quota.redisFailureMode must be FAIL_CLOSED in production")
+    if get(values, "dbMigration", "mode") != "hook-job":
+        errors.append("dbMigration.mode must be 'hook-job' in helm/values-prod.yaml (BE-REL-1231)")
+    if is_true(get(values, "objectStorage", "autoCreateBucket")):
+        errors.append("objectStorage.autoCreateBucket must be false in helm/values-prod.yaml (BE-REL-1231)")
+    if (get(values, "kafka", "broker", "replicationFactor") or 0) < 3:
+        errors.append("kafka.broker.replicationFactor must be >= 3 in helm/values-prod.yaml (BE-REL-1231)")
+    if (get(values, "kafka", "broker", "minInsyncReplicas") or 0) < 2:
+        errors.append("kafka.broker.minInsyncReplicas must be >= 2 in helm/values-prod.yaml (BE-REL-1231)")
+    kafka_ha_manifest = (ROOT / "deploy/ha/20-kafka-strimzi.yaml").read_text(encoding="utf-8")
+    if 'auto.create.topics.enable: "false"' not in kafka_ha_manifest:
+        errors.append('deploy/ha/20-kafka-strimzi.yaml must keep auto.create.topics.enable: "false" (BE-REL-1231)')
 
     topology_inputs = (
         ("image.registry", ("image", "registry")),

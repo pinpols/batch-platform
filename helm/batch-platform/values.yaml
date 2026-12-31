@@ -34,6 +34,29 @@ postgresql:
     password: ""
     schema: "biz"
 
+# BE-REL-1231: 数据库迁移执行模式
+# - in-app（默认，便于 dev/local-k8s 快速拉起）：orchestrator/trigger 启动时执行 Flyway
+# - hook-job（生产推荐，helm/values-prod.yaml 默认启用）：由 pre-install,pre-upgrade 独立 Job 执行 Flyway，
+#   业务 Pod 关闭 SPRING_FLYWAY_ENABLED 且不再挂载 owner 迁移凭据（仅保留 flyway-validate=true 校验）
+dbMigration:
+  mode: "in-app"
+  # hook-job 模式下可选的独立 owner Secret（含 BATCH_PLATFORM_DB_USERNAME / BATCH_PLATFORM_DB_PASSWORD）；
+  # 仅挂载至 db-migrate-job，不挂载至业务 Pod；留空时回退共享 ConfigMap/Secret。
+  ownerCredentialsSecretName: ""
+  lockTimeout: "5s"
+  statementTimeout: "60s"
+  activeDeadlineSeconds: 600
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 600
+  javaOptsExtra: "-XX:+UseG1GC -XX:MaxRAMPercentage=75"
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+
 kafka:
   bootstrapServers: "kafka:9092"
   # 应用 Topic 和消费者组使用的唯一部署命名空间；生产环境覆盖配置必须设置此值。

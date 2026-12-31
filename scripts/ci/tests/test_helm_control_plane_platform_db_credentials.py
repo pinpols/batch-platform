@@ -82,6 +82,54 @@ class HelmControlPlanePlatformDbCredentialsTest(unittest.TestCase):
             for key in (*RUNTIME_KEYS, *FLYWAY_KEYS):
                 self.assertNotIn(key, environments[component], component)
 
+    def test_hook_job_mode_decouples_flyway_from_control_plane_pods(self):
+        command = [
+            "helm", "template", RELEASE, "helm/batch-platform", "--namespace", RELEASE,
+            "--set", "dbMigration.mode=hook-job",
+            "--set", "dbMigration.ownerCredentialsSecretName=platform-owner-db",
+            "--set", "orchestrator.platformDb.credentialsSecretName=orchestrator-db",
+            "--set", "trigger.platformDb.credentialsSecretName=trigger-db",
+        ]
+        rendered = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+        jobs = {}
+        deployments = {}
+        for document in yaml.safe_load_all(rendered.stdout):
+            if not document:
+                continue
+            kind = document.get("kind")
+            component = document["metadata"]["labels"].get("app.kubernetes.io/component")
+            if kind == "Job":
+                jobs[component] = document
+            elif kind in ("Deployment", "StatefulSet"):
+                container = document["spec"]["template"]["spec"]["containers"][0]
+                deployments[component] = {entry["name"]: entry for entry in container.get("env", [])}
+
+        self.assertIn("db-migrate", jobs)
+        job = jobs["db-migrate"]
+        self.assertEqual(job["metadata"]["annotations"]["helm.sh/hook"], "pre-install,pre-upgrade")
+        job_env = {entry["name"]: entry for entry in job["spec"]["template"]["spec"]["containers"][0]["env"]}
+        self.assertEqual(job_env["SPRING_FLYWAY_ENABLED"]["value"], "true")
+        self.assertEqual(job_env["BATCH_FLYWAY_MODE"]["value"], "migrate")
+        self.assertEqual(job_env["SPRING_FLYWAY_BASELINE_ON_MIGRATE"]["value"], "false")
+        self.assertIn("lock_timeout=", job_env["PGOPTIONS"]["value"])
+        self.assertIn("statement_timeout=", job_env["PGOPTIONS"]["value"])
+        self.assertEqual(
+            secret_ref(job_env["BATCH_PLATFORM_FLYWAY_USERNAME"]),
+            {"name": "platform-owner-db", "key": "BATCH_PLATFORM_DB_USERNAME"},
+        )
+        self.assertEqual(
+            secret_ref(job_env["BATCH_PLATFORM_FLYWAY_PASSWORD"]),
+            {"name": "platform-owner-db", "key": "BATCH_PLATFORM_DB_PASSWORD"},
+        )
+
+        for component in MIGRATING:
+            env = deployments[component]
+            self.assertEqual(env["BATCH_FLYWAY_MODE"]["value"], "validate-only", component)
+            for key in FLYWAY_KEYS:
+                self.assertNotIn(key, env, f"{component} Pod 不应挂载 owner 迁移凭据 {key}")
+            for key in RUNTIME_KEYS:
+                self.assertEqual(secret_ref(env[key]), {"name": f"{component}-db", "key": key}, component)
+
 
 if __name__ == "__main__":
     unittest.main()

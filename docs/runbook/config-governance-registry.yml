@@ -3,6 +3,14 @@
   "description": "生产源码配置治理登记表；由 scripts/ci/check-config-governance.py 维护。source 与 activation 是正交维度，SECRET 是敏感级别，不冒充生效方式。",
   "configurationProperties": [
     {
+      "id": "batch-common/src/main/java/io/github/pinpols/batch/common/config/BatchFlywayProperties.java#BatchFlywayProperties",
+      "className": "BatchFlywayProperties",
+      "prefix": "batch.flyway",
+      "source": "STATIC",
+      "activation": "RESTART_REQUIRED",
+      "sensitivity": "PUBLIC"
+    },
+    {
       "id": "batch-common/src/main/java/io/github/pinpols/batch/common/config/BatchKafkaProducerProperties.java#BatchKafkaProducerProperties",
       "className": "BatchKafkaProducerProperties",
       "prefix": "spring.kafka.producer",

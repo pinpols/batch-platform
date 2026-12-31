@@ -1,0 +1,90 @@
+{{- $mig := .Values.dbMigration | default dict -}}
+{{- if eq (dig "mode" "in-app" $mig) "hook-job" }}
+{{- $component := "db-migrate" -}}
+{{- $lockTimeout := dig "lockTimeout" "5s" $mig -}}
+{{- $statementTimeout := dig "statementTimeout" "60s" $mig -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "batch-platform.fullname" . }}-{{ $component }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "batch-platform.labels" (merge (dict "component" $component) .) | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: {{ dig "backoffLimit" 1 $mig }}
+  activeDeadlineSeconds: {{ dig "activeDeadlineSeconds" 600 $mig }}
+  {{- if hasKey $mig "ttlSecondsAfterFinished" }}
+  ttlSecondsAfterFinished: {{ $mig.ttlSecondsAfterFinished }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "batch-platform.selectorLabels" (merge (dict "component" $component) .) | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "batch-platform.imagePullSecrets" . | nindent 6 }}
+      {{- include "batch-platform.podSecurityDefaults" . | nindent 6 }}
+      containers:
+        - name: {{ $component }}
+          image: {{ include "batch-platform.image" (dict "root" . "name" "batch-orchestrator") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: JAVA_OPTS_EXTRA
+              value: {{ dig "javaOptsExtra" "-XX:+UseG1GC -XX:MaxRAMPercentage=75" $mig | quote }}
+            - name: SPRING_MAIN_WEB_APPLICATION_TYPE
+              value: "none"
+            - name: SPRING_QUARTZ_AUTO_STARTUP
+              value: "false"
+            - name: SPRING_KAFKA_LISTENER_AUTO_STARTUP
+              value: "false"
+            - name: SPRING_FLYWAY_ENABLED
+              value: "true"
+            - name: BATCH_FLYWAY_MODE
+              value: "migrate"
+            - name: SPRING_FLYWAY_BASELINE_ON_MIGRATE
+              value: "false"
+            - name: PGOPTIONS
+              value: {{ printf "-c lock_timeout=%s -c statement_timeout=%s" $lockTimeout $statementTimeout | quote }}
+            {{- $ownerSecret := dig "ownerCredentialsSecretName" "" $mig }}
+            {{- if $ownerSecret }}
+            - name: BATCH_PLATFORM_FLYWAY_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $ownerSecret | quote }}
+                  key: BATCH_PLATFORM_DB_USERNAME
+            - name: BATCH_PLATFORM_FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $ownerSecret | quote }}
+                  key: BATCH_PLATFORM_DB_PASSWORD
+            {{- else }}
+            - name: BATCH_PLATFORM_FLYWAY_USERNAME
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "batch-platform.configmapName" . }}
+                  key: BATCH_PLATFORM_DB_USERNAME
+            - name: BATCH_PLATFORM_FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "batch-platform.secretName" . }}
+                  key: BATCH_PLATFORM_DB_PASSWORD
+            {{- end }}
+          {{- include "batch-platform.envFrom" . | nindent 10 }}
+          {{- with $mig.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- include "batch-platform.scheduling" . | nindent 6 }}
+{{- end }}

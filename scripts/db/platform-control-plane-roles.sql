@@ -594,6 +594,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
         (SELECT a.attname FROM pg_index i JOIN pg_attribute a
             ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
           WHERE i.indrelid = 'batch.external_event_expectation_definition'::regclass AND i.indisprimary)), :'trigger_role') \gexec
+    SELECT format('GRANT SELECT ON batch.flyway_schema_history TO %I', :'trigger_role') \gexec
     SELECT format('GRANT SELECT ON batch.job_definition TO %I', :'trigger_role') \gexec
     SELECT format('GRANT SELECT ON batch.job_dependency TO %I', :'trigger_role') \gexec
     SELECT format('GRANT SELECT ON batch.job_instance TO %I', :'trigger_role') \gexec
@@ -1092,6 +1093,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
              WHERE attrelid = 'batch.file_record'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT DELETE, SELECT ON batch.file_template_config TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.flyway_schema_history TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.forensic_export_log TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.forensic_export_log', attname) AS sequence_name

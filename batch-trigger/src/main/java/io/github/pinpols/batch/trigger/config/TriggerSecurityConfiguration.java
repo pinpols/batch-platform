@@ -146,7 +146,7 @@ public class TriggerSecurityConfiguration {
             }
 
             String header = request.getHeader(HEADER_NAME);
-            if (header != null && SecretComparator.constantTimeEquals(securityProperties.getInternalSecret(), header)) {
+            if (securityProperties.matchesInternalSecret(header)) {
                 setAuthenticated();
                 chain.doFilter(request, response);
             } else {

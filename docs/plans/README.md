@@ -8,6 +8,8 @@
 
 | 文档 | 用途 |
 |---|---|
+| [生产发布解耦、前置门禁与独立发版整改方案](release-decoupling-remediation-plan-2026-12-31.md) | 固化部署前双层硬门禁（同 Digest Staging 准入 + 现场备份/DB/配置 Pre-Flight 预检）与 9 类资产独立发版边界；分三批推进 Flyway 迁出应用启动（独立 owner Secret + Hook Job + `validate-only` 启动前 fail-fast 自检 + `console-api` 先于前端波次拆分）、Kafka/RustFS/`biz.*` 独立前置初始化及 `internal-secret`/JWT 双密钥平滑轮换 |
+| [Flyway 平台库基线重整与表结构瘦身方案](flyway-baseline-consolidation-plan-2026-12-31.md) | 406 个历史迁移分两步收口：PR-1 纯等价重整为 `V1`–`V12`（12,964 条 PG 19 目录清单与 82 条种子零差异，同步解耦门禁与 15 个测试）；PR-2 统一 `TIMESTAMPTZ`、剥离 22 张冷表热序列默认值、退役 `V405` 升格审计表与 `legacy_channel_fallback` |
 | [MinIO 替代方案](s3-backend-selection-2026-12-30.md) | RustFS 1.1.0 与 SeaweedFS 4.59 同条件验证、选型结论（锁定 RustFS 1.1.0）、默认切换及回退 |
 | [双仓 Agent Skills、工程验证与评估方案](agent-harness-plan-2026-12-30.md) | pstack 对照、可执行检查、自然任务双盲回归评估、并发围栏重放与全局技能去重瘦身（P0–P4 本机全量实证收口，含四仓试点汇总） |
 | [双仓 Agent Skills 全量差距矩阵与全局盘点](agent-harness-gap-matrix-2026-12-30.md) | 上游 `pstack@af458a9b` 82 项、双仓 41 项项目技能逐项处置与本机 75 项全局技能盘点瘦身记录 |
