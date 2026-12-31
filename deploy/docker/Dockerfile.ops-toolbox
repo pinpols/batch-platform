@@ -2,7 +2,8 @@
 ARG PYTHON_VERSION=3.12
 ARG KAFKA_IMAGE_TAG=4.4.0
 
-FROM apache/kafka:${KAFKA_IMAGE_TAG}@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f AS kafka-client
+# Kafka CLI 仅复制架构无关的 shell 脚本与 JVM jar，固定在构建机原生平台提取，供多架构运行时共享。
+FROM --platform=$BUILDPLATFORM apache/kafka:${KAFKA_IMAGE_TAG}@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f AS kafka-client
 
 FROM python:${PYTHON_VERSION}-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
 

@@ -68,6 +68,12 @@ public class ConsoleSecurityProperties implements EnvironmentAware {
     /** JWT 签名密钥。<b>生产必须改</b>。占位符以 {@code change-me} 结尾，PostConstruct 检测拒绝默认值。 */
     private String jwtSecret = "console-jwt-secret-change-me";
 
+    /**
+     * BE-REL-1231：零停机双密钥平滑轮换期间的只读历史 JWT 验签密钥列表。新令牌始终使用 {@link #jwtSecret} 签发，
+     * 验签时先验主密钥再依次尝试本列表中的过渡期旧密钥；轮换窗口结束后清空即可吊销旧密钥。
+     */
+    private List<String> previousJwtSecrets = new ArrayList<>();
+
     /** JWT 有效期。过短用户被频繁踢出；过长被盗后影响面大。 */
     private Duration jwtTtl = Duration.ofHours(8);
 

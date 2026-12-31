@@ -350,7 +350,7 @@ def platform_tables() -> set[str]:
 
     Worker 内联 SQL 无法静态区分平台库与业务库（两者都用 batch schema），以此过滤掉业务库表。
     """
-    tables: set[str] = set()
+    tables: set[str] = {"batch.flyway_schema_history"}
     for _, path in ordered_migrations():
         text = re.sub(r"--[^\n]*", " ", path.read_text(encoding="utf-8"))
         events = [(m.start(), "create", m.group(1).lower(), None) for m in CREATE_TABLE.finditer(text)]
@@ -439,6 +439,9 @@ def build_control_plane_manifest() -> dict:
             for table in sorted(table for table in existing if table.startswith(schema + ".")):
                 for privilege in privileges:
                     access.add(table, privilege, "CONTROL_PLANE_SCHEMA_GRANTS")
+        if module in ("orchestrator", "trigger"):
+            # BE-REL-1231: 生产业务 Pod 在 batch.flyway.mode=validate-only 下以最小权限角色只读校验迁移历史表，无任何写/DDL 权限。
+            access.add("batch.flyway_schema_history", "SELECT", "BE-REL-1231:validate-only")
         if module == "orchestrator":
             for table in archive_drift_check_tables():
                 if table in existing:
