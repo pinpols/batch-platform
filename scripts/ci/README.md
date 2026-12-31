@@ -683,9 +683,7 @@ python3 scripts/ci/check-test-conventions.py --check-baseline \
 bash scripts/ci/check-db-scripts-safety.sh
 python3 scripts/ci/check-destructive-ops-governance.py
 python3 -m unittest scripts/ci/tests/test_sim_runtime_cleanup.py
-python3 -m unittest scripts/ci/tests/test_sim_sftp_known_hosts.py
-python3 -m unittest scripts/ci/tests/test_sim_export_partition_evidence.py
-python3 -m unittest scripts/ci/tests/test_sim_fault_channel_cleanup.py
+python3 -m unittest scripts/ci/tests/test_sim_stage_contracts.py
 python3 -m unittest scripts/ci/tests/test_sim_worker_readiness.py
 python3 -m unittest scripts/ci/tests/test_heal_stuck_outbox_dry_run.py
 python3 -m unittest scripts/ci/tests/test_runtime_warning_audit.py
@@ -695,7 +693,7 @@ python3 -m unittest scripts/ci/tests/test_check_destructive_ops_governance.py
 SIM 的 SFTP 通道夹具从受控容器的公钥建立 `known_hosts`，与输入源文件放在同一共享目录，
 供严格主机校验和后续渠道重试使用。失败保留现有配置并清理生成的临时文件；成功后原子替换。
 SIM preflight 会检查所选平台库中五类 Worker 的新鲜心跳，且共用一个超时预算；HTTP health 不能替代数据库目标一致性检查。
-preflight 与直接 sim 入口还会在清理、reset、重启前校验基础设施 Compose 归属、应用/SDK Kafka 地址及实际发布端口；host/docker 显式模式优先，auto 只识别当前项目（包括暂时停止的受管容器），探测失败不降级为宿主机模式。SFTP 端口从所选映射派生，探针和 Stage 20 的公钥文件按项目分目录。`test_sim_worker_readiness.py` 与 `test_sim_sftp_known_hosts.py` 同时覆盖共享栈存在、错误端点、失败探测、非法端口及路径越界边界。
+preflight 与直接 sim 入口还会在清理、reset、重启前校验基础设施 Compose 归属、应用/SDK Kafka 地址及实际发布端口；host/docker 显式模式优先，auto 只识别当前项目（包括暂时停止的受管容器），探测失败不降级为宿主机模式。SFTP 端口从所选映射派生，探针和 Stage 20 的公钥文件按项目分目录。`test_sim_worker_readiness.py` 与 `test_sim_stage_contracts.py` 同时覆盖共享栈存在、错误端点、失败探测、非法端口及路径越界边界。
 WARN 审计要求至少一个可读取的应用日志；目录缺失、空目录、仅有被排除日志、盘点或读取失败都返回输入错误，不能写成 0 条告警通过。无 WARN 的正常应用日志仍可通过。按真实文件路径检查规则上下文，支持含空格/冒号的运行目录；`test_runtime_warning_audit.py` 覆盖这些输入边界及原有 EXPECTED/ACTION/UNKNOWN 判定。
 该助手新增的一处文件清理已按 `mktemp` 路径来源、失败范围和配置恢复行为审查，
 登记为 `scripts/sim/env-common.sh|filesystem-remove=1`；不涉及既有配置、其它输入或目录递归删除。
@@ -978,11 +976,7 @@ python3 -m unittest scripts/ci/tests/test_check_testcontainers_reuse_label.py
 
 ### SIM 故障渠道的配置收尾
 
-容量脚本 `run-control-plane-worker-benchmark.sh` 的自动清理用 `test_control_plane_benchmark_cleanup.py` 验证：任一步清理失败不得返回成功；两步都应尝试，主流程失败时保留原退出码。该用例接入本地 pre-commit 脚本测试组与 PR / Full 的清理边界门禁；PR 按脚本、数据库或 CI 变更执行。
-
-同组 `test_control_plane_mixed_pressure.py` 验证 Workflow ID/运行标识传递、失败关闭、完整子 Job 数量和业务日分配。日期用例用 `javac` / `java` 编译并执行仿真器的实际 feeder 方法，保留每模块分发文件序号，验证 Atomic/Trigger 共享 Workflow 的并发日期唯一性；它不执行 Gatling 或真实容量测量。真实 PostgreSQL 指标与日期夹具另行验证，入口见 `load-tests/README.md`。
-
-同组 `test_dr_drill_rls_rebuild.py` 提取真实DR脚本的RLS重建函数与结果处理，Docker全部为替身，验证重建失败/脚本缺失必须使演练失败并保留恢复库、成功不强制保留；已接入本地pre-commit与PR/Full脚本门禁。它不执行备份、恢复或测量RPO/RTO。
+容量脚本 `run-control-plane-worker-benchmark.sh` 的自动清理、混合负载与 DR 演练脚本契约已统一收敛至 `test_ops_capacity_and_dr_scripts.py`：任一步清理失败不得返回成功，两步都应尝试且主流程失败时保留原退出码；验证 Workflow ID/运行标识传递、失败关闭、完整子 Job 数量和业务日分配（日期用例用 `javac`/`java` 执行仿真器 feeder，不执行 Gatling 或真实容量测量）；提取真实 DR 脚本的 RLS 重建函数与结果处理（Docker 全部为替身），验证重建失败/脚本缺失必须使演练失败并保留恢复库。上述用例接入本地 pre-commit 脚本测试组与 PR / Full 的 `*_SIM_RUNTIME_CLEANUP_TEST` 门禁。
 
 Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fail` 故障渠道；目标 endpoint 由 `sim_mockserver_base_url` 按当前宿主机/Compose 运行方式解析，并作为 psql 变量传入独立 fixture SQL。正常、失败和信号退出后由 `scripts/local/sql/disable-stage5b-fault-channel.sql` 按租户、code、名称和类型精确停用，不依赖固定宿主机端口，不删除故障与运行历史。场景归属记录在渠道名称，不能把测试元数据混进受运行时白名单约束的配置 JSON。完整 harness 的 `prepare_sim_inputs` 先执行同一 SQL，处理上次被强制终止的残留。清理失败会返回失败，不能只打印提示后通过。对应脚本自测与真实 PostgreSQL 渠道健康集成测试共同核对其它租户不受影响，以及停用/软删除后不参与启动健康统计。
 
@@ -990,11 +984,11 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 
 ### SIM Worker 配置与 checkpoint 夹具收尾
 
-`test_sim_profile_ownership.py` 在现有 PR / Full Gate 脚本自测组运行。它核对 harness 与独立场景的重启归属、恢复时健康等待、原始失败码保留、清理失败阻断，以及选定阶段的参数和结果范围。入口消息实际在 `set -u` 下执行，防止未加花括号的变量与中文标点连读。checkpoint 夹具只恢复自己注入的 chunk 值；并发修改、SQL 失败及 Worker 未就绪都不能静默通过。历史 `pipeline_progress` 不再按租户/阶段批量删除，当前请求仍用自己的 pipeline ID 查询进度。脚本自测与真实场景复验分别记证据。
+`test_sim_stage_contracts.py`（已整合 SIM 阶段、Profile 归属、故障渠道、SFTP 公钥、导出分片、OSS 列表与租户夹具测试）在现有 PR / Full Gate 脚本自测组运行。它核对 harness 与独立场景的重启归属、恢复时健康等待、原始失败码保留、清理失败阻断，以及选定阶段的参数和结果范围。入口消息实际在 `set -u` 下执行，防止未加花括号的变量与中文标点连读。checkpoint 夹具只恢复自己注入的 chunk 值；并发修改、SQL 失败及 Worker 未就绪都不能静默通过。历史 `pipeline_progress` 不再按租户/阶段批量删除，当前请求仍用自己的 pipeline ID 查询进度。脚本自测与真实场景复验分别记证据。
 
 ### 分发健康恢复与仿真协议
 
-`DispatchChannelHealthConfigurationTest` 实际加载 Dispatch 应用 YAML 并绑定类型属性，独立断言六类恢复探针，防止 YAML 把 API 等类型的默认值覆盖掉。此项属于现有 Dispatch Java shard。`test_sim_fault_channel_cleanup.py` 同时核对每条业务 MockServer 规则有明确的 HEAD/GET 健康规则、稳定 ID、真实 500 断言，以及健康缺失/数据库错误时关闭失败。模拟器装配只按稳定 ID 更新本仓库规则，不使用全局 reset/clear；Stage 14 等 Worker 真实探针写入 HEALTHY 后才发起业务，保留原准入守卫和故障历史。
+`DispatchChannelHealthConfigurationTest` 实际加载 Dispatch 应用 YAML 并绑定类型属性，独立断言六类恢复探针，防止 YAML 把 API 等类型的默认值覆盖掉。此项属于现有 Dispatch Java shard。`test_sim_stage_contracts.py` 同时核对每条业务 MockServer 规则有明确的 HEAD/GET 健康规则、稳定 ID、真实 500 断言，以及健康缺失/数据库错误时关闭失败。模拟器装配只按稳定 ID 更新本仓库规则，不使用全局 reset/clear；Stage 14 等 Worker 真实探针写入 HEALTHY 后才发起业务，保留原准入守卫和故障历史。
 
 索引守卫正反例：`python3 -m unittest scripts/ci/tests/test_check_docs_structure.py`。
 
@@ -1155,7 +1149,7 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 
 ### SIM 导入前工作簿准备回归
 
-`FULL_SIM_XLSX_FIXTURE_TEST` 同时执行 `test_fix_fixture_xlsx.py`、`test_sim_tenant_fixture.py` 与 `test_config_package_fixture_generators.py`，覆盖 schema、规范渠道键、host/docker 私有上传副本、内容指纹和退出清理。原 Compose 模板不得写回宿主地址。新增的三组清理操作仅针对本轮 mktemp 目录和 O_EXCL 创建的精确文件，已审查目标、失败清理与邻居保留测试后逐项登记；未全量刷新破坏性预算。
+`FULL_SIM_XLSX_FIXTURE_TEST` 同时执行 `test_fix_fixture_xlsx.py`、`test_sim_stage_contracts.py` 与 `test_config_package_fixture_generators.py`，覆盖 schema、规范渠道键、host/docker 私有上传副本、内容指纹和退出清理。原 Compose 模板不得写回宿主地址。新增的三组清理操作仅针对本轮 mktemp 目录和 O_EXCL 创建的精确文件，已审查目标、失败清理与邻居保留测试后逐项登记；未全量刷新破坏性预算。
 
 
 ### 平台库独立凭据渲染

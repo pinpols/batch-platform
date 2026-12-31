@@ -1,20 +1,56 @@
 #!/usr/bin/env python3
-# 用途：验证 Import 扫描归属的 Helm 迁移提示和 Compose 配置透传。
-# 用法：python3 -m unittest scripts/ci/tests/test_import_scanner_channel_bindings.py
-"""渲染 Helm 与 Compose 配置，不连接或修改运行环境。"""
+# 用途：验证 Import 扫描归属身份脚本输出、Helm 迁移提示与 Compose 配置透传。
+# 用法：在仓库根目录执行 python3 -m unittest scripts/ci/tests/test_import_ingress_ownership.py。
+"""验证 Import 扫描归属身份脚本输出、Helm 迁移提示与 Compose 配置透传。"""
 
-import json
+from __future__ import annotations
+
 import os
 from pathlib import Path
-import re
-import shutil
 import subprocess
 import unittest
-
+import json
+import re
+import shutil
 import yaml
 
+
 ROOT = Path(__file__).resolve().parents[3]
+# ───── test_import_ingress_ownership_id.py ─────
+
+SCRIPT = ROOT / "scripts/db/import-ingress-ownership-id.py"
+
+
+class ImportIngressOwnershipIdentityTest(unittest.TestCase):
+    def test_scanner_compatible_identity_without_printing_endpoint(self) -> None:
+        env = os.environ.copy()
+        env["BATCH_S3_ENDPOINT"] = "http://minio:9000/"
+        result = subprocess.run(
+            ["python3", str(SCRIPT), "--bucket", "batch-test", "--prefix", "ingress/acme/",
+             "--namespace", "prod", "--backend", "s3"],
+            check=True, text=True, capture_output=True, env=env,
+        )
+        self.assertIn(
+            "storage_id=72bb968aa9645ac8b2eab5f4482750af13add07c70e36f70ea1490ee844b0cad",
+            result.stdout,
+        )
+        self.assertNotIn("minio", result.stdout)
+        self.assertIn("scope_id=", result.stdout)
+
+    def test_s3_endpoint_is_required(self) -> None:
+        env = os.environ.copy()
+        env.pop("BATCH_S3_ENDPOINT", None)
+        result = subprocess.run(
+            ["python3", str(SCRIPT), "--bucket", "batch-test", "--endpoint", ""],
+            text=True, capture_output=True, env=env,
+        )
+        self.assertNotEqual(result.returncode, 0)
+
+# ───── test_import_scanner_channel_bindings.py ─────
+
 PREFIX = "BATCH_WORKER_IMPORT_SCANNER_CHANNELBINDINGS_"
+
+
 MANIFEST_PREFIX = "BATCH_WORKER_IMPORT_SCANNER_MANIFESTBINDINGS_"
 
 
@@ -26,7 +62,6 @@ def render_helm(*settings):
     return [doc for doc in yaml.safe_load_all(result.stdout) if doc and doc.get("kind") == "Deployment"]
 
 
-@unittest.skipUnless(shutil.which("helm"), "需要 Helm 才能验证模板渲染")
 class HelmImportScannerChannelBindingsTest(unittest.TestCase):
     def test_default_has_no_binding_environment_variables(self):
         for deployment in render_helm():
@@ -76,7 +111,6 @@ class HelmImportScannerChannelBindingsTest(unittest.TestCase):
         self.assertEqual(len(import_components), 3)
 
 
-@unittest.skipUnless(shutil.which("docker"), "需要 Docker Compose 才能验证渲染")
 class ComposeImportScannerChannelBindingsTest(unittest.TestCase):
     def test_optional_spring_json_is_limited_to_import(self):
         sample = {"batch": {"worker": {"import": {"scanner": {

@@ -1,5 +1,10 @@
-# 用途：验证测试影响分析按实际测试类名选测。
-# 用法：python3 -m unittest scripts/ci/tests/test_select_affected_tests.py
+#!/usr/bin/env python3
+# 用途：验证 PR 变更选测器与高风险集成测试增量选测器的模块命中、异常传播与边界行为。
+# 用法：在仓库根目录执行 python3 -m unittest scripts/ci/tests/test_select_affected_tests.py。
+"""验证 PR 变更选测器与高风险集成测试增量选测器的模块命中、异常传播与边界行为。"""
+
+from __future__ import annotations
+
 import contextlib
 import importlib.util
 import io
@@ -8,10 +13,21 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+import os
+
+
+ROOT = Path(__file__).resolve().parents[3]
+# ───── test_select_affected_tests.py ─────
 
 SCRIPT = Path(__file__).resolve().parents[1] / "select-affected-tests.py"
+
+
 SPEC = importlib.util.spec_from_file_location("select_affected_tests", SCRIPT)
+
+
 MODULE = importlib.util.module_from_spec(SPEC)
+
+
 SPEC.loader.exec_module(MODULE)
 
 
@@ -251,6 +267,104 @@ class SelectAffectedTestsTest(unittest.TestCase):
             )
             self.assertEqual(escalated["tia_mode"], "full")
             self.assertIn("risk-tier escalation", str(escalated["tia_reason"]))
+
+# ───── test_select_high_risk_integration_tests.py ─────
+
+HIGH_RISK_SCRIPT = Path(__file__).resolve().parents[1] / "select-high-risk-integration-tests.py"
+
+
+HIGH_RISK_SPEC = importlib.util.spec_from_file_location("select_high_risk_integration_tests", HIGH_RISK_SCRIPT)
+
+
+assert HIGH_RISK_SPEC is not None and HIGH_RISK_SPEC.loader is not None
+
+
+HIGH_RISK_MODULE = importlib.util.module_from_spec(HIGH_RISK_SPEC)
+
+
+HIGH_RISK_SPEC.loader.exec_module(HIGH_RISK_MODULE)
+
+
+class SelectHighRiskIntegrationTestsTest(unittest.TestCase):
+    """验证 L1 不扩跑、L2/L3 与迁移/Mapper 变更自动命中历史漏检集成测试。"""
+
+    def test_l1_ordinary_change_adds_no_extra_its(self) -> None:
+        selected = HIGH_RISK_MODULE.select_high_risk_its(
+            root=ROOT,
+            shard="a",
+            risk_tier="L1",
+            db_contract_required=False,
+            paths=["batch-console-api/src/main/java/example/OrdinaryService.java"],
+        )
+        self.assertEqual({}, selected)
+
+    def test_migration_and_db_script_change_selects_platform_migration_it(self) -> None:
+        selected = HIGH_RISK_MODULE.select_high_risk_its(
+            root=ROOT,
+            shard="a",
+            risk_tier="L3",
+            db_contract_required=True,
+            paths=["scripts/db/wipe-tenants.sql"],
+        )
+        self.assertIn("batch-orchestrator", selected)
+        self.assertIn(
+            "LocalFlywayPlatformMigrationsIntegrationTest",
+            selected["batch-orchestrator"],
+        )
+        self.assertIn(
+            "BatchDaySqlMigrationsIntegrationTest",
+            selected["batch-orchestrator"],
+        )
+
+    def test_mapper_xml_change_selects_job_monitoring_policy_mapper_it(self) -> None:
+        selected = HIGH_RISK_MODULE.select_high_risk_its(
+            root=ROOT,
+            shard="b2-console",
+            risk_tier="L3",
+            db_contract_required=True,
+            paths=["batch-console-api/src/main/resources/mapper/JobDefinitionMapper.xml"],
+        )
+        self.assertIn("batch-console-api", selected)
+        self.assertIn(
+            "JobMonitoringPolicyMapperIntegrationTest",
+            selected["batch-console-api"],
+        )
+
+    def test_run_pr_coverage_integration_propagates_selector_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_selector = Path(tmp) / "fail_selector.py"
+            bad_selector.write_text("import sys; sys.exit(42)\n", encoding="utf-8")
+            proc = subprocess.run(
+                ["bash", str(ROOT / "scripts/ci/run-pr-coverage-integration.sh"), "a", "--list"],
+                env={
+                    **os.environ,
+                    "CHANGE_RISK_TIER": "L3",
+                    "DB_CONTRACT_REQUIRED": "true",
+                    "HIGH_RISK_IT_SELECTOR": str(bad_selector),
+                },
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(42, proc.returncode)
+
+    def test_atomic_datasource_and_executor_change_selects_atomic_integration_tests(self) -> None:
+        selected = HIGH_RISK_MODULE.select_high_risk_its(
+            root=ROOT,
+            shard="b2-workers",
+            risk_tier="L2",
+            db_contract_required=False,
+            paths=[
+                "batch-worker/atomic/src/main/java/io/github/pinpols/batch/worker/atomic/config/AtomicPlatformDataSourceConfiguration.java"
+            ],
+            already_scheduled={"BatchWorkerAtomicApplicationIntegrationTest"},
+        )
+        self.assertIn("batch-worker/atomic", selected)
+        for cls in (
+            "BatchWorkerAtomicEndToEndIntegrationTest",
+            "SqlTaskExecutorIntegrationTest",
+            "StoredProcHardeningIntegrationTest",
+        ):
+            self.assertIn(cls, selected["batch-worker/atomic"])
 
 
 if __name__ == "__main__":

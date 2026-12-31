@@ -1,6 +1,9 @@
-# 用途：Sim/容量/恢复脚本契约。
-# 用法：在仓库根目录执行 python3 -m unittest scripts/ci/tests/test_control_plane_mixed_pressure.py。
-"""混合容量画像必须传递真实 Workflow 身份，并保持独立业务日与分发文件序号。"""
+#!/usr/bin/env python3
+# 用途：验证控制面压测清理、混合负载参数/Kafka 采样与灾备演练 RLS 重建脚本契约。
+# 用法：在仓库根目录执行 python3 -m unittest scripts/ci/tests/test_ops_capacity_and_dr_scripts.py。
+"""验证控制面压测清理、混合负载参数/Kafka 采样与灾备演练 RLS 重建脚本契约。"""
+
+from __future__ import annotations
 
 import os
 from pathlib import Path
@@ -11,7 +14,136 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
+# ───── test_control_plane_benchmark_cleanup.py ─────
+
+class LoadTestRunIdentityTest(unittest.TestCase):
+    def validate(self, run_id):
+        source = (ROOT / 'load-tests/scripts/env.sh').read_text()
+        function = re.search(r'(?ms)^validate_load_test_run_id\(\) \{.*?^\}', source).group()
+        return subprocess.run(['bash', '-c', 'set -eu\n' + function +
+                               '\nvalidate_load_test_run_id "$TEST_RUN_ID"\n'],
+                              env={'PATH': os.environ['PATH'], 'TEST_RUN_ID': run_id,
+                                   'LOAD_TEST_RUN_ID_MAX_LENGTH': '53'},
+                              text=True, capture_output=True)
+
+    def test_documented_run_names_are_accepted(self):
+        for run_id in ('ctlw-20261018', 'run.180', 'A-1'):
+            with self.subTest(run_id=run_id):
+                result = self.validate(run_id)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_sql_wildcards_and_file_path_characters_are_rejected(self):
+        for run_id in ('run_id', 'run%id', 'run/id', 'run\\id', '.hidden', 'run\nid', "run'id"):
+            with self.subTest(run_id=run_id):
+                self.assertNotEqual(self.validate(run_id).returncode, 0)
+
+    def test_length_limit_is_still_enforced(self):
+        self.assertEqual(self.validate('a' * 53).returncode, 0)
+        self.assertNotEqual(self.validate('a' * 54).returncode, 0)
+
+    def test_benchmark_validates_identity_before_installing_cleanup(self):
+        source = (ROOT / 'load-tests/scripts/run-control-plane-worker-benchmark.sh').read_text()
+        self.assertLess(source.index('validate_load_test_run_id "$RUN_ID"'),
+                        source.index('trap on_exit_cleanup EXIT'))
+
+    def test_direct_cleanup_validates_identity_before_database_access(self):
+        source = (ROOT / 'load-tests/scripts/cleanup-worker-load-data.sh').read_text()
+        self.assertLess(source.index('validate_load_test_run_id "$RUN_ID"'),
+                        source.index('\nwait_for_stable_platform_rows\n'))
+
+
+class ControlPlaneBenchmarkCleanupTest(unittest.TestCase):
+    def run_cleanup(self, *, primary=0, atomic=0, worker=0, skip=False, inventory=None):
+        source = (ROOT / 'load-tests/scripts/run-control-plane-worker-benchmark.sh').read_text()
+        function = re.search(r'(?ms)^on_exit_cleanup\(\) \{.*?^\}', source).group()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'scripts').mkdir()
+            cleanup = root / 'scripts/cleanup-worker-load-data.sh'
+            cleanup.write_text('#!/usr/bin/env bash\nprintf "worker:%s\\n" "$RUN_ID" >> "$CALLS"\nexit "$TEST_WORKER_EXIT"\n')
+            cleanup.chmod(0o700)
+            calls = root / 'calls.txt'
+            shell = r'''
+set -euo pipefail
+stop_pg_pressure_sampler() { printf 'sampler\n' >> "$CALLS"; }
+cleanup_atomic_trigger() {
+  printf 'atomic:%s\n' "$RUN_ID" >> "$CALLS"
+  return "$TEST_ATOMIC_EXIT"
+}
+psql_platform() {
+  printf 'inventory\n' >> "$CALLS"
+  printf '100\n'
+  return "$TEST_INVENTORY_EXIT"
+}
+'''
+            environment = {
+                'PATH': os.environ['PATH'], 'LOAD_DIR': temporary, 'RUN_ID': 'owned-run',
+                'SKIP_AUTO_CLEANUP': str(int(skip)), 'CALLS': str(calls),
+                'TEST_PRIMARY_EXIT': str(primary), 'TEST_ATOMIC_EXIT': str(atomic),
+                'TEST_WORKER_EXIT': str(worker),
+                'TEST_INVENTORY_EXIT': str(inventory or 0),
+            }
+            if inventory is not None:
+                environment['LOG_DIR'] = temporary
+            result = subprocess.run(['bash', '-c', shell + function +
+                                     '\ntrap on_exit_cleanup EXIT\nexit "$TEST_PRIMARY_EXIT"\n'],
+                                    text=True, capture_output=True, env=environment)
+            return result, calls.read_text().splitlines() if calls.exists() else []
+
+    def test_success_requires_both_cleanup_steps(self):
+        result, calls = self.run_cleanup()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ['sampler', 'atomic:owned-run', 'worker:owned-run'])
+
+    def test_atomic_cleanup_failure_fails_successful_benchmark_and_continues_cleanup(self):
+        result, calls = self.run_cleanup(atomic=2)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(calls, ['sampler', 'atomic:owned-run', 'worker:owned-run'])
+        self.assertIn('atomic/trigger cleanup failed', result.stderr)
+
+    def test_worker_cleanup_failure_fails_successful_benchmark(self):
+        result, calls = self.run_cleanup(worker=3)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn('worker:owned-run', calls)
+        self.assertIn('cleanup-worker-load-data failed', result.stderr)
+
+    def test_primary_failure_keeps_its_exit_code_and_reports_both_cleanup_failures(self):
+        result, calls = self.run_cleanup(primary=7, atomic=2, worker=3)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn('worker:owned-run', calls)
+        self.assertIn('atomic/trigger cleanup failed', result.stderr)
+        self.assertIn('cleanup-worker-load-data failed', result.stderr)
+
+    def test_first_cleanup_failure_is_preserved_when_both_fail(self):
+        result, _ = self.run_cleanup(atomic=2, worker=3)
+        self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_explicit_skip_preserves_primary_result_and_stops_only_sampler(self):
+        for primary in (0, 7):
+            with self.subTest(primary=primary):
+                result, calls = self.run_cleanup(primary=primary, skip=True)
+                self.assertEqual(result.returncode, primary, result.stderr)
+                self.assertEqual(calls, ['sampler'])
+                self.assertIn('leaving RUN_ID=owned-run data in place', result.stdout)
+
+    def test_root_inventory_is_recorded_before_cleanup(self):
+        result, calls = self.run_cleanup(inventory=0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ['sampler', 'inventory', 'atomic:owned-run', 'worker:owned-run'])
+
+    def test_inventory_failure_blocks_mutations_and_preserves_primary_failure(self):
+        for primary, expected in ((0, 4), (7, 7)):
+            with self.subTest(primary=primary):
+                result, calls = self.run_cleanup(primary=primary, inventory=4)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertEqual(calls, ['sampler', 'inventory'])
+                self.assertIn('cleanup identity inventory failed', result.stderr)
+
+# ───── test_control_plane_mixed_pressure.py ─────
+
 BENCHMARK = ROOT / 'load-tests/scripts/run-control-plane-worker-benchmark.sh'
+
+
 SIMULATION = ROOT / 'load-tests/src/test/java/io/github/pinpols/batch/loadtest/simulations/ControlPlaneMixedPressureSimulation.java'
 
 
@@ -550,6 +682,243 @@ public class MixedDateHarness {
     def test_cardinality_one_keeps_the_deduplication_workload(self):
         self.assert_case('hotspot', cardinality=1)
 
+# ───── test_dr_drill_rls_rebuild.py ─────
 
-if __name__ == '__main__':
+SCRIPT = ROOT / "scripts/db/backup/dr-drill.sh"
+
+
+class DrDrillRlsRebuildTest(unittest.TestCase):
+    def run_rebuild(self, docker_status=0, script_exists=True):
+        source = SCRIPT.read_text()
+        start = source.index("  # §2.1 step4:")
+        end = source.index("\nfi\nRTO=", start)
+        section = source[start:end]
+        function = re.search(r"(?ms)^restore_business_rls\(\) \{.*?^\}", source)
+        with tempfile.TemporaryDirectory(prefix="dr-rls-unit-") as directory:
+            sql = Path(directory) / "rls.sql"
+            if script_exists:
+                sql.write_text("SELECT 1;\n")
+            env = os.environ.copy()
+            env.update({"RLS_SQL": str(sql), "DOCKER_STATUS": str(docker_status)})
+            code = """
+set -uo pipefail
+PG_PASSWORD=fixture-password
+BIZ_WRITER_PASSWORD=fixture-password
+BIZ_ADMIN_PASSWORD=fixture-password
+PG_CONTAINER=fixture-postgres
+PG_USER=fixture-user
+TGT_BUSINESS=fixture_business_dr
+YELLOW= RED= GREEN= RESET=
+fails=0 KEEP=0
+checks=()
+docker() {
+  if [[ "$DOCKER_STATUS" != "0" ]]; then
+    echo 'fixture RLS rebuild failure' >&2
+  fi
+  return "$DOCKER_STATUS"
+}
+""" + (function.group() if function else "") + "\n" + section + """
+printf 'FAILS=%s KEEP=%s\n' "$fails" "$KEEP"
+exit "$((fails > 0))"
+"""
+            return subprocess.run(["bash", "-c", code], env=env, capture_output=True, text=True, timeout=10)
+
+    def test_failed_rebuild_fails_drill_and_preserves_restored_database(self):
+        result = self.run_rebuild(docker_status=3)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("FAILS=1 KEEP=1", result.stdout)
+        self.assertNotIn("✓ 已重跑 rls-phase-a.sql", result.stdout)
+        self.assertIn("fixture RLS rebuild failure", result.stderr)
+
+    def test_missing_rls_script_is_failure_instead_of_skip(self):
+        result = self.run_rebuild(script_exists=False)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("FAILS=1 KEEP=1", result.stdout)
+        self.assertNotIn("✓ 已重跑 rls-phase-a.sql", result.stdout)
+
+    def test_successful_rebuild_does_not_force_keep_or_fail(self):
+        result = self.run_rebuild()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("FAILS=0 KEEP=0", result.stdout)
+        self.assertIn("✓ 已重跑 rls-phase-a.sql", result.stdout)
+        self.assertNotIn("fixture-password", result.stdout + result.stderr)
+
+    def test_pg_dump_failure_aborts_before_in_place_drop(self):
+        source = SCRIPT.read_text()
+        start = source.index("# ---- 2. 备份")
+        end = source.index("# ---- 4. 恢复", start)
+        section = source[start:end]
+        code = f"""
+set -uo pipefail
+PG_PASSWORD=fixture-password
+PG_CONTAINER=fixture-postgres
+PG_USER=fixture-user
+PLATFORM_DB=batch_platform
+BUSINESS_DB=batch_business
+HAS_BUSINESS=1
+MODE=in-place
+CONFIRM=1
+CONFIRM_DATABASES=batch_platform,batch_business
+BACKUP_DIR=""
+INDB_DIR=/tmp/dr-unit
+TS=20261229T000000Z
+BLUE= YELLOW= RED= GREEN= RESET=
+DROP_CALLED=0
+adm_file() {{
+  DROP_CALLED=1
+  echo "DROP_CALLED_UNEXPECTEDLY:$1" >&2
+}}
+docker() {{
+  if [[ "$*" == *"pg_dump"* ]]; then
+    echo "simulated pg_dump disk full" >&2
+    return 1
+  fi
+  return 0
+}}
+{section}
+echo "SHOULD_NOT_REACH_HERE DROP_CALLED=$DROP_CALLED"
+"""
+        result = subprocess.run(["bash", "-c", code], capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn("DROP_CALLED_UNEXPECTEDLY", result.stderr)
+        self.assertNotIn("SHOULD_NOT_REACH_HERE", result.stdout)
+        self.assertIn("未触动任何现有库", result.stderr)
+
+    def test_pg_restore_failure_marks_drill_failed_and_keeps_db(self):
+        source = SCRIPT.read_text()
+        fn = re.search(r"(?ms)^restore_db\(\) \{.*?^\}", source)
+        self.assertIsNotNone(fn)
+        code = f"""
+set -uo pipefail
+PG_PASSWORD=fixture-password
+PG_CONTAINER=fixture-postgres
+PG_USER=fixture-user
+RED= YELLOW= GREEN= RESET=
+fails=0 KEEP=0
+checks=()
+docker() {{
+  echo "pg_restore: error: input file appears to be truncated" >&2
+  return 1
+}}
+{fn.group()}
+restore_db batch_platform_dr /tmp/fake.dump || true
+printf 'FAILS=%s KEEP=%s CHECKS=%s\\n' "$fails" "$KEEP" "${{#checks[@]}}"
+"""
+        result = subprocess.run(["bash", "-c", code], capture_output=True, text=True, timeout=10)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("FAILS=1 KEEP=1 CHECKS=1", result.stdout)
+
+    def test_pg_restore_failure_preserves_container_backup_dir_during_cleanup(self):
+        source = SCRIPT.read_text()
+        fn = re.search(r"(?ms)^restore_db\(\) \{.*?^\}", source)
+        self.assertIsNotNone(fn)
+        cleanup_start = source.index("# ---- 清理 ----")
+        cleanup_end = source.index("# ---- RTO SLO", cleanup_start)
+        cleanup_section = source[cleanup_start:cleanup_end]
+        code = f"""
+set -uo pipefail
+PG_PASSWORD=fixture-password
+PG_CONTAINER=fixture-postgres
+PG_USER=fixture-user
+MODE=in-place
+HAS_BUSINESS=1
+TGT_PLATFORM=batch_platform
+TGT_BUSINESS=batch_business
+INDB_DIR=/tmp/dr-drill-20261229T000000Z
+RED= YELLOW= GREEN= RESET=
+fails=0 KEEP=0
+checks=()
+adm_file() {{ :; }}
+docker() {{
+  if [[ "$*" == *"pg_restore"* ]]; then
+    echo "pg_restore: error: simulated failure" >&2
+    return 1
+  fi
+  if [[ "$*" == *"rm -rf"* ]]; then
+    echo "UNEXPECTED_BACKUP_DELETE:$*" >&2
+    return 0
+  fi
+  return 0
+}}
+{fn.group()}
+restore_db "$TGT_PLATFORM" "$INDB_DIR/batch_platform.dump" || true
+{cleanup_section}
+printf 'FAILS=%s KEEP=%s\\n' "$fails" "$KEEP"
+"""
+        result = subprocess.run(["bash", "-c", code], capture_output=True, text=True, timeout=10)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("FAILS=1 KEEP=1", result.stdout)
+        self.assertNotIn("UNEXPECTED_BACKUP_DELETE", result.stderr)
+        self.assertIn("fixture-postgres:/tmp/dr-drill-20261229T000000Z", result.stderr)
+
+    def test_baseline_query_failure_aborts_before_disaster(self):
+        source = SCRIPT.read_text()
+        helpers_start = source.index("check() {")
+        helpers_end = source.index('echo "${BOLD}== 本地灾备演练', helpers_start)
+        helpers = source[helpers_start:helpers_end]
+        snap_start = source.index("# ---- 1. 事故前快照")
+        snap_end = source.index("# ---- 2. 备份", snap_start)
+        snap_section = source[snap_start:snap_end]
+        code = f"""
+set -uo pipefail
+PLATFORM_DB=batch_platform
+BUSINESS_DB=batch_business
+HAS_BUSINESS=1
+BLUE= YELLOW= RED= GREEN= RESET=
+fails=0 KEEP=0
+checks=()
+q_file() {{ return 1; }}
+{helpers}
+{snap_section}
+echo "SHOULD_NOT_REACH_BACKUP"
+"""
+        result = subprocess.run(["bash", "-c", code], capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn("SHOULD_NOT_REACH_BACKUP", result.stdout)
+        self.assertIn("基线快照查询失败", result.stderr)
+
+    def test_post_restore_query_failure_marks_failed_and_preserves_backup(self):
+        source = SCRIPT.read_text()
+        helpers_start = source.index("check() {")
+        helpers_end = source.index('echo "${BOLD}== 本地灾备演练', helpers_start)
+        helpers = source[helpers_start:helpers_end]
+        verify_start = source.index("# ---- 5. 校验")
+        verify_end = source.index("# ---- RTO SLO", verify_start)
+        verify_and_cleanup = source[verify_start:verify_end]
+        code = f"""
+set -uo pipefail
+PG_CONTAINER=fixture-postgres
+MODE=in-place
+HAS_BUSINESS=1
+TGT_PLATFORM=batch_platform
+TGT_BUSINESS=batch_business
+INDB_DIR=/tmp/dr-drill-20261229T000001Z
+BLUE= YELLOW= RED= GREEN= RESET=
+SNAP_JOB=""
+SNAP_OUTBOX=""
+SNAP_FLYWAY=""
+SNAP_BIZ=""
+SNAP_POLICIES=""
+fails=0 KEEP=0
+checks=()
+q_file() {{ return 1; }}
+adm_file() {{ :; }}
+docker() {{
+  if [[ "$*" == *"rm -rf"* ]]; then
+    echo "UNEXPECTED_BACKUP_DELETE:$*" >&2
+  fi
+  return 0
+}}
+{helpers}
+{verify_and_cleanup}
+printf 'FAILS=%s KEEP=%s\\n' "$fails" "$KEEP"
+"""
+        result = subprocess.run(["bash", "-c", code], capture_output=True, text=True, timeout=10)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("FAILS=5 KEEP=1", result.stdout)
+        self.assertNotIn("UNEXPECTED_BACKUP_DELETE", result.stderr)
+        self.assertIn("fixture-postgres:/tmp/dr-drill-20261229T000001Z", result.stderr)
+
+
+if __name__ == "__main__":
     unittest.main()
