@@ -117,6 +117,48 @@ class ConsoleApiKeyServiceTest {
     }
 
     @Test
+    @DisplayName("重命名访问密钥成功并去除首尾空白")
+    void shouldRenameApiKey() {
+        ApiKeyEntity entity = new ApiKeyEntity();
+        entity.setId(1L);
+        entity.setKeyName("old-name");
+        when(repository.findByTenantAndId("t1", 1L)).thenReturn(Optional.of(entity));
+        when(repository.findByTenantAndName("t1", "prod-worker")).thenReturn(Optional.empty());
+
+        ApiKeyEntity updated = service.rename("t1", 1L, "  prod-worker  ");
+
+        assertThat(updated.getKeyName()).isEqualTo("prod-worker");
+        verify(repository).rename("t1", 1L, "prod-worker");
+    }
+
+    @Test
+    @DisplayName("重命名目标名称已存在时抛出冲突异常")
+    void shouldThrowConflictWhenRenameTargetExists() {
+        ApiKeyEntity current = new ApiKeyEntity();
+        current.setId(1L);
+        current.setKeyName("old-name");
+        ApiKeyEntity other = new ApiKeyEntity();
+        other.setId(2L);
+        other.setKeyName("dup-name");
+        when(repository.findByTenantAndId("t1", 1L)).thenReturn(Optional.of(current));
+        when(repository.findByTenantAndName("t1", "dup-name")).thenReturn(Optional.of(other));
+
+        assertThatThrownBy(() -> service.rename("t1", 1L, "dup-name"))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("name_exists");
+    }
+
+    @Test
+    @DisplayName("重命名目标不存在时抛出资源不存在异常")
+    void shouldThrowNotFoundWhenRenameIdMissing() {
+        when(repository.findByTenantAndId("t1", 99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.rename("t1", 99L, "new-name"))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("not_found");
+    }
+
+    @Test
     @DisplayName("吊销访问密钥按租户与标识下发下游")
     void shouldRevokeApiKey() {
         ApiKeyEntity entity = new ApiKeyEntity();

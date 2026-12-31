@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -104,6 +105,30 @@ class ConsoleApiKeyControllerTest {
                 .andExpect(jsonPath("$.code").value("SUCCESS"))
                 .andExpect(jsonPath("$.data.keyName").value("my-key"))
                 .andExpect(jsonPath("$.data.rawKey").value("bk_raw_secret_key"));
+    }
+
+    @Test
+    @DisplayName("修改访问密钥名称返回更新后的密钥视图")
+    void shouldRenameApiKey() throws Exception {
+        ApiKeyEntity updated = new ApiKeyEntity();
+        updated.setId(1L);
+        updated.setTenantId("t1");
+        updated.setKeyName("prod-worker");
+        updated.setKeyPrefix("bk_abcde");
+        updated.setEnabled(true);
+        when(apiKeyService.rename("t1", 1L, "prod-worker")).thenReturn(updated);
+
+        mockMvc.perform(patch("/api/console/api-keys/1")
+                        .param("tenantId", "t1")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                    {"keyName":"prod-worker"}
+                    """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.keyName").value("prod-worker"));
+
+        verify(apiKeyService).rename("t1", 1L, "prod-worker");
     }
 
     @Test

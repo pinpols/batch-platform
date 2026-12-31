@@ -7,6 +7,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -80,6 +81,22 @@ public class ConsoleApiKeyController {
         return responseFactory.success(response);
     }
 
+    /** 修改 API Key 备注名称（不影响密钥本身与权限）。 */
+    @PatchMapping("/{id}")
+    @PreAuthorize(ConsoleSecurityExpressions.ADMIN_OR_TENANT_ADMIN_OR_TENANT_USER)
+    @AuditAction(
+            action = "apiKey.rename",
+            aggregateType = "api_key",
+            aggregateId = "#id",
+            targetTenantParam = "#tenantId")
+    public CommonResponse<ApiKeyResponse> rename(
+            @RequestParam("tenantId") String tenantId,
+            @PathVariable Long id,
+            @Valid @RequestBody RenameApiKeyRequest request) {
+        ApiKeyEntity updated = apiKeyService.rename(tenantId, id, request.keyName());
+        return responseFactory.success(ApiKeyResponse.from(updated));
+    }
+
     /** 吊销 API Key。 */
     @DeleteMapping("/{id}")
     // 撤销权与创建权对称:能自助建 key 的 TENANT_USER 也必须能撤销(泄露/轮换自救),
@@ -100,4 +117,6 @@ public class ConsoleApiKeyController {
             @NotBlank @Size(max = 128) String keyName,
             @Size(max = 512) String scopes,
             Instant expiresAt) {}
+
+    record RenameApiKeyRequest(@NotBlank @Size(max = 128) String keyName) {}
 }

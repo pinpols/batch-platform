@@ -75,6 +75,26 @@ public class ConsoleApiKeyService {
     }
 
     @Transactional
+    public ApiKeyEntity rename(String tenantId, Long id, String keyName) {
+        String resolved = tenantGuard.resolveTenant(tenantId);
+        ApiKeyEntity existing = repository
+                .findByTenantAndId(resolved, id)
+                .orElseThrow(() -> BizException.of(ResultCode.NOT_FOUND, "error.api_key.not_found"));
+        String normalized = keyName.trim();
+        if (normalized.equals(existing.getKeyName())) {
+            return existing;
+        }
+        repository.findByTenantAndName(resolved, normalized).ifPresent(other -> {
+            if (!id.equals(other.getId())) {
+                throw BizException.of(ResultCode.CONFLICT, "error.api_key.name_exists");
+            }
+        });
+        repository.rename(resolved, id, normalized);
+        existing.setKeyName(normalized);
+        return existing;
+    }
+
+    @Transactional
     public void revoke(String tenantId, Long id, String operator) {
         String resolved = tenantGuard.resolveTenant(tenantId);
         repository

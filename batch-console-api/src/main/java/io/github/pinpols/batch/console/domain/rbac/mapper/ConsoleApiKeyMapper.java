@@ -19,5 +19,7 @@ public interface ConsoleApiKeyMapper {
 
     void insert(ConsoleApiKeyInsertParam parameters);
 
+    void rename(@Param("tenantId") String tenantId, @Param("id") Long id, @Param("keyName") String keyName);
+
     void revoke(@Param("tenantId") String tenantId, @Param("id") Long id, @Param("operator") String operator);
 }
