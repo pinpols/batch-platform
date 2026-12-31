@@ -168,10 +168,11 @@ class ComposeReleaseStagedRolloutTest(unittest.TestCase):
 
             run_lines = [line for line in lines if " run --rm --no-deps " in line]
             self.assertEqual(len(run_lines), 1)
+            self.assertIn("--entrypoint /bin/sh", run_lines[0])
             self.assertIn("SPRING_FLYWAY_ENABLED=true", run_lines[0])
             self.assertIn("lock_timeout=5s", run_lines[0])
             self.assertIn("statement_timeout=60s", run_lines[0])
-            self.assertTrue(run_lines[0].endswith("orchestrator"))
+            self.assertIn("io.github.pinpols.batch.orchestrator.BatchFlywayMigrateApplication", run_lines[0])
 
             up_lines = [line for line in lines if " up -d --no-build " in line]
             self.assertEqual(len(up_lines), 4)
@@ -499,11 +500,50 @@ sys.exit(0)
             self.assertTrue(
                 any(
                     " run --rm --no-deps " in line
+                    and "--entrypoint /bin/sh" in line
                     and "SPRING_MAIN_WEB_APPLICATION_TYPE=none" in line
-                    and line.endswith("orchestrator")
+                    and "io.github.pinpols.batch.orchestrator.BatchFlywayMigrateApplication" in line
                     for line in lines
                 )
             )
+
+    def test_staging_defaults_pre_migrate_to_enabled_and_allows_explicit_disable(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            log_file = tmp / "docker.log"
+            env = self._base_env(tmp, log_file)
+            env.pop("BATCH_RELEASE_PRE_MIGRATE", None)
+
+            proc = subprocess.run(
+                ["bash", str(COMPOSE_RELEASE), "deploy", str(SAMPLE_MANIFEST), "staging"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+            lines = log_file.read_text(encoding="utf-8").splitlines()
+            run_lines = [line for line in lines if " run --rm --no-deps " in line]
+            self.assertEqual(len(run_lines), 1, msg=f"staging must default BATCH_RELEASE_PRE_MIGRATE=1: {lines}")
+            self.assertIn("io.github.pinpols.batch.orchestrator.BatchFlywayMigrateApplication", run_lines[0])
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            log_file = tmp / "docker.log"
+            env = self._base_env(tmp, log_file)
+            env["BATCH_RELEASE_PRE_MIGRATE"] = "0"
+
+            proc = subprocess.run(
+                ["bash", str(COMPOSE_RELEASE), "deploy", str(SAMPLE_MANIFEST), "staging"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+            lines = log_file.read_text(encoding="utf-8").splitlines()
+            run_lines = [line for line in lines if " run --rm --no-deps " in line]
+            self.assertEqual(run_lines, [], msg=f"explicit BATCH_RELEASE_PRE_MIGRATE=0 must skip migration: {lines}")
 
     def test_drain_hook_calls_orchestrator_drain_endpoint(self) -> None:
         seen_methods: list[tuple[str, str, str]] = []

@@ -214,6 +214,7 @@
                     <!-- 保留原始 jar 不变，便于 batch-e2e-tests 作为库依赖；
                          可执行的 fat jar 改用 classifier「exec」单独产出。 -->
                     <classifier>exec</classifier>
+                    <mainClass>io.github.pinpols.batch.orchestrator.BatchOrchestratorApplication</mainClass>
                 </configuration>
             </plugin>
         </plugins>

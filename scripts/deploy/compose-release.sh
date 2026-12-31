@@ -70,7 +70,7 @@ Optional:
   BATCH_RELEASE_HEALTH_URLS                 Comma-separated HTTP health URLs
   BATCH_RELEASE_RETENTION                   Number of successful manifests retained (default 10)
   BATCH_RELEASE_STAGED_ROLLOUT              1 (default: staged controlled replacement) or 0
-  BATCH_RELEASE_PRE_MIGRATE                 1 to run one-shot Flyway migration container before rollout (default 0)
+  BATCH_RELEASE_PRE_MIGRATE                 1 to run one-shot Flyway migration container before rollout (default 1 for staging/production, 0 otherwise)
   BATCH_RELEASE_MIGRATE_LOCK_TIMEOUT        PostgreSQL lock_timeout for Flyway migration (default 5s)
   BATCH_RELEASE_MIGRATE_STATEMENT_TIMEOUT   PostgreSQL statement_timeout for Flyway migration (default 60s)
   BATCH_RELEASE_DRAIN_ORCHESTRATOR_URL      Optional internal orchestrator base URL for pre-rollout drain
@@ -636,14 +636,14 @@ run_pre_migration() {
   local pg_options="-c lock_timeout=${lock_timeout} -c statement_timeout=${statement_timeout}"
   echo "running one-shot Flyway pre-migration (lock_timeout=${lock_timeout}, statement_timeout=${statement_timeout})"
   docker compose "${COMPOSE_ARGS[@]}" run --rm --no-deps \
+    --entrypoint /bin/sh \
     -e SPRING_MAIN_WEB_APPLICATION_TYPE=none \
-    -e SPRING_QUARTZ_AUTO_STARTUP=false \
-    -e SPRING_KAFKA_LISTENER_AUTO_STARTUP=false \
     -e SPRING_FLYWAY_ENABLED=true \
     -e BATCH_FLYWAY_MODE=migrate \
     -e SPRING_FLYWAY_BASELINE_ON_MIGRATE=false \
     -e "PGOPTIONS=${pg_options}" \
-    orchestrator
+    orchestrator \
+    -c 'exec java -Djava.net.preferIPv4Stack=false -Djava.net.preferIPv6Addresses=false ${JAVA_OPTS:-} ${JAVA_OPTS_EXTRA:-} -cp "/app/app.jar:/app/application/lib/*" io.github.pinpols.batch.orchestrator.BatchFlywayMigrateApplication'
 }
 
 verify_release() {
@@ -787,7 +787,7 @@ activate_manifest() {
   fi
 
   local default_pre_migrate="0"
-  if [[ "$environment" == "prod" || "$environment" == "production" ]]; then
+  if [[ "$environment" == "prod" || "$environment" == "production" || "$environment" == "staging" ]]; then
     default_pre_migrate="1"
   fi
   local pre_migrate="${BATCH_RELEASE_PRE_MIGRATE:-$default_pre_migrate}"
