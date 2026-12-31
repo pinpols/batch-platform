@@ -3357,6 +3357,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommonResponseObject'
+    patch:
+      tags: [ApiKeys]
+      summary: Rename API key
+      description: 修改 API Key 备注名称，不影响密钥本身与权限范围。
+      operationId: renameApiKey
+      parameters:
+        - $ref: '#/components/parameters/TenantIdQuery'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keyName]
+              properties:
+                keyName:
+                  type: string
+                  maxLength: 128
+      responses:
+        '200':
+          description: Renamed API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseObject'
     delete:
       tags: [ApiKeys]
       summary: Revoke API key
