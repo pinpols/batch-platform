@@ -92,23 +92,57 @@ jobs:
           echo "::warning::检测到 main (${HEAD_SHA}) 遗漏 Full CI，自动补触发 full-ci-gate.yml。"
           gh workflow run full-ci-gate.yml --repo "${REPO}" --ref main
 
+      - name: Warn when App token is not configured for watchdog auto-merge stop-loss
+        if: steps.inspect.outputs.main_health == 'red' && vars.AUTOMERGE_APP_CLIENT_ID == ''
+        run: echo "::warning::未配置 AUTOMERGE_APP_CLIENT_ID，无法使用 GitHub App 令牌撤销普通 PR 自动合并，请维护者人工检查并关闭。"
+
+      - name: Create repository-scoped revoke token
+        if: steps.inspect.outputs.main_health == 'red' && vars.AUTOMERGE_APP_CLIENT_ID != ''
+        id: revoke-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ vars.AUTOMERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Revoke auto-merge on open normal PRs while main is red
-        if: steps.inspect.outputs.main_health == 'red'
+        if: steps.inspect.outputs.main_health == 'red' && steps.revoke-token.outcome == 'success'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.revoke-token.outputs.token }}
           REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
           prs_json="$RUNNER_TEMP/open-prs.json"
           gh api "repos/${REPO}/pulls?state=open&base=main&per_page=100" > "$prs_json"
+          revoke_candidates="$(python3 scripts/ci/check-main-full-gate-health.py --mode revoke-candidates --input-json "$prs_json")"
+          failed_prs=()
           while IFS= read -r pr_num; do
             [[ -n "$pr_num" ]] || continue
-            echo "::warning::主干 Full CI 红灯，已撤销普通 PR #${pr_num} 的自动合并（修复主干请加 fix-main/hotfix/revert 标签）。"
-            gh pr merge --disable-auto "$pr_num" --repo "${REPO}"
-          done < <(python3 scripts/ci/check-main-full-gate-health.py --mode revoke-candidates --input-json "$prs_json")
+            echo "::warning::主干 Full CI 红灯，立即撤销普通 PR #${pr_num} 的自动合并（修复主干请加 fix-main/hotfix/revert 标签）。"
+            if ! gh pr merge --disable-auto "$pr_num" --repo "${REPO}"; then
+              echo "::error::撤销普通 PR #${pr_num} 的自动合并调用失败。"
+              failed_prs+=("$pr_num")
+              continue
+            fi
+            if ! auto_merge_state="$(gh pr view "$pr_num" --repo "${REPO}" --json autoMergeRequest --jq 'if .autoMergeRequest == null then "null" else (.autoMergeRequest | tojson) end')"; then
+              echo "::error::回查普通 PR #${pr_num} 的 autoMergeRequest 状态失败。"
+              failed_prs+=("$pr_num")
+              continue
+            fi
+            if [[ "$auto_merge_state" != "null" ]]; then
+              echo "::error::回查普通 PR #${pr_num} 的 autoMergeRequest 仍非 null（${auto_merge_state}），自动合并撤销未生效。"
+              failed_prs+=("$pr_num")
+            fi
+          done <<< "$revoke_candidates"
+          if ((${#failed_prs[@]} > 0)); then
+            echo "::error::以下 PR 的自动合并撤销未生效: ${failed_prs[*]}"
+            exit 1
+          fi
 
       - name: Publish main health summary
+        if: always()
         env:
           HEAD_SHA: ${{ steps.inspect.outputs.head_sha }}
           MAIN_HEALTH: ${{ steps.inspect.outputs.main_health }}

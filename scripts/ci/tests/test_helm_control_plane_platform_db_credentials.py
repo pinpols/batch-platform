@@ -107,7 +107,14 @@ class HelmControlPlanePlatformDbCredentialsTest(unittest.TestCase):
         self.assertIn("db-migrate", jobs)
         job = jobs["db-migrate"]
         self.assertEqual(job["metadata"]["annotations"]["helm.sh/hook"], "pre-install,pre-upgrade")
-        job_env = {entry["name"]: entry for entry in job["spec"]["template"]["spec"]["containers"][0]["env"]}
+        job_container = job["spec"]["template"]["spec"]["containers"][0]
+        self.assertNotIn("envFrom", job_container, "pre-install hook Job 不得依赖非 hook ConfigMap/Secret")
+        self.assertIn(
+            "io.github.pinpols.batch.orchestrator.BatchFlywayMigrateApplication",
+            " ".join(job_container.get("command", [])),
+        )
+        job_env = {entry["name"]: entry for entry in job_container["env"]}
+        self.assertIn("BATCH_PLATFORM_DB_URL", job_env)
         self.assertEqual(job_env["SPRING_FLYWAY_ENABLED"]["value"], "true")
         self.assertEqual(job_env["BATCH_FLYWAY_MODE"]["value"], "migrate")
         self.assertEqual(job_env["SPRING_FLYWAY_BASELINE_ON_MIGRATE"]["value"], "false")
@@ -129,6 +136,65 @@ class HelmControlPlanePlatformDbCredentialsTest(unittest.TestCase):
                 self.assertNotIn(key, env, f"{component} Pod 不应挂载 owner 迁移凭据 {key}")
             for key in RUNTIME_KEYS:
                 self.assertEqual(secret_ref(env[key]), {"name": f"{component}-db", "key": key}, component)
+
+    def test_hook_job_is_self_contained_on_fresh_pre_install_without_owner_secret(self):
+        # 无 ownerCredentialsSecretName 且无 existingSecretName：渲染 hook-annotated Secret，不引用非 hook ConfigMap/Secret
+        command = [
+            "helm", "template", RELEASE, "helm/batch-platform", "--namespace", RELEASE,
+            "--set", "dbMigration.mode=hook-job",
+            "--set", "postgresql.platform.url=jdbc:postgresql://pg.internal:5432/batch_platform",
+            "--set", "postgresql.platform.username=batch_owner",
+            "--set", "postgresql.platform.password=test-owner-pass",
+        ]
+        rendered = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+        docs = [doc for doc in yaml.safe_load_all(rendered.stdout) if doc]
+        jobs = [doc for doc in docs if doc.get("kind") == "Job"]
+        self.assertEqual(len(jobs), 1)
+        job_container = jobs[0]["spec"]["template"]["spec"]["containers"][0]
+        self.assertNotIn("envFrom", job_container)
+        job_env = {entry["name"]: entry for entry in job_container["env"]}
+        for name, entry in job_env.items():
+            self.assertNotIn("configMapKeyRef", entry.get("valueFrom", {}), f"{name} 不得引用非 hook ConfigMap")
+        self.assertEqual(job_env["BATCH_PLATFORM_DB_URL"]["value"], "jdbc:postgresql://pg.internal:5432/batch_platform")
+        self.assertEqual(job_env["BATCH_PLATFORM_FLYWAY_USERNAME"]["value"], "batch_owner")
+        hook_secret_name = f"{RELEASE}-batch-platform-db-migrate-secret"
+        self.assertEqual(
+            secret_ref(job_env["BATCH_PLATFORM_FLYWAY_PASSWORD"]),
+            {"name": hook_secret_name, "key": "BATCH_PLATFORM_DB_PASSWORD"},
+        )
+        hook_secrets = [
+            doc for doc in docs
+            if doc.get("kind") == "Secret" and doc["metadata"]["name"] == hook_secret_name
+        ]
+        self.assertEqual(len(hook_secrets), 1)
+        self.assertEqual(hook_secrets[0]["metadata"]["annotations"]["helm.sh/hook"], "pre-install,pre-upgrade")
+
+    def test_hook_job_uses_existing_secret_on_fresh_pre_install(self):
+        # 生产常见配置：existingSecretName 已预先存在于集群，不应生成 hook Secret 也不应引用非 hook ConfigMap
+        command = [
+            "helm", "template", RELEASE, "helm/batch-platform", "--namespace", RELEASE,
+            "--set", "dbMigration.mode=hook-job",
+            "--set", "security.existingSecretName=batch-platform-runtime",
+            "--set", "postgresql.platform.url=jdbc:postgresql://pg.prod:5432/batch_platform",
+            "--set", "postgresql.platform.username=batch_user",
+        ]
+        rendered = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+        docs = [doc for doc in yaml.safe_load_all(rendered.stdout) if doc]
+        jobs = [doc for doc in docs if doc.get("kind") == "Job"]
+        self.assertEqual(len(jobs), 1)
+        job_container = jobs[0]["spec"]["template"]["spec"]["containers"][0]
+        self.assertNotIn("envFrom", job_container)
+        job_env = {entry["name"]: entry for entry in job_container["env"]}
+        self.assertEqual(job_env["BATCH_PLATFORM_FLYWAY_USERNAME"]["value"], "batch_user")
+        self.assertEqual(
+            secret_ref(job_env["BATCH_PLATFORM_FLYWAY_PASSWORD"]),
+            {"name": "batch-platform-runtime", "key": "BATCH_PLATFORM_DB_PASSWORD"},
+        )
+        hook_secrets = [
+            doc for doc in docs
+            if doc.get("kind") == "Secret" and doc["metadata"]["name"].endswith("-db-migrate-secret")
+        ]
+        self.assertEqual(hook_secrets, [])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,2 @@
+- 新增独立平台库 Flyway 一次性迁移入口 `BatchFlywayMigrateApplication`（通过 `@ConditionalOnProperty(batch.flyway.standalone-migrate=true)` 严格隔离，不污染正常 `BatchOrchestratorApplication` 的 `validate-only` 策略及调度器），并接入 `compose-release.sh` 与 Helm `db-migrate-job.yaml`；Helm `pre-install` Job 去除非 hook ConfigMap 依赖，`compose-release.sh` 为 `staging` 默认开启 `BATCH_RELEASE_PRE_MIGRATE=1`。
+- 修复 `full-ci-gate.yml` 与 `main-health-watchdog.yml` 主干红灯自动撤销合并权限（切换 repo 级 GitHub App 令牌并增加撤销后回查确认），补齐 `select-high-risk-integration-tests.py` 数据库/归档高风险选测，并将 `select-serial-pr-to-update.py` 主干健康检查绑定当前 `main` SHA。

@@ -366,6 +366,55 @@ class SelectHighRiskIntegrationTestsTest(unittest.TestCase):
         ):
             self.assertIn(cls, selected["batch-worker/atomic"])
 
+    def test_db_migration_and_archive_changes_select_db_baseline_and_archive_its(self) -> None:
+        orchestrator_expected = (
+            "BatchDayReplayOutputsOnlyIntegrationTest",
+            "LineageEvidenceArchiveFallbackIntegrationTest",
+            "MonitoringAlertRecoveryIntegrationTest",
+            "OutboxReferenceIntegrityIntegrationTest",
+        )
+        change_cases = (
+            ["db/migration/V10__platform_archive_tables.sql"],
+            ["batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/archive/SuccessInstanceArchiveService.java"],
+            ["batch-orchestrator/src/main/resources/mapper/SuccessInstanceArchiveMapper.xml"],
+        )
+        for paths in change_cases:
+            with self.subTest(paths=paths):
+                selected_a = HIGH_RISK_MODULE.select_high_risk_its(
+                    root=ROOT,
+                    shard="a",
+                    risk_tier="L1",
+                    db_contract_required=False,
+                    paths=paths,
+                )
+                self.assertIn("batch-orchestrator", selected_a)
+                for cls in orchestrator_expected:
+                    self.assertIn(cls, selected_a["batch-orchestrator"])
+
+                selected_b2_workers = HIGH_RISK_MODULE.select_high_risk_its(
+                    root=ROOT,
+                    shard="b2-workers",
+                    risk_tier="L1",
+                    db_contract_required=False,
+                    paths=paths,
+                )
+                self.assertIn("batch-worker/import", selected_b2_workers)
+                self.assertIn(
+                    "ImportIngressScanPersistenceIntegrationTest",
+                    selected_b2_workers["batch-worker/import"],
+                )
+
+                self.assertEqual(
+                    {},
+                    HIGH_RISK_MODULE.select_high_risk_its(
+                        root=ROOT,
+                        shard="a-extra",
+                        risk_tier="L3",
+                        db_contract_required=True,
+                        paths=paths,
+                    ),
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

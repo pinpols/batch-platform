@@ -3,6 +3,26 @@
 {{- $component := "db-migrate" -}}
 {{- $lockTimeout := dig "lockTimeout" "5s" $mig -}}
 {{- $statementTimeout := dig "statementTimeout" "60s" $mig -}}
+{{- $ownerSecret := dig "ownerCredentialsSecretName" "" $mig -}}
+{{- $existingSecret := .Values.security.existingSecretName | default "" -}}
+{{- $hookSecretName := printf "%s-db-migrate-secret" (include "batch-platform.fullname" .) -}}
+{{- if and (not $ownerSecret) (not $existingSecret) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $hookSecretName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "batch-platform.labels" (merge (dict "component" $component) .) | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-15"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+type: Opaque
+stringData:
+  BATCH_PLATFORM_DB_PASSWORD: {{ .Values.postgresql.platform.password | quote }}
+---
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -32,17 +52,17 @@ spec:
         - name: {{ $component }}
           image: {{ include "batch-platform.image" (dict "root" . "name" "batch-orchestrator") }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -c
+            - exec java -Djava.net.preferIPv4Stack=false -Djava.net.preferIPv6Addresses=false ${JAVA_OPTS_EXTRA:-} -cp "/app/app.jar:/app/application/lib/*" io.github.pinpols.batch.orchestrator.BatchFlywayMigrateApplication
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           env:
             - name: JAVA_OPTS_EXTRA
               value: {{ dig "javaOptsExtra" "-XX:+UseG1GC -XX:MaxRAMPercentage=75" $mig | quote }}
-            - name: SPRING_MAIN_WEB_APPLICATION_TYPE
-              value: "none"
-            - name: SPRING_QUARTZ_AUTO_STARTUP
-              value: "false"
-            - name: SPRING_KAFKA_LISTENER_AUTO_STARTUP
-              value: "false"
+            - name: BATCH_PLATFORM_DB_URL
+              value: {{ .Values.postgresql.platform.url | quote }}
             - name: SPRING_FLYWAY_ENABLED
               value: "true"
             - name: BATCH_FLYWAY_MODE
@@ -51,7 +71,6 @@ spec:
               value: "false"
             - name: PGOPTIONS
               value: {{ printf "-c lock_timeout=%s -c statement_timeout=%s" $lockTimeout $statementTimeout | quote }}
-            {{- $ownerSecret := dig "ownerCredentialsSecretName" "" $mig }}
             {{- if $ownerSecret }}
             - name: BATCH_PLATFORM_FLYWAY_USERNAME
               valueFrom:
@@ -65,17 +84,13 @@ spec:
                   key: BATCH_PLATFORM_DB_PASSWORD
             {{- else }}
             - name: BATCH_PLATFORM_FLYWAY_USERNAME
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "batch-platform.configmapName" . }}
-                  key: BATCH_PLATFORM_DB_USERNAME
+              value: {{ .Values.postgresql.platform.username | quote }}
             - name: BATCH_PLATFORM_FLYWAY_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "batch-platform.secretName" . }}
+                  name: {{ if $existingSecret }}{{ $existingSecret | quote }}{{ else }}{{ $hookSecretName | quote }}{{ end }}
                   key: BATCH_PLATFORM_DB_PASSWORD
             {{- end }}
-          {{- include "batch-platform.envFrom" . | nindent 10 }}
           {{- with $mig.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
