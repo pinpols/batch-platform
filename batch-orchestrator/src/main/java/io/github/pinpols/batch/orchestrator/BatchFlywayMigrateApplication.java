@@ -22,6 +22,8 @@ import org.springframework.context.annotation.Configuration;
 
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.utils.EmptyValues;
+
 /**
  * 独立平台库 Flyway 一次性迁移入口（BE-REL-1231）。
  *
@@ -100,7 +102,7 @@ public final class BatchFlywayMigrateApplication {
         MigrateResult result = flyway.migrate();
         flyway.validate();
         MigrationInfo[] pending = flyway.info().pending();
-        if (pending != null && pending.length > 0) {
+        if (EmptyValues.isNotEmpty(pending)) {
             String versions = Arrays.stream(pending)
                     .map(info -> info.getVersion() == null ? info.getDescription() : "V" + info.getVersion())
                     .collect(Collectors.joining(", "));
