@@ -24,7 +24,7 @@ PR 的 `PR_JAVA_CONTRACT` 检查变更生产 Java；规则或治理注册表变�
 | `staging-gate` | 手动后端 E2E 复验 | 手动 | GitHub-hosted runner 上的 Java 治理与并行后端 E2E，依赖由 Testcontainers 管理；不连接外部 staging，不执行部署 | 各 job 单独设置 |
 | `daily-sim-strict-validation` | 变更感知的定时真实数据验证 | 每天 13:31 UTC（北京 21:31）、手动（`force=true` 可强制执行） | 比较最近一次实际成功完成 sim + strict 的提交与当前提交；无成功基线、最近验证失败或存在代码/配置变化时运行 `sim-harness all` 和 BE-ACC strict；仅 Markdown/RST、`LICENSE`、`NOTICE` 变化可跳过。手动运行可强制执行；日期用于记录计划验证日。SIM 失败不跳过 strict，但启动失败/取消/runner 丢失不算通过。只有两项成功才构建 nightly 镜像 | 验证 job 240 min；内部步骤分别设限 |
 | `daily-backend-reliability` | 每日隔离故障回归 | 每天 20:17 UTC（北京次日 04:17）、手动 | 在独立 GitHub-hosted runner 调用 `scripts/local/backend-reliability-tests.sh`，用 Testcontainers 验证文件完整性、并发、checkpoint 续跑、NAS 发布、Kafka 故障恢复、Outbox exactly-once 与消费者背压；上传 Surefire 报告。不会连接 Compose Sim 或 staging，也不执行 PITR/HA 切换 | 120 min |
-| `docker-image-build` | 变更感知的镜像构建 | 由 `daily-sim-strict-validation` 在需要验证且 sim + strict 成功后调用；也支持手动和复用调用 | 默认只用 Docker Bake 构建全部应用镜像和运维工具箱镜像；显式 `publish=true` 时登录 GHCR、推送 SHA 镜像并上传含 immutable digest 的 backend image set。CI 使用 Maven Central 配置并带依赖下载重试 | 30 min |
+| `docker-image-build` | 变更感知的镜像构建 | 由 `daily-sim-strict-validation` 在需要验证且 sim + strict 成功后调用；也支持手动和复用调用 | 默认通过 Docker Bake + QEMU 构建 `linux/amd64,linux/arm64` 多架构应用镜像与运维工具箱镜像（Maven/Kafka 提取阶段固定 `$BUILDPLATFORM`）；显式 `publish=true` 时登录 GHCR、推送多架构 SHA 镜像并上传含 immutable digest 的 backend image set。CI 使用 Maven Central 与 `azure.archive.ubuntu.com` / `ports.ubuntu.com` 配置并带依赖下载重试 | 45 min |
 | `compose-cd` | 受控手动交付 | 仅从 `main` 手动触发 | 固定前后端 main SHA，复用两个镜像构建工作流并组装统一 digest manifest；可选连接 staging Docker 主机执行 Compose、health/version、前端 Playwright 与 Lighthouse，验收失败时回滚。它不随 push 自动部署，真实 staging 需先配置 GitHub Environment 和主机凭据 | 分 job 设置；Playwright 50 min |
 | `prepare-platform-release` | 联合版本准备 | 维护者手动选择 patch/minor/major | 校验双仓版本后计算同一目标版本，并创建/补齐两仓 Release PR；需要安装到两仓的 GitHub App 凭据，不合并、不打 tag、不发布 | 15 min |
 | `OpenSSF Scorecard` | 供应链治理报告 | push main、每周三、手动 | 生成 SARIF 并上传 Code Scanning；不按总分阻断 PR | 20 min |
@@ -54,6 +54,7 @@ Actions 页面以 `Backend / ...`、`SDK / ...` 和 `Platform / ...` 标识工�
 | `actions/setup-go` | v7 | 保留现有 `go-version` / `go-version-file` 输入 |
 | `actions/upload-artifact` | v7 | artifact 名称和下载配对保持不变 |
 | `actions/download-artifact` | v8 | Full Gate 质量趋势汇总测试报告 |
+| `docker/setup-qemu-action` | v4 | 配合 Buildx 支持 `linux/amd64,linux/arm64` 后端多架构镜像构建 |
 | `docker/setup-buildx-action` | v4 | Buildx/Bake 构建需在 CI 回归 |
 | Hadolint Action | v3.5.0 | Dockerfile lint |
 | SBOM Action | v0.24.3 | 固定具体 release，不再使用浮动 `v0` |
