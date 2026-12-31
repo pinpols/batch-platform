@@ -13,7 +13,7 @@
 | 死信审批恢复 | [DeadLetterApprovalReplayE2eIT.java](../../batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/DeadLetterApprovalReplayE2eIT.java) | 权限、审批、恢复与结果 |
 | Worker排空 | [WorkerDrainE2eIT.java](../../batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkerDrainE2eIT.java) | 停止接收、在途完成/回收及状态 |
 | 进程崩溃恢复 | [LaunchProcessCrashRecoveryE2eIT.java](../../batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/LaunchProcessCrashRecoveryE2eIT.java) | 触发/实例创建窗口及重启收敛 |
-| 外部效果未知 | [WorkerReportLostAfterBusinessCommitE2eIT.java](../../batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkerReportLostAfterBusinessCommitE2eIT.java) | 业务提交后响应丢失、未知结果与对账 |
+| 外部效果未知 | [WorkerReportLostAfterBusinessCommitE2eIT.java](../../batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkerReportLostAfterBusinessCommitE2eIT.java) | 业务提交后响应丢失、未知结果与对账。Atomic 子进程分别连接平台库和业务库，SQL 与存储过程在业务库 `biz` 中验证回收重投后仍只有一次写入，任务及死信状态在平台库核对 |
 | 补跑审批 | [WorkflowOccurrenceCatchUpApprovalE2eIT.java](../../batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkflowOccurrenceCatchUpApprovalE2eIT.java) | Workflow目标、occurrence身份和审批 |
 | Workflow通知 | [WorkflowTerminalNotificationE2eIT.java](../../batch-e2e-tests/src/test/java/io/github/pinpols/batch/e2e/WorkflowTerminalNotificationE2eIT.java) | 终态通知与独立运行身份 |
 

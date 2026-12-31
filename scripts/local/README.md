@@ -53,6 +53,7 @@
   - `-- <mvn args>`：透传 Maven 参数
   - 构建前先执行根 POM 安装（`-N install`），避免 `~/.m2` 中旧父 POM 让模块测试混用旧依赖管理
   - 集成/E2E 测试类因 Docker 不可用被 Testcontainers 跳过时按失败处理；确需跳过设置 `ALLOW_DOCKER_SKIP=1`
+  - macOS 测试优先使用 OrbStack。根 POM 在未设置 `DOCKER_HOST` 且 `~/.orbstack/run/docker.sock` 存在时为 Surefire 指定该连接，Ryuk 使用引擎侧 `/var/run/docker.sock`。显式 `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` 优先。缺少 OrbStack 路径时沿用 Testcontainers 自动发现。若路径残留但引擎已停，启动 OrbStack 或显式设置可用的 `DOCKER_HOST`。此选择不更改系统 Docker context。
   - 远程 Docker：本机不装 Docker 时设置 `DOCKER_HOST=tcp://<host>:2375`（或 `ssh://user@host`），
     本机须能访问远程主机上的容器映射端口，必要时设置 `TESTCONTAINERS_HOST_OVERRIDE=<host>`
 - `spark-e2e-runtime.py`：为恢复验收中的真实 Spark 场景准备 Apache Spark 4.0.1 与隔离 Python 3.12，并在平台运行于 JDK 25 时自动定位 JDK 21/17（可通过 `BATCH_E2E_SPARK_JAVA_HOME` 显式指定）写入隔离 `SPARK_CONF_DIR/spark-env.sh` 供 `spark-submit` 子进程使用；完整 E2E 在构建前检查缓存，运行时不联网下载。具体命令见下方。
