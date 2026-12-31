@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.flywaydb.core.Flyway;
@@ -16,13 +18,23 @@ import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationInitializer;
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+
+import io.github.pinpols.batch.common.config.BatchStartupSelfCheckAutoConfiguration;
+import io.github.pinpols.batch.common.mapper.InformationSchemaMapper;
 
 @DisplayName("独立平台库 Flyway 迁移入口（BatchFlywayMigrateApplication）")
 class BatchFlywayMigrateApplicationTest {
@@ -117,8 +129,55 @@ class BatchFlywayMigrateApplicationTest {
         assertThat(exitCode).isEqualTo(1);
     }
 
-    @Configuration(proxyBeanMethods = false)
-    @Import(BatchFlywayMigrateApplication.class)
+    @Test
+    @DisplayName("正常 Orchestrator 扫描在 prod + validate-only 下不被独立迁移或测试 Stub 污染，且有待迁移时拒绝执行 DDL")
+    void should_not_pollute_normal_orchestrator_scan_and_preserve_validate_only_strategy() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(BatchStartupSelfCheckAutoConfiguration.class))
+                .withUserConfiguration(SimulatedNormalOrchestratorScanConfiguration.class)
+                .withBean(InformationSchemaMapper.class, () -> mock(InformationSchemaMapper.class))
+                .withPropertyValues("spring.profiles.active=prod", "batch.flyway.mode=validate-only")
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean("standaloneFlywayMigrationStrategy");
+                    assertThat(context).doesNotHaveBean("batchFlywayMigrateApplication");
+                    assertThat(context).doesNotHaveBean("stubFlyway");
+                    assertThat(context).doesNotHaveBean("stubFlywayInitializer");
+                    assertThat(context).hasBean("batchFlywayMigrationStrategy");
+                    assertThat(context.getBeansOfType(FlywayMigrationStrategy.class))
+                            .containsOnlyKeys("batchFlywayMigrationStrategy");
+
+                    FlywayMigrationStrategy strategy = context.getBean(FlywayMigrationStrategy.class);
+                    Flyway flyway = mock(Flyway.class);
+                    MigrationInfoService infoService = mock(MigrationInfoService.class);
+                    MigrationInfo pending = mock(MigrationInfo.class);
+                    when(pending.getVersion()).thenReturn(MigrationVersion.fromVersion("99"));
+                    when(flyway.info()).thenReturn(infoService);
+                    when(infoService.pending()).thenReturn(new MigrationInfo[] {pending});
+
+                    assertThatThrownBy(() -> strategy.migrate(flyway))
+                            .isInstanceOf(IllegalStateException.class)
+                            .hasMessageContaining("validate-only")
+                            .hasMessageContaining("V99");
+                    verify(flyway).validate();
+                    verify(flyway, never()).migrate();
+                });
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @ComponentScan(
+            basePackageClasses = BatchFlywayMigrateApplication.class,
+            excludeFilters = {
+                @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
+                @ComponentScan.Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class),
+                @ComponentScan.Filter(
+                        type = FilterType.REGEX,
+                        pattern = "io\\.github\\.pinpols\\.batch\\.orchestrator\\.(?!BatchFlywayMigrateApplication).*")
+            })
+    static class SimulatedNormalOrchestratorScanConfiguration {}
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @ConditionalOnProperty(name = BatchFlywayMigrateApplication.STANDALONE_MIGRATE_PROPERTY, havingValue = "true")
+    @Import(BatchFlywayMigrateApplication.StandaloneMigrationConfiguration.class)
     static class StubFlywayContext {
 
         private static volatile boolean shouldFail;

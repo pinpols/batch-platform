@@ -11,6 +11,7 @@ import org.springframework.boot.Banner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
@@ -24,26 +25,25 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 独立平台库 Flyway 一次性迁移入口（BE-REL-1231）。
  *
- * <p>供 Compose 预迁移与 Kubernetes Helm pre-install/pre-upgrade Job 调用：仅加载属性绑定与
- * {@link FlywayAutoConfiguration}，不扫描业务组件，不启动 Web、Quartz、Kafka、Redis、S3、MyBatis
- * 或 {@code @Scheduled} 定时任务。执行 {@code migrate()}、{@code validate()} 与
- * {@code pending == 0} 校验后关闭上下文并明确以退出码 0/1 退出。
+ * <p>供 Compose 预迁移与 Kubernetes Helm pre-install/pre-upgrade Job 调用：仅在独立入口显式开启
+ * {@code batch.flyway.standalone-migrate=true} 时加载属性绑定与 {@link FlywayAutoConfiguration}，
+ * 不会污染正常 {@link BatchOrchestratorApplication} 的组件扫描与 {@code validate-only} 策略；
+ * 不启动 Web、Quartz、Kafka、Redis、S3、MyBatis 或 {@code @Scheduled} 定时任务。执行
+ * {@code migrate()}、{@code validate()} 与 {@code pending == 0} 校验后关闭上下文并明确以退出码 0/1 退出。
  */
 @Slf4j
-@Configuration(proxyBeanMethods = false)
-@ImportAutoConfiguration({
-    ConfigurationPropertiesAutoConfiguration.class,
-    PropertyPlaceholderAutoConfiguration.class,
-    FlywayAutoConfiguration.class
-})
-public class BatchFlywayMigrateApplication {
+public final class BatchFlywayMigrateApplication {
+
+    static final String STANDALONE_MIGRATE_PROPERTY = "batch.flyway.standalone-migrate";
+
+    private BatchFlywayMigrateApplication() {}
 
     public static void main(String[] args) {
         System.exit(execute(args));
     }
 
     static int execute(String... args) {
-        return execute(BatchFlywayMigrateApplication.class, args);
+        return execute(StandaloneMigrationConfiguration.class, args);
     }
 
     static int execute(Class<?> primarySource, String... args) {
@@ -62,7 +62,7 @@ public class BatchFlywayMigrateApplication {
     }
 
     static SpringApplication createSpringApplication() {
-        return createSpringApplication(BatchFlywayMigrateApplication.class);
+        return createSpringApplication(StandaloneMigrationConfiguration.class);
     }
 
     static SpringApplication createSpringApplication(Class<?> primarySource) {
@@ -70,15 +70,30 @@ public class BatchFlywayMigrateApplication {
         application.setWebApplicationType(WebApplicationType.NONE);
         application.setBannerMode(Banner.Mode.OFF);
         application.setDefaultProperties(Map.of(
-                "spring.main.web-application-type", "none",
-                "spring.flyway.enabled", "true",
-                "spring.flyway.url", "${spring.datasource.url}"));
+                STANDALONE_MIGRATE_PROPERTY,
+                "true",
+                "spring.main.web-application-type",
+                "none",
+                "spring.flyway.enabled",
+                "true",
+                "spring.flyway.url",
+                "${spring.datasource.url}"));
         return application;
     }
 
-    @Bean
-    FlywayMigrationStrategy standaloneFlywayMigrationStrategy() {
-        return BatchFlywayMigrateApplication::migrateAndVerify;
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(name = STANDALONE_MIGRATE_PROPERTY, havingValue = "true")
+    @ImportAutoConfiguration({
+        ConfigurationPropertiesAutoConfiguration.class,
+        PropertyPlaceholderAutoConfiguration.class,
+        FlywayAutoConfiguration.class
+    })
+    static class StandaloneMigrationConfiguration {
+
+        @Bean
+        FlywayMigrationStrategy standaloneFlywayMigrationStrategy() {
+            return BatchFlywayMigrateApplication::migrateAndVerify;
+        }
     }
 
     static void migrateAndVerify(Flyway flyway) {
