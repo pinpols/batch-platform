@@ -626,7 +626,7 @@ CREATE TABLE batch.config_batch_target_receipt (
     CONSTRAINT config_batch_target_receipt_pkey PRIMARY KEY (audit_tenant_id, operation_id, target_ordinal),
     CONSTRAINT ck_config_batch_receipt_ordinal CHECK ((target_ordinal >= 0)),
     CONSTRAINT ck_config_batch_receipt_result_tenant CHECK (((jsonb_typeof(result_json) = 'object'::text) AND (result_json ? 'tenantId'::text) AND ((result_json ->> 'tenantId'::text) IS NOT NULL) AND ((result_json ->> 'tenantId'::text) = (tenant_id)::text))),
-    CONSTRAINT fk_config_batch_receipt_operation FOREIGN KEY (audit_tenant_id, operation_id) REFERENCES config_batch_operation(audit_tenant_id, operation_id) ON DELETE CASCADE
+    CONSTRAINT fk_config_batch_receipt_operation FOREIGN KEY (audit_tenant_id, operation_id) REFERENCES batch.config_batch_operation(audit_tenant_id, operation_id) ON DELETE CASCADE
 );
 COMMENT ON TABLE batch.config_batch_target_receipt IS '配置批量操作的逐项确认结果；成功回执与目标变更同事务提交。';
 COMMENT ON COLUMN batch.config_batch_target_receipt.audit_tenant_id IS '本次操作登记所属的审计租户。';
@@ -659,7 +659,7 @@ CREATE TABLE batch.config_approval (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT config_approval_pkey PRIMARY KEY (id),
     CONSTRAINT ck_config_approval_status CHECK ((approval_status IN ('PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'))),
-    CONSTRAINT fk_config_approval_release_tenant FOREIGN KEY (tenant_id, release_id) REFERENCES config_release(tenant_id, id) ON DELETE RESTRICT
+    CONSTRAINT fk_config_approval_release_tenant FOREIGN KEY (tenant_id, release_id) REFERENCES batch.config_release(tenant_id, id) ON DELETE RESTRICT
 );
 ALTER SEQUENCE batch.config_approval_id_seq OWNED BY batch.config_approval.id;
 CREATE INDEX idx_config_approval_release ON batch.config_approval USING btree (release_id);
@@ -676,7 +676,7 @@ CREATE TABLE batch.config_sync_target_receipt (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT config_sync_target_receipt_pkey PRIMARY KEY (audit_tenant_id, log_id, tenant_id),
     CONSTRAINT ck_config_sync_receipt_result_tenant CHECK (((jsonb_typeof(result_json) = 'object'::text) AND (result_json ? 'tenantId'::text) AND ((result_json ->> 'tenantId'::text) IS NOT NULL) AND ((result_json ->> 'tenantId'::text) = (tenant_id)::text))),
-    CONSTRAINT fk_config_sync_receipt_log FOREIGN KEY (audit_tenant_id, log_id) REFERENCES config_sync_log(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_config_sync_receipt_log FOREIGN KEY (audit_tenant_id, log_id) REFERENCES batch.config_sync_log(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_config_sync_receipt_target ON batch.config_sync_target_receipt USING btree (tenant_id, audit_tenant_id, log_id);
 COMMENT ON TABLE batch.config_sync_target_receipt IS '配置导入的不可变目标提交结果；成功回执与目标配置同事务提交，供聚合审计恢复核对。';
@@ -699,7 +699,7 @@ CREATE TABLE batch.console_external_identity (
     CONSTRAINT uk_console_external_identity_subject UNIQUE (tenant_id, issuer, subject),
     CONSTRAINT ck_console_external_identity_issuer_nonblank CHECK ((length(btrim((issuer)::text)) > 0)),
     CONSTRAINT ck_console_external_identity_subject_nonblank CHECK (((length(btrim((subject)::text)) > 0) AND (length((subject)::text) <= 255))),
-    CONSTRAINT fk_console_external_identity_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES console_user_account(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_console_external_identity_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES batch.console_user_account(tenant_id, id) ON DELETE CASCADE
 );
 COMMENT ON TABLE batch.console_external_identity IS 'OIDC 外部身份到预置 Console 账号的显式映射；不存放 IdP token 或 client secret。';
 COMMENT ON COLUMN batch.console_external_identity.tenant_id IS '租户标识；复合外键保证其与本地账号租户一致。';
@@ -728,7 +728,7 @@ CREATE TABLE batch.console_user_passkey (
     CONSTRAINT ck_console_user_passkey_credential_nonblank CHECK ((length(btrim((credential_id)::text)) > 0)),
     CONSTRAINT ck_console_user_passkey_label_nonblank CHECK (((length(btrim((label)::text)) > 0) AND (length((label)::text) <= 128))),
     CONSTRAINT ck_console_user_passkey_sign_count_nonneg CHECK ((sign_count >= 0)),
-    CONSTRAINT fk_console_user_passkey_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES console_user_account(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_console_user_passkey_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES batch.console_user_account(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_console_user_passkey_tenant_account ON batch.console_user_passkey USING btree (tenant_id, account_id);
 CREATE INDEX idx_console_user_passkey_user_handle ON batch.console_user_passkey USING btree (user_handle);
@@ -743,7 +743,7 @@ CREATE TABLE batch.console_user_recovery_code (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT console_user_recovery_code_pkey PRIMARY KEY (id),
     CONSTRAINT ck_console_user_recovery_code_hash_nonblank CHECK ((length(btrim((code_hash)::text)) > 0)),
-    CONSTRAINT fk_console_user_recovery_code_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES console_user_account(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_console_user_recovery_code_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES batch.console_user_account(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_console_user_recovery_code_account_unused ON batch.console_user_recovery_code USING btree (tenant_id, account_id) WHERE (used_at IS NULL);
 COMMENT ON TABLE batch.console_user_recovery_code IS 'Console 账号一次性恢复码摘要（仅存 SHA-256 哈希，原子消费后写入 used_at）。';
@@ -759,7 +759,7 @@ CREATE TABLE batch.console_user_totp (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT console_user_totp_pkey PRIMARY KEY (account_id),
     CONSTRAINT ck_console_user_totp_secret_nonblank CHECK ((length(btrim(secret_encrypted)) > 0)),
-    CONSTRAINT fk_console_user_totp_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES console_user_account(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_console_user_totp_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES batch.console_user_account(tenant_id, id) ON DELETE CASCADE
 );
 COMMENT ON TABLE batch.console_user_totp IS 'Console 账号 TOTP (RFC 6238) 绑定状态；种子经 KMS 加密保存，验证前 enabled=false，记录 last_used_step 防重放。';
 COMMENT ON COLUMN batch.console_user_totp.secret_encrypted IS '经 SecretPayloadProtector 加密后的 Base32 TOTP 种子密文，绝不明文落库。';
@@ -781,7 +781,7 @@ CREATE TABLE batch.console_user_trusted_device (
     CONSTRAINT ck_console_user_trusted_device_expiry_valid CHECK ((expires_at > created_at)),
     CONSTRAINT ck_console_user_trusted_device_name_nonblank CHECK (((length(btrim((device_name)::text)) > 0) AND (length((device_name)::text) <= 128))),
     CONSTRAINT ck_console_user_trusted_device_token_nonblank CHECK ((length(btrim((device_token_hash)::text)) > 0)),
-    CONSTRAINT fk_console_user_trusted_device_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES console_user_account(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_console_user_trusted_device_account_tenant FOREIGN KEY (tenant_id, account_id) REFERENCES batch.console_user_account(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_console_user_trusted_device_account_active ON batch.console_user_trusted_device USING btree (tenant_id, account_id, expires_at DESC) WHERE (revoked_at IS NULL);
 COMMENT ON TABLE batch.console_user_trusted_device IS 'Console 账号已授权的可信设备记录（仅存 SHA-256 令牌摘要，独立于短期 JWT 会话生命周期，支持空闲超时、绝对到期与单台/全部撤销）。';

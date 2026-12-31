@@ -11,7 +11,7 @@
           tenant_id     VARCHAR(64)  NOT NULL,
           idempotency_key VARCHAR(512) NOT NULL,
           result_payload TEXT,
-          created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          created_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
           CONSTRAINT uq_idempotency_key UNIQUE (tenant_id, idempotency_key)
       );
     -->

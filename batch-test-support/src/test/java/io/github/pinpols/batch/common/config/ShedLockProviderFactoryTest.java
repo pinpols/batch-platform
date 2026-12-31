@@ -58,6 +58,23 @@ class ShedLockProviderFactoryTest extends AbstractIntegrationTest {
             """;
         String lockUntilType = jdbcTemplate.queryForObject(lockUntilTypeSql, String.class);
         assertThat(lockUntilType).isEqualTo("timestamp without time zone");
+        String lockedAtTypeSql = """
+            select data_type
+              from information_schema.columns
+             where table_schema = 'batch'
+               and table_name = 'shedlock'
+               and column_name = 'locked_at'
+            """;
+        String lockedAtType = jdbcTemplate.queryForObject(lockedAtTypeSql, String.class);
+        assertThat(lockedAtType).isEqualTo("timestamp without time zone");
+        String primaryKeyNameSql = """
+            select conname
+              from pg_constraint
+             where conrelid = 'batch.shedlock'::regclass
+               and contype = 'p'
+            """;
+        String primaryKeyName = jdbcTemplate.queryForObject(primaryKeyNameSql, String.class);
+        assertThat(primaryKeyName).isEqualTo("pk_shedlock");
 
         SimpleLock simpleLock = lockProvider
                 .lock(new LockConfiguration(

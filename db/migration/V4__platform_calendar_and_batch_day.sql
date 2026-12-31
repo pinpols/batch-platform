@@ -346,7 +346,7 @@ CREATE TABLE batch.business_calendar (
     CONSTRAINT ck_business_calendar_late_arrival_tolerance_min CHECK ((late_arrival_tolerance_min >= 0)),
     CONSTRAINT ck_business_calendar_roll_rule CHECK ((holiday_roll_rule IN ('SKIP', 'NEXT_WORKDAY', 'PREV_WORKDAY'))),
     CONSTRAINT ck_business_calendar_sla_offset_min CHECK ((sla_offset_min >= 0)),
-    CONSTRAINT fk_business_calendar_calendar_group_tenant FOREIGN KEY (tenant_id, group_code) REFERENCES calendar_group(tenant_id, group_code)
+    CONSTRAINT fk_business_calendar_calendar_group_tenant FOREIGN KEY (tenant_id, group_code) REFERENCES batch.calendar_group(tenant_id, group_code)
 );
 ALTER SEQUENCE batch.business_calendar_id_seq OWNED BY batch.business_calendar.id;
 CREATE INDEX idx_business_calendar_enabled ON batch.business_calendar USING btree (tenant_id, enabled);
@@ -376,7 +376,7 @@ CREATE TABLE batch.batch_day_catchup_control (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT pk_batch_day_catchup_control PRIMARY KEY (tenant_id, calendar_code),
     CONSTRAINT ck_batch_day_catchup_control_state CHECK (((paused AND (paused_at IS NOT NULL) AND (paused_by IS NOT NULL) AND (pause_reason IS NOT NULL)) OR (NOT paused))),
-    CONSTRAINT fk_batch_day_catchup_control_business_calendar FOREIGN KEY (tenant_id, calendar_code) REFERENCES business_calendar(tenant_id, calendar_code)
+    CONSTRAINT fk_batch_day_catchup_control_business_calendar FOREIGN KEY (tenant_id, calendar_code) REFERENCES batch.business_calendar(tenant_id, calendar_code)
 );
 COMMENT ON TABLE batch.batch_day_catchup_control IS '每租户/日历的停机补齐暂停状态；只暂停历史 catch-up，不影响当前业务日正常开启';
 
@@ -402,8 +402,8 @@ CREATE TABLE batch.calendar_dependency (
     CONSTRAINT uk_calendar_dependency UNIQUE (tenant_id, upstream_code, downstream_code),
     CONSTRAINT ck_calendar_dependency_no_self_loop CHECK (((upstream_code)::text <> (downstream_code)::text)),
     CONSTRAINT ck_calendar_dependency_rule CHECK ((rule IN ('WAIT_SETTLED', 'WAIT_CUTOFF', 'SAME_DAY_PARALLEL'))),
-    CONSTRAINT fk_calendar_dependency_downstream_calendar FOREIGN KEY (tenant_id, downstream_code) REFERENCES business_calendar(tenant_id, calendar_code),
-    CONSTRAINT fk_calendar_dependency_upstream_calendar FOREIGN KEY (tenant_id, upstream_code) REFERENCES business_calendar(tenant_id, calendar_code)
+    CONSTRAINT fk_calendar_dependency_downstream_calendar FOREIGN KEY (tenant_id, downstream_code) REFERENCES batch.business_calendar(tenant_id, calendar_code),
+    CONSTRAINT fk_calendar_dependency_upstream_calendar FOREIGN KEY (tenant_id, upstream_code) REFERENCES batch.business_calendar(tenant_id, calendar_code)
 );
 ALTER SEQUENCE batch.calendar_dependency_id_seq OWNED BY batch.calendar_dependency.id;
 CREATE INDEX idx_calendar_dependency_downstream ON batch.calendar_dependency USING btree (tenant_id, downstream_code, enabled);
@@ -435,9 +435,9 @@ CREATE TABLE batch.calendar_holiday (
     CONSTRAINT ck_calendar_holiday_day_type CHECK ((day_type IN ('HOLIDAY', 'WORKDAY_OVERRIDE'))),
     CONSTRAINT ck_calendar_holiday_group_code_required CHECK ((((scope)::text <> 'GROUP'::text) OR (group_code IS NOT NULL))),
     CONSTRAINT ck_calendar_holiday_scope CHECK ((scope IN ('CALENDAR', 'GROUP'))),
-    CONSTRAINT fk_calendar_holiday_business_calendar_tenant FOREIGN KEY (tenant_id, calendar_id) REFERENCES business_calendar(tenant_id, id),
-    CONSTRAINT fk_calendar_holiday_calendar_group_tenant FOREIGN KEY (tenant_id, group_code) REFERENCES calendar_group(tenant_id, group_code),
-    CONSTRAINT fk_calendar_holiday_group_representative_calendar FOREIGN KEY (tenant_id, group_code, calendar_id) REFERENCES business_calendar(tenant_id, group_code, id)
+    CONSTRAINT fk_calendar_holiday_business_calendar_tenant FOREIGN KEY (tenant_id, calendar_id) REFERENCES batch.business_calendar(tenant_id, id),
+    CONSTRAINT fk_calendar_holiday_calendar_group_tenant FOREIGN KEY (tenant_id, group_code) REFERENCES batch.calendar_group(tenant_id, group_code),
+    CONSTRAINT fk_calendar_holiday_group_representative_calendar FOREIGN KEY (tenant_id, group_code, calendar_id) REFERENCES batch.business_calendar(tenant_id, group_code, id)
 );
 ALTER SEQUENCE batch.calendar_holiday_id_seq OWNED BY batch.calendar_holiday.id;
 CREATE INDEX idx_calendar_holiday_biz_date ON batch.calendar_holiday USING btree (biz_date, day_type);

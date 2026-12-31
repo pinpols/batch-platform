@@ -295,7 +295,7 @@ CREATE TABLE batch.console_ai_conversation_share (
     CONSTRAINT pk_console_ai_conversation_share PRIMARY KEY (tenant_id, share_token),
     CONSTRAINT ck_console_ai_share_expiry CHECK ((expires_at > created_at)),
     CONSTRAINT ck_console_ai_share_turn_no CHECK ((max_turn_no > 0)),
-    CONSTRAINT fk_console_ai_share_conversation FOREIGN KEY (tenant_id, conversation_id) REFERENCES console_ai_conversation(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_console_ai_share_conversation FOREIGN KEY (tenant_id, conversation_id) REFERENCES batch.console_ai_conversation(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_console_ai_share_expiry ON batch.console_ai_conversation_share USING btree (expires_at);
 CREATE INDEX idx_console_ai_share_owner_conv ON batch.console_ai_conversation_share USING btree (tenant_id, conversation_id, owner_user_id, created_at DESC);
@@ -329,7 +329,7 @@ CREATE TABLE batch.console_ai_turn (
     CONSTRAINT ck_console_ai_turn_auth_scope CHECK (((auth_scope IS NULL) OR (auth_scope IN ('PUBLIC', 'TENANT', 'ADMIN')))),
     CONSTRAINT ck_console_ai_turn_status CHECK ((turn_status IN ('IN_PROGRESS', 'COMPLETE', 'FAILED', 'REJECTED'))),
     CONSTRAINT ck_console_ai_turn_tokens CHECK ((((prompt_tokens IS NULL) OR (prompt_tokens >= 0)) AND ((completion_tokens IS NULL) OR (completion_tokens >= 0)) AND ((estimated_cost_usd IS NULL) OR (estimated_cost_usd >= (0)::numeric)))),
-    CONSTRAINT fk_console_ai_turn_conversation FOREIGN KEY (tenant_id, conversation_id) REFERENCES console_ai_conversation(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_console_ai_turn_conversation FOREIGN KEY (tenant_id, conversation_id) REFERENCES batch.console_ai_conversation(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_console_ai_turn_history ON batch.console_ai_turn USING btree (tenant_id, conversation_id, turn_no DESC);
 CREATE UNIQUE INDEX uk_console_ai_turn_client_id ON batch.console_ai_turn USING btree (tenant_id, client_turn_id) WHERE (client_turn_id IS NOT NULL);
@@ -363,7 +363,7 @@ CREATE TABLE batch.console_ai_attachment (
     CONSTRAINT ck_console_ai_attachment_binding CHECK (((((status)::text = 'BOUND'::text) AND (conversation_id IS NOT NULL) AND (turn_no IS NOT NULL)) OR (((status)::text <> 'BOUND'::text) AND (conversation_id IS NULL) AND (turn_no IS NULL)))),
     CONSTRAINT ck_console_ai_attachment_size CHECK (((byte_size > 0) AND (((status)::text = 'UPLOADING'::text) OR ((width > 0) AND (height > 0) AND (media_type IN ('image/png', 'image/jpeg')))))),
     CONSTRAINT ck_console_ai_attachment_status CHECK ((status IN ('UPLOADING', 'DRAFT', 'BOUND'))),
-    CONSTRAINT fk_console_ai_attachment_turn FOREIGN KEY (tenant_id, conversation_id, turn_no) REFERENCES console_ai_turn(tenant_id, conversation_id, turn_no) ON DELETE CASCADE
+    CONSTRAINT fk_console_ai_attachment_turn FOREIGN KEY (tenant_id, conversation_id, turn_no) REFERENCES batch.console_ai_turn(tenant_id, conversation_id, turn_no) ON DELETE CASCADE
 );
 CREATE INDEX idx_console_ai_attachment_expiry ON batch.console_ai_attachment USING btree (tenant_id, expires_at);
 CREATE INDEX idx_console_ai_attachment_turn ON batch.console_ai_attachment USING btree (tenant_id, conversation_id, turn_no);

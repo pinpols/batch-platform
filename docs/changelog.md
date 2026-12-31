@@ -1,5 +1,13 @@
 # 工程基线规范条款变化日志
 
+## 2026-12-31 Flyway 平台库基线结构瘦身（PR-2）
+
+- 上线前在 `V1`–`V12` 平台基线上完成四项历史债与结构瘦身收口，并补齐 `V3`–`V9` 中 89 处外键 `REFERENCES` 及 `V6` `batch.gin_trgm_ops` 的显式 `batch.` schema 限定（消除 `search_path=public` 下无 `.schemas("batch")` 迁移报错）：
+  - **时间类型与 ShedLock 目录一致（Item 1 / 方案 1A）**：将 `batch.idempotency_record.created_at` 统一为 `timestamp with time zone`；保持 `batch.shedlock` 为 `timestamp without time zone`（兼容 ShedLock 6.3 `.usingDbTime()`），并对齐 `deploy/docker/postgres/init/002-batch-shedlock.sql` 与 `ShedLockProviderFactory` 的列类型及 `CONSTRAINT pk_shedlock PRIMARY KEY (name)`，保证 Docker init、自动建表与 Flyway 目录一致。
+  - **冷归档表解绑热库序列（Item 2）**：移除 `V10` 中 22 张 `archive.*_archive` 冷归档表 `id` 列的 `DEFAULT nextval('batch.*_id_seq'::regclass)`，改为由归档任务显式继承热表主键值，防止误插推进热库主键序列。
+  - **退役历史过渡对象（Item 3a / 3b）**：从 `V5` 移除 `batch.workflow_single_job_promotion_log` 及对应历史回滚脚本 `scripts/db/rollback-workflow-single-job-promotion.sql` 与清库/测试引用；从 `V6` / `V10` 移除 `file_record.legacy_channel_fallback` 与 `file_record_archive.legacy_channel_fallback`，并同步更新 [ADR-028](architecture/adr/ADR-028-sensor-wait-node.md) 与 [事件驱动到达手册](runbook/event-driven-arrival.md) 为严格 `arrival_channel_code` 匹配。
+- [`scripts/ci/validate-flyway-schema.sh`](../scripts/ci/validate-flyway-schema.sh) 新增一次性 PR-2 逐字节 SHA-256 锁定清单 [`scripts/ci/baselines/flyway-pr2-slimming-2026-12-31.txt`](../scripts/ci/baselines/flyway-pr2-slimming-2026-12-31.txt)，仅在 `BASE_REF` 仍含 `V406` 或精确匹配 PR-1 清单 `flyway-rebaseline-2026-12-31.txt` 时放行，合入 `main` 后永久失效。
+
 ## 2026-12-31 Flyway 平台库基线等价重整（V1–V12）
 
 - 上线前一次性将 `db/migration/` 历史 `V1`–`V406` 平台迁移按领域等价收口为 `V1`–`V12`（保留 `V1__create_schema.sql` 原样不变，`V2`–`V12` 按业务域自包含建表、同置中文注释、保留动态月分区与 `TO CURRENT_USER` RLS 策略），并清理已删除历史迁移对应的 `destructive-ops-baseline.json` 豁免项；后续迁移继续从 `V13+` 顺序增量推进，详见 [数据库表结构治理](design/database-schema-governance.md#v1v12-平台库基线等价收口2026-12-31)。

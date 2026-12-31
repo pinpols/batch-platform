@@ -132,7 +132,7 @@ CREATE TABLE batch.data_quality_check (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT data_quality_check_pkey PRIMARY KEY (id),
     CONSTRAINT ck_dq_check_status CHECK ((status IN ('PASS', 'WARN', 'FAIL', 'SKIPPED', 'ERROR'))),
-    CONSTRAINT fk_dq_check_rule_id FOREIGN KEY (rule_id) REFERENCES data_quality_rule(id) ON DELETE SET NULL
+    CONSTRAINT fk_dq_check_rule_id FOREIGN KEY (rule_id) REFERENCES batch.data_quality_rule(id) ON DELETE SET NULL
 );
 ALTER SEQUENCE batch.data_quality_check_id_seq OWNED BY batch.data_quality_check.id;
 CREATE INDEX idx_dq_check_instance ON batch.data_quality_check USING btree (tenant_id, job_instance_id);
@@ -200,7 +200,7 @@ CREATE TABLE batch.idempotency_record (
     tenant_id character varying(64) NOT NULL,
     idempotency_key character varying(512) NOT NULL,
     result_payload text,
-    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT idempotency_record_pkey PRIMARY KEY (id),
     CONSTRAINT uq_idempotency_key UNIQUE (tenant_id, idempotency_key)
 );
@@ -328,7 +328,7 @@ CREATE TABLE batch.readiness_wait (
     CONSTRAINT readiness_wait_pkey PRIMARY KEY (id),
     CONSTRAINT uk_readiness_wait_identity UNIQUE (tenant_id, workflow_definition_id, scheduled_fire_time),
     CONSTRAINT ck_readiness_wait_status CHECK ((wait_status IN ('PENDING', 'RELEASED', 'TIMED_OUT', 'CANCELLED'))),
-    CONSTRAINT fk_readiness_wait_workflow_definition FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_readiness_wait_workflow_definition FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.readiness_wait_id_seq OWNED BY batch.readiness_wait.id;
 CREATE INDEX idx_readiness_wait_due ON batch.readiness_wait USING btree (wait_status, deadline);
@@ -533,7 +533,7 @@ CREATE TABLE batch.scheduled_occurrence_coverage (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     configuration_revision bigint DEFAULT 0 NOT NULL,
     CONSTRAINT pk_scheduled_occurrence_coverage PRIMARY KEY (tenant_id, workflow_definition_id),
-    CONSTRAINT fk_scheduled_occurrence_coverage_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_scheduled_occurrence_coverage_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 CREATE INDEX idx_scheduled_occurrence_coverage_calendar ON batch.scheduled_occurrence_coverage USING btree (tenant_id, calendar_code, coverage_through_at);
 COMMENT ON TABLE batch.scheduled_occurrence_coverage IS '最近一次成功投影 Quartz 触发记录的覆盖水位；缺失或调度版本过期时禁止结算空日。';
@@ -560,7 +560,7 @@ CREATE TABLE batch.scheduled_occurrence_fire (
     CONSTRAINT scheduled_occurrence_fire_pkey PRIMARY KEY (id),
     CONSTRAINT uk_scheduled_occurrence_fire_event UNIQUE (tenant_id, workflow_definition_id, scheduled_fire_time, fire_instance_id, refire_count),
     CONSTRAINT ck_scheduled_occurrence_fire_kind CHECK ((fire_kind IN ('SCHEDULED', 'CATCH_UP', 'MISFIRE_APPROVAL', 'READINESS_RETRY'))),
-    CONSTRAINT fk_scheduled_occurrence_fire_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_scheduled_occurrence_fire_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id) ON DELETE CASCADE
 );
 ALTER SEQUENCE batch.scheduled_occurrence_fire_id_seq OWNED BY batch.scheduled_occurrence_fire.id;
 CREATE INDEX idx_scheduled_occurrence_fire_lookup ON batch.scheduled_occurrence_fire USING btree (tenant_id, workflow_definition_id, scheduled_fire_time, actual_fire_time, id);
@@ -671,7 +671,7 @@ CREATE TABLE batch.trigger_request (
     CONSTRAINT ck_trigger_request_status CHECK ((request_status IN ('PENDING', 'PROCESSING', 'ACCEPTED', 'WAITING', 'DUPLICATE', 'REJECTED', 'LAUNCHED', 'FORWARD_FAILED', 'GIVE_UP'))),
     CONSTRAINT ck_trigger_request_target CHECK (((job_code IS NOT NULL) <> (workflow_definition_id IS NOT NULL))),
     CONSTRAINT ck_trigger_request_type CHECK ((trigger_type IN ('API', 'MANUAL', 'EVENT', 'CATCH_UP', 'SCHEDULED', 'RERUN'))),
-    CONSTRAINT fk_trigger_request_workflow_definition FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_trigger_request_workflow_definition FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.trigger_request_id_seq OWNED BY batch.trigger_request.id;
 CREATE INDEX idx_trigger_request_created_at ON batch.trigger_request USING btree (created_at);
@@ -799,7 +799,7 @@ CREATE TABLE batch.batch_day_replay_session (
     CONSTRAINT ck_replay_session_result_policy CHECK ((result_policy IN ('CREATE_NEW_VERSION', 'KEEP_BOTH', 'MANUAL_CONFIRM_EFFECTIVE', 'DRY_RUN_ONLY'))),
     CONSTRAINT ck_replay_session_scope CHECK ((scope IN ('ALL', 'ALL_FAILED', 'SUBSET_JOB_CODES', 'OUTPUTS_ONLY'))),
     CONSTRAINT ck_replay_session_status CHECK ((status IN ('PENDING_APPROVAL', 'RUNNING', 'SUCCEEDED', 'PARTIAL_FAILED', 'CANCELLED'))),
-    CONSTRAINT fk_replay_session_operation_tenant FOREIGN KEY (tenant_id, replay_operation_id) REFERENCES replay_operation(tenant_id, id)
+    CONSTRAINT fk_replay_session_operation_tenant FOREIGN KEY (tenant_id, replay_operation_id) REFERENCES batch.replay_operation(tenant_id, id)
 );
 ALTER SEQUENCE batch.batch_day_replay_session_id_seq OWNED BY batch.batch_day_replay_session.id;
 CREATE INDEX idx_replay_session_operation ON batch.batch_day_replay_session USING btree (tenant_id, replay_operation_id, biz_date) WHERE (replay_operation_id IS NOT NULL);
@@ -831,7 +831,7 @@ CREATE TABLE batch.replay_operation_preview_token (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT pk_replay_operation_preview_token PRIMARY KEY (tenant_id, token_hash),
     CONSTRAINT uk_replay_operation_preview_identity UNIQUE (tenant_id, operation_key),
-    CONSTRAINT fk_replay_operation_preview_operation_tenant FOREIGN KEY (tenant_id, operation_id) REFERENCES replay_operation(tenant_id, id)
+    CONSTRAINT fk_replay_operation_preview_operation_tenant FOREIGN KEY (tenant_id, operation_id) REFERENCES batch.replay_operation(tenant_id, id)
 );
 CREATE INDEX idx_replay_operation_preview_expiry ON batch.replay_operation_preview_token USING btree (expires_at);
 COMMENT ON TABLE batch.replay_operation_preview_token IS '短时有效、租户隔离的一次性预览凭证；仅保存令牌摘要和冻结的预览快照。';
@@ -867,8 +867,8 @@ CREATE TABLE batch.asset_partition (
     CONSTRAINT asset_partition_pkey PRIMARY KEY (id),
     CONSTRAINT uk_asset_partition_tenant_asset_partition UNIQUE (tenant_id, asset_code, partition_key),
     CONSTRAINT ck_asset_partition_freshness_status CHECK (((freshness_status)::text = 'EFFECTIVE'::text)),
-    CONSTRAINT asset_partition_asset_id_fkey FOREIGN KEY (asset_id) REFERENCES data_asset(id),
-    CONSTRAINT asset_partition_result_version_id_fkey FOREIGN KEY (result_version_id) REFERENCES result_version(id)
+    CONSTRAINT asset_partition_asset_id_fkey FOREIGN KEY (asset_id) REFERENCES batch.data_asset(id),
+    CONSTRAINT asset_partition_result_version_id_fkey FOREIGN KEY (result_version_id) REFERENCES batch.result_version(id)
 );
 ALTER SEQUENCE batch.asset_partition_id_seq OWNED BY batch.asset_partition.id;
 CREATE INDEX idx_asset_partition_asset_id ON batch.asset_partition USING btree (tenant_id, asset_id);
@@ -910,7 +910,7 @@ CREATE TABLE batch.batch_day_waiting_launch (
     CONSTRAINT batch_day_waiting_launch_pkey PRIMARY KEY (id),
     CONSTRAINT uk_batch_day_waiting_launch_request UNIQUE (tenant_id, request_id),
     CONSTRAINT ck_batch_day_waiting_launch_status CHECK ((wait_status IN ('WAITING', 'RELEASED', 'REJECTED', 'CANCELLED'))),
-    CONSTRAINT fk_batch_day_wait_launch_trigger_request FOREIGN KEY (tenant_id, request_id) REFERENCES trigger_request(tenant_id, request_id)
+    CONSTRAINT fk_batch_day_wait_launch_trigger_request FOREIGN KEY (tenant_id, request_id) REFERENCES batch.trigger_request(tenant_id, request_id)
 );
 ALTER SEQUENCE batch.batch_day_waiting_launch_id_seq OWNED BY batch.batch_day_waiting_launch.id;
 CREATE INDEX idx_batch_day_waiting_launch_status ON batch.batch_day_waiting_launch USING btree (wait_status, tenant_id, calendar_code, biz_date);
@@ -949,8 +949,8 @@ CREATE TABLE batch.expected_work_occurrence (
     CONSTRAINT ck_expected_work_generation_positive CHECK ((generation > 0)),
     CONSTRAINT ck_expected_work_source_type CHECK ((source_type IN ('FILE_GROUP', 'EXTERNAL_EVENT', 'WORKFLOW'))),
     CONSTRAINT ck_expected_work_status CHECK ((occurrence_status IN ('EXPECTED', 'ARRIVED', 'SATISFIED', 'EXPIRED', 'CANCELLED'))),
-    CONSTRAINT fk_expected_work_trigger_request FOREIGN KEY (tenant_id, trigger_request_id) REFERENCES trigger_request(tenant_id, request_id),
-    CONSTRAINT fk_expected_work_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_expected_work_trigger_request FOREIGN KEY (tenant_id, trigger_request_id) REFERENCES batch.trigger_request(tenant_id, request_id),
+    CONSTRAINT fk_expected_work_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.expected_work_occurrence_id_seq OWNED BY batch.expected_work_occurrence.id;
 CREATE INDEX idx_expected_work_day_status ON batch.expected_work_occurrence USING btree (tenant_id, calendar_code, biz_date, occurrence_status);
@@ -991,7 +991,7 @@ CREATE TABLE batch.job_dependency_waiting_launch (
     CONSTRAINT uk_job_dependency_wait_request UNIQUE (tenant_id, request_id),
     CONSTRAINT ck_job_dependency_wait_attempt CHECK ((attempt_count >= 0)),
     CONSTRAINT ck_job_dependency_wait_status CHECK ((wait_status IN ('WAITING', 'RELEASED', 'CANCELLED'))),
-    CONSTRAINT fk_job_dependency_wait_request FOREIGN KEY (tenant_id, request_id) REFERENCES trigger_request(tenant_id, request_id)
+    CONSTRAINT fk_job_dependency_wait_request FOREIGN KEY (tenant_id, request_id) REFERENCES batch.trigger_request(tenant_id, request_id)
 );
 ALTER SEQUENCE batch.job_dependency_waiting_launch_id_seq OWNED BY batch.job_dependency_waiting_launch.id;
 CREATE INDEX idx_job_dependency_wait_due ON batch.job_dependency_waiting_launch USING btree (tenant_id, wait_status, updated_at, id);
@@ -1075,8 +1075,8 @@ CREATE TABLE batch.job_instance (
     CONSTRAINT ck_job_instance_terminated_partition_count CHECK ((terminated_partition_count >= 0)),
     CONSTRAINT ck_job_instance_trigger_source CHECK (((trigger_request_id IS NOT NULL) OR ((trigger_type)::text = 'MANUAL'::text))),
     CONSTRAINT ck_job_instance_trigger_type CHECK ((trigger_type IN ('SCHEDULED', 'API', 'MANUAL', 'EVENT', 'CATCH_UP', 'RERUN'))),
-    CONSTRAINT fk_job_instance_job_definition_tenant FOREIGN KEY (tenant_id, job_definition_id) REFERENCES job_definition(tenant_id, id),
-    CONSTRAINT fk_job_instance_trigger_request_tenant FOREIGN KEY (tenant_id, trigger_request_id) REFERENCES trigger_request(tenant_id, id)
+    CONSTRAINT fk_job_instance_job_definition_tenant FOREIGN KEY (tenant_id, job_definition_id) REFERENCES batch.job_definition(tenant_id, id),
+    CONSTRAINT fk_job_instance_trigger_request_tenant FOREIGN KEY (tenant_id, trigger_request_id) REFERENCES batch.trigger_request(tenant_id, id)
 ) PARTITION BY RANGE (biz_date);
 ALTER SEQUENCE batch.job_instance_id_seq OWNED BY batch.job_instance.id;
 
@@ -1169,8 +1169,8 @@ CREATE TABLE batch.scheduled_occurrence (
     CONSTRAINT uk_scheduled_occurrence_request_identity UNIQUE (tenant_id, workflow_definition_id, scheduled_fire_time, biz_date, request_id),
     CONSTRAINT ck_scheduled_occurrence_closed_rejection CHECK ((((occurrence_status)::text <> 'CLOSED_DAY_REJECTED'::text) OR ((last_rejection_reason IS NOT NULL) AND (request_id IS NULL)))),
     CONSTRAINT ck_scheduled_occurrence_status CHECK ((occurrence_status IN ('PLANNED', 'REQUESTED', 'WAITING_READINESS', 'MISFIRE_PENDING', 'SKIPPED_CALENDAR', 'MISFIRE_SKIPPED', 'READINESS_TIMEOUT', 'CLOSED_DAY_REJECTED', 'SUPERSEDED'))),
-    CONSTRAINT fk_scheduled_occurrence_trigger_request FOREIGN KEY (tenant_id, request_id) REFERENCES trigger_request(tenant_id, request_id),
-    CONSTRAINT fk_scheduled_occurrence_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_scheduled_occurrence_trigger_request FOREIGN KEY (tenant_id, request_id) REFERENCES batch.trigger_request(tenant_id, request_id),
+    CONSTRAINT fk_scheduled_occurrence_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.scheduled_occurrence_id_seq OWNED BY batch.scheduled_occurrence.id;
 CREATE INDEX idx_scheduled_occurrence_day_status ON batch.scheduled_occurrence USING btree (tenant_id, calendar_code, biz_date, occurrence_status);
@@ -1212,8 +1212,8 @@ CREATE TABLE batch.trigger_misfire_pending (
     CONSTRAINT trigger_misfire_pending_pkey PRIMARY KEY (id),
     CONSTRAINT ck_trigger_misfire_pending_status CHECK ((status IN ('PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'))),
     CONSTRAINT ck_trigger_misfire_pending_workflow_present CHECK ((workflow_definition_id IS NOT NULL)),
-    CONSTRAINT fk_trigger_misfire_pending_catch_up_request FOREIGN KEY (tenant_id, catch_up_request_id) REFERENCES trigger_request(tenant_id, id),
-    CONSTRAINT fk_trigger_misfire_pending_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_trigger_misfire_pending_catch_up_request FOREIGN KEY (tenant_id, catch_up_request_id) REFERENCES batch.trigger_request(tenant_id, id),
+    CONSTRAINT fk_trigger_misfire_pending_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.trigger_misfire_pending_id_seq OWNED BY batch.trigger_misfire_pending.id;
 CREATE INDEX idx_trigger_misfire_pending_catch_up_request ON batch.trigger_misfire_pending USING btree (tenant_id, catch_up_request_id) WHERE (catch_up_request_id IS NOT NULL);
@@ -1251,7 +1251,7 @@ CREATE TABLE batch.trigger_outbox_event (
     CONSTRAINT uk_trigger_outbox_event_tenant_request UNIQUE (tenant_id, request_id),
     CONSTRAINT ck_trigger_outbox_claim_token CHECK ((((publish_status)::text = 'PUBLISHING'::text) = (publish_claim_token IS NOT NULL))),
     CONSTRAINT ck_trigger_outbox_status CHECK ((publish_status IN ('NEW', 'PUBLISHING', 'PUBLISHED', 'FAILED', 'GIVE_UP'))),
-    CONSTRAINT fk_trigger_outbox_event_request FOREIGN KEY (tenant_id, request_id) REFERENCES trigger_request(tenant_id, request_id)
+    CONSTRAINT fk_trigger_outbox_event_request FOREIGN KEY (tenant_id, request_id) REFERENCES batch.trigger_request(tenant_id, request_id)
 );
 ALTER SEQUENCE batch.trigger_outbox_event_id_seq OWNED BY batch.trigger_outbox_event.id;
 CREATE INDEX idx_trigger_outbox_event_pending ON batch.trigger_outbox_event USING btree (publish_status, next_publish_at) WHERE (publish_status IN ('NEW', 'FAILED'));
@@ -1270,7 +1270,7 @@ CREATE TABLE batch.trigger_request_idempotency_alias (
     request_id character varying(128) NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT pk_trigger_request_idempotency_alias PRIMARY KEY (tenant_id, idempotency_key),
-    CONSTRAINT fk_trigger_request_idempotency_alias_request FOREIGN KEY (tenant_id, request_id) REFERENCES trigger_request(tenant_id, request_id) ON DELETE CASCADE
+    CONSTRAINT fk_trigger_request_idempotency_alias_request FOREIGN KEY (tenant_id, request_id) REFERENCES batch.trigger_request(tenant_id, request_id) ON DELETE CASCADE
 );
 COMMENT ON TABLE batch.trigger_request_idempotency_alias IS '额外的调用方幂等键，解析到按外部事件身份去重的请求。';
 COMMENT ON COLUMN batch.trigger_request_idempotency_alias.idempotency_key IS '租户范围内的调用方重试键；将已受理的外部事件投递解析到原业务请求 ID。';
@@ -1300,8 +1300,8 @@ CREATE TABLE batch.workflow_launch_wait (
     CONSTRAINT uk_workflow_launch_wait_request UNIQUE (tenant_id, request_id),
     CONSTRAINT ck_workflow_launch_wait_attempt CHECK ((attempt_count >= 0)),
     CONSTRAINT ck_workflow_launch_wait_status CHECK ((wait_status IN ('WAITING', 'RESUMED', 'REJECTED'))),
-    CONSTRAINT fk_workflow_launch_wait_definition_tenant FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id),
-    CONSTRAINT fk_workflow_launch_wait_request_retention FOREIGN KEY (tenant_id, request_id) REFERENCES trigger_request(tenant_id, request_id)
+    CONSTRAINT fk_workflow_launch_wait_definition_tenant FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id),
+    CONSTRAINT fk_workflow_launch_wait_request_retention FOREIGN KEY (tenant_id, request_id) REFERENCES batch.trigger_request(tenant_id, request_id)
 );
 ALTER SEQUENCE batch.workflow_launch_wait_id_seq OWNED BY batch.workflow_launch_wait.id;
 CREATE INDEX idx_workflow_launch_wait_due ON batch.workflow_launch_wait USING btree (tenant_id, next_attempt_at, created_at, id) WHERE ((wait_status)::text = 'WAITING'::text);
@@ -1345,9 +1345,9 @@ CREATE TABLE batch.workflow_run (
     CONSTRAINT ck_workflow_run_active_slot CHECK (((active_slot >= 1) AND (active_slot <= 64))),
     CONSTRAINT ck_workflow_run_data_interval CHECK (((data_interval_start IS NULL) OR (data_interval_end IS NULL) OR (data_interval_start < data_interval_end))),
     CONSTRAINT ck_workflow_run_status CHECK ((run_status IN ('CREATED', 'RUNNING', 'PAUSED', 'SUCCESS', 'FAILED', 'TERMINATED', 'SUCCESS_DRY_RUN', 'FAILED_DRY_RUN'))),
-    CONSTRAINT fk_workflow_run_single_job_definition FOREIGN KEY (tenant_id, single_job_definition_id) REFERENCES job_definition(tenant_id, id),
-    CONSTRAINT fk_workflow_run_trigger_request FOREIGN KEY (tenant_id, trigger_request_id) REFERENCES trigger_request(tenant_id, id),
-    CONSTRAINT fk_workflow_run_workflow_definition_tenant FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id)
+    CONSTRAINT fk_workflow_run_single_job_definition FOREIGN KEY (tenant_id, single_job_definition_id) REFERENCES batch.job_definition(tenant_id, id),
+    CONSTRAINT fk_workflow_run_trigger_request FOREIGN KEY (tenant_id, trigger_request_id) REFERENCES batch.trigger_request(tenant_id, id),
+    CONSTRAINT fk_workflow_run_workflow_definition_tenant FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id)
 );
 ALTER SEQUENCE batch.workflow_run_id_seq OWNED BY batch.workflow_run.id;
 CREATE INDEX idx_workflow_run_active_lookup ON batch.workflow_run USING btree (tenant_id, workflow_definition_id, biz_date, dry_run) WHERE (run_status IN ('CREATED', 'RUNNING'));
@@ -1399,7 +1399,7 @@ CREATE TABLE batch.batch_day_replay_entry (
     CONSTRAINT batch_day_replay_entry_pkey PRIMARY KEY (id),
     CONSTRAINT ck_replay_entry_candidate_shape CHECK (((source_instance_id IS NOT NULL) OR (result_version_id IS NOT NULL) OR (plan_snapshot IS NOT NULL))),
     CONSTRAINT ck_replay_entry_status CHECK ((status IN ('PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'SKIPPED'))),
-    CONSTRAINT fk_batch_day_replay_entry_session_tenant FOREIGN KEY (tenant_id, session_id) REFERENCES batch_day_replay_session(tenant_id, id)
+    CONSTRAINT fk_batch_day_replay_entry_session_tenant FOREIGN KEY (tenant_id, session_id) REFERENCES batch.batch_day_replay_session(tenant_id, id)
 );
 ALTER SEQUENCE batch.batch_day_replay_entry_id_seq OWNED BY batch.batch_day_replay_entry.id;
 CREATE INDEX idx_replay_entry_rerun_instance ON batch.batch_day_replay_entry USING btree (rerun_instance_id) WHERE (rerun_instance_id IS NOT NULL);
@@ -1422,7 +1422,7 @@ CREATE TABLE batch.batch_day_replay_preview_token (
     session_id bigint,
     CONSTRAINT batch_day_replay_preview_token_pkey PRIMARY KEY (tenant_id, token_hash),
     CONSTRAINT ck_replay_preview_token_hashes CHECK ((((token_hash)::text ~ '^[0-9a-f]{64}$'::text) AND ((request_hash)::text ~ '^[0-9a-f]{64}$'::text) AND ((snapshot_hash)::text ~ '^[0-9a-f]{64}$'::text))),
-    CONSTRAINT fk_replay_preview_token_session_tenant FOREIGN KEY (tenant_id, session_id) REFERENCES batch_day_replay_session(tenant_id, id)
+    CONSTRAINT fk_replay_preview_token_session_tenant FOREIGN KEY (tenant_id, session_id) REFERENCES batch.batch_day_replay_session(tenant_id, id)
 );
 CREATE INDEX idx_replay_preview_token_consumed_at ON batch.batch_day_replay_preview_token USING btree (consumed_at) WHERE (consumed_at IS NOT NULL);
 CREATE INDEX idx_replay_preview_token_expires_at ON batch.batch_day_replay_preview_token USING btree (expires_at);
@@ -1475,8 +1475,8 @@ CREATE TABLE batch.job_partition (
     CONSTRAINT ck_job_partition_no CHECK ((partition_no >= 0)),
     CONSTRAINT ck_job_partition_retry_count CHECK ((retry_count >= 0)),
     CONSTRAINT ck_job_partition_status CHECK ((partition_status IN ('CREATED', 'WAITING', 'READY', 'RUNNING', 'SUCCESS', 'FAILED', 'RETRYING', 'CANCELLED', 'TERMINATED'))),
-    CONSTRAINT fk_job_partition_instance_tenant_date FOREIGN KEY (tenant_id, job_instance_id, job_instance_biz_date) REFERENCES job_instance(tenant_id, id, biz_date),
-    CONSTRAINT fk_job_partition_source_file_tenant FOREIGN KEY (tenant_id, source_file_id) REFERENCES file_record(tenant_id, id)
+    CONSTRAINT fk_job_partition_instance_tenant_date FOREIGN KEY (tenant_id, job_instance_id, job_instance_biz_date) REFERENCES batch.job_instance(tenant_id, id, biz_date),
+    CONSTRAINT fk_job_partition_source_file_tenant FOREIGN KEY (tenant_id, source_file_id) REFERENCES batch.file_record(tenant_id, id)
 );
 ALTER SEQUENCE batch.job_partition_id_seq OWNED BY batch.job_partition.id;
 CREATE INDEX idx_job_partition_business_key ON batch.job_partition USING btree (business_key);
@@ -1523,9 +1523,9 @@ CREATE TABLE batch.scheduled_occurrence_catch_up_audit (
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     CONSTRAINT scheduled_occurrence_catch_up_audit_pkey PRIMARY KEY (id),
     CONSTRAINT uk_scheduled_occurrence_catch_up UNIQUE (tenant_id, workflow_definition_id, scheduled_fire_time),
-    CONSTRAINT fk_scheduled_occurrence_catch_up_identity FOREIGN KEY (tenant_id, workflow_definition_id, scheduled_fire_time, biz_date, request_id) REFERENCES scheduled_occurrence(tenant_id, workflow_definition_id, scheduled_fire_time, biz_date, request_id),
-    CONSTRAINT fk_scheduled_occurrence_catch_up_occurrence FOREIGN KEY (tenant_id, workflow_definition_id, scheduled_fire_time) REFERENCES scheduled_occurrence(tenant_id, workflow_definition_id, scheduled_fire_time),
-    CONSTRAINT fk_scheduled_occurrence_catch_up_request FOREIGN KEY (tenant_id, request_id) REFERENCES trigger_request(tenant_id, request_id)
+    CONSTRAINT fk_scheduled_occurrence_catch_up_identity FOREIGN KEY (tenant_id, workflow_definition_id, scheduled_fire_time, biz_date, request_id) REFERENCES batch.scheduled_occurrence(tenant_id, workflow_definition_id, scheduled_fire_time, biz_date, request_id),
+    CONSTRAINT fk_scheduled_occurrence_catch_up_occurrence FOREIGN KEY (tenant_id, workflow_definition_id, scheduled_fire_time) REFERENCES batch.scheduled_occurrence(tenant_id, workflow_definition_id, scheduled_fire_time),
+    CONSTRAINT fk_scheduled_occurrence_catch_up_request FOREIGN KEY (tenant_id, request_id) REFERENCES batch.trigger_request(tenant_id, request_id)
 );
 ALTER SEQUENCE batch.scheduled_occurrence_catch_up_audit_id_seq OWNED BY batch.scheduled_occurrence_catch_up_audit.id;
 COMMENT ON TABLE batch.scheduled_occurrence_catch_up_audit IS '将被拒绝的定时触发与显式 CATCH_UP 请求关联起来的不可变操作审计。';
@@ -1568,7 +1568,7 @@ CREATE TABLE batch.workflow_node_run (
     CONSTRAINT ck_workflow_node_run_retry CHECK ((retry_count >= 0)),
     CONSTRAINT ck_workflow_node_run_status CHECK ((node_status IN ('READY', 'WAITING_DEPENDENCY', 'RUNNING', 'SUCCESS', 'FAILED', 'SKIPPED'))),
     CONSTRAINT ck_workflow_node_run_type CHECK ((node_type IN ('TASK', 'GATEWAY', 'START', 'END', 'WAIT', 'JOB'))),
-    CONSTRAINT workflow_node_run_workflow_run_id_fkey FOREIGN KEY (workflow_run_id) REFERENCES workflow_run(id)
+    CONSTRAINT workflow_node_run_workflow_run_id_fkey FOREIGN KEY (workflow_run_id) REFERENCES batch.workflow_run(id)
 );
 ALTER SEQUENCE batch.workflow_node_run_id_seq OWNED BY batch.workflow_node_run.id;
 CREATE INDEX idx_workflow_node_run_run_id_node_code ON batch.workflow_node_run USING btree (workflow_run_id, node_code, run_seq DESC);
@@ -1617,7 +1617,7 @@ CREATE TABLE batch.job_execution_log (
     CONSTRAINT ck_job_execution_log_level CHECK ((log_level IN ('DEBUG', 'INFO', 'WARN', 'ERROR'))),
     CONSTRAINT ck_job_execution_log_partition_requires_instance CHECK (((job_partition_id IS NULL) OR (job_instance_id IS NOT NULL))),
     CONSTRAINT ck_job_execution_log_type CHECK ((log_type IN ('SYSTEM', 'BUSINESS', 'RETRY', 'ALARM', 'AUDIT', 'COMPENSATION', 'COMPENSATION_REJECTED', 'COMPENSATION_SUBMIT', 'COMPENSATION_FAILED'))),
-    CONSTRAINT fk_job_execution_log_partition_tenant_instance FOREIGN KEY (tenant_id, job_partition_id, job_instance_id) REFERENCES job_partition(tenant_id, id, job_instance_id) ON DELETE SET NULL (job_partition_id)
+    CONSTRAINT fk_job_execution_log_partition_tenant_instance FOREIGN KEY (tenant_id, job_partition_id, job_instance_id) REFERENCES batch.job_partition(tenant_id, id, job_instance_id) ON DELETE SET NULL (job_partition_id)
 );
 ALTER SEQUENCE batch.job_execution_log_id_seq OWNED BY batch.job_execution_log.id;
 CREATE INDEX idx_job_execution_log_instance_created ON batch.job_execution_log USING btree (job_instance_id, created_at);
@@ -1682,9 +1682,9 @@ CREATE TABLE batch.job_task (
     CONSTRAINT ck_job_task_seq CHECK ((task_seq > 0)),
     CONSTRAINT ck_job_task_status CHECK ((task_status IN ('CREATED', 'READY', 'RUNNING', 'SUCCESS', 'FAILED', 'CANCELLED', 'TERMINATED'))),
     CONSTRAINT ck_job_task_type CHECK ((task_type IN ('EXECUTION', 'COMPENSATION', 'REPLAY', 'IMPORT', 'EXPORT', 'PROCESS', 'DISPATCH', 'GENERAL', 'WORKFLOW', 'ATOMIC'))),
-    CONSTRAINT fk_job_task_external_outcome_resolution_request FOREIGN KEY (external_outcome_resolution_trigger_request_id) REFERENCES trigger_request(id) ON DELETE SET NULL,
-    CONSTRAINT fk_job_task_instance_tenant_date FOREIGN KEY (tenant_id, job_instance_id, job_instance_biz_date) REFERENCES job_instance(tenant_id, id, biz_date),
-    CONSTRAINT fk_job_task_partition_tenant_instance FOREIGN KEY (tenant_id, job_partition_id, job_instance_id) REFERENCES job_partition(tenant_id, id, job_instance_id) ON DELETE CASCADE
+    CONSTRAINT fk_job_task_external_outcome_resolution_request FOREIGN KEY (external_outcome_resolution_trigger_request_id) REFERENCES batch.trigger_request(id) ON DELETE SET NULL,
+    CONSTRAINT fk_job_task_instance_tenant_date FOREIGN KEY (tenant_id, job_instance_id, job_instance_biz_date) REFERENCES batch.job_instance(tenant_id, id, biz_date),
+    CONSTRAINT fk_job_task_partition_tenant_instance FOREIGN KEY (tenant_id, job_partition_id, job_instance_id) REFERENCES batch.job_partition(tenant_id, id, job_instance_id) ON DELETE CASCADE
 );
 ALTER SEQUENCE batch.job_task_id_seq OWNED BY batch.job_task.id;
 CREATE INDEX idx_job_task_instance ON batch.job_task USING btree (job_instance_id, created_at);
@@ -1759,7 +1759,7 @@ CREATE TABLE batch.job_step_instance (
     CONSTRAINT ck_job_step_instance_retry CHECK ((retry_count >= 0)),
     CONSTRAINT ck_job_step_instance_status CHECK ((step_status IN ('CREATED', 'WAITING', 'READY', 'RUNNING', 'SUCCESS', 'FAILED', 'RETRYING', 'CANCELLED', 'TERMINATED'))),
     CONSTRAINT ck_job_step_partition_reference_nonzero CHECK ((job_partition_id IS DISTINCT FROM 0)),
-    CONSTRAINT fk_job_step_task_ownership FOREIGN KEY (tenant_id, job_task_id, job_instance_id, job_partition_ref_key) REFERENCES job_task(tenant_id, id, job_instance_id, job_partition_ref_key) ON DELETE CASCADE
+    CONSTRAINT fk_job_step_task_ownership FOREIGN KEY (tenant_id, job_task_id, job_instance_id, job_partition_ref_key) REFERENCES batch.job_task(tenant_id, id, job_instance_id, job_partition_ref_key) ON DELETE CASCADE
 );
 ALTER SEQUENCE batch.job_step_instance_id_seq OWNED BY batch.job_step_instance.id;
 CREATE INDEX idx_job_step_instance_lookup ON batch.job_step_instance USING btree (tenant_id, job_instance_id, step_code, step_status);

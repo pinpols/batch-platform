@@ -34,6 +34,45 @@ if [[ -z "${BASE_REF:-}" ]]; then
   fi
 fi
 
+hash_file_sha256() {
+  local target="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$target" | awk '{print $1}'
+  else
+    shasum -a 256 "$target" | awk '{print $1}'
+  fi
+}
+
+hash_stdin_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print $1}'
+  else
+    shasum -a 256 | awk '{print $1}'
+  fi
+}
+
+compute_workdir_migration_manifest() {
+  local mig sha
+  find "$MIGRATION_DIR" -maxdepth 1 -type f -name 'V*.sql' -print \
+    | LC_ALL=C sort \
+    | while IFS= read -r mig; do
+        sha="$(hash_file_sha256 "$mig")"
+        printf '%s  %s\n' "$sha" "$mig"
+      done
+}
+
+compute_git_ref_migration_manifest() {
+  local ref="$1"
+  local mig sha
+  git ls-tree -r --name-only "$ref" -- "$MIGRATION_DIR" 2>/dev/null \
+    | LC_ALL=C sort \
+    | while IFS= read -r mig; do
+        [[ "$mig" =~ ^${MIGRATION_DIR}/V[0-9]+__[^/]+\.sql$ ]] || continue
+        sha="$(git show "${ref}:${mig}" | hash_stdin_sha256)"
+        printf '%s  %s\n' "$sha" "$mig"
+      done
+}
+
 if [[ ! -d "$MIGRATION_DIR" ]]; then
   echo "❌ 不通过 | code=${GATE_CODE} | gate=${GATE_NAME} | exit_code=1"
   echo "  - migration dir not found: $MIGRATION_DIR"
@@ -117,29 +156,36 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
     restored=""
     comment_only=""
     rebaseline_manifest="$ROOT_DIR/scripts/ci/baselines/flyway-rebaseline-2026-12-31.txt"
+    pr2_slimming_manifest="$ROOT_DIR/scripts/ci/baselines/flyway-pr2-slimming-2026-12-31.txt"
     rebaseline_verified=0
-    # 一次性上线前基线重组（V1..V406 -> V1..V12）精确校验：
-    # 仅当 BASE_REF 仍处于重组前链（含 V406 且不含新 V2）且当前 db/migration/V*.sql 与锁定 SHA-256 清单逐字节一致时放行。
-    # 合并进 main 后该条件自动失效，对后续 V13+ 的所有 PR 维持严格不可变校验。
-    if [[ "$MIGRATION_DIR" == "db/migration" ]] \
-      && [[ -f "$rebaseline_manifest" ]] \
-      && git cat-file -e "${BASE_REF}:db/migration/V406__create_job_definition_version.sql" 2>/dev/null \
-      && ! git cat-file -e "${BASE_REF}:db/migration/V2__platform_schemas_extensions_and_quartz.sql" 2>/dev/null; then
-      current_manifest="$(
-        find "$MIGRATION_DIR" -maxdepth 1 -type f -name 'V*.sql' -print \
-          | LC_ALL=C sort \
-          | while IFS= read -r mig; do
-              if command -v sha256sum >/dev/null 2>&1; then
-                sha="$(sha256sum "$mig" | awk '{print $1}')"
-              else
-                sha="$(shasum -a 256 "$mig" | awk '{print $1}')"
-              fi
-              printf '%s  %s\n' "$sha" "$mig"
-            done
-      )"
-      if [[ "$current_manifest" == "$(cat "$rebaseline_manifest")" ]]; then
-        rebaseline_verified=1
-        echo "ℹ️  Verified pinned pre-launch Flyway rebaseline manifest (V1..V12) against $BASE_REF"
+    # 一次性上线前基线重组（PR-1：V1..V406 -> V1..V12）与紧随其后的 PR-2 结构瘦身精确校验：
+    # - PR-1：BASE_REF 仍含旧 V406 且不含新 V2，且当前 db/migration/V*.sql 与 flyway-rebaseline-2026-12-31.txt 逐字节一致。
+    # - PR-2：BASE_REF 仍含旧 V406 或与 PR-1 清单（flyway-rebaseline-2026-12-31.txt）逐字节一致，且当前 db/migration/V*.sql 与 flyway-pr2-slimming-2026-12-31.txt 逐字节一致。
+    # 合并进 main 后，BASE_REF 将不再含 V406 且不再匹配 PR-1 清单，两条放行分支均永久失效，对后续 V13+ 维持严格不可变校验。
+    if [[ "$MIGRATION_DIR" == "db/migration" ]]; then
+      base_is_pre_rebaseline=0
+      if git cat-file -e "${BASE_REF}:db/migration/V406__create_job_definition_version.sql" 2>/dev/null \
+        && ! git cat-file -e "${BASE_REF}:db/migration/V2__platform_schemas_extensions_and_quartz.sql" 2>/dev/null; then
+        base_is_pre_rebaseline=1
+      fi
+      base_is_pr1_rebaseline=0
+      if [[ "$base_is_pre_rebaseline" -eq 0 ]] && [[ -f "$rebaseline_manifest" ]]; then
+        base_manifest="$(compute_git_ref_migration_manifest "$BASE_REF")"
+        if [[ -n "$base_manifest" ]] && [[ "$base_manifest" == "$(cat "$rebaseline_manifest")" ]]; then
+          base_is_pr1_rebaseline=1
+        fi
+      fi
+      if [[ "$base_is_pre_rebaseline" -eq 1 ]] || [[ "$base_is_pr1_rebaseline" -eq 1 ]]; then
+        current_manifest="$(compute_workdir_migration_manifest)"
+        if [[ "$base_is_pre_rebaseline" -eq 1 ]] && [[ -f "$rebaseline_manifest" ]] \
+          && [[ "$current_manifest" == "$(cat "$rebaseline_manifest")" ]]; then
+          rebaseline_verified=1
+          echo "ℹ️  Verified pinned pre-launch Flyway rebaseline manifest (V1..V12) against $BASE_REF"
+        elif [[ -f "$pr2_slimming_manifest" ]] \
+          && [[ "$current_manifest" == "$(cat "$pr2_slimming_manifest")" ]]; then
+          rebaseline_verified=1
+          echo "ℹ️  Verified pinned pre-launch Flyway PR-2 slimming manifest (V1..V12) against $BASE_REF"
+        fi
       fi
     fi
     migration_changes=()

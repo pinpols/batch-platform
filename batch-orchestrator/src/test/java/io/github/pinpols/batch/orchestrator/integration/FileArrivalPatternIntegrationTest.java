@@ -99,7 +99,7 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("受管入口已有对账记录须等待扫描准入，普通孤儿和历史文件保持可见")
+    @DisplayName("受管入口已有对账记录须等待扫描准入，普通孤儿文件保持可见")
     void shouldWaitForScannerAcceptanceOfExistingReconciledFileInOwnedScope() {
         String tenant = "sensor-owned-" + System.nanoTime();
         String prefix = "ingress/" + tenant + "/";
@@ -135,36 +135,28 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
         String insertFileSql = """
         insert into batch.file_record (tenant_id, file_category, file_name, file_format_type,
           storage_type, storage_bucket, storage_path, source_type, file_status,
-          legacy_channel_fallback, metadata_json)
-        values (?, 'INPUT', ?, 'DELIMITED', 'S3', ?, ?, 'SYSTEM', 'RECEIVED', ?, ?::jsonb)
+          metadata_json)
+        values (?, 'INPUT', ?, 'DELIMITED', 'S3', ?, ?, 'SYSTEM', 'RECEIVED', ?::jsonb)
         """;
         String waitingMetadata = """
         {"reconciled":true,"fileGroupCode":"GROUP_A","arrivalState":"WAITING_ARRIVAL",
-         "requiredFileSet":"ordinary.csv,legacy.csv,accepted.csv,pending.csv"}
+         "requiredFileSet":"ordinary.csv,accepted.csv,pending.csv"}
         """;
         String acceptedMetadata = """
         {"reconciled":true,"scannerAccepted":true,"fileGroupCode":"GROUP_A",
          "arrivalState":"WAITING_ARRIVAL",
-         "requiredFileSet":"ordinary.csv,legacy.csv,accepted.csv,pending.csv"}
+         "requiredFileSet":"ordinary.csv,accepted.csv,pending.csv"}
         """;
         jdbc.update(
-                insertFileSql,
-                tenant,
-                "ordinary.csv",
-                bucket,
-                "other/" + tenant + "/ordinary.csv",
-                false,
-                waitingMetadata);
-        jdbc.update(insertFileSql, tenant, "legacy.csv", bucket, prefix + "legacy.csv", true, waitingMetadata);
-        jdbc.update(insertFileSql, tenant, "accepted.csv", bucket, prefix + "accepted.csv", false, acceptedMetadata);
-        jdbc.update(insertFileSql, tenant, "pending.csv", bucket, prefix + "pending.csv", false, waitingMetadata);
+                insertFileSql, tenant, "ordinary.csv", bucket, "other/" + tenant + "/ordinary.csv", waitingMetadata);
+        jdbc.update(insertFileSql, tenant, "accepted.csv", bucket, prefix + "accepted.csv", acceptedMetadata);
+        jdbc.update(insertFileSql, tenant, "pending.csv", bucket, prefix + "pending.csv", waitingMetadata);
         jdbc.update(
                 insertFileSql,
                 tenant,
                 "group-20261109.batch.json",
                 bucket,
                 "manifests/" + tenant + "/group-20261109.batch.json",
-                false,
                 "{\"reconciled\":true}");
         jdbc.update(
                 insertFileSql,
@@ -172,10 +164,9 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
                 "old-2026-11-09.batch.json",
                 bucket,
                 "manifests/" + tenant + "/old-2026-11-09.batch.json",
-                false,
                 "{\"reconciled\":true}");
 
-        for (String visibleName : new String[] {"ordinary.csv", "legacy.csv", "accepted.csv"}) {
+        for (String visibleName : new String[] {"ordinary.csv", "accepted.csv"}) {
             SensorContext context = new SensorContext(
                     tenant,
                     1L,
@@ -226,15 +217,15 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
                 .filter(row -> tenant.equals(row.tenantId()))
                 .map(row -> row.fileName())
                 .toList();
-        assertThat(candidates).containsExactlyInAnyOrder("ordinary.csv", "legacy.csv", "accepted.csv");
+        assertThat(candidates).containsExactlyInAnyOrder("ordinary.csv", "accepted.csv");
         var members = fileGovernanceMapper.selectArrivalGroupFiles(tenant, "GROUP_A", null, storageId).stream()
                 .map(row -> row.fileName())
                 .toList();
-        assertThat(members).containsExactlyInAnyOrder("ordinary.csv", "legacy.csv", "accepted.csv");
+        assertThat(members).containsExactlyInAnyOrder("ordinary.csv", "accepted.csv");
         var summaries = fileGovernanceMapper.selectArrivalGroupSummaries(tenant, "GROUP_A", null, storageId);
         assertThat(summaries)
                 .singleElement()
-                .satisfies(row -> assertThat(row.arrivedCount()).isEqualTo(3L));
+                .satisfies(row -> assertThat(row.arrivedCount()).isEqualTo(2L));
 
         String acceptSql = """
         update batch.file_record
@@ -245,10 +236,9 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
         var acceptedResult = RlsTenantContextHolder.runWithTenant(tenant, () -> policy.probe(pendingContext));
         assertThat(acceptedResult.status()).isEqualTo(SensorProbeStatus.MATCHED);
         var acceptedMembers = fileGovernanceMapper.selectArrivalGroupFiles(tenant, "GROUP_A", null, storageId);
-        assertThat(acceptedMembers).hasSize(4);
+        assertThat(acceptedMembers).hasSize(3);
 
-        jdbc.update(
-                insertFileSql, tenant, "retired.csv", bucket, prefix + "retired.csv", false, "{\"reconciled\":true}");
+        jdbc.update(insertFileSql, tenant, "retired.csv", bucket, prefix + "retired.csv", "{\"reconciled\":true}");
         String changeScopeStateSql = """
         update batch.import_ingress_ownership set state = ? where scope_id = ?
         """;
@@ -280,25 +270,25 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
                 Duration.ofMinutes(1),
                 null);
 
-        seedChannelFile(tenant + "-other", fileName, "SYSTEM", "BANK-SFTP", false, "{}");
-        seedChannelFile(tenant, fileName, "SYSTEM", "bank_sftp", false, "{}");
-        seedChannelFile(tenant, fileName, "UPLOAD", null, false, "{\"channelCode\":\"BANK-SFTP\"}");
-        seedChannelFile(tenant, fileName, "API", null, true, "{}");
-        seedChannelFile(tenant, fileName, "SFTP", null, true, "{}");
+        seedChannelFile(tenant + "-other", fileName, "SYSTEM", "BANK-SFTP", "{}");
+        seedChannelFile(tenant, fileName, "SYSTEM", "bank_sftp", "{}");
+        seedChannelFile(tenant, fileName, "UPLOAD", null, "{\"channelCode\":\"BANK-SFTP\"}");
+        seedChannelFile(tenant, fileName, "API", null, "{}");
+        seedChannelFile(tenant, fileName, "SFTP", null, "{}");
         var beforeMatching = RlsTenantContextHolder.runWithTenant(tenant, () -> policy.probe(context));
         assertThat(beforeMatching.status()).isEqualTo(SensorProbeStatus.NOT_YET);
 
-        Long expectedId = seedChannelFile(tenant, fileName, "SYSTEM", "BANK-SFTP", false, "{}");
+        Long expectedId = seedChannelFile(tenant, fileName, "SYSTEM", "BANK-SFTP", "{}");
         var afterMatching = RlsTenantContextHolder.runWithTenant(tenant, () -> policy.probe(context));
         assertThat(afterMatching.status()).isEqualTo(SensorProbeStatus.MATCHED);
         assertThat(afterMatching.output()).containsEntry("fileId", expectedId);
     }
 
     @Test
-    @DisplayName("只有迁移前的历史文件可以按旧来源类型回退并标记风险")
-    void shouldMarkLegacyChannelFallback() {
-        String tenant = "sensor-legacy-" + System.nanoTime();
-        String fileName = "legacy-test.csv";
+    @DisplayName("指定渠道编码时不按来源类型回退匹配未验证渠道的文件")
+    void shouldRejectUnverifiedSourceTypeWhenChannelCodeSpecified() {
+        String tenant = "sensor-strict-channel-" + System.nanoTime();
+        String fileName = "strict-channel-test.csv";
         SensorContext context = new SensorContext(
                 tenant,
                 1L,
@@ -307,17 +297,17 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
                 Duration.ofMinutes(1),
                 null);
 
-        seedChannelFile(tenant, fileName, "SFTP", null, false, "{}");
-        seedChannelFile(tenant, fileName, "API", null, true, "{}");
-        var beforeLegacyMatch = RlsTenantContextHolder.runWithTenant(tenant, () -> policy.probe(context));
-        assertThat(beforeLegacyMatch.status()).isEqualTo(SensorProbeStatus.NOT_YET);
+        seedChannelFile(tenant, fileName, "SFTP", null, "{}");
+        seedChannelFile(tenant, fileName, "API", null, "{}");
+        var beforeVerifiedMatch = RlsTenantContextHolder.runWithTenant(tenant, () -> policy.probe(context));
+        assertThat(beforeVerifiedMatch.status()).isEqualTo(SensorProbeStatus.NOT_YET);
 
-        Long expectedId = seedChannelFile(tenant, fileName, "SFTP", null, true, "{}");
-        var afterLegacyMatch = RlsTenantContextHolder.runWithTenant(tenant, () -> policy.probe(context));
-        assertThat(afterLegacyMatch.status()).isEqualTo(SensorProbeStatus.MATCHED);
-        assertThat(afterLegacyMatch.output())
+        Long expectedId = seedChannelFile(tenant, fileName, "SFTP", "sftp_bank", "{}");
+        var afterVerifiedMatch = RlsTenantContextHolder.runWithTenant(tenant, () -> policy.probe(context));
+        assertThat(afterVerifiedMatch.status()).isEqualTo(SensorProbeStatus.MATCHED);
+        assertThat(afterVerifiedMatch.output())
                 .containsEntry("fileId", expectedId)
-                .containsEntry("legacyChannelFallback", true);
+                .doesNotContainKey("legacyChannelFallback");
     }
 
     @Test
@@ -343,17 +333,12 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long seedChannelFile(
-            String tenant,
-            String fileName,
-            String sourceType,
-            String channelCode,
-            boolean legacyFallback,
-            String metadata) {
+            String tenant, String fileName, String sourceType, String channelCode, String metadata) {
         String insertFileSql = """
         insert into batch.file_record (tenant_id, file_category, file_name, file_format_type,
           storage_type, storage_path, source_type, file_status, arrival_channel_code,
-          legacy_channel_fallback, metadata_json)
-        values (?, 'INPUT', ?, 'DELIMITED', 'LOCAL', ?, ?, 'RECEIVED', ?, ?, ?::jsonb)
+          metadata_json)
+        values (?, 'INPUT', ?, 'DELIMITED', 'LOCAL', ?, ?, 'RECEIVED', ?, ?::jsonb)
         returning id
         """;
         return jdbc.queryForObject(
@@ -364,7 +349,6 @@ class FileArrivalPatternIntegrationTest extends AbstractIntegrationTest {
                 tenant + "/" + System.nanoTime() + "/" + fileName,
                 sourceType,
                 channelCode,
-                legacyFallback,
                 metadata);
     }
 

@@ -433,7 +433,7 @@ class ImportIngressScanPersistenceIntegrationTest {
             scanner.scan();
         }
         String selectIdentitySql = """
-        SELECT id, biz_date, biz_type, arrival_channel_code, legacy_channel_fallback, metadata_json::text AS metadata
+        SELECT id, biz_date, biz_type, arrival_channel_code, metadata_json::text AS metadata
           FROM batch.file_record WHERE tenant_id = ? AND storage_bucket = ? AND storage_path = ?
         """;
         Map<String, Object> beforeManifest = jdbc.queryForMap(selectIdentitySql, "t1", storage.getBucket(), firstKey);
@@ -456,7 +456,6 @@ class ImportIngressScanPersistenceIntegrationTest {
         assertThat(first.get("biz_date")).hasToString("2026-11-09");
         assertThat(first.get("biz_type")).isEqualTo("LOAD_TEST");
         assertThat(first.get("arrival_channel_code")).isEqualTo("channel_1");
-        assertThat(first.get("legacy_channel_fallback")).isEqualTo(false);
         assertThat(first.get("metadata").toString()).contains("GROUP1", "WAITING_ARRIVAL", "EXISTING_WORKFLOW");
         assertThat(second.get("biz_date")).hasToString("2026-11-09");
         assertThat(second.get("arrival_channel_code")).isEqualTo("channel_1");
@@ -583,8 +582,8 @@ class ImportIngressScanPersistenceIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"legacy", "date", "channel", "workflow"})
-    @DisplayName("对账文件已有身份冲突或历史回退资格时不自动接管")
+    @ValueSource(strings = {"date", "channel", "workflow"})
+    @DisplayName("对账文件已有身份冲突时不自动接管")
     void scan_shouldKeepReconciledFile_whenIdentityCannotBeAdopted(String caseName) throws Exception {
         properties.setBatchSize(2);
         properties.setBatchManifestEnabled(true);
@@ -618,12 +617,12 @@ class ImportIngressScanPersistenceIntegrationTest {
                 .build();
         Long id = fileRecords.createFileRecord(reconciled);
         String prepareSql = """
-        UPDATE batch.file_record SET legacy_channel_fallback = ?, biz_date = ?, arrival_channel_code = ?
+        UPDATE batch.file_record SET biz_date = ?, arrival_channel_code = ?
          WHERE id = ?
         """;
         LocalDate existingDate = "date".equals(caseName) ? LocalDate.parse("2026-11-08") : null;
         String existingChannel = "channel".equals(caseName) ? "other_channel" : null;
-        jdbc.update(prepareSql, "legacy".equals(caseName), existingDate, existingChannel, id);
+        jdbc.update(prepareSql, existingDate, existingChannel, id);
         Files.writeString(directory.resolve("authority-2026-11-09.batch.json"), """
         {"schemaVersion":"batch-manifest-v2","tenantId":"t1","fileGroupCode":"GROUP1",
          "bizDate":"2026-11-09","requiredFiles":["a.csv"],"workflowCode":"WF"}
@@ -633,13 +632,12 @@ class ImportIngressScanPersistenceIntegrationTest {
             scanner.scan();
         }
         String selectSql = """
-        SELECT biz_date, arrival_channel_code, legacy_channel_fallback, metadata_json::text AS metadata
+        SELECT biz_date, arrival_channel_code, metadata_json::text AS metadata
           FROM batch.file_record WHERE id = ?
         """;
         Map<String, Object> result = jdbc.queryForMap(selectSql, id);
         assertThat(result.get("biz_date")).isEqualTo(existingDate == null ? null : Date.valueOf(existingDate));
         assertThat(result.get("arrival_channel_code")).isEqualTo(existingChannel);
-        assertThat(result.get("legacy_channel_fallback")).isEqualTo("legacy".equals(caseName));
         assertThat(result.get("metadata").toString())
                 .contains(existingWorkflow)
                 .doesNotContain("fileGroupCode", "scannerAccepted");

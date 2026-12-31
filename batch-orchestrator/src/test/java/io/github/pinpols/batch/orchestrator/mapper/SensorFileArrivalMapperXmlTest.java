@@ -26,8 +26,6 @@ class SensorFileArrivalMapperXmlTest {
                 "tenant-a",
                 "namePattern",
                 "settle-%.csv",
-                "sourceType",
-                "SFTP",
                 "since",
                 OffsetDateTime.parse("2026-05-07T00:00:00Z"),
                 "bizDate",
@@ -72,12 +70,12 @@ class SensorFileArrivalMapperXmlTest {
     }
 
     @Test
-    @DisplayName("未知渠道不能匹配无渠道的历史文件，已知来源仍可同源回退")
-    void shouldRestrictLegacyFallbackToKnownSourceType() {
+    @DisplayName("指定渠道时严格按可信渠道编码精确匹配，不再按来源类型回退")
+    void shouldMatchArrivalChannelCodeStrictlyWithoutLegacyFallback() {
         var statement = parseMapper()
                 .getMappedStatement(
                         "io.github.pinpols.batch.orchestrator.mapper.SensorFileArrivalMapper.selectLatestArrival");
-        var unknownSql = statement
+        var bankChannelSql = statement
                 .getBoundSql(Map.of(
                         "tenantId",
                         "tenant-a",
@@ -90,11 +88,12 @@ class SensorFileArrivalMapperXmlTest {
                         "requireCompleteGroup",
                         false))
                 .getSql();
-        assertThat(unknownSql)
+        assertThat(bankChannelSql)
                 .contains("file.arrival_channel_code = ?")
-                .doesNotContain("OR (file.legacy_channel_fallback");
+                .doesNotContain("legacy_channel_fallback")
+                .doesNotContain("file.source_type = ?");
 
-        var knownSql = statement
+        var sftpPrefixChannelSql = statement
                 .getBoundSql(Map.of(
                         "tenantId",
                         "tenant-a",
@@ -102,17 +101,15 @@ class SensorFileArrivalMapperXmlTest {
                         "settle.csv",
                         "channelCode",
                         "sftp_bank",
-                        "sourceType",
-                        "SFTP",
                         "since",
                         OffsetDateTime.parse("2026-05-07T00:00:00Z"),
                         "requireCompleteGroup",
                         false))
                 .getSql();
-        assertThat(knownSql)
+        assertThat(sftpPrefixChannelSql)
                 .contains("file.arrival_channel_code = ?")
-                .contains("OR (file.legacy_channel_fallback")
-                .contains("file.source_type = ?");
+                .doesNotContain("legacy_channel_fallback")
+                .doesNotContain("file.source_type = ?");
     }
 
     private static Configuration parseMapper() {

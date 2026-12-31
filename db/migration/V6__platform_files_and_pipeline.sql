@@ -61,8 +61,8 @@ CREATE TABLE batch.external_event_expectation_definition (
     CONSTRAINT external_event_expectation_definition_pkey PRIMARY KEY (id),
     CONSTRAINT uk_external_event_expectation_definition UNIQUE (tenant_id, calendar_code, workflow_definition_id, event_code),
     CONSTRAINT ck_external_event_expectation_due_time CHECK (((due_local_time IS NULL) OR (due_local_time > expected_local_time))),
-    CONSTRAINT fk_external_event_expectation_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id),
-    CONSTRAINT fk_external_event_expectation_workflow_calendar FOREIGN KEY (tenant_id, workflow_definition_id, calendar_code) REFERENCES workflow_definition(tenant_id, id, calendar_code)
+    CONSTRAINT fk_external_event_expectation_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id),
+    CONSTRAINT fk_external_event_expectation_workflow_calendar FOREIGN KEY (tenant_id, workflow_definition_id, calendar_code) REFERENCES batch.workflow_definition(tenant_id, id, calendar_code)
 );
 ALTER SEQUENCE batch.external_event_expectation_definition_id_seq OWNED BY batch.external_event_expectation_definition.id;
 CREATE INDEX idx_external_event_expectation_enabled ON batch.external_event_expectation_definition USING btree (tenant_id, calendar_code, enabled, workflow_definition_id);
@@ -202,8 +202,8 @@ CREATE TABLE batch.file_group_expectation_definition (
     CONSTRAINT file_group_expectation_definition_pkey PRIMARY KEY (id),
     CONSTRAINT uk_file_group_expectation_definition UNIQUE (tenant_id, calendar_code, workflow_definition_id, file_group_code),
     CONSTRAINT ck_file_group_expectation_due_time CHECK (((due_local_time IS NULL) OR (due_local_time > expected_local_time))),
-    CONSTRAINT fk_file_group_expectation_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES workflow_definition(tenant_id, id),
-    CONSTRAINT fk_file_group_expectation_workflow_calendar FOREIGN KEY (tenant_id, workflow_definition_id, calendar_code) REFERENCES workflow_definition(tenant_id, id, calendar_code)
+    CONSTRAINT fk_file_group_expectation_workflow FOREIGN KEY (tenant_id, workflow_definition_id) REFERENCES batch.workflow_definition(tenant_id, id),
+    CONSTRAINT fk_file_group_expectation_workflow_calendar FOREIGN KEY (tenant_id, workflow_definition_id, calendar_code) REFERENCES batch.workflow_definition(tenant_id, id, calendar_code)
 );
 ALTER SEQUENCE batch.file_group_expectation_definition_id_seq OWNED BY batch.file_group_expectation_definition.id;
 CREATE INDEX idx_file_group_expectation_enabled ON batch.file_group_expectation_definition USING btree (tenant_id, calendar_code, enabled, workflow_definition_id);
@@ -248,7 +248,6 @@ CREATE TABLE batch.file_record (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     arrival_channel_code character varying(128),
-    legacy_channel_fallback boolean DEFAULT false NOT NULL,
     CONSTRAINT file_record_pkey PRIMARY KEY (id),
     CONSTRAINT ck_file_record_category_v2 CHECK ((file_category IN ('INPUT', 'OUTPUT', 'INTERMEDIATE', 'ARCHIVE', 'EXPORT_TRIGGER'))),
     CONSTRAINT ck_file_record_checksum_type CHECK ((checksum_type IN ('NONE', 'MD5', 'SHA-1', 'SHA-256'))),
@@ -265,7 +264,7 @@ CREATE INDEX idx_file_record_arrival_group_code_expr ON batch.file_record USING 
 CREATE INDEX idx_file_record_arrival_state_expr ON batch.file_record USING btree (tenant_id, COALESCE((metadata_json ->> 'arrivalState'::text), 'WAITING_ARRIVAL'::text)) WHERE (metadata_json ? 'fileGroupCode'::text);
 CREATE INDEX idx_file_record_biz_date ON batch.file_record USING btree (tenant_id, biz_date, created_at);
 CREATE INDEX idx_file_record_biz_type_status ON batch.file_record USING btree (tenant_id, biz_type, file_status);
-CREATE INDEX idx_file_record_file_name_trgm ON batch.file_record USING gin (file_name gin_trgm_ops);
+CREATE INDEX idx_file_record_file_name_trgm ON batch.file_record USING gin (file_name batch.gin_trgm_ops);
 CREATE INDEX idx_file_record_latest ON batch.file_record USING btree (tenant_id, is_latest, file_name);
 CREATE INDEX idx_file_record_metadata_json_gin ON batch.file_record USING gin (metadata_json);
 CREATE INDEX idx_file_record_metadata_json_gin_partial ON batch.file_record USING gin (metadata_json) WHERE (metadata_json IS NOT NULL);
@@ -289,7 +288,6 @@ COMMENT ON COLUMN batch.file_record.file_status IS '文件生命周期状态机�
 COMMENT ON COLUMN batch.file_record.trace_id IS '文件链路标识。';
 COMMENT ON COLUMN batch.file_record.metadata_json IS '文件扩展元数据 JSON。';
 COMMENT ON COLUMN batch.file_record.arrival_channel_code IS '由可信入口登记的文件到达渠道编码；未建立身份时为空。';
-COMMENT ON COLUMN batch.file_record.legacy_channel_fallback IS '迁移前已存在的历史记录允许沿用来源类型匹配。';
 
 CREATE SEQUENCE batch.file_template_config_id_seq
     AS bigint
@@ -489,7 +487,7 @@ CREATE TABLE batch.external_event_delivery_alias (
     delivery_id bigint NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT pk_external_event_delivery_alias PRIMARY KEY (tenant_id, idempotency_key),
-    CONSTRAINT fk_external_event_delivery_alias_delivery FOREIGN KEY (tenant_id, delivery_id) REFERENCES external_event_delivery(tenant_id, id) ON DELETE CASCADE
+    CONSTRAINT fk_external_event_delivery_alias_delivery FOREIGN KEY (tenant_id, delivery_id) REFERENCES batch.external_event_delivery(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX idx_external_event_delivery_alias_delivery ON batch.external_event_delivery_alias USING btree (tenant_id, delivery_id);
 COMMENT ON TABLE batch.external_event_delivery_alias IS '租户范围内用于定位外部事件投递的 HTTP 幂等键。';
@@ -522,7 +520,7 @@ CREATE TABLE batch.file_channel_health (
     CONSTRAINT uk_file_channel_health UNIQUE (tenant_id, channel_code),
     CONSTRAINT ck_file_channel_health_failures CHECK ((consecutive_failures >= 0)),
     CONSTRAINT ck_file_channel_health_status CHECK ((health_status IN ('HEALTHY', 'DEGRADED', 'UNHEALTHY'))),
-    CONSTRAINT fk_file_channel_health_config_tenant FOREIGN KEY (tenant_id, channel_code) REFERENCES file_channel_config(tenant_id, channel_code) ON DELETE CASCADE
+    CONSTRAINT fk_file_channel_health_config_tenant FOREIGN KEY (tenant_id, channel_code) REFERENCES batch.file_channel_config(tenant_id, channel_code) ON DELETE CASCADE
 );
 ALTER SEQUENCE batch.file_channel_health_id_seq OWNED BY batch.file_channel_health.id;
 CREATE INDEX idx_file_channel_health_next_probe ON batch.file_channel_health USING btree (health_status, next_probe_at);
@@ -553,7 +551,7 @@ CREATE TABLE batch.file_audit_log (
     CONSTRAINT file_audit_log_pkey PRIMARY KEY (id),
     CONSTRAINT ck_file_audit_operator_type CHECK ((operator_type IN ('SYSTEM', 'USER', 'API'))),
     CONSTRAINT ck_file_audit_result CHECK ((operation_result IN ('SUCCESS', 'FAILED'))),
-    CONSTRAINT file_audit_log_file_id_fkey FOREIGN KEY (file_id) REFERENCES file_record(id) ON DELETE SET NULL
+    CONSTRAINT file_audit_log_file_id_fkey FOREIGN KEY (file_id) REFERENCES batch.file_record(id) ON DELETE SET NULL
 );
 ALTER SEQUENCE batch.file_audit_log_id_seq OWNED BY batch.file_audit_log.id;
 CREATE INDEX idx_file_audit_operation ON batch.file_audit_log USING btree (tenant_id, operation_type, created_at);
@@ -595,7 +593,7 @@ CREATE TABLE batch.pipeline_instance (
     CONSTRAINT ck_pipeline_instance_system_code_present CHECK ((system_pipeline_code IS NOT NULL)),
     CONSTRAINT ck_pipeline_instance_system_version CHECK (((system_pipeline_version IS NOT NULL) AND (system_pipeline_version > 0))),
     CONSTRAINT ck_pipeline_instance_type CHECK ((pipeline_type IN ('IMPORT', 'EXPORT', 'PROCESS', 'DISPATCH'))),
-    CONSTRAINT pipeline_instance_file_id_fkey FOREIGN KEY (file_id) REFERENCES file_record(id)
+    CONSTRAINT pipeline_instance_file_id_fkey FOREIGN KEY (file_id) REFERENCES batch.file_record(id)
 );
 ALTER SEQUENCE batch.pipeline_instance_id_seq OWNED BY batch.pipeline_instance.id;
 CREATE INDEX idx_pipeline_instance_file_id ON batch.pipeline_instance USING btree (file_id);
@@ -625,7 +623,7 @@ CREATE TABLE batch.import_ingress_ownership_binding (
     CONSTRAINT import_ingress_ownership_binding_binding_type_check CHECK ((binding_type IN ('MANIFEST', 'CHANNEL'))),
     CONSTRAINT import_ingress_ownership_binding_object_prefix_check CHECK (((length(object_prefix) > 0) AND ("right"(object_prefix, 1) = '/'::text))),
     CONSTRAINT import_ingress_ownership_binding_tenant_id_check CHECK ((length((tenant_id)::text) > 0)),
-    CONSTRAINT import_ingress_ownership_binding_scope_id_fkey FOREIGN KEY (scope_id) REFERENCES import_ingress_ownership(scope_id)
+    CONSTRAINT import_ingress_ownership_binding_scope_id_fkey FOREIGN KEY (scope_id) REFERENCES batch.import_ingress_ownership(scope_id)
 );
 CREATE INDEX idx_import_ingress_ownership_binding_scope ON batch.import_ingress_ownership_binding USING btree (scope_id);
 CREATE UNIQUE INDEX uk_import_ingress_ownership_binding_enabled ON batch.import_ingress_ownership_binding USING btree (scope_id, binding_type, tenant_id, object_prefix) WHERE enabled;
@@ -678,7 +676,7 @@ CREATE TABLE batch.import_ingress_scan_state (
     CONSTRAINT import_ingress_scan_state_revisit_budget_check CHECK ((revisit_budget > 0)),
     CONSTRAINT import_ingress_scan_state_scope_id_check CHECK (((scope_id)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT import_ingress_scan_state_window_id_check CHECK ((window_id >= 0)),
-    CONSTRAINT import_ingress_scan_state_storage_id_fkey FOREIGN KEY (storage_id) REFERENCES import_ingress_scan_storage_lease(storage_id)
+    CONSTRAINT import_ingress_scan_state_storage_id_fkey FOREIGN KEY (storage_id) REFERENCES batch.import_ingress_scan_storage_lease(storage_id)
 );
 CREATE INDEX idx_import_ingress_scan_waiting ON batch.import_ingress_scan_state USING btree (storage_id, waiting_since, scope_id) WHERE (waiting_since IS NOT NULL);
 COMMENT ON TABLE batch.import_ingress_scan_state IS '导入入口按存储范围维护的分页周期、租约及围栏状态。';
@@ -742,8 +740,8 @@ CREATE TABLE batch.file_dispatch_record (
     CONSTRAINT ck_file_dispatch_attempt CHECK ((dispatch_attempt > 0)),
     CONSTRAINT ck_file_dispatch_receipt_status CHECK ((receipt_status IN ('NONE', 'PENDING', 'SUCCESS', 'FAILED'))),
     CONSTRAINT ck_file_dispatch_status CHECK ((dispatch_status IN ('CREATED', 'SENT', 'ACKED', 'FAILED', 'COMPENSATED'))),
-    CONSTRAINT file_dispatch_record_file_id_fkey FOREIGN KEY (file_id) REFERENCES file_record(id) ON DELETE CASCADE,
-    CONSTRAINT file_dispatch_record_pipeline_instance_id_fkey FOREIGN KEY (pipeline_instance_id) REFERENCES pipeline_instance(id)
+    CONSTRAINT file_dispatch_record_file_id_fkey FOREIGN KEY (file_id) REFERENCES batch.file_record(id) ON DELETE CASCADE,
+    CONSTRAINT file_dispatch_record_pipeline_instance_id_fkey FOREIGN KEY (pipeline_instance_id) REFERENCES batch.pipeline_instance(id)
 );
 ALTER SEQUENCE batch.file_dispatch_record_id_seq OWNED BY batch.file_dispatch_record.id;
 CREATE INDEX idx_file_dispatch_external_request ON batch.file_dispatch_record USING btree (external_request_id);
@@ -787,7 +785,7 @@ CREATE TABLE batch.pipeline_progress (
     CONSTRAINT uk_pipeline_progress_tenant_instance_stage UNIQUE (tenant_id, pipeline_instance_id, stage),
     CONSTRAINT ck_pipeline_progress_processed_count CHECK ((processed_count >= 0)),
     CONSTRAINT ck_pipeline_progress_stage CHECK ((stage IN ('LOAD', 'GENERATE'))),
-    CONSTRAINT fk_pipeline_progress_tenant_pipeline FOREIGN KEY (tenant_id, pipeline_instance_id) REFERENCES pipeline_instance(tenant_id, id) ON DELETE RESTRICT
+    CONSTRAINT fk_pipeline_progress_tenant_pipeline FOREIGN KEY (tenant_id, pipeline_instance_id) REFERENCES batch.pipeline_instance(tenant_id, id) ON DELETE RESTRICT
 );
 ALTER SEQUENCE batch.pipeline_progress_id_seq OWNED BY batch.pipeline_progress.id;
 CREATE INDEX idx_pipeline_progress_completed_at ON batch.pipeline_progress USING btree (completed_at) WHERE (completed = true);
@@ -829,7 +827,7 @@ CREATE TABLE batch.pipeline_step_run (
     CONSTRAINT ck_pipeline_step_run_duration CHECK ((duration_ms >= 0)),
     CONSTRAINT ck_pipeline_step_run_retry_count CHECK ((retry_count >= 0)),
     CONSTRAINT ck_pipeline_step_run_status CHECK ((step_status IN ('PENDING', 'RUNNING', 'SUCCESS', 'FAILED', 'RETRYING', 'SKIPPED'))),
-    CONSTRAINT pipeline_step_run_pipeline_instance_id_fkey FOREIGN KEY (pipeline_instance_id) REFERENCES pipeline_instance(id)
+    CONSTRAINT pipeline_step_run_pipeline_instance_id_fkey FOREIGN KEY (pipeline_instance_id) REFERENCES batch.pipeline_instance(id)
 );
 ALTER SEQUENCE batch.pipeline_step_run_id_seq OWNED BY batch.pipeline_step_run.id;
 CREATE INDEX idx_pipeline_step_run_status_started ON batch.pipeline_step_run USING btree (step_status, started_at);
@@ -861,7 +859,7 @@ CREATE TABLE batch.import_ingress_scan_object (
     CONSTRAINT ck_import_ingress_scan_object_values CHECK (((size_bytes >= 0) AND (seen_cycle > 0))),
     CONSTRAINT import_ingress_scan_object_object_digest_check CHECK (((object_digest)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT import_ingress_scan_object_seen_window_check CHECK ((seen_window >= 0)),
-    CONSTRAINT import_ingress_scan_object_scope_id_fkey FOREIGN KEY (scope_id) REFERENCES import_ingress_scan_state(scope_id)
+    CONSTRAINT import_ingress_scan_object_scope_id_fkey FOREIGN KEY (scope_id) REFERENCES batch.import_ingress_scan_state(scope_id)
 );
 CREATE INDEX idx_import_ingress_scan_manifest_window ON batch.import_ingress_scan_object USING btree (scope_id, seen_window, id) WHERE is_manifest;
 CREATE INDEX idx_import_ingress_scan_object_cycle ON batch.import_ingress_scan_object USING btree (scope_id, seen_cycle, id);

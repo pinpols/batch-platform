@@ -30,17 +30,21 @@ class SelectHighRiskIntegrationTestsTest(unittest.TestCase):
         )
         self.assertEqual({}, selected)
 
-    def test_migration_and_rollback_change_selects_workflow_promotion_migration_it(self) -> None:
+    def test_migration_and_db_script_change_selects_platform_migration_it(self) -> None:
         selected = MODULE.select_high_risk_its(
             root=ROOT,
             shard="a",
             risk_tier="L3",
             db_contract_required=True,
-            paths=["scripts/db/rollback-workflow-single-job-promotion.sql"],
+            paths=["scripts/db/wipe-tenants.sql"],
         )
         self.assertIn("batch-orchestrator", selected)
         self.assertIn(
-            "WorkflowSingleJobPromotionMigrationIntegrationTest",
+            "LocalFlywayPlatformMigrationsIntegrationTest",
+            selected["batch-orchestrator"],
+        )
+        self.assertIn(
+            "BatchDaySqlMigrationsIntegrationTest",
             selected["batch-orchestrator"],
         )
 
