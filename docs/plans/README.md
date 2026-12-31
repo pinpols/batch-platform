@@ -8,6 +8,7 @@
 
 | 文档 | 用途 |
 |---|---|
+| [Staging 环境建设与 CD 闭环实施方案](staging-compose-cd-plan-2026-12-31.md) | STG-01–06，云主机或 Mac mini 接入、预迁移对齐、首发及回滚验收（联动前端 FE-REL-1231） |
 | [生产发布解耦、前置门禁与独立发版整改方案](release-decoupling-remediation-plan-2026-12-31.md) | 固化部署前双层硬门禁（同 Digest Staging 准入 + 现场备份/DB/配置 Pre-Flight 预检）与 9 类资产独立发版边界；分三批推进 Flyway 迁出应用启动（独立 owner Secret + Hook Job + `validate-only` 启动前 fail-fast 自检 + `console-api` 先于前端波次拆分）、Kafka/RustFS/`biz.*` 独立前置初始化及 `internal-secret`/JWT 双密钥平滑轮换 |
 | [Flyway 平台库基线重整、表结构瘦身与上线前拆雷方案](flyway-baseline-consolidation-plan-2026-12-31.md) | PR-1（`#1727`）将 406 历史脚本纯等价收口为 `V1`–`V12`；PR-2a（`#1732`）完成 4 项结构瘦身与外键 schema 限定；PR-2b 完成 4 类容量/运维拆雷（月分区闭环、全局幂等台账 `created_at` 索引与预览凭证定时清理、租约部分索引/热表 `fillfactor=80`/高频序列 `CACHE 50`、去重 GIN 与冷日志表二级索引）；PR-3 5 张大冷表分区按生产规模条件触发 |
 | [MinIO 替代方案](s3-backend-selection-2026-12-30.md) | RustFS 1.1.0 与 SeaweedFS 4.59 同条件验证、选型结论（锁定 RustFS 1.1.0）、默认切换及回退 |

@@ -1,5 +1,9 @@
 # 工程基线规范条款变化日志
 
+## 2026-12-31 Staging 接入与发布验收规划
+
+- 新增[Staging 环境建设与 CD 闭环实施方案](plans/staging-compose-cd-plan-2026-12-31.md)，明确两种主机路径、双仓基线（后端 `main@82c33c315` / 前端 `main@126d3100`）、版本核对、迁移、前端 `FE-REL-1231` 入口/缓存校验与回滚验收。未变更部署行为。
+
 ## 2026-12-31 Flyway 平台库基线结构瘦身（PR-2）
 
 - 上线前在 `V1`–`V12` 平台基线上完成四项历史债与结构瘦身收口，并补齐 `V3`–`V9` 中 89 处外键 `REFERENCES` 及 `V6` `batch.gin_trgm_ops` 的显式 `batch.` schema 限定（消除 `search_path=public` 下无 `.schemas("batch")` 迁移报错）：

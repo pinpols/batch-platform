@@ -112,6 +112,8 @@ Phase 2 继续复用 Phase 1 的 build-once、digest 晋级、release set、stag
 
 ## 8. 待办
 
+首次接入按[Staging 环境建设与 CD 闭环实施方案](../plans/staging-compose-cd-plan-2026-12-31.md)分工，分别核验 SSH 与 HTTPS、外部依赖、预迁移和恢复结果。
+
 ### P0：Compose CD 最小闭环
 
 - [x] 后端 `docker-image-build` 在 `publish=true` 时推送 SHA 镜像，并输出每个模块 immutable digest 的 backend image set。
