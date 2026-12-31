@@ -71,3 +71,29 @@ class AutoMergeWorkflowTest(unittest.TestCase):
         self.assertIn("--json autoMergeRequest", revoke["run"])
         self.assertIn('"$auto_merge_state" != "null"', revoke["run"])
         self.assertIn("exit 1", revoke["run"])
+
+    def test_main_health_watchdog_revokes_automerge_with_app_token_and_verifies_null(self):
+        watchdog = yaml.load((WORKFLOWS / "main-health-watchdog.yml").read_text(), Loader=yaml.BaseLoader)
+        steps = watchdog["jobs"]["watchdog"]["steps"]
+        token = next(step for step in steps if step.get("id") == "revoke-token")
+        revoke = next(step for step in steps if "--disable-auto" in step.get("run", ""))
+        self.assertLess(steps.index(token), steps.index(revoke))
+        self.assertEqual(
+            token["if"],
+            "steps.inspect.outputs.main_health == 'red' && vars.AUTOMERGE_APP_CLIENT_ID != ''",
+        )
+        self.assertTrue(token["uses"].startswith("actions/create-github-app-token@"))
+        self.assertEqual(token["with"], {
+            "client-id": "${{ vars.AUTOMERGE_APP_CLIENT_ID }}",
+            "private-key": "${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}",
+            "permission-contents": "write",
+            "permission-pull-requests": "write",
+        })
+        self.assertEqual(
+            revoke["if"],
+            "steps.inspect.outputs.main_health == 'red' && steps.revoke-token.outcome == 'success'",
+        )
+        self.assertEqual(revoke["env"]["GH_TOKEN"], "${{ steps.revoke-token.outputs.token }}")
+        self.assertIn("--json autoMergeRequest", revoke["run"])
+        self.assertIn('"$auto_merge_state" != "null"', revoke["run"])
+        self.assertIn("exit 1", revoke["run"])
