@@ -268,8 +268,7 @@
     <!-- 已被旧对账抢登的受管入口对象，须等 scanner 准入后才参与 WAIT 与到达组。 -->
     <sql id="scannerAcceptedOrUnowned">
         and (
-          file.legacy_channel_fallback
-          or not coalesce(file.metadata_json @&gt; '{"reconciled": true}'::jsonb, false)
+          not coalesce(file.metadata_json @&gt; '{"reconciled": true}'::jsonb, false)
           or coalesce(file.metadata_json @&gt; '{"scannerAccepted": true}'::jsonb, false)
           or not exists (
             select 1

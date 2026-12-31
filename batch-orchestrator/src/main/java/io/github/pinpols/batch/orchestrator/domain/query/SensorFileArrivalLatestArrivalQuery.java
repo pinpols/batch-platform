@@ -10,7 +10,6 @@ import lombok.Builder;
 public record SensorFileArrivalLatestArrivalQuery(
         String tenantId,
         String namePattern,
-        String sourceType,
         String channelCode,
         OffsetDateTime since,
         LocalDate bizDate,

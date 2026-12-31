@@ -127,18 +127,16 @@ class PlatformFileRecordRepositoryIntegrationTest {
     }
 
     @Test
-    @DisplayName("可信渠道随文件登记保存，新记录不允许历史来源回退")
-    void shouldPersistArrivalChannelWithoutLegacyFallback() {
+    @DisplayName("可信渠道随文件登记保存")
+    void shouldPersistArrivalChannelCode() {
         FileRecordParam file = file("incoming/channel.csv", null, "orders", "bank_sftp");
         Long fileId = create(file);
         String selectChannelSql = """
-        select arrival_channel_code, legacy_channel_fallback
+        select arrival_channel_code
           from batch.file_record where id = ?
         """;
         var row = jdbcTemplate.queryForMap(selectChannelSql, fileId);
-        assertThat(row)
-                .containsEntry("arrival_channel_code", "bank_sftp")
-                .containsEntry("legacy_channel_fallback", false);
+        assertThat(row).containsEntry("arrival_channel_code", "bank_sftp");
     }
 
     @Test

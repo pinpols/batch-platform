@@ -5,7 +5,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -40,7 +39,7 @@ import io.github.pinpols.batch.orchestrator.mapper.SensorFileArrivalMapper;
  *
  * <pre>{@code
  * {
- *   "channelCode": "sftp_bank_in",   // 可选，匹配可信渠道身份；迁移前历史记录兼容旧来源类型
+ *   "channelCode": "sftp_bank_in",   // 可选，按同租户可信渠道编码精确匹配
  *   "pattern": "settle-*.csv",       // 必填，glob 风格，* → SQL LIKE %
  *   "maxAgeSeconds": 3600            // 必填，文件 created_at 必须在 now - maxAgeSeconds 之内
  * }
@@ -113,11 +112,10 @@ public class FileArrivalSensorPolicy implements SensorPolicy {
         }
         String channelCode = (String) configuredChannelCode;
         channelCode = EmptyValues.hasText(channelCode) ? channelCode : null;
-        String sourceType = mapChannelToSourceType(channelCode);
         OffsetDateTime since =
                 BatchDateTimeSupport.utcNow().minusSeconds(maxAgeSeconds).atOffset(ZoneOffset.UTC);
         ResolvedArrivalSpec resolved = new ResolvedArrivalSpec(
-                pattern, sqlPattern, channelCode, sourceType, since, bizDate, fileGroupCode, requireCompleteGroup);
+                pattern, sqlPattern, channelCode, since, bizDate, fileGroupCode, requireCompleteGroup);
         return selectLatestArrival(ctx, resolved);
     }
 
@@ -140,7 +138,6 @@ public class FileArrivalSensorPolicy implements SensorPolicy {
                     SensorFileArrivalLatestArrivalQuery.builder()
                             .tenantId(ctx.tenantId())
                             .namePattern(resolved.sqlPattern())
-                            .sourceType(resolved.sourceType())
                             .channelCode(resolved.channelCode())
                             .since(resolved.since())
                             .bizDate(resolved.bizDate())
@@ -153,15 +150,7 @@ public class FileArrivalSensorPolicy implements SensorPolicy {
             if (hit == null) {
                 return SensorProbeResult.notYet();
             }
-            Map<String, Object> output = hit.toProbeOutput();
-            if (resolved.channelCode() != null && Boolean.TRUE.equals(hit.legacyChannelFallback())) {
-                log.warn(
-                        "FILE_ARRIVAL matched a legacy file without verified channel tenant={} fileId={}",
-                        ctx.tenantId(),
-                        hit.fileId());
-                output.put("legacyChannelFallback", true);
-            }
-            return SensorProbeResult.matched(output);
+            return SensorProbeResult.matched(hit.toProbeOutput());
         } catch (Exception e) {
             log.warn(
                     "FILE_ARRIVAL probe error tenant={} pattern={} err={}",
@@ -183,27 +172,8 @@ public class FileArrivalSensorPolicy implements SensorPolicy {
             String pattern,
             String sqlPattern,
             String channelCode,
-            String sourceType,
             OffsetDateTime since,
             LocalDate bizDate,
             String fileGroupCode,
             boolean requireCompleteGroup) {}
-
-    /** 仅供迁移前历史文件沿用原来源类型回退语义。 */
-    private static String mapChannelToSourceType(String channelCode) {
-        if (!EmptyValues.hasText(channelCode)) {
-            return null;
-        }
-        String lower = channelCode.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("sftp")) {
-            return "SFTP";
-        }
-        if (lower.startsWith("api")) {
-            return "API";
-        }
-        if (lower.startsWith("upload")) {
-            return "UPLOAD";
-        }
-        return null;
-    }
 }

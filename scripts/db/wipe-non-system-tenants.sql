@@ -165,7 +165,6 @@ DELETE FROM batch.config_approval           WHERE tenant_id IN (SELECT tenant_id
 DELETE FROM batch.config_release            WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 
 -- ── Workflow 配置(edge / node 无 tenant_id,走 workflow_definition 子查询) ──
-DELETE FROM batch.workflow_single_job_promotion_log WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.workflow_monitoring_policy WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants);
 DELETE FROM batch.workflow_definition_version
  WHERE workflow_definition_id IN (SELECT id FROM batch.workflow_definition WHERE tenant_id IN (SELECT tenant_id FROM wipe_target_tenants));

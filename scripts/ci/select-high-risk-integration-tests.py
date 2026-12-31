@@ -5,7 +5,7 @@
 
 与 run-pr-coverage-integration.sh 配合使用：
 1. 发生 db/migration、scripts/db 或工作流迁移脚本/代码变更时，强制纳入所属分片全部 `*MigrationIntegrationTest`
-   （含 PR #1693 暴露的 `WorkflowSingleJobPromotionMigrationIntegrationTest`）；
+   （如 `LocalFlywayPlatformMigrationsIntegrationTest`、`BatchDaySqlMigrationsIntegrationTest`）；
 2. 发生 Mapper XML / `*Mapper.java` / db/migration 变更时，强制纳入所属分片全部 `*MapperIntegrationTest`
    （含 PR #1693 暴露的 `JobMonitoringPolicyMapperIntegrationTest`）；
 3. 发生 L3 核心共享层或高风险状态机/调度/租约变更时，纳入所属分片全部迁移与 Mapper 集成测试以及直接引用受影响源码的 `*IntegrationTest`。

@@ -106,11 +106,11 @@
   },
   "historical_regression_tests": [
     {
-      "class": "WorkflowSingleJobPromotionMigrationIntegrationTest",
-      "path": "batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/integration/WorkflowSingleJobPromotionMigrationIntegrationTest.java",
+      "class": "BatchDaySqlMigrationsIntegrationTest",
+      "path": "batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/integration/BatchDaySqlMigrationsIntegrationTest.java",
       "shard_job": "unit-it-a-main",
       "incident": "PR #1693",
-      "reason": "单作业工作流迁移测试数据缺少完整节点关系，防止迁移夹具静默漏跑或改名脱离分片。"
+      "reason": "编排侧 SQL 迁移集成测试回归守护（原 V405 升格审计表及测试已随未投产基线瘦身退役），防止迁移夹具静默漏跑或改名脱离分片。"
     },
     {
       "class": "JobMonitoringPolicyMapperIntegrationTest",

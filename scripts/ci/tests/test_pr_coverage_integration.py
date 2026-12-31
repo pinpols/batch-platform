@@ -25,7 +25,7 @@ class PrCoverageIntegrationTest(unittest.TestCase):
         self.assertIn("shouldRevisitEarlierOrphansWhileObjectsKeepArriving", result.stdout)
         self.assertIn("FileArrivalPatternIntegrationTest#shouldWaitForScannerAcceptanceOfExistingReconciledFileInOwnedScope", result.stdout)
         self.assertIn("shouldMatchTrustedChannelWithinTenant", result.stdout)
-        self.assertIn("shouldMarkLegacyChannelFallback", result.stdout)
+        self.assertIn("shouldRejectUnverifiedSourceTypeWhenChannelCodeSpecified", result.stdout)
 
     def test_console_shard_includes_workflow_schedule_write_contracts(self) -> None:
         result = subprocess.run(

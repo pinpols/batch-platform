@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -31,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -928,11 +930,11 @@ class ArchiveColdStorageIntegrationTest extends AbstractIntegrationTest {
         jdbcTemplate.update(insertMonitoringClaimSql, tenantId, instanceId);
 
         String setFileChannelSql = """
-        update batch.file_record set arrival_channel_code = ?, legacy_channel_fallback = ?
+        update batch.file_record set arrival_channel_code = ?
          where tenant_id = ? and id = ?
         """;
-        jdbcTemplate.update(setFileChannelSql, "bank_in", false, tenantId, stepFileId);
-        jdbcTemplate.update(setFileChannelSql, null, true, tenantId, compensationFileId);
+        jdbcTemplate.update(setFileChannelSql, "bank_in", tenantId, stepFileId);
+        jdbcTemplate.update(setFileChannelSql, null, tenantId, compensationFileId);
 
         String jobInstanceSnapshot = rowSnapshot("batch", "job_instance", instanceId);
         String partitionSnapshot = rowSnapshot("batch", "job_partition", partitionId);
@@ -1470,6 +1472,45 @@ class ArchiveColdStorageIntegrationTest extends AbstractIntegrationTest {
         assertThat(count("archive.result_version_archive", resultVersionId)).isEqualTo(1);
         assertThat(status("archive.result_version_archive", resultVersionId)).isEqualTo("DRY_RUN");
         assertThat(payload("archive.result_version_archive", resultVersionId)).contains("dry-run-rv");
+    }
+
+    @Test
+    @DisplayName("冷表剥离热表序列默认值后,漏传 id 写入报非空约束错且不推进热表序列")
+    void shouldRejectArchiveInsertWithoutExplicitIdAndNotAdvanceHotSequence() {
+        String archiveDefaultsSql = """
+        select table_name
+          from information_schema.columns
+         where table_schema = 'archive'
+           and column_name = 'id'
+           and column_default is not null
+         order by table_name
+        """;
+        List<String> archiveTablesWithDefaultId = jdbcTemplate.queryForList(archiveDefaultsSql, String.class);
+        assertThat(archiveTablesWithDefaultId).isEmpty();
+
+        String hotSequenceOwnerSql = "select pg_get_serial_sequence('batch.job_execution_log', 'id')";
+        assertThat(jdbcTemplate.queryForObject(hotSequenceOwnerSql, String.class))
+                .isEqualTo("batch.job_execution_log_id_seq");
+
+        String sequenceStateSql = "select last_value, is_called from batch.job_execution_log_id_seq";
+        Map<String, Object> beforeSequenceState = jdbcTemplate.queryForMap(sequenceStateSql);
+
+        String insertArchiveWithoutIdSql = """
+        insert into archive.job_execution_log_archive(
+          tenant_id, log_level, log_type, message
+        ) values (?, 'INFO', 'SYSTEM', 'missing archive id')
+        """;
+        String tenantId = unique("tenant");
+        assertThatThrownBy(() -> jdbcTemplate.update(insertArchiveWithoutIdSql, tenantId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause()
+                .isInstanceOfSatisfying(SQLException.class, failure -> {
+                    assertThat(failure.getSQLState()).isEqualTo("23502");
+                    assertThat(failure.getMessage()).contains("id");
+                });
+
+        Map<String, Object> afterSequenceState = jdbcTemplate.queryForMap(sequenceStateSql);
+        assertThat(afterSequenceState).isEqualTo(beforeSequenceState);
     }
 
     private Long insertOldSupersededResultVersion(String tenantId, Long instanceId, String marker) {

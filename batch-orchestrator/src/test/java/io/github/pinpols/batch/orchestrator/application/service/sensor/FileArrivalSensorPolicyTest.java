@@ -111,8 +111,8 @@ class FileArrivalSensorPolicyTest {
     }
 
     @Test
-    @DisplayName("渠道来源为文件传输时按该来源类型过滤并带出时间下界")
-    void probe_channelCodeSftp_filterSftpSourceType() {
+    @DisplayName("指定渠道编码时按精确渠道编码过滤并带出时间下界")
+    void probe_channelCode_passesExactChannelCodeFilter() {
         when(mapper.selectLatestArrival(ArgumentMatchers.any(SensorFileArrivalLatestArrivalQuery.class)))
                 .thenReturn(null);
         policy.probe(ctx(Map.of(
@@ -124,7 +124,7 @@ class FileArrivalSensorPolicyTest {
         verify(mapper).selectLatestArrival(queryCaptor.capture());
         assertThat(queryCaptor.getValue().tenantId()).isEqualTo("ta");
         assertThat(queryCaptor.getValue().namePattern()).isEqualTo("%.csv");
-        assertThat(queryCaptor.getValue().sourceType()).isEqualTo("SFTP");
+        assertThat(queryCaptor.getValue().channelCode()).isEqualTo("sftp_bank_in");
         assertThat(queryCaptor.getValue().since()).isNotNull();
     }
 
