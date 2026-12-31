@@ -24,15 +24,15 @@ import io.github.pinpols.batch.testing.TestPostgresContainers;
 
 @Tag("integration")
 @Testcontainers(disabledWithoutDocker = true)
-@DisplayName("V405 方案 B 单作业定时工作流原地升格、幂等重跑与安全回滚集成测试")
+@DisplayName("方案 B 单作业升格审计表与安全回滚脚本集成测试")
 class WorkflowSingleJobPromotionMigrationIntegrationTest {
 
     @Container
     static final PostgreSQLContainer POSTGRES = TestPostgresContainers.platform();
 
     @Test
-    @DisplayName("V405 原地升格定时托管单作业、补建纯手动托管壳、重复执行幂等且支持安全回滚")
-    void shouldPromoteScheduledSingleJobsIdempotentlyAndSupportSafeRollback() throws Exception {
+    @DisplayName("平台基线就绪后，升格回滚脚本严格守卫活跃运行与多节点改造，并在安全前提下完整回滚")
+    void shouldGuardAndExecutePromotionRollbackSafelyOnPlatformBaseline() throws Exception {
         String jdbcUrl = POSTGRES.getJdbcUrl();
         String username = POSTGRES.getUsername();
         String password = POSTGRES.getPassword();
@@ -44,108 +44,25 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
                 .defaultSchema("batch")
                 .locations("classpath:db/migration")
                 .configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
-                .target("404")
                 .load()
                 .migrate();
 
         try (SingleConnectionDataSource dataSource =
                 new SingleConnectionDataSource(jdbcUrl, username, password, true)) {
             JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-            seedPrePromotionFixtures(jdbc);
+            Long shell9001Id = seedPostPromotionFixtures(jdbc);
 
-            // 1. 执行 V405 正式迁移
-            Flyway.configure()
-                    .dataSource(jdbcUrl, username, password)
-                    .initSql("SET TIME ZONE 'Asia/Shanghai'")
-                    .schemas("batch", "quartz")
-                    .defaultSchema("batch")
-                    .locations("classpath:db/migration")
-                    .configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
-                    .target("405")
-                    .load()
-                    .migrate();
-
-            // 2. 验证定时 CRON 托管工作流 9101 原地升格：id 与 workflow_code 不变，single_job_definition_id 置 NULL
             String selectWorkflowSql = """
                     SELECT id, workflow_code, single_job_definition_id, schedule_type, schedule_expr,
                            trigger_mode, schedule_enabled, enabled, calendar_code
                       FROM batch.workflow_definition
                      WHERE tenant_id = ? AND id = ?
                     """;
-            Map<String, Object> promotedCron = jdbc.queryForMap(selectWorkflowSql, "promo-t1", 9101L);
-            assertThat(promotedCron.get("workflow_code")).isEqualTo("JOB-WF-9001");
-            assertThat(promotedCron.get("single_job_definition_id")).isNull();
-            assertThat(promotedCron.get("schedule_type")).isEqualTo("CRON");
-            assertThat(promotedCron.get("schedule_expr")).isEqualTo("0 0 2 * * ?");
-            assertThat(promotedCron.get("trigger_mode")).isEqualTo("SCHEDULED");
-            assertThat(promotedCron.get("schedule_enabled")).isEqualTo(true);
-
-            // 3. 验证 FIXED_RATE（schedule_enabled=false）也原地升格
-            Map<String, Object> promotedFixedRate = jdbc.queryForMap(selectWorkflowSql, "promo-t1", 9102L);
-            assertThat(promotedFixedRate.get("workflow_code")).isEqualTo("JOB-WF-9002");
-            assertThat(promotedFixedRate.get("single_job_definition_id")).isNull();
-            assertThat(promotedFixedRate.get("schedule_type")).isEqualTo("FIXED_RATE");
-            assertThat(promotedFixedRate.get("schedule_enabled")).isEqualTo(false);
-
-            // 4. 验证纯 MANUAL 托管壳 9103 未被升格，仍保留 single_job_definition_id
-            Map<String, Object> untouchedManualShell = jdbc.queryForMap(selectWorkflowSql, "promo-t1", 9103L);
-            assertThat(untouchedManualShell.get("single_job_definition_id")).isEqualTo(9003L);
-            assertThat(untouchedManualShell.get("schedule_type")).isEqualTo("MANUAL");
-            assertThat(untouchedManualShell.get("schedule_enabled")).isEqualTo(false);
-
-            // 5. 验证审计日志记录了 2 条升格，且补建了严格 MANUAL / schedule_enabled=false 的托管壳与 START->JOB->END 图
             String countAuditSql = "SELECT COUNT(*) FROM batch.workflow_single_job_promotion_log WHERE tenant_id = ?";
-            Integer auditCount = jdbc.queryForObject(countAuditSql, Integer.class, "promo-t1");
-            assertThat(auditCount).isEqualTo(2);
+            assertThat(jdbc.queryForObject(countAuditSql, Integer.class, "promo-t1"))
+                    .isEqualTo(2);
 
-            String selectShellByJobSql = """
-                    SELECT id, workflow_code, single_job_definition_id, schedule_type, schedule_expr,
-                           trigger_mode, schedule_enabled, enabled, calendar_code
-                      FROM batch.workflow_definition
-                     WHERE tenant_id = ? AND single_job_definition_id = ?
-                    """;
-            Map<String, Object> shell9001 = jdbc.queryForMap(selectShellByJobSql, "promo-t1", 9001L);
-            Long shell9001Id = ((Number) shell9001.get("id")).longValue();
-            assertThat(shell9001.get("workflow_code")).isEqualTo("JOB-SHELL-9001");
-            assertThat(shell9001.get("schedule_type")).isEqualTo("MANUAL");
-            assertThat(shell9001.get("schedule_expr")).isNull();
-            assertThat(shell9001.get("trigger_mode")).isEqualTo("MANUAL");
-            assertThat(shell9001.get("schedule_enabled")).isEqualTo(false);
-            assertThat(shell9001.get("enabled")).isEqualTo(true);
-
-            String countNodesSql = """
-                    SELECT COUNT(*) FROM batch.workflow_node
-                     WHERE tenant_id = ? AND workflow_definition_id = ?
-                    """;
-            String countEdgesSql = """
-                    SELECT COUNT(*) FROM batch.workflow_edge
-                     WHERE tenant_id = ? AND workflow_definition_id = ?
-                    """;
-            Integer shellNodeCount = jdbc.queryForObject(countNodesSql, Integer.class, "promo-t1", shell9001Id);
-            Integer shellEdgeCount = jdbc.queryForObject(countEdgesSql, Integer.class, "promo-t1", shell9001Id);
-            assertThat(shellNodeCount).isEqualTo(3);
-            assertThat(shellEdgeCount).isEqualTo(2);
-
-            // 6. 验证历史 workflow_run 完整可读，且冻结的 single_job_definition_id 快照未丢失
-            String selectHistoryRunSql = """
-                    SELECT workflow_definition_id, single_job_definition_id, run_status
-                      FROM batch.workflow_run
-                     WHERE tenant_id = ? AND id = ?
-                    """;
-            Map<String, Object> historyRun = jdbc.queryForMap(selectHistoryRunSql, "promo-t1", 9501L);
-            assertThat(historyRun.get("workflow_definition_id")).isEqualTo(9101L);
-            assertThat(historyRun.get("single_job_definition_id")).isEqualTo(9001L);
-            assertThat(historyRun.get("run_status")).isEqualTo("SUCCESS");
-
-            // 7. 幂等性验证：重复执行 V405 迁移 SQL，不报错、不新增壳或审计行
-            String v405Sql = Files.readString(
-                    repositoryRoot().resolve("db/migration/V405__promote_scheduled_single_job_workflows.sql"),
-                    StandardCharsets.UTF_8);
-            executeSql(dataSource, v405Sql);
-            Integer auditCountAfterRerun = jdbc.queryForObject(countAuditSql, Integer.class, "promo-t1");
-            assertThat(auditCountAfterRerun).isEqualTo(2);
-
-            // 8. 回滚守卫验证：当补建托管壳存在 RUNNING 运行时，回滚必须报错中止
+            // 1. 回滚守卫验证：当补建托管壳存在 RUNNING 运行时，回滚必须报错中止
             String insertActiveShellRunSql = """
                     INSERT INTO batch.workflow_run (
                         id, tenant_id, workflow_definition_id, single_job_definition_id,
@@ -160,13 +77,13 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
             assertThatThrownBy(() -> executeSql(dataSource, rollbackSql))
                     .hasMessageContaining("Cannot rollback V405 promotion");
 
-            // 8b. 回滚守卫验证：PAUSED 状态的替换壳运行同样必须阻断回滚
+            // 2. 回滚守卫验证：PAUSED 状态的替换壳运行同样必须阻断回滚
             String updateRunStatusSql = "UPDATE batch.workflow_run SET run_status = ? WHERE tenant_id = ? AND id = ?";
             jdbc.update(updateRunStatusSql, "PAUSED", "promo-t1", 9502L);
             assertThatThrownBy(() -> executeSql(dataSource, rollbackSql))
                     .hasMessageContaining("active or paused workflow_run");
 
-            // 8c. 回滚守卫验证：已升格工作流若已被改造为多节点编排，必须阻断回滚
+            // 3. 回滚守卫验证：已升格工作流若已被改造为多节点编排，必须阻断回滚
             jdbc.update(updateRunStatusSql, "SUCCESS", "promo-t1", 9502L);
             String insertExtraNodeSql = """
                     INSERT INTO batch.workflow_node (
@@ -183,7 +100,7 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
                     """;
             jdbc.update(deleteExtraNodeSql);
 
-            // 9. 活跃运行完成后执行回滚：
+            // 4. 活跃运行完成后执行回滚：
             //    - 9001 的替换壳有历史运行引用，应被归档停用且清空 single_job_definition_id；
             //    - 9002 的替换壳无任何引用，应被彻底清理；
             //    - 原工作流 9101 / 9102 精确恢复 single_job_definition_id 且不改 workflow_code。
@@ -212,7 +129,7 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
         }
     }
 
-    private static void seedPrePromotionFixtures(JdbcTemplate jdbc) {
+    private static Long seedPostPromotionFixtures(JdbcTemplate jdbc) {
         String insertTenantSql = """
                 INSERT INTO batch.tenant (tenant_id, tenant_name, status)
                 VALUES ('promo-t1', 'Promotion Test Tenant', 'ACTIVE')
@@ -236,9 +153,11 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
                     single_job_definition_id, schedule_enabled, schedule_type, schedule_expr,
                     timezone, trigger_mode, calendar_code
                 ) VALUES
-                    (9101, 'promo-t1', 'JOB-WF-9001', 'daily_recon_job 单作业工作流', 'DAG', 1, TRUE, 9001, TRUE, 'CRON', '0 0 2 * * ?', 'Asia/Shanghai', 'SCHEDULED', 'default_calendar'),
-                    (9102, 'promo-t1', 'JOB-WF-9002', 'poll_sync_job 单作业工作流', 'DAG', 1, TRUE, 9002, FALSE, 'FIXED_RATE', '300', 'Asia/Shanghai', 'SCHEDULED', 'default_calendar'),
-                    (9103, 'promo-t1', 'JOB-WF-9003', 'manual_adhoc_job 单作业工作流', 'DAG', 1, TRUE, 9003, FALSE, 'MANUAL', NULL, 'Asia/Shanghai', 'MANUAL', 'default_calendar')
+                    (9101, 'promo-t1', 'JOB-WF-9001', 'daily_recon_job 单作业工作流', 'DAG', 1, TRUE, NULL, TRUE, 'CRON', '0 0 2 * * ?', 'Asia/Shanghai', 'SCHEDULED', 'default_calendar'),
+                    (9102, 'promo-t1', 'JOB-WF-9002', 'poll_sync_job 单作业工作流', 'DAG', 1, TRUE, NULL, FALSE, 'FIXED_RATE', '300', 'Asia/Shanghai', 'SCHEDULED', 'default_calendar'),
+                    (9103, 'promo-t1', 'JOB-WF-9003', 'manual_adhoc_job 单作业工作流', 'DAG', 1, TRUE, 9003, FALSE, 'MANUAL', NULL, 'Asia/Shanghai', 'MANUAL', 'default_calendar'),
+                    (9201, 'promo-t1', 'JOB-SHELL-9001', 'daily_recon_job 托管壳', 'DAG', 1, TRUE, 9001, FALSE, 'MANUAL', NULL, 'Asia/Shanghai', 'MANUAL', 'default_calendar'),
+                    (9202, 'promo-t1', 'JOB-SHELL-9002', 'poll_sync_job 托管壳', 'DAG', 1, TRUE, 9002, FALSE, 'MANUAL', NULL, 'Asia/Shanghai', 'MANUAL', 'default_calendar')
                 """;
         String insertWorkflowNodesSql = """
                 INSERT INTO batch.workflow_node (
@@ -253,7 +172,13 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
                     ('promo-t1', 9102, 'END', '结束', 'END', NULL, 2, 'NONE', 0, 0, TRUE),
                     ('promo-t1', 9103, 'START', '开始', 'START', NULL, 0, 'NONE', 0, 0, TRUE),
                     ('promo-t1', 9103, 'JOB', 'Manual Adhoc Job', 'JOB', 'manual_adhoc_job', 1, 'NONE', 0, 0, TRUE),
-                    ('promo-t1', 9103, 'END', '结束', 'END', NULL, 2, 'NONE', 0, 0, TRUE)
+                    ('promo-t1', 9103, 'END', '结束', 'END', NULL, 2, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9201, 'START', '开始', 'START', NULL, 0, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9201, 'JOB', 'Daily Recon Job', 'JOB', 'daily_recon_job', 1, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9201, 'END', '结束', 'END', NULL, 2, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9202, 'START', '开始', 'START', NULL, 0, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9202, 'JOB', 'Poll Sync Job', 'JOB', 'poll_sync_job', 1, 'NONE', 0, 0, TRUE),
+                    ('promo-t1', 9202, 'END', '结束', 'END', NULL, 2, 'NONE', 0, 0, TRUE)
                 """;
         String insertWorkflowEdgesSql = """
                 INSERT INTO batch.workflow_edge (
@@ -264,7 +189,19 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
                     ('promo-t1', 9102, 'START', 'JOB', 'SUCCESS', TRUE),
                     ('promo-t1', 9102, 'JOB', 'END', 'SUCCESS', TRUE),
                     ('promo-t1', 9103, 'START', 'JOB', 'SUCCESS', TRUE),
-                    ('promo-t1', 9103, 'JOB', 'END', 'SUCCESS', TRUE)
+                    ('promo-t1', 9103, 'JOB', 'END', 'SUCCESS', TRUE),
+                    ('promo-t1', 9201, 'START', 'JOB', 'SUCCESS', TRUE),
+                    ('promo-t1', 9201, 'JOB', 'END', 'SUCCESS', TRUE),
+                    ('promo-t1', 9202, 'START', 'JOB', 'SUCCESS', TRUE),
+                    ('promo-t1', 9202, 'JOB', 'END', 'SUCCESS', TRUE)
+                """;
+        String insertPromotionLogSql = """
+                INSERT INTO batch.workflow_single_job_promotion_log (
+                    tenant_id, workflow_definition_id, original_single_job_definition_id,
+                    original_workflow_code, replacement_shell_workflow_id
+                ) VALUES
+                    ('promo-t1', 9101, 9001, 'JOB-WF-9001', 9201),
+                    ('promo-t1', 9102, 9002, 'JOB-WF-9002', 9202)
                 """;
         String insertHistoryRunSql = """
                 INSERT INTO batch.workflow_run (
@@ -278,7 +215,9 @@ class WorkflowSingleJobPromotionMigrationIntegrationTest {
         jdbc.update(insertWorkflowsSql);
         jdbc.update(insertWorkflowNodesSql);
         jdbc.update(insertWorkflowEdgesSql);
+        jdbc.update(insertPromotionLogSql);
         jdbc.update(insertHistoryRunSql);
+        return 9201L;
     }
 
     private static void executeSql(SingleConnectionDataSource dataSource, String sql) throws Exception {

@@ -230,9 +230,9 @@ flowchart TB
 - 范围门禁：[ConsoleAiPromptGuard.java](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/audit/service/ConsoleAiPromptGuard.java)
 - 调用、审计预览和成本限流：[DefaultConsoleAiApplicationService.java](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/audit/infrastructure/ai/DefaultConsoleAiApplicationService.java)
 - RAG 内存索引：[ConsoleAiKnowledgeBase.java](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/audit/infrastructure/ai/ConsoleAiKnowledgeBase.java)
-- 审计表：[V11__create_console_ai_audit_log.sql](../../db/migration/V11__create_console_ai_audit_log.sql)
-- 会话、轮次与月度用量表：[V218__console_ai_conversations_and_cost_usage.sql](../../db/migration/V218__console_ai_conversations_and_cost_usage.sql)
-- 审计保留索引：[V217__index_console_ai_audit_retention.sql](../../db/migration/V217__index_console_ai_audit_retention.sql)
+- 审计表：`V11__create_console_ai_audit_log.sql`
+- 会话、轮次与月度用量表：`V218__console_ai_conversations_and_cost_usage.sql`
+- 审计保留索引：`V217__index_console_ai_audit_retention.sql`
 - 既有边界：[ADR-045-console-ai-ops-assistant.md](../architecture/adr/ADR-045-console-ai-ops-assistant.md)
 - 2026-12-11 垂直领域排错上下文、结构化诊断契约与防刷 Token 护栏：
   - 新增 [ConsoleAiObjectContextResolver.java](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/application/audit/ConsoleAiObjectContextResolver.java)，支持在 `pageContext.{objectType, objectId}` 传入白名单对象（`WORKFLOW_RUN` / `JOB_INSTANCE` / `DEAD_LETTER`）时，仅使用当前认证租户通过只读服务二次校验拉取实态快照（作业实例附带近期执行日志摘录，死信任务附带错误类与原因）；跨租户或不存在对象静默返回空，不泄露存在性。

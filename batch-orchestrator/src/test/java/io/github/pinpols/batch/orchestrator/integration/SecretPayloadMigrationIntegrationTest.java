@@ -25,10 +25,10 @@ import io.github.pinpols.batch.common.service.SecretPayloadProtector;
 import io.github.pinpols.batch.common.startup.SecretPayloadFlywayCallback;
 import io.github.pinpols.batch.testing.TestPostgresContainers;
 
-/** 验证 V209→V210→V211 逐级升级会加密历史载荷，并在应用就绪前收紧最终约束。 */
+/** 验证平台基线迁移后 secret_version 载荷保护约束生效，且拒绝明文与字段缺失写入。 */
 @Tag("integration")
 @Testcontainers(disabledWithoutDocker = true)
-@DisplayName("历史密钥载荷迁移:逐级升级加密历史明文,并在就绪前收紧最终约束")
+@DisplayName("密钥载荷保护迁移:全新迁移后最终约束生效,接受密文并拒绝明文与字段缺失写入")
 class SecretPayloadMigrationIntegrationTest {
 
     private static final String LEGACY_PAYLOAD = "{\"format\":\"PLAINTEXT\",\"token\":\"legacy-plain-token\"}";
@@ -39,47 +39,30 @@ class SecretPayloadMigrationIntegrationTest {
     private static final PostgreSQLContainer POSTGRES = TestPostgresContainers.create("secret_payload_migration");
 
     @Test
-    @DisplayName("逐级升级过程中历史明文载荷被加密,最终约束生效后明文与字段缺失的写入均被拒绝")
-    void shouldEncryptLegacyPayloadAndValidateConstraint_whenUpgradingMigrations() {
+    @DisplayName("全量基线迁移后约束已验证生效,密文写入成功,明文与字段缺失写入均被拒绝")
+    void shouldEnforceProtectedPayloadConstraint_whenMigratingPlatformBaseline() {
         final String insertSecretVersionSql = """
-        insert into batch.secret_version(
-          tenant_id, secret_ref, secret_name, version_no, secret_status,
-          current_version, secret_payload
-        ) values (?, ?, ?, 1, 'DRAFT', false, ?::jsonb)
-        """;
-        final String insertSecretVersionSql2 = """
             insert into batch.secret_version(
               tenant_id, secret_ref, secret_name, version_no, secret_status,
               current_version, secret_payload
-            ) values ('tenant-a', 'plain-ref', 'Plain Secret', 1, 'DRAFT', false, ?::jsonb)
-            """;
-        final String insertSecretVersionSql3 = """
-            insert into batch.secret_version(
-              tenant_id, secret_ref, secret_name, version_no, secret_status,
-              current_version, secret_payload
-            ) values ('tenant-a', 'missing-fields-ref', 'Missing Fields', 1, 'DRAFT', false, ?::jsonb)
+            ) values ('tenant-a', ?, ?, 1, 'DRAFT', false, ?::jsonb)
             """;
 
-        SecretPayloadFlywayCallback callback = new SecretPayloadFlywayCallback(secretPayloadProtector());
-        flyway(callback).target("209").load().migrate();
-        JdbcTemplate jdbc = jdbcTemplate();
-        jdbc.update(insertSecretVersionSql, "tenant-a", "legacy-ref", "Legacy Secret", LEGACY_PAYLOAD);
-
-        flyway(callback).target("210").load().migrate();
-        jdbc.update(insertSecretVersionSql, "tenant-a", "v210-ref", "V210 Legacy Secret", V210_NULL_CHECK_PAYLOAD);
-
+        SecretPayloadProtector protector = secretPayloadProtector();
+        SecretPayloadFlywayCallback callback = new SecretPayloadFlywayCallback(protector);
         flyway(callback).load().migrate();
 
-        String protectedV209Payload = secretPayload(jdbc, "legacy-ref");
-        assertThat(protectedV209Payload).contains(SecretPayloadProtector.FORMAT).doesNotContain("legacy-plain-token");
-        String protectedV210Payload = secretPayload(jdbc, "v210-ref");
-        assertThat(protectedV210Payload)
-                .contains(SecretPayloadProtector.FORMAT)
-                .doesNotContain("v210-null-check-plain-token");
+        JdbcTemplate jdbc = jdbcTemplate();
+        String protectedPayload = protector.protect(LEGACY_PAYLOAD);
+        jdbc.update(insertSecretVersionSql, "protected-ref", "Protected Secret", protectedPayload);
+
+        String storedPayload = secretPayload(jdbc, "protected-ref");
+        assertThat(storedPayload).contains(SecretPayloadProtector.FORMAT).doesNotContain("legacy-plain-token");
         assertThat(constraintValidated(jdbc)).isTrue();
-        assertThatThrownBy(() -> jdbc.update(insertSecretVersionSql2, LEGACY_PAYLOAD))
+        assertThatThrownBy(() -> jdbc.update(insertSecretVersionSql, "plain-ref", "Plain Secret", LEGACY_PAYLOAD))
                 .hasMessageContaining("ck_secret_version_payload_protected");
-        assertThatThrownBy(() -> jdbc.update(insertSecretVersionSql3, V210_NULL_CHECK_PAYLOAD))
+        assertThatThrownBy(() -> jdbc.update(
+                        insertSecretVersionSql, "missing-fields-ref", "Missing Fields", V210_NULL_CHECK_PAYLOAD))
                 .hasMessageContaining("ck_secret_version_payload_protected");
     }
 

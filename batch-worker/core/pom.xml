@@ -110,7 +110,7 @@
         </dependency>
     </dependencies>
     <build>
-        <!-- 复用权威迁移,使用独立资源前缀避免自动发现不完整的Flyway目录。 -->
+        <!-- 复用权威平台基线迁移（V1–V12），使用独立资源前缀避免自动发现 Flyway 目录。 -->
         <testResources>
             <testResource>
                 <directory>src/test/resources</directory>
@@ -119,8 +119,7 @@
                 <directory>${project.basedir}/../../db/migration</directory>
                 <targetPath>db/worker-report-outbox-fixture</targetPath>
                 <includes>
-                    <include>V96__worker_report_outbox.sql</include>
-                    <include>V360__worker_report_outbox_delivery_identity.sql</include>
+                    <include>V*.sql</include>
                 </includes>
             </testResource>
         </testResources>

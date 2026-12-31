@@ -20,7 +20,6 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -45,7 +44,7 @@ import io.github.pinpols.batch.worker.core.reportoutbox.sqlite.WorkerReportOutbo
  *
  * <p>此前 PLATFORM_PG 路径零 IT(只有 SQLITE 有覆盖),本类用真实 PG(Testcontainers)+ 真实 {@code
  * WorkerReportOutboxPgMapper.xml} 跑「入队 → 出队(claim NEW→PUBLISHING)→ 清理(delete /
- * resetStalePublishing)」 基本闭环,并以 {@code stats()} 计数交叉验证状态流转。DDL通过真实Flyway执行V96/V360,SQLite使用与运行时相同的结构初始化。
+ * resetStalePublishing)」 基本闭环,并以 {@code stats()} 计数交叉验证状态流转。DDL 通过真实 Flyway 执行平台基线（V1–V12）,SQLite 使用与运行时相同的结构初始化。
  */
 @DisplayName("Worker回报发件箱: PostgreSQL与SQLite的执行身份、领取隔离及持久恢复")
 class WorkerReportOutboxPgIntegrationTest {
@@ -65,6 +64,9 @@ class WorkerReportOutboxPgIntegrationTest {
     @BeforeAll
     static void startPostgres() {
         POSTGRES.start();
+        DataSource dataSource =
+                new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        configuredFlyway(dataSource).migrate();
     }
 
     @AfterAll
@@ -77,17 +79,8 @@ class WorkerReportOutboxPgIntegrationTest {
         DataSource dataSource =
                 new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         jdbcTemplate = new JdbcTemplate(dataSource);
-
-        final String dropSql = """
-        drop schema if exists batch cascade
-    """;
-        jdbcTemplate.execute(dropSql);
-        final String createSql = """
-        create schema batch
-    """;
-        jdbcTemplate.execute(createSql);
-        Flyway migrations = configuredFlyway(dataSource, MigrationVersion.LATEST);
-        migrations.migrate();
+        String truncateSql = "TRUNCATE TABLE batch.worker_report_outbox RESTART IDENTITY";
+        jdbcTemplate.execute(truncateSql);
 
         Configuration configuration =
                 new Configuration(new Environment("it", new JdbcTransactionFactory(), dataSource));
@@ -465,47 +458,43 @@ class WorkerReportOutboxPgIntegrationTest {
     }
 
     @Test
-    @DisplayName("旧PG队列非空时拒绝新身份迁移，原载荷和唯一约束保持完整")
-    void shouldRejectIdentityMigration_whenPreviousQueueContainsData() {
-        String dropSql = "DROP SCHEMA batch CASCADE";
-        jdbcTemplate.execute(dropSql);
-        DataSource dataSource = jdbcTemplate.getDataSource();
-        MigrationVersion previousVersion = MigrationVersion.fromVersion("96");
-        Flyway previous = configuredFlyway(dataSource, previousVersion);
-        previous.migrate();
-        String seedSql = """
-        INSERT INTO batch.worker_report_outbox
-          (tenant_id, task_id, partition_invocation_id, payload_json, publish_status,
-           attempt_count, next_attempt_at, created_at, updated_at)
-        VALUES (?, ?, ?, ?::jsonb, 'NEW', 0, 0, 0, 0)
-        """;
-        jdbcTemplate.update(seedSql, "tenant-owner", 101L, "inv-preserve", "{\"evidence\":\"preserve\"}");
-        Flyway migration = configuredFlyway(dataSource, MigrationVersion.LATEST);
-
-        assertThatThrownBy(migration::migrate).hasStackTraceContaining("V360 requires an empty worker report outbox");
-
-        String payloadSql = "SELECT payload_json->>'evidence' FROM batch.worker_report_outbox WHERE task_id = ?";
-        assertThat(jdbcTemplate.queryForObject(payloadSql, String.class, 101L)).isEqualTo("preserve");
+    @DisplayName("平台基线迁移后强制执行投递身份唯一约束与状态检查约束")
+    void shouldEnforceDeliveryIdentityAndStatusConstraints_whenMigratedFromBaseline() {
         String claimColumnSql = """
         SELECT count(*) FROM information_schema.columns
         WHERE table_schema = 'batch' AND table_name = 'worker_report_outbox' AND column_name = 'claim_token'
         """;
-        assertThat(jdbcTemplate.queryForObject(claimColumnSql, Integer.class)).isZero();
-        String previousIdentitySql = """
+        assertThat(jdbcTemplate.queryForObject(claimColumnSql, Integer.class)).isOne();
+        String constraintSql = """
         SELECT count(*) FROM pg_constraint
         WHERE conrelid = 'batch.worker_report_outbox'::regclass
-          AND conname = 'uq_worker_report_outbox_tenant_task'
+          AND conname IN ('uq_worker_report_outbox_tenant_task_invocation', 'ck_worker_report_outbox_publish_status')
         """;
-        assertThat(jdbcTemplate.queryForObject(previousIdentitySql, Integer.class))
-                .isOne();
+        assertThat(jdbcTemplate.queryForObject(constraintSql, Integer.class)).isEqualTo(2);
+
+        String insertSql = """
+        INSERT INTO batch.worker_report_outbox
+          (tenant_id, task_id, partition_invocation_id, payload_json, publish_status,
+           attempt_count, next_attempt_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?::jsonb, ?, 0, 0, 0, 0)
+        """;
+        jdbcTemplate.update(insertSql, "tenant-owner", 101L, "inv-a", "{\"evidence\":\"first\"}", "NEW");
+        jdbcTemplate.update(insertSql, "tenant-owner", 101L, "inv-b", "{\"evidence\":\"second\"}", "NEW");
+
+        assertThatThrownBy(() ->
+                        jdbcTemplate.update(insertSql, "tenant-owner", 101L, "inv-a", "{\"evidence\":\"dup\"}", "NEW"))
+                .hasMessageContaining("uq_worker_report_outbox_tenant_task_invocation");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        insertSql, "tenant-owner", 102L, "inv-c", "{\"evidence\":\"bad-status\"}", "INVALID_STATE"))
+                .hasMessageContaining("ck_worker_report_outbox_publish_status");
     }
 
-    private static Flyway configuredFlyway(DataSource dataSource, MigrationVersion targetVersion) {
+    private static Flyway configuredFlyway(DataSource dataSource) {
         return Flyway.configure()
                 .dataSource(dataSource)
                 .schemas("batch")
+                .defaultSchema("batch")
                 .locations("classpath:db/worker-report-outbox-fixture")
-                .target(targetVersion)
                 .load();
     }
 

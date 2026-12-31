@@ -41,7 +41,7 @@
 
 ### 已复核的合法保留
 
-- Dispatch 领取、改期和释放的 `WHERE SENT/PENDING` 定义同一个待确认队列。候选查询的固定谓词与 V398 部分索引对应。ACK 的目标状态仍由 Java 传入。保留强制通用计划专项测试和 Job/Workflow 各自的生命周期分类契约。[Mapper](../../batch-worker/dispatch/src/main/resources/mapper/FileDispatchMapper.xml) · [部分索引](../../db/migration/V398__dispatch_receipt_poll_due_index.sql)
+- Dispatch 领取、改期和释放的 `WHERE SENT/PENDING` 定义同一个待确认队列。候选查询的固定谓词与 V398 部分索引对应。ACK 的目标状态仍由 Java 传入。保留强制通用计划专项测试和 Job/Workflow 各自的生命周期分类契约。[Mapper](../../batch-worker/dispatch/src/main/resources/mapper/FileDispatchMapper.xml) · `部分索引`
 - `PlatformFileRecordView.toPluginValues` 把有类型的数据库投影转换为既有插件协议形状。预期的 snake_case 键在该边界有真实消费者，统一 DTO 时应保留协议。[投影](../../batch-worker/core/src/main/java/io/github/pinpols/batch/worker/core/mapper/PlatformFileRecordView.java)
 - 审批批量决策的逐项捕获保持后续审批推进。TaskOutcome 初始化遇到依赖装配失败后带原因抛出。两者属于有可解释边界的宽捕获例子。词法扫描命中 71 处，仍按各自职责裁定。[审批服务](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/application/ops/DefaultConsoleApprovalApplicationService.java) · [回报服务](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/task/DefaultTaskOutcomeService.java)
 - `InstanceManagementApplicationService` 的 pause、resume 和 terminate 保留不同业务入口。委托同一个生命周期实现，调用方仍可见明确操作。AST 的单行委托候选不作为新增缺陷数量。[运行管理服务](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/task/InstanceManagementApplicationService.java)

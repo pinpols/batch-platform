@@ -1,2 +1,0 @@
--- 历史脚本：曾将 default-tenant 内置账号的 PBKDF2 密码升级为 Argon2id。
--- 内置账号已由 V51 删除，本脚本保留为空以维持 Flyway checksum 连续性。

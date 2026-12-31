@@ -134,8 +134,8 @@ SELECT tableoid::regclass AS landed_partition, count(*), min(staged_at), max(sta
 - [process_staging owner 侧分区维护](../../scripts/db/business/add-future-process-staging-partitions.sql)
 - [process_staging 受限角色只读复核](../../scripts/db/business/check-process-staging-partition-privileges.sql)
 - [PG-R5 分区创建受限角色演练](../verifications/process-staging-partition-owner-drill-2026-12-12.md)
-- [`V172` outbox 分区迁移](../../db/migration/V172__outbox_event_monthly_partition.sql)
-- [`V173` job instance 分区迁移](../../db/migration/V173__job_instance_monthly_partition.sql)
+- `V172` outbox 分区迁移（已并入 `V7__platform_runtime_execution_and_partitions.sql` 基线）
+- `V173` job instance 分区迁移（已并入 `V7__platform_runtime_execution_and_partitions.sql` 基线）
 - [数据库备份与恢复手册](./backup-and-pitr.md)
 
 ## 手工切换旧表时的独立评审边界

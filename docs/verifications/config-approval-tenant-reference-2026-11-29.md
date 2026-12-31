@@ -1,6 +1,6 @@
 # 配置审批同租户引用验证（2026-11-29）
 
-本轮验证数据库 D2 首批 C01。主线基线为 `7b34fcf39`，改动为 [V391](../../db/migration/V391__bind_config_approval_to_tenant_release.sql) 和租户清理顺序。本地使用 Temurin 21 及隔离 Testcontainers PostgreSQL 17.11。配置审批由 Console 提交，发布和审批身份始终按租户解析。配置包导入、同步和恢复没有直接写审批表的入口。
+本轮验证数据库 D2 首批 C01。主线基线为 `7b34fcf39`，改动为 `V391` 和租户清理顺序。本地使用 Temurin 21 及隔离 Testcontainers PostgreSQL 17.11。配置审批由 Console 提交，发布和审批身份始终按租户解析。配置包导入、同步和恢复没有直接写审批表的入口。
 
 ## 结构与生命周期
 

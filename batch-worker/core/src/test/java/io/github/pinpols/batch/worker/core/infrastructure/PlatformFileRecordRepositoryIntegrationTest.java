@@ -72,28 +72,20 @@ class PlatformFileRecordRepositoryIntegrationTest {
         jdbcTemplate = new JdbcTemplate(dataSource);
         String createSchemaSql = "create schema batch";
         jdbcTemplate.execute(createSchemaSql);
-        // 使用不可变 V6 的原始 file_record DDL，保留真实字段、CHECK 和唯一约束；不是完整 Flyway 验收。
-        Path schemaPath = Path.of("..", "..", "db", "migration", "V6__create_file_tables.sql");
+        // 复用 V6 平台文件基线中的 file_record 真实建表、序列及唯一索引定义，保持最小测试范围。
+        Path schemaPath = Path.of("..", "..", "db", "migration", "V6__platform_files_and_pipeline.sql");
         String schemaSql = Files.readString(schemaPath);
-        int firstTable = schemaSql.indexOf("CREATE TABLE");
-        int nextTable = schemaSql.indexOf("CREATE TABLE", firstTable + 1);
-        String createFileRecordSql = schemaSql.substring(0, nextTable);
-        jdbcTemplate.execute(createFileRecordSql);
-        // 生产 V124 为 NULL 校验和路径提供唯一围栏，竞争失败必须由外层事务回滚后重试。
-        Path hardeningPath = Path.of("..", "..", "db", "migration", "V124__r3_constraint_hardening.sql");
-        String hardeningSql = Files.readString(hardeningPath);
-        int indexStart = hardeningSql.indexOf("CREATE UNIQUE INDEX IF NOT EXISTS uk_file_record_no_checksum");
-        int indexEnd = hardeningSql.indexOf(';', indexStart);
-        String createNullChecksumIndexSql = hardeningSql.substring(indexStart, indexEnd + 1);
-        jdbcTemplate.execute(createNullChecksumIndexSql);
-        // 仅应用 V378 的热表部分，复用真实迁移并保持该测试的最小表结构范围。
-        Path channelMigrationPath =
-                Path.of("..", "..", "db", "migration", "V378__track_file_arrival_channel_identity.sql");
-        String channelMigration = Files.readString(channelMigrationPath);
-        int hotTableStart = channelMigration.indexOf("ALTER TABLE batch.file_record");
-        int archiveTableStart = channelMigration.indexOf("ALTER TABLE archive.file_record_archive");
-        String updateHotFileRecordSql = channelMigration.substring(hotTableStart, archiveTableStart);
-        jdbcTemplate.execute(updateHotFileRecordSql);
+        int seqStart = schemaSql.indexOf("CREATE SEQUENCE batch.file_record_id_seq");
+        int seqEnd = schemaSql.indexOf(';', seqStart);
+        jdbcTemplate.execute(schemaSql.substring(seqStart, seqEnd + 1));
+        int tableStart = schemaSql.indexOf("CREATE TABLE batch.file_record (");
+        int tableEnd = schemaSql.indexOf(");", tableStart);
+        jdbcTemplate.execute(schemaSql.substring(tableStart, tableEnd + 2));
+        for (String indexName : List.of("uk_file_record_no_checksum", "uk_file_record_with_checksum")) {
+            int indexStart = schemaSql.indexOf("CREATE UNIQUE INDEX " + indexName);
+            int indexEnd = schemaSql.indexOf(';', indexStart);
+            jdbcTemplate.execute(schemaSql.substring(indexStart, indexEnd + 1));
+        }
 
         Configuration configuration =
                 new Configuration(new Environment("file-record", new SpringManagedTransactionFactory(), dataSource));

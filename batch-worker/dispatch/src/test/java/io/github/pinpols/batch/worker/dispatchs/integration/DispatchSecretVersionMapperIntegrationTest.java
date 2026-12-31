@@ -27,9 +27,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -83,7 +81,10 @@ class DispatchSecretVersionMapperIntegrationTest {
           current_version boolean not null default false,
           effective_from_at timestamptz,
           effective_to_at timestamptz,
-          secret_payload jsonb not null
+          secret_payload jsonb not null,
+          revoked_at timestamptz,
+          revoked_by varchar(64),
+          revoke_reason varchar(512)
         )
         """;
         jdbcTemplate.execute(createBatchSecretVersionSql);
@@ -92,15 +93,12 @@ class DispatchSecretVersionMapperIntegrationTest {
           change_action varchar(32) not null,
           constraint ck_config_change_log_action
             check (change_action in (
-              'CREATE', 'PUBLISH', 'GRAY', 'ROLLBACK', 'ROTATE',
+              'CREATE', 'PUBLISH', 'GRAY', 'ROLLBACK', 'ROTATE', 'REVOKE',
               'SUBMIT_APPROVAL', 'APPROVE', 'REJECT'
             ))
         )
         """;
         jdbcTemplate.execute(createBatchConfigChangeLogSql);
-        new ResourceDatabasePopulator(
-                        new ClassPathResource("db/migration/V234__secret_version_dispatch_revocation.sql"))
-                .execute(dataSource);
 
         Configuration configuration =
                 new Configuration(new Environment("dispatch-secret-it", new JdbcTransactionFactory(), dataSource));

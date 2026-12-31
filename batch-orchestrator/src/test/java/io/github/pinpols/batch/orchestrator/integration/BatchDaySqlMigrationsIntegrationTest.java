@@ -81,11 +81,8 @@ class BatchDaySqlMigrationsIntegrationTest {
     void existingDb_upgradeFromBeforeV31_appliesV31AndIsIdempotent() {
         resetDb();
 
-        // 先模拟已有库：只跑到 V29（target 设成 30 时等价于“<=29”，不要求 V30 脚本存在）
-        Flyway configured = flywayConfiguration()
-                // 飞行目标必须存在真实迁移版本；用 V29 作为 V31 之前的“已升级到尽可能多”
-                .target("29")
-                .load();
+        // 先模拟已有库：只跑到 V3（V4 才创建 business_calendar 与 batch_day_instance）
+        Flyway configured = flywayConfiguration().target("3").load();
         configured.migrate();
 
         JdbcTemplate jdbc = jdbc();

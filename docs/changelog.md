@@ -1,5 +1,11 @@
 # 工程基线规范条款变化日志
 
+## 2026-12-31 Flyway 平台库基线等价重整（V1–V12）
+
+- 上线前一次性将 `db/migration/` 历史 `V1`–`V406` 平台迁移按领域等价收口为 `V1`–`V12`（保留 `V1__create_schema.sql` 原样不变，`V2`–`V12` 按业务域自包含建表、同置中文注释、保留动态月分区与 `TO CURRENT_USER` RLS 策略），并清理已删除历史迁移对应的 `destructive-ops-baseline.json` 豁免项；后续迁移继续从 `V13+` 顺序增量推进，详见 [数据库表结构治理](design/database-schema-governance.md#v1v12-平台库基线等价收口2026-12-31)。
+- [`scripts/ci/validate-flyway-schema.sh`](../scripts/ci/validate-flyway-schema.sh) 新增一次性上线前重整逐字节 SHA-256 锁定校验（[`scripts/ci/baselines/flyway-rebaseline-2026-12-31.txt`](../scripts/ci/baselines/flyway-rebaseline-2026-12-31.txt)），仅在 `BASE_REF` 仍含 `V406` 且未含新 `V2` 时生效，任一字节篡改 fail-closed 阻断，合入 `main` 后自动失效并恢复对 `V1`–`V12` 及 `V13+` 的严格不可变守护。
+- 同步清理历史文档及 [ADR-009](architecture/adr/ADR-009-workflow-param-dsl.md) 中已退役的旧 `db/migration/V*` 相对文件链接（改为纯历史版本号标识），并同步适配测试与 `batch-worker/core` Flyway 测试资源打包。
+
 ## 2026-12-30 Java 25 LTS 平台技术栈升级
 
 - [工程基线 §4 固定技术栈](agent-baseline.md#4-固定技术栈) 与 [运行时兼容约束](architecture/runtime-compatibility-contract.md) 将平台服务端构建与运行基线由 JDK 21 升级至 **JDK 25 LTS**（`java.version=25`、`maven.compiler.release=25`，容器镜像固定 `maven:3.9.16-eclipse-temurin-25` 与 `eclipse-temurin:25-jre-jammy` 多架构 digest，CI `setup-build-env` 与 `sonar-gate` 切至 Temurin 25）；租户 Java SDK 三模块（`sdk/java/{core,spring,testkit}`）硬锁 `<release>21</release>`（major 65）并在 JDK 21 下持续验证。
