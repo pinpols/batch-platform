@@ -135,7 +135,14 @@ for file in "${staged_files[@]}"; do
   if [[ "$file" == deploy/docker/observability/* || "$file" == docker-compose*.yml || "$file" == helm/* || "$file" == scripts/ci/check-observability-contract.py ]]; then
     observability_changed=1
   fi
-  if [[ "$file" == docker-compose*.yml || "$file" == deploy/docker/* || "$file" == scripts/sim/compose.yml || "$file" == docker-bake*.hcl || "$file" == .env* || "$file" == scripts/ci/check-container-governance.py || "$file" == scripts/ci/tests/test_check_container_governance.py ]]; then
+  if [[ "$file" == docker-compose*.yml || "$file" == deploy/docker/* || "$file" == scripts/sim/compose.yml \
+    || "$file" == docker-bake*.hcl || "$file" == .env* \
+    || "$file" == scripts/ci/check-container-governance.py || "$file" == scripts/ci/tests/test_check_container_governance.py \
+    || "$file" == batch-test-support/src/main/java/io/github/pinpols/batch/testing/TestContainerLabels.java \
+    || "$file" == batch-test-support/src/main/java/io/github/pinpols/batch/testing/TestContainerImages.java \
+    || "$file" == scripts/lib/runtime-defaults.sh \
+    || "$file" == scripts/local/provision-biz-shard.sh \
+    || "$file" == scripts/local/clean-stale-test-env.sh ]]; then
     container_governance_changed=1
   fi
   if [[ "$file" == */src/main/resources/application*.yml || "$file" == */src/main/resources/application*.yaml ]] && source_exists "$file"; then
