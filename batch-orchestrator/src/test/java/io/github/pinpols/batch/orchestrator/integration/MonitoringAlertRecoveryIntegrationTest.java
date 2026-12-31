@@ -524,9 +524,9 @@ class MonitoringAlertRecoveryIntegrationTest extends AbstractIntegrationTest {
         jdbc.update(policySql, tenant, definition);
         String table = archived ? "archive.job_instance_archive" : "batch.job_instance";
         String instanceSql = """
-        INSERT INTO %s (tenant_id, job_definition_id, job_code, instance_no, trigger_type, instance_status, dedup_key, biz_date,
+        INSERT INTO %s (id, tenant_id, job_definition_id, job_code, instance_no, trigger_type, instance_status, dedup_key, biz_date,
             started_at, finished_at, dry_run)
-        VALUES (?, ?, 'RECOVERY_JOB', ?, 'MANUAL', ?, ?, current_date, current_timestamp - interval '2 minutes',
+        VALUES (nextval('batch.job_instance_id_seq'), ?, ?, 'RECOVERY_JOB', ?, 'MANUAL', ?, ?, current_date, current_timestamp - interval '2 minutes',
             current_timestamp - interval '1 minute', false) RETURNING id
         """.formatted(table);
         long id = jdbc.queryForObject(instanceSql, Long.class, tenant, definition, tenant, state, tenant);
@@ -614,8 +614,8 @@ class MonitoringAlertRecoveryIntegrationTest extends AbstractIntegrationTest {
     private long run(WorkflowFixture fixture, String state, boolean archived) {
         String table = archived ? "archive.workflow_run_archive" : "batch.workflow_run";
         String runSql = """
-        INSERT INTO %s (tenant_id, workflow_definition_id, trigger_request_id, run_status, biz_date, started_at, finished_at, dry_run)
-        VALUES (?, ?, ?, ?, current_date, current_timestamp - interval '2 minutes', current_timestamp - interval '1 minute', false)
+        INSERT INTO %s (id, tenant_id, workflow_definition_id, trigger_request_id, run_status, biz_date, started_at, finished_at, dry_run)
+        VALUES (nextval('batch.workflow_run_id_seq'), ?, ?, ?, ?, current_date, current_timestamp - interval '2 minutes', current_timestamp - interval '1 minute', false)
         RETURNING id
         """.formatted(table);
         long id = jdbc.queryForObject(

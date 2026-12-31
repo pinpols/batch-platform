@@ -49,10 +49,11 @@
     <insert id="insertIntoArchive" parameterType="io.github.pinpols.batch.orchestrator.domain.entity.EventOutboxRetryEntity"
             useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         insert into archive.event_outbox_retry_archive (
-            tenant_id, outbox_event_id, outbox_event_created_at, event_key, retry_attempt, retry_status, retry_reason,
+            id, tenant_id, outbox_event_id, outbox_event_created_at, event_key, retry_attempt, retry_status, retry_reason,
             next_retry_at, trace_id
         )
         select
+            nextval('batch.event_outbox_retry_id_seq'),
             #{tenantId}, #{outboxEventId}, #{outboxEventCreatedAt}, #{eventKey}, #{publishAttempt}, #{retryStatus},
             #{retryReason}, #{nextRetryAt}, #{traceId}
         from archive.outbox_event_archive parent

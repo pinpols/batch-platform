@@ -243,10 +243,10 @@ class BatchDayReplayOutputsOnlyIntegrationTest extends AbstractIntegrationTest {
     private long insertArchivedDispatchPipeline(String tenantId, long sourceInstanceId) {
         final String insertPipelineInstanceArchiveSql = """
           insert into archive.pipeline_instance_archive(
-            tenant_id, system_pipeline_code, system_pipeline_version,
+            id, tenant_id, system_pipeline_code, system_pipeline_version,
             job_code, pipeline_type,
             related_job_instance_id, run_status
-          ) values (?, 'DISPATCH', 1, 'R20_ARCHIVE_JOB', 'DISPATCH', ?, 'SUCCESS') returning id
+          ) values (nextval('batch.pipeline_instance_id_seq'), ?, 'DISPATCH', 1, 'R20_ARCHIVE_JOB', 'DISPATCH', ?, 'SUCCESS') returning id
           """;
 
         return jdbcTemplate.queryForObject(insertPipelineInstanceArchiveSql, Long.class, tenantId, sourceInstanceId);
@@ -256,9 +256,9 @@ class BatchDayReplayOutputsOnlyIntegrationTest extends AbstractIntegrationTest {
             String tenantId, long pipelineId, String dispatchStatus, String receiptStatus) {
         final String insertFileDispatchRecordArchiveSql = """
     insert into archive.file_dispatch_record_archive(
-    tenant_id, file_id, pipeline_instance_id, channel_code, dispatch_status,
+    id, tenant_id, file_id, pipeline_instance_id, channel_code, dispatch_status,
     dispatch_attempt, receipt_status
-    ) values (?, 1, ?, 'R20_CHANNEL', ?, 1, ?) returning id
+    ) values (nextval('batch.file_dispatch_record_id_seq'), ?, 1, ?, 'R20_CHANNEL', ?, 1, ?) returning id
     """;
 
         return jdbcTemplate.queryForObject(

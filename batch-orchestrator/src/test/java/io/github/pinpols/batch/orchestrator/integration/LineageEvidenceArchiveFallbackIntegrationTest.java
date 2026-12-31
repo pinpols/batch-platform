@@ -357,14 +357,14 @@ class LineageEvidenceArchiveFallbackIntegrationTest extends AbstractIntegrationT
         assertThat(dispatchForB.get(0).tenantId()).isEqualTo(tenantB);
     }
 
-    // ---- archive.* seed helpers (冷表无 FK，可种孤立行；id 走热表序列默认) ----
+    // ---- archive.* seed helpers (冷表无 FK 且无默认序列，测试显式从热表序列取 id) ----
 
     private long insertArchivedFileRecord(String tenant) {
         String insertArchivedFileRecordSql = """
         insert into archive.file_record_archive (
-          tenant_id, file_code, biz_type, file_category, file_name, file_format_type,
+          id, tenant_id, file_code, biz_type, file_category, file_name, file_format_type,
           storage_type, storage_path, source_type, file_status, biz_date, trace_id
-        ) values (?, ?, 'GL', 'INPUT', ?, 'DELIMITED', 'S3', ?, 'SYSTEM', 'LOADED',
+        ) values (nextval('batch.file_record_id_seq'), ?, ?, 'GL', 'INPUT', ?, 'DELIMITED', 'S3', ?, 'SYSTEM', 'LOADED',
                   current_date, ?)
         returning id
         """;
@@ -381,10 +381,10 @@ class LineageEvidenceArchiveFallbackIntegrationTest extends AbstractIntegrationT
     private long insertArchivedJobInstance(String tenant, long relatedFileId) {
         String insertArchivedJobInstanceSql = """
         insert into archive.job_instance_archive (
-          tenant_id, job_definition_id, job_code, instance_no, biz_date, trigger_type,
+          id, tenant_id, job_definition_id, job_code, instance_no, biz_date, trigger_type,
           instance_status, priority, dedup_key, expected_partition_count,
           success_partition_count, failed_partition_count, trace_id, related_file_id, finished_at
-        ) values (?, 1, 'LINEAGE_JOB', ?, current_date, 'MANUAL', 'SUCCESS', 5, ?, 1, 1, 0, ?, ?, now())
+        ) values (nextval('batch.job_instance_id_seq'), ?, 1, 'LINEAGE_JOB', ?, current_date, 'MANUAL', 'SUCCESS', 5, ?, 1, 1, 0, ?, ?, now())
         returning id
         """;
         return jdbcTemplate.queryForObject(
@@ -400,10 +400,10 @@ class LineageEvidenceArchiveFallbackIntegrationTest extends AbstractIntegrationT
     private long insertArchivedPipelineInstance(String tenant, long jobInstanceId, long fileId) {
         String insertArchivedPipelineInstanceSql = """
         insert into archive.pipeline_instance_archive (
-          tenant_id, job_code, pipeline_type,
+          id, tenant_id, job_code, pipeline_type,
           system_pipeline_code, system_pipeline_version, file_id,
           related_job_instance_id, run_status, trace_id, finished_at
-        ) values (?, 'LINEAGE_JOB', 'IMPORT', 'IMPORT', 1, ?, ?, 'SUCCESS', ?, now())
+        ) values (nextval('batch.pipeline_instance_id_seq'), ?, 'LINEAGE_JOB', 'IMPORT', 'IMPORT', 1, ?, ?, 'SUCCESS', ?, now())
         returning id
         """;
         return jdbcTemplate.queryForObject(
@@ -413,9 +413,9 @@ class LineageEvidenceArchiveFallbackIntegrationTest extends AbstractIntegrationT
     private long insertArchivedDispatchRecord(String tenant, long fileId, Long pipelineInstanceId) {
         String insertArchivedDispatchRecordSql = """
         insert into archive.file_dispatch_record_archive(
-          tenant_id, file_id, pipeline_instance_id, channel_code, dispatch_target,
+          id, tenant_id, file_id, pipeline_instance_id, channel_code, dispatch_target,
           dispatch_status, dispatch_attempt, receipt_status, dispatched_at
-        ) values (?, ?, ?, 'CH_MAIN', 'sftp://target', 'ACKED', 1, 'SUCCESS', now())
+        ) values (nextval('batch.file_dispatch_record_id_seq'), ?, ?, ?, 'CH_MAIN', 'sftp://target', 'ACKED', 1, 'SUCCESS', now())
         returning id
         """;
         return jdbcTemplate.queryForObject(
@@ -438,9 +438,9 @@ class LineageEvidenceArchiveFallbackIntegrationTest extends AbstractIntegrationT
     private long insertArchivedResultVersion(String tenant, long jobInstanceId, String payloadRef) {
         String insertArchivedResultVersionSql = """
         insert into archive.result_version_archive (
-          tenant_id, business_key, version_no, job_instance_id, status, effective_at,
+          id, tenant_id, business_key, version_no, job_instance_id, status, effective_at,
           payload_storage, payload_ref, generated_at, generated_by, promotion_policy
-        ) values (?, ?, 1, ?, 'ARCHIVED', now(), 'FILE_RECORD', ?, now(), 'it', 'AUTO_LATEST')
+        ) values (nextval('batch.result_version_id_seq'), ?, ?, 1, ?, 'ARCHIVED', now(), 'FILE_RECORD', ?, now(), 'it', 'AUTO_LATEST')
         returning id
         """;
         return jdbcTemplate.queryForObject(
