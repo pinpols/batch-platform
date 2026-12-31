@@ -15,9 +15,19 @@ x-sim-runtime-env: &sim-runtime-env
   LANG: ${BATCH_LOCALE:-C.UTF-8}
   LC_ALL: ${BATCH_LOCALE:-C.UTF-8}
 
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
+x-sim-labels: &sim-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: sim
+  io.github.pinpols.batch.role: test-double
+
 services:
   sftp:
-    image: jmcombs/sftp:${SFTP_IMAGE_TAG:-alpine}
+    labels: *sim-labels
+    image: jmcombs/sftp:${SFTP_IMAGE_TAG:-alpine@sha256:8683a0b724d6ad8aa43b858a6e3dc6b940f3613bb600fbbeafecf8995b524464}
     container_name: ${SFTP_CONTAINER:-batch-sim-sftp}
     restart: unless-stopped
     environment:
@@ -42,6 +52,7 @@ services:
       retries: 6
 
   mockserver:
+    labels: *sim-labels
     image: mockserver/mockserver:${MOCKSERVER_IMAGE_TAG:-5.15.0}
     container_name: ${MOCKSERVER_CONTAINER:-batch-sim-mockserver}
     restart: unless-stopped

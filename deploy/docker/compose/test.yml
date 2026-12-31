@@ -13,10 +13,20 @@ x-test-runtime-env: &test-runtime-env
   LANG: ${BATCH_LOCALE:-C.UTF-8}
   LC_ALL: ${BATCH_LOCALE:-C.UTF-8}
 
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
+x-test-double-labels: &test-double-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: test
+  io.github.pinpols.batch.role: test-double
+
 services:
   sftp:
+    labels: *test-double-labels
     profiles: ["test"]
-    image: jmcombs/sftp:${SFTP_IMAGE_TAG:-alpine}
+    image: jmcombs/sftp:${SFTP_IMAGE_TAG:-alpine@sha256:8683a0b724d6ad8aa43b858a6e3dc6b940f3613bb600fbbeafecf8995b524464}
     container_name: batch-sftp
     restart: unless-stopped
     environment:
@@ -37,6 +47,7 @@ services:
       retries: 6
 
   mockserver:
+    labels: *test-double-labels
     profiles: ["test"]
     image: mockserver/mockserver:${MOCKSERVER_IMAGE_TAG:-5.15.0}
     container_name: batch-mockserver

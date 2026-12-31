@@ -238,7 +238,8 @@ PR 四大单测主分片（`unit-it-a-main`、`unit-it-b1-main`、`unit-it-b2-wo
 
 | 检查项 | 工具 / 脚本 | 触发流水线 |
 |---|---|---|
-| 应用与基础设施版本对齐 | `check-version-alignment.sh`：应用发布版本、基础服务镜像环境值、Testcontainers 镜像和 Compose/Sim 运行入口对齐，含 Valkey Sentinel 与 HA 清单 | PR Gate；Full CI Gate |
+| 应用与基础设施版本对齐 | `check-version-alignment.sh`：应用发布版本、基础服务镜像环境值、Testcontainers 镜像（含 SFTP/Toxiproxy 单一事实源）和 Compose/Sim 运行入口对齐，含 Valkey Sentinel 与 HA 清单 | 本地 pre-commit；PR Gate；Full CI Gate |
+| 容器标签、OCI 元数据与镜像摘要治理 | `check-container-governance.py`（及单测 `test_check_container_governance.py`）：Compose `io.github.pinpols.batch.*` 四标签、Dockerfile 运行时 OCI `LABEL`、移除 `REDIS_CONTAINER` 回退与禁止未固定 `@sha256:` 的 `:latest`/`:alpine` 可变标签 | 本地 pre-commit；PR Gate；Full CI Gate |
 | OpenAPI 路径对齐 | `check-console-openapi-paths.py` | PR 静态策略、Full Gate 静态检查、手动 Staging Gate；每个流程执行一次 |
 | Shell 可移植性 | `check-shell-portability.py`（Bash 3.2 + Linux） | PR/Full 全量；pre-commit 增量（暂存 `.sh` 与 `.githooks/*`）；Staging 不运行 |
 | API 字段命名 | `check-api-field-naming.py`（OpenAPI schema/参数 + `@JsonProperty` camelCase；group=contract） | PR 静态策略、Full Gate 静态检查、手动 Staging Gate；**全量**扫描两份 OpenAPI 与生产 Java；字段名含下划线即阻断 |
@@ -288,7 +289,7 @@ Console 认证契约勘误把 OpenAPI 中的旧 Bearer／Basic 声明改为现�
 | 覆盖率门禁 | JaCoCo `jacoco:check` | 全部（run-full-regression） | 行覆盖率 ≥ 60%，初始阈值，后续提升 |
 | Secret 扫描 | `security-scan.sh --mode=secret` | pr-gate、full-ci-gate | 打包独立扫描模块时运行其单测，再扫描密钥泄漏；不等于 SAST 扫描 |
 | 依赖漏洞扫描 | Trivy `sbom`（CRITICAL/HIGH） | PR 供应链门禁（依赖/镜像/部署输入及安全工作流变更）；Full Gate | 扫描当前提交生成的 CycloneDX 依赖清单；不需要为 Trivy 单独编译安装整个 Maven reactor。容器/Helm 配置改由专用 `trivy config` 扫描器检查，避免文件系统扫描器解析 Maven POM 并访问远端依赖仓库。OWASP dependency-check 的 NVD 全量下载在 CI 上过慢且不拦门禁，2026-08 起由 Trivy 覆盖；`--mode=deps` 保留本地按需使用 |
-| Dockerfile lint | Hadolint | full-ci-gate | `deploy/docker/Dockerfile.app`、`deploy/docker/Dockerfile.ops-toolbox` |
+| Dockerfile lint | Hadolint | full-ci-gate | `deploy/docker/Dockerfile.app`、`deploy/docker/Dockerfile.ops-toolbox`、`deploy/docker/Dockerfile.volume-init` |
 | 文件系统安全扫描 | Trivy `sbom` + `config` | PR Gate（供应链或 PR/Full Gate 安全工作流变更）；Full Gate | 漏洞扫描读取当前提交的 CycloneDX BOM 并阻断 CRITICAL/HIGH；IaC 配置扫描使用 `trivy config`，同样阻断 CRITICAL/HIGH。漏洞豁免读取带治理元数据的 `.trivyignore`，配置误报仅允许在 `.trivyignore.yaml` 中按规则和路径精确豁免 |
 | K8s manifest 安全 | Checkov | full-ci-gate | Helm chart 安全基线 |
 

@@ -7,9 +7,19 @@ x-valkey-ha-runtime-env: &valkey-ha-runtime-env
   BATCH_TIMEZONE_DEFAULT_ZONE: ${BATCH_TIMEZONE_DEFAULT_ZONE:-Asia/Shanghai}
   TZ: ${BATCH_TIMEZONE_DEFAULT_ZONE:-Asia/Shanghai}
 
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
+x-valkey-ha-labels: &valkey-ha-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: ha
+  io.github.pinpols.batch.role: infra
+
 services:
   # 覆盖基础栈的单 Valkey 服务；独立 drill project 会使用独立数据卷和网络。
   valkey:
+    labels: *valkey-ha-labels
     container_name: ${COMPOSE_PROJECT_NAME:-batch-platform}-valkey
     ports: !reset []
     mem_limit: 256m
@@ -25,6 +35,7 @@ services:
       - everysec
 
   valkey-replica-1:
+    labels: *valkey-ha-labels
     image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
     restart: unless-stopped
@@ -53,6 +64,7 @@ services:
       retries: 20
 
   valkey-replica-2:
+    labels: *valkey-ha-labels
     image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
     restart: unless-stopped
@@ -81,6 +93,7 @@ services:
       retries: 20
 
   valkey-sentinel-1: &valkey-sentinel
+    labels: *valkey-ha-labels
     image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
     restart: unless-stopped

@@ -70,6 +70,7 @@ import io.github.pinpols.batch.e2e.support.E2eScenarioFixture;
 import io.github.pinpols.batch.e2e.support.E2eScenarioFixture.LaunchSeed;
 import io.github.pinpols.batch.e2e.support.E2eTestSql;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
+import io.github.pinpols.batch.testing.TestContainerImages;
 import io.github.pinpols.batch.testing.TestContainerLabels;
 
 /**
@@ -872,7 +873,7 @@ class DeadLetterApprovalReplayE2eIT extends AbstractIntegrationTest {
         Path sourceFile = tempDir.resolve(fileName);
         Files.write(sourceFile, content);
 
-        try (GenericContainer<?> sftp = new GenericContainer<>(DockerImageName.parse("jmcombs/sftp:alpine"))
+        try (GenericContainer<?> sftp = new GenericContainer<>(DockerImageName.parse(TestContainerImages.SFTP))
                 .withLabel(TestContainerLabels.OWNER, TestContainerLabels.OWNER_VALUE)
                 .withExposedPorts(22)
                 .withCommand(sftpUser + ":" + sftpPassword + ":::upload")

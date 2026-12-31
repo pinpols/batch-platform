@@ -16,6 +16,10 @@
 #     EXIT trap 来不及执行,会继续消费 Kafka 并干扰后续 sim。
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=../lib/runtime-defaults.sh
+source "$ROOT/scripts/lib/runtime-defaults.sh"
+
 removed=0
 stopped_processes=0
 cleanup_errors=0
@@ -135,8 +139,8 @@ fi
 #    -v 只删除该自有容器附带的匿名数据卷，不触碰 Compose 命名卷或其它项目。
 shard_project="${COMPOSE_PROJECT_NAME:-batch-platform}"
 shards=$(docker ps -aq \
-  --filter 'label=io.github.pinpols.batch.testcontainers.owner=batch-platform' \
-  --filter "label=io.github.pinpols.batch.sim.project=${shard_project}" 2>/dev/null)
+  --filter "label=${BATCH_TESTCONTAINERS_OWNER_LABEL}=batch-platform" \
+  --filter "label=${BATCH_SIM_PROJECT_LABEL}=${shard_project}" 2>/dev/null)
 if [ -n "$shards" ]; then
   n=0
   while IFS= read -r cid; do

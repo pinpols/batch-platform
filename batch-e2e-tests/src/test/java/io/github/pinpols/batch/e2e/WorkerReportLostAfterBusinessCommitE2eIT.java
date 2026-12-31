@@ -103,6 +103,7 @@ import io.github.pinpols.batch.orchestrator.infrastructure.lease.PartitionReclai
 import io.github.pinpols.batch.orchestrator.infrastructure.scheduler.WorkerRegistryCache;
 import io.github.pinpols.batch.orchestrator.mapper.JobPartitionMapper;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
+import io.github.pinpols.batch.testing.TestContainerImages;
 import io.github.pinpols.batch.testing.TestContainerLabels;
 import io.github.pinpols.batch.testing.WorkerPoolIsolation;
 
@@ -995,7 +996,7 @@ class WorkerReportLostAfterBusinessCommitE2eIT extends AbstractIntegrationTest {
         int businessPort =
                 URI.create(businessJdbcUrl().substring("jdbc:".length())).getPort();
         Testcontainers.exposeHostPorts(businessPort);
-        GenericContainer<?> toxiproxy = new GenericContainer<>(DockerImageName.parse("ghcr.io/shopify/toxiproxy:2.5.0"))
+        GenericContainer<?> toxiproxy = new GenericContainer<>(DockerImageName.parse(TestContainerImages.TOXIPROXY))
                 .withExposedPorts(8474, 8666)
                 .waitingFor(Wait.forHttp("/version").forPort(8474));
         Path worker1Log = createWorkerLog("r16-process-commit-ack-worker-1-");
@@ -1798,7 +1799,7 @@ class WorkerReportLostAfterBusinessCommitE2eIT extends AbstractIntegrationTest {
         assertThat(storageHost).as("Toxiproxy 只连接本轮本地测试对象存储").isIn("localhost", "127.0.0.1");
         int storagePort = storageEndpoint.getPort();
         Testcontainers.exposeHostPorts(storagePort);
-        GenericContainer<?> toxiproxy = new GenericContainer<>(DockerImageName.parse("ghcr.io/shopify/toxiproxy:2.5.0"))
+        GenericContainer<?> toxiproxy = new GenericContainer<>(DockerImageName.parse(TestContainerImages.TOXIPROXY))
                 .withLabel(TestContainerLabels.OWNER, TestContainerLabels.OWNER_VALUE)
                 .withExposedPorts(8474, 8666)
                 .waitingFor(Wait.forHttp("/version").forPort(8474));

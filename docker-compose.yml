@@ -16,6 +16,25 @@ x-container-logging: &container-logging
     max-size: ${BATCH_DOCKER_LOG_MAX_SIZE:-50m}
     max-file: ${BATCH_DOCKER_LOG_MAX_FILES:-3}
 
+x-batch-labels: &batch-labels
+  io.github.pinpols.batch.project: batch-platform
+  io.github.pinpols.batch.managed-by: compose
+
+x-core-infra-labels: &core-infra-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: core
+  io.github.pinpols.batch.role: infra
+
+x-core-init-labels: &core-init-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: core
+  io.github.pinpols.batch.role: init
+
+x-core-toolbox-labels: &core-toolbox-labels
+  <<: *batch-labels
+  io.github.pinpols.batch.stack: core
+  io.github.pinpols.batch.role: toolbox
+
 # 对象存储（RustFS 1.1.0）与 CLI 初始化容器身份均统一为非 root 10001:10001，与 oss-data 卷属主绑定；固定契约，不提供运行时覆盖变量。
 x-object-store-runtime-user: &object-store-runtime-user "10001:10001"
 x-object-store-cli-user: &object-store-cli-user "10001:10001"
@@ -23,6 +42,7 @@ x-object-store-cli-user: &object-store-cli-user "10001:10001"
 services:
   postgres-primary:
     logging: *container-logging
+    labels: *core-infra-labels
     image: postgres:${POSTGRES_IMAGE_TAG}
     user: postgres
     container_name: ${PG_CONTAINER:-batch-postgres-primary}
@@ -114,6 +134,7 @@ services:
   # `--profile replica` 启用：docker compose --profile replica up -d
   postgres-replica:
     logging: *container-logging
+    labels: *core-infra-labels
     profiles: ["replica"]
     image: postgres:${POSTGRES_IMAGE_TAG}
     user: postgres
@@ -174,6 +195,7 @@ services:
   # 默认不启,基线启动不受影响(零行为变更,与单片路由 default 一致)。
   postgres-biz-shard-1:
     logging: *container-logging
+    labels: *core-infra-labels
     profiles: ["biz-shard"]
     image: postgres:${POSTGRES_IMAGE_TAG}
     user: postgres
@@ -218,6 +240,7 @@ services:
 
   kafka:
     logging: *container-logging
+    labels: *core-infra-labels
     image: apache/kafka:${KAFKA_IMAGE_TAG}
     container_name: ${KAFKA_CONTAINER:-batch-kafka}
     restart: unless-stopped
@@ -260,6 +283,7 @@ services:
 
   kafka-init:
     logging: *container-logging
+    labels: *core-init-labels
     image: apache/kafka:${KAFKA_IMAGE_TAG}
     container_name: ${KAFKA_INIT_CONTAINER:-batch-kafka-init}
     depends_on:
@@ -294,6 +318,7 @@ services:
 
   kafka-ui:
     logging: *container-logging
+    labels: *core-toolbox-labels
     image: ghcr.io/kafbat/kafka-ui:${KAFKA_UI_IMAGE_TAG:-v1.5.0}
     container_name: ${KAFKA_UI_CONTAINER:-batch-kafka-ui}
     restart: unless-stopped
@@ -312,10 +337,12 @@ services:
 
   oss-volume-init:
     logging: *container-logging
+    labels: *core-init-labels
     build:
       context: .
       dockerfile: deploy/docker/Dockerfile.volume-init
     user: *object-store-runtime-user
+    container_name: ${OSS_VOLUME_INIT_CONTAINER:-batch-oss-volume-init}
     restart: "no"
     network_mode: none
     read_only: true
@@ -327,6 +354,7 @@ services:
 
   oss:
     logging: *container-logging
+    labels: *core-infra-labels
     image: ${OSS_IMAGE_REPOSITORY:-rustfs/rustfs}:${OSS_IMAGE_TAG:-1.1.0}
     user: *object-store-runtime-user
     container_name: ${OSS_CONTAINER:-batch-oss}
@@ -362,6 +390,7 @@ services:
 
   oss-init:
     logging: *container-logging
+    labels: *core-init-labels
     # 独立 S3 CLI 容器使用固定版本 AWS CLI v2（Apache-2.0），与 bitnamilegacy/minio 彻底解耦。
     image: ${OSS_CLI_IMAGE_REPOSITORY:-amazon/aws-cli}:${OSS_CLI_IMAGE_TAG:-2.44.10}
     user: *object-store-cli-user
@@ -390,9 +419,10 @@ services:
 
   valkey:
     logging: *container-logging
+    labels: *core-infra-labels
     image: valkey/valkey:${VALKEY_IMAGE_TAG:-9.2.2}
     user: valkey
-    container_name: ${VALKEY_CONTAINER:-${REDIS_CONTAINER:-batch-valkey}}
+    container_name: ${VALKEY_CONTAINER:-batch-valkey}
     restart: unless-stopped
     # 数据上限保留 25% 给复制/AOF fork、连接缓冲和 allocator 碎片。
     # noeviction 保护 ShedLock/quota 等正确性键；写满后显式失败并由应用熔断，而非静默淘汰。
@@ -424,6 +454,7 @@ services:
 
   ops-toolbox:
     logging: *container-logging
+    labels: *core-toolbox-labels
     profiles: ["ops"]
     build:
       context: .
@@ -432,6 +463,8 @@ services:
         PYTHON_VERSION: ${OPS_TOOLBOX_PYTHON_VERSION:-3.12}
         POSTGRES_CLIENT_MAJOR: ${OPS_TOOLBOX_POSTGRES_CLIENT_MAJOR:-19}
         KAFKA_IMAGE_TAG: ${KAFKA_IMAGE_TAG:-4.4.0}
+        BUILD_REVISION: ${BUILD_REVISION:-unknown}
+        BUILD_VERSION: ${OPS_TOOLBOX_IMAGE_TAG:-dev}
     image: batch-ops-toolbox:${OPS_TOOLBOX_IMAGE_TAG:-dev}
     container_name: ${OPS_TOOLBOX_CONTAINER:-batch-ops-toolbox}
     restart: "no"
