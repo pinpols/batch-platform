@@ -17,7 +17,9 @@ ARG MAVEN_BUILD_FLAGS="-B -ntp -Dmaven.test.skip=true -DskipITs=true -Dspotless.
 
 # ───── Stage 1: Maven 依赖基层─────
 # Keep the tag for readability, pin the manifest digest for reproducible builds.
-FROM maven:3.10.0-eclipse-temurin-25@sha256:84bd96155bf37d1be2858433aee89320f487c2d21faf06406640e7dc2b82d686 AS maven-base
+# Maven 编译与 Spring Boot 分层解包均为架构无关字节码，固定在构建机原生平台执行，
+# 多架构发布（linux/amd64,linux/arm64）时仅在 Stage 5 切换目标运行时 JRE，避免 QEMU 模拟编译。
+FROM --platform=$BUILDPLATFORM maven:3.10.0-eclipse-temurin-25@sha256:84bd96155bf37d1be2858433aee89320f487c2d21faf06406640e7dc2b82d686 AS maven-base
 
 WORKDIR /workspace
 
@@ -143,10 +145,12 @@ ENV BATCH_TIMEZONE_DEFAULT_ZONE="Asia/Shanghai" \
     LC_ALL="C.UTF-8"
 
 # curl 不 pin 版本:容器基底 eclipse-temurin:25-jre-jammy 已 pin,curl 跟随 jammy 安全补丁。
-# 默认走 HTTPS 镜像源（可通过 --build-arg APT_MIRROR=... 覆盖内网源），避免明文 HTTP 传输包索引与二进制。
+# 默认走 HTTPS 镜像源（可通过 --build-arg APT_MIRROR / APT_PORTS_MIRROR 覆盖内网源），避免明文 HTTP 传输包索引与二进制。
+# Ubuntu amd64 使用 archive/security.ubuntu.com，arm64 使用 ports.ubuntu.com；两者独立覆盖以适配仅托管 /ubuntu 的镜像（如 azure.archive.ubuntu.com）。
 ARG APT_MIRROR=https://mirrors.aliyun.com
+ARG APT_PORTS_MIRROR=https://mirrors.aliyun.com
 # hadolint ignore=DL3008
-RUN sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list \
+RUN sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_PORTS_MIRROR}|g" /etc/apt/sources.list \
     && apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
     && apt-get install -y --no-install-recommends -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 curl openssl libssl3 \
     && rm -rf /var/lib/apt/lists/*

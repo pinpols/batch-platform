@@ -135,11 +135,15 @@ jobs:
             exit 1
           }
           python3 scripts/deploy/release_manifest.py validate release/extracted/release-manifest.json
-          manifest_release_id=$(jq -r '.releaseId' release/extracted/release-manifest.json)
-          backend_sha=$(jq -r '.backend.gitSha' release/extracted/release-manifest.json)
-          frontend_sha=$(jq -r '.frontend.gitSha' release/extracted/release-manifest.json)
+          manifest_release_id=$(jq -er '.releaseId' release/extracted/release-manifest.json)
+          backend_sha=$(jq -er '.commits.backend' release/extracted/release-manifest.json)
+          frontend_sha=$(jq -er '.commits.frontend' release/extracted/release-manifest.json)
           [[ "$manifest_release_id" == "$RELEASE_ID" ]] || {
             echo "::error::Manifest releaseId mismatch: expected=$RELEASE_ID actual=$manifest_release_id"
+            exit 1
+          }
+          [[ "$backend_sha" =~ ^[0-9a-f]{40}$ && "$frontend_sha" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Manifest commits SHA invalid: backend=$backend_sha frontend=$frontend_sha"
             exit 1
           }
           {

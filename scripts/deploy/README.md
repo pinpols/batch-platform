@@ -5,7 +5,7 @@
 - `release_manifest.py`：校验统一 release manifest、从 Docker Bake metadata 提取后端
   digest，合并前端 digest，并生成 Compose 或 Helm GitOps 不可变镜像覆盖层。
 - `release_state.py`：管理 Compose 发布的持久化状态机（`release-state.json`），校验合法状态流转、4 种发布模式（`STANDARD`/`CANARY`/`COORDINATED`/`MAINTENANCE`）、操作审计轨迹与人工干预状态。
-- `compose-release.sh`：按完整前后端 manifest 与发布状态机执行环境级互斥锁、预检、可选优雅排空（`BATCH_RELEASE_DRAIN_ORCHESTRATOR_URL`，默认超时暂停不强杀）、可选独立 Flyway 预迁移（`migrate` / `BATCH_RELEASE_PRE_MIGRATE=1`，默认注入 `lock_timeout=5s` / `statement_timeout=60s`）、分波次受控替换（支持 `control-first` 与 `worker-first`）、健康与 digest 校验、条件回滚，以及 `status`/`pause`/`cancel`/`mark-recovery` 管理入口。
+- `compose-release.sh`：按完整前后端 manifest 与发布状态机执行环境级互斥锁、预检、可选优雅排空（`BATCH_RELEASE_DRAIN_ORCHESTRATOR_URL`，默认超时暂停不强杀）、独立 Flyway 预迁移（`migrate` / `BATCH_RELEASE_PRE_MIGRATE`，`prod`/`production` 环境默认 `1`，注入 `lock_timeout=5s` / `statement_timeout=60s` 与 `SPRING_FLYWAY_BASELINE_ON_MIGRATE=false`；业务容器在 `app.deploy.yml` 默认 `SPRING_FLYWAY_ENABLED=false`）、分波次受控替换（支持 `control-first` 与 `worker-first`）、健康与 digest 校验、条件回滚，以及 `status`/`pause`/`cancel`/`mark-recovery` 管理入口。
 - `.github/workflows/compose-cd.yml`：手动固定前后端 main SHA，复用镜像构建工作流；可选部署
   staging，并在部署 smoke、Playwright 或 Lighthouse 失败时恢复上一稳定 release set。
 - `.github/workflows/compose-cd-production.yml`：消费已通过 staging 全套验收的 release bundle，经 `production` Environment 审批后晋级同一组 digest，执行生产 smoke 并在失败时自动回滚。

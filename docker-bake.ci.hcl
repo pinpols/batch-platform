@@ -6,7 +6,9 @@ target "_cache" {
     // GitHub Runner 直连 Maven Central，避免本地开发镜像的区域镜像 502 影响 CI。
     MAVEN_SETTINGS_FILE = "deploy/docker/settings-ci.xml"
     // GitHub Actions runner 位于 Azure 网络；阿里云镜像在 CI 曾卡住 apt-get update 超过 30 分钟。
-    APT_MIRROR = "https://azure.archive.ubuntu.com"
+    // azure.archive.ubuntu.com 仅托管 /ubuntu（amd64），arm64 需独立指向官方 HTTPS ports.ubuntu.com。
+    APT_MIRROR       = "https://azure.archive.ubuntu.com"
+    APT_PORTS_MIRROR = "https://ports.ubuntu.com"
   }
 }
 

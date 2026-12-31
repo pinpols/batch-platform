@@ -1,0 +1,4 @@
+- **修复生产晋级 SHA 字段错配并解除发布清单的 GHCR 仓库硬编码**：
+  - `.github/workflows/compose-cd-production.yml` 将提取前后端提交哈希的 `jq` 路径由不存在的 `.backend.gitSha` / `.frontend.gitSha` 修正为与 `scripts/deploy/release_manifest.py` 一致的 `jq -er '.commits.backend'` / `jq -er '.commits.frontend'`，并补充 40 位小写十六进制 SHA 校验（fail-closed）；
+  - `scripts/deploy/release_manifest.py` 为 `platform-manifest` 新增可选 `--frontend-repository` 参数（默认 `ghcr.io/pinpols/batch-console` 保持兼容），并统一 `backend-fragment` 与 `platform-manifest` 的镜像仓库正则以支持带端口的私有 Harbor/Registry（如 `harbor.internal:5000/batch/...`）；
+  - `scripts/ci/tests/test_release_manifest.py` 新增回归测试覆盖生产晋级工作流字段对齐及私有带端口镜像仓库正反例。

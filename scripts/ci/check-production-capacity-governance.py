@@ -188,7 +188,7 @@ def main() -> int:
     require_matches(
         rel(TOOLBOX_DOCKERFILE),
         toolbox_dockerfile,
-        r"^FROM apache/kafka:\$\{KAFKA_IMAGE_TAG\}@sha256:[0-9a-f]{64} AS kafka-client$",
+        r"^FROM (?:--platform=\$BUILDPLATFORM )?apache/kafka:\$\{KAFKA_IMAGE_TAG\}@sha256:[0-9a-f]{64} AS kafka-client$",
         "Kafka 客户端基础镜像必须同时固定 tag 与 sha256 digest",
         errors,
     )

@@ -6,9 +6,15 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -194,6 +200,37 @@ LABEL org.opencontainers.image.title="demo"
             self.assertTrue(any("TestContainerLabels.java" in err for err in errors), errors)
             self.assertTrue(any("runtime-defaults.sh" in err for err in errors), errors)
             self.assertTrue(any("clean-stale-test-env.sh" in err for err in errors), errors)
+
+    def test_backend_multiarch_workflow_and_bake_modes(self) -> None:
+        workflow = yaml.safe_load(
+            (ROOT / ".github/workflows/docker-image-build.yml").read_text(encoding="utf-8")
+        )
+        build_job = workflow["jobs"]["build"]
+        step_uses = [step.get("uses", "") for step in build_job["steps"]]
+        qemu_idx = next((i for i, u in enumerate(step_uses) if u.startswith("docker/setup-qemu-action@")), -1)
+        buildx_idx = next((i for i, u in enumerate(step_uses) if u.startswith("docker/setup-buildx-action@")), -1)
+        self.assertGreaterEqual(qemu_idx, 0, "docker-image-build.yml 缺少 docker/setup-qemu-action")
+        self.assertLess(qemu_idx, buildx_idx, "setup-qemu-action 必须位于 setup-buildx-action 之前")
+        self.assertIn("linux/amd64,linux/arm64", build_job["env"].get("IMAGE_PLATFORMS", ""))
+
+        if shutil.which("docker") is None:
+            return
+        if subprocess.run(["docker", "buildx", "version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+            return
+
+        base_env = os.environ.copy()
+        base_env.pop("IMAGE_PLATFORMS", None)
+        bake_cmd = ["docker", "buildx", "bake", "-f", "docker-bake.hcl", "-f", "docker-bake.ci.hcl", "--print", "ci"]
+
+        default_plan = json.loads(subprocess.check_output(bake_cmd, cwd=ROOT, env=base_env, text=True))
+        for target_name in ("console-api", "ops-toolbox"):
+            self.assertIsNone(default_plan["target"][target_name].get("platforms"))
+
+        multi_env = base_env.copy()
+        multi_env["IMAGE_PLATFORMS"] = "linux/amd64,linux/arm64"
+        multi_plan = json.loads(subprocess.check_output(bake_cmd, cwd=ROOT, env=multi_env, text=True))
+        for target_name in ("console-api", "ops-toolbox"):
+            self.assertEqual(["linux/amd64", "linux/arm64"], multi_plan["target"][target_name].get("platforms"))
 
 
 if __name__ == "__main__":

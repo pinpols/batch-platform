@@ -1,5 +1,7 @@
 package io.github.pinpols.batch.common.config;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -9,6 +11,7 @@ import org.springframework.core.env.Environment;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.security.SecretComparator;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 
 import jakarta.annotation.PostConstruct;
@@ -40,6 +43,28 @@ public class BatchSecurityProperties implements EnvironmentAware {
      */
     private String internalSecret = "";
 
+    /**
+     * BE-REL-1231：零停机双密钥平滑轮换期间的只读历史内部密钥列表。客户端始终使用主密钥 {@link #internalSecret} 发起调用，
+     * 服务端鉴权同时接受主密钥与本列表中的非空过渡期旧密钥；轮换完成后清空本列表即可吊销旧密钥。
+     */
+    private List<String> previousInternalSecrets = new ArrayList<>();
+
+    /** 使用常量时间比较校验请求携带的内部密钥是否匹配主密钥或过渡期历史密钥。 */
+    public boolean matchesInternalSecret(String candidate) {
+        if (EmptyValues.isBlank(candidate)) {
+            return false;
+        }
+        boolean matched = SecretComparator.constantTimeEquals(internalSecret, candidate);
+        if (previousInternalSecrets != null) {
+            for (String previous : previousInternalSecrets) {
+                if (EmptyValues.isNotBlank(previous) && SecretComparator.constantTimeEquals(previous, candidate)) {
+                    matched = true;
+                }
+            }
+        }
+        return matched;
+    }
+
     // 注入 Environment 用于启动时 profile 检查;经 EnvironmentAware 框架回调注入(非 @Autowired field),
     // 容器内由 Spring 调 @Data 生成的 setEnvironment 注入;单测 new 该类时不调用 → environment 为 null,守护逻辑已 null-safe。
     private Environment environment;
@@ -67,6 +92,14 @@ public class BatchSecurityProperties implements EnvironmentAware {
                 throw new IllegalStateException(
                         "FATAL: production batch.security.internal-secret still uses the default value 'internal-secret';"
                                 + " inject a strong secret through a secret manager or environment variable");
+            }
+            if (previousInternalSecrets != null) {
+                for (int i = 0; i < previousInternalSecrets.size(); i++) {
+                    String prev = previousInternalSecrets.get(i);
+                    if (EmptyValues.isNotBlank(prev)) {
+                        validateNotPlaceholder("batch.security.previous-internal-secrets[" + i + "]", prev);
+                    }
+                }
             }
             validateNotPlaceholder("POSTGRES_PASSWORD", environment.getProperty("spring.datasource.password"));
             // console-api 的主/从库密码走独立 key(batch.console.read-replica.*)，不由 spring.datasource.password 覆盖，

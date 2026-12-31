@@ -100,7 +100,13 @@ spec:
             - name: BATCH_FORENSIC_STORAGE_DIR
               value: {{ $svc.forensic.persistence.mountPath | default "/var/lib/batch-forensic" }}
             {{- end }}
-            {{- include "batch-platform.controlPlanePlatformDbCredentialsEnv" (dict "root" . "svc" $svc "migrates" true "console" false) | nindent 12 }}
+            {{- $inAppMigrate := ne (dig "mode" "in-app" (.Values.dbMigration | default dict)) "hook-job" }}
+            {{- if not $inAppMigrate }}
+            # BE-REL-1231: hook-job 模式下业务 Pod 启用 validate-only（Quartz/Kafka 启动前 fail-fast 校验且不跑 DDL），不挂载 owner 迁移凭据
+            - name: BATCH_FLYWAY_MODE
+              value: "validate-only"
+            {{- end }}
+            {{- include "batch-platform.controlPlanePlatformDbCredentialsEnv" (dict "root" . "svc" $svc "migrates" $inAppMigrate "console" false) | nindent 12 }}
           {{- include "batch-platform.envFrom" . | nindent 10 }}
           {{- with $svc.startupProbe }}
           startupProbe:

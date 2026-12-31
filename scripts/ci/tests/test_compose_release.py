@@ -174,14 +174,15 @@ class ComposeReleaseStagedRolloutTest(unittest.TestCase):
             self.assertTrue(run_lines[0].endswith("orchestrator"))
 
             up_lines = [line for line in lines if " up -d --no-build " in line]
-            self.assertEqual(len(up_lines), 3)
+            self.assertEqual(len(up_lines), 4)
             self.assertTrue(up_lines[0].endswith("orchestrator trigger"))
             self.assertTrue(
                 up_lines[1].endswith(
                     "worker-import worker-export worker-process worker-dispatch worker-atomic"
                 )
             )
-            self.assertTrue(up_lines[2].endswith("console-api frontend"))
+            self.assertTrue(up_lines[2].endswith("console-api"))
+            self.assertTrue(up_lines[3].endswith("frontend"))
 
             state_file = tmp / "state/staging/release-state.json"
             state = json.loads(state_file.read_text(encoding="utf-8"))
@@ -422,14 +423,15 @@ sys.exit(0)
                 self.assertIn(("POST", "/internal/orchestrator/drain/disable"), seen_calls)
                 lines = log_file.read_text(encoding="utf-8").splitlines()
                 up_lines = [line for line in lines if " up -d --no-build " in line]
-                self.assertEqual(len(up_lines), 3)
+                self.assertEqual(len(up_lines), 4)
                 self.assertTrue(
                     up_lines[0].endswith(
                         "worker-import worker-export worker-process worker-dispatch worker-atomic"
                     )
                 )
                 self.assertTrue(up_lines[1].endswith("orchestrator trigger"))
-                self.assertTrue(up_lines[2].endswith("console-api frontend"))
+                self.assertTrue(up_lines[2].endswith("console-api"))
+                self.assertTrue(up_lines[3].endswith("frontend"))
 
                 status_proc = subprocess.run(
                     ["bash", str(COMPOSE_RELEASE), "status", "production"],
@@ -449,6 +451,7 @@ sys.exit(0)
                         "PRECHECK",
                         "QUIESCING",
                         "DRAINING",
+                        "MIGRATING",
                         "PROMOTING",
                         "POSTCHECK",
                         "RESUMING",

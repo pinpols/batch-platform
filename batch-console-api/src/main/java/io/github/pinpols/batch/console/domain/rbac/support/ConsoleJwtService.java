@@ -24,6 +24,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -185,21 +186,15 @@ public class ConsoleJwtService {
     @PostConstruct
     void validateSecuritySecrets() {
         if (isProductionProfile()) {
-            String jwtSecret = properties.getJwtSecret();
-            if (!EmptyValues.hasText(jwtSecret)) {
-                throw new IllegalStateException(
-                        "FATAL: batch.console.security.jwt-secret is empty; production requires a real secret injected through an environment variable or secret manager");
-            }
-            String lower = jwtSecret.toLowerCase(Locale.ROOT);
-            if (lower.contains("change-me") || lower.contains("change_me")) {
-                throw new IllegalStateException(
-                        "FATAL: batch.console.security.jwt-secret still contains the default placeholder; "
-                                + "production requires a real secret injected through an environment variable or secret manager");
-            }
-            // P1-8：jwt-secret 长度强度回退（HS256 最小 256 bit / 32 ASCII 字符）
-            if (jwtSecret.length() < MIN_JWT_SECRET_LENGTH) {
-                throw new IllegalStateException(
-                        "FATAL: batch.console.security.jwt-secret is shorter than 32 characters; HS256 secret is too weak");
+            validateProdJwtSecret("batch.console.security.jwt-secret", properties.getJwtSecret());
+            List<String> previousSecrets = properties.getPreviousJwtSecrets();
+            if (previousSecrets != null) {
+                for (int i = 0; i < previousSecrets.size(); i++) {
+                    String prev = previousSecrets.get(i);
+                    if (EmptyValues.hasText(prev)) {
+                        validateProdJwtSecret("batch.console.security.previous-jwt-secrets[" + i + "]", prev);
+                    }
+                }
             }
         } else {
             // 非 prod:不 fail-fast(本地/联调要能起),但默认/弱 jwt-secret 仍在用就显式 WARN——
@@ -216,12 +211,64 @@ public class ConsoleJwtService {
                                 + "secret manager with at least 32 characters (production-like profiles fail fast)");
             }
         }
-        SecretKey key = signingKey();
+        SecretKey key = signingKey(properties.getJwtSecret());
         JWKSource<SecurityContext> encoderSecret = new ImmutableSecret<>(key);
         NimbusJwtEncoder encoder = new NimbusJwtEncoder(encoderSecret);
         this.cachedEncoder.set(encoder);
-        JwtDecoder decoder = buildDecoder(key);
+        JwtDecoder decoder = buildCompositeDecoder();
         this.cachedDecoder.set(decoder);
+    }
+
+    private static void validateProdJwtSecret(String keyName, String secret) {
+        if (!EmptyValues.hasText(secret)) {
+            throw new IllegalStateException(
+                    "FATAL: "
+                            + keyName
+                            + " is empty; production requires a real secret injected through an environment variable or secret manager");
+        }
+        String lower = secret.toLowerCase(Locale.ROOT);
+        if (lower.contains("change-me") || lower.contains("change_me")) {
+            throw new IllegalStateException("FATAL: "
+                    + keyName
+                    + " still contains the default placeholder; "
+                    + "production requires a real secret injected through an environment variable or secret manager");
+        }
+        // P1-8：jwt-secret 长度强度回退（HS256 最小 256 bit / 32 ASCII 字符）
+        if (secret.length() < MIN_JWT_SECRET_LENGTH) {
+            throw new IllegalStateException(
+                    "FATAL: " + keyName + " is shorter than 32 characters; HS256 secret is too weak");
+        }
+    }
+
+    private JwtDecoder buildCompositeDecoder() {
+        JwtDecoder primary = buildDecoder(signingKey(properties.getJwtSecret()));
+        List<String> previousSecrets = properties.getPreviousJwtSecrets();
+        if (EmptyValues.isEmpty(previousSecrets)) {
+            return primary;
+        }
+        List<JwtDecoder> fallbacks = previousSecrets.stream()
+                .filter(EmptyValues::hasText)
+                .map(secret -> buildDecoder(signingKey(secret)))
+                .toList();
+        if (EmptyValues.isEmpty(fallbacks)) {
+            return primary;
+        }
+        return token -> {
+            JwtException primaryError;
+            try {
+                return primary.decode(token);
+            } catch (JwtException ex) {
+                primaryError = ex;
+            }
+            for (JwtDecoder fallback : fallbacks) {
+                try {
+                    return fallback.decode(token);
+                } catch (JwtException ignored) {
+                    // 依次尝试过渡期旧密钥；全部失败时抛出主密钥校验异常
+                }
+            }
+            throw primaryError;
+        };
     }
 
     /**
@@ -529,7 +576,7 @@ public class ConsoleJwtService {
             synchronized (this) {
                 e = cachedEncoder.get();
                 if (e == null) {
-                    SecretKey key = signingKey();
+                    SecretKey key = signingKey(properties.getJwtSecret());
                     JWKSource<SecurityContext> encoderSecret = new ImmutableSecret<>(key);
                     e = new NimbusJwtEncoder(encoderSecret);
                     cachedEncoder.set(e);
@@ -545,9 +592,8 @@ public class ConsoleJwtService {
             synchronized (this) {
                 d = cachedDecoder.get();
                 if (d == null) {
-                    // R4-P2-6：fallback 路径走 buildDecoder，与 @PostConstruct 一致带 clock skew validator
-                    SecretKey key = signingKey();
-                    d = buildDecoder(key);
+                    // R4-P2-6：fallback 路径走 buildCompositeDecoder，与 @PostConstruct 一致带 clock skew validator 与双密钥验签
+                    d = buildCompositeDecoder();
                     cachedDecoder.set(d);
                 }
             }
@@ -555,11 +601,10 @@ public class ConsoleJwtService {
         return d;
     }
 
-    private SecretKey signingKey() {
+    private SecretKey signingKey(String rawSecret) {
         try {
             MessageDigest digest = MessageDigest.getInstance(CryptoAlgorithms.SHA_256);
-            String jwtSecret = properties.getJwtSecret();
-            byte[] secretBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
+            byte[] secretBytes = rawSecret.getBytes(StandardCharsets.UTF_8);
             byte[] keyBytes = digest.digest(secretBytes);
             return new SecretKeySpec(keyBytes, CryptoAlgorithms.HMAC_SHA256);
         } catch (NoSuchAlgorithmException exception) {

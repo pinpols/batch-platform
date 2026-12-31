@@ -8,12 +8,21 @@ on:
         required: false
         default: false
         type: boolean
+      platforms:
+        description: Comma-separated target platforms (default linux/amd64,linux/arm64)
+        required: false
+        default: linux/amd64,linux/arm64
+        type: string
   workflow_call:
     inputs:
       publish:
         required: false
         default: false
         type: boolean
+      platforms:
+        required: false
+        default: linux/amd64,linux/arm64
+        type: string
     outputs:
       backend_image_set:
         description: JSON object containing immutable digests for all backend images
@@ -30,7 +39,7 @@ jobs:
   build:
     name: Release / build backend image
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       backend_image_set: ${{ steps.release.outputs.backend_image_set }}
     permissions:
@@ -41,11 +50,15 @@ jobs:
       APP_IMAGE_TAG: sha-${{ github.sha }}
       APP_IMAGE_PREFIX: ${{ inputs.publish && 'ghcr.io/pinpols/' || 'batch-' }}
       OPS_TOOLBOX_IMAGE_TAG: sha-${{ github.sha }}
+      IMAGE_PLATFORMS: ${{ inputs.platforms || 'linux/amd64,linux/arm64' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
