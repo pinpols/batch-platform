@@ -73,6 +73,28 @@ class MigrationSafetyScopeTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(args, ["db/migration/V1__old.sql"])
 
+    def test_missing_base_ref_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="migration-base-ref-test-") as workdir:
+            root = Path(workdir)
+            ci = root / "scripts" / "ci"
+            tool_dir = root / ".github" / "ci-tools" / "node_modules" / ".bin"
+            ci.mkdir(parents=True)
+            tool_dir.mkdir(parents=True)
+            shutil.copy2(CI_DIR / "check-migration-safety.sh", ci / "check-migration-safety.sh")
+            tool = tool_dir / "squawk"
+            tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            tool.chmod(0o700)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            result = subprocess.run(
+                ["bash", str(ci / "check-migration-safety.sh"), "refs/heads/nonexistent-base"],
+                cwd=root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("fail-closed", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

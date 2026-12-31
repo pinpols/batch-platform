@@ -1003,10 +1003,10 @@ jobs:
         with:
           cache-testcontainers: 'false'
 
-      - name: PMD + Spotless + compile
+      - name: PMD + SpotBugs + Spotless + compile
         shell: bash
-        # test-compile 必要(PMD 需要 class 文件分析),不跑 surefire。
-        run: bash scripts/ci/run-gate.sh PR_JAVA_STATIC_ANALYSIS "PMD、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -DskipTests test-compile pmd:check spotless:check -fae -B
+        # test-compile 必要(PMD 与 SpotBugs 均需要 class 文件分析),不跑 surefire。
+        run: bash scripts/ci/run-gate.sh PR_JAVA_STATIC_ANALYSIS "PMD、SpotBugs、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -P spotbugs -DskipTests test-compile pmd:check spotbugs:check spotless:check -fae -B
 
       - name: Verify control-flow readability
         shell: bash
@@ -1039,15 +1039,28 @@ jobs:
       - name: Verify static check lanes
         shell: bash
         env:
+          SCOPE_RESULT: ${{ needs.changes.result }}
+          JAVA_CHANGED: ${{ needs.changes.outputs.java }}
+          MAVEN_CHANGED: ${{ needs.changes.outputs.maven }}
+          SCRIPTS_CHANGED: ${{ needs.changes.outputs.scripts }}
           FAST_FORMAT_RESULT: ${{ needs.fast-format.result }}
           POLICY_RESULT: ${{ needs.static-policy.result }}
           SUPPLY_CHAIN_RESULT: ${{ needs.static-supply-chain.result }}
           JAVA_QUALITY_RESULT: ${{ needs.static-java-quality.result }}
         run: |
-          [[ "$FAST_FORMAT_RESULT" == "success" || "$FAST_FORMAT_RESULT" == "skipped" ]]
+          [[ "$SCOPE_RESULT" == "success" ]]
           [[ "$POLICY_RESULT" == "success" ]]
           [[ "$SUPPLY_CHAIN_RESULT" == "success" ]]
-          [[ "$JAVA_QUALITY_RESULT" == "success" || "$JAVA_QUALITY_RESULT" == "skipped" ]]
+          if [[ "$JAVA_CHANGED" == "true" || "$MAVEN_CHANGED" == "true" || "$SCRIPTS_CHANGED" == "true" ]]; then
+            [[ "$FAST_FORMAT_RESULT" == "success" ]] || exit 1
+          else
+            [[ "$FAST_FORMAT_RESULT" == "success" || "$FAST_FORMAT_RESULT" == "skipped" ]]
+          fi
+          if [[ "$JAVA_CHANGED" == "true" || "$MAVEN_CHANGED" == "true" ]]; then
+            [[ "$JAVA_QUALITY_RESULT" == "success" ]] || exit 1
+          else
+            [[ "$JAVA_QUALITY_RESULT" == "success" || "$JAVA_QUALITY_RESULT" == "skipped" ]]
+          fi
 
   # ===========================================================================
   # 4 个 Maven unit 执行分片按依赖边界路由；B2 Worker / Console 并行后由
@@ -2167,6 +2180,7 @@ jobs:
         env:
           SCOPE_RESULT: ${{ needs.changes.result }}
           WORKERS_RESULT: ${{ needs.unit-it-b2-workers.result }}
+          WORKERS_REQUIRED: ${{ needs.changes.outputs.unit-b2-workers-required }}
           CONSOLE_RESULT: ${{ needs.unit-it-b2-console.result }}
           CONSOLE_DELIVERY_RESULT: ${{ needs.unit-it-b2-console-delivery.result }}
           CONSOLE_EXTRA_RESULT: ${{ needs.unit-it-b2-console-extra.result }}
@@ -2180,6 +2194,9 @@ jobs:
           [[ "$CONSOLE_RESULT" == "success" || "$CONSOLE_RESULT" == "skipped" ]]
           [[ "$CONSOLE_DELIVERY_RESULT" == "success" || "$CONSOLE_DELIVERY_RESULT" == "skipped" ]]
           [[ "$CONSOLE_EXTRA_RESULT" == "success" || "$CONSOLE_EXTRA_RESULT" == "skipped" ]]
+          if [[ "$WORKERS_REQUIRED" == "true" ]]; then
+            [[ "$WORKERS_RESULT" == "success" ]] || exit 1
+          fi
           if [[ "$CONSOLE_REQUIRED" == "true" ]]; then
             [[ "$CONSOLE_RESULT" == "success" && "$CONSOLE_DELIVERY_RESULT" == "success" && "$CONSOLE_EXTRA_RESULT" == "success" ]] || exit 1
           fi
