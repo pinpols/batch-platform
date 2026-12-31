@@ -36,7 +36,12 @@ HELM_IMAGE_NAMES = {
     "worker-dispatch": "batch-worker-dispatch",
     "worker-atomic": "batch-worker-atomic",
 }
+DEFAULT_FRONTEND_REPOSITORY = "ghcr.io/pinpols/batch-console"
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+REPOSITORY_PATTERN = re.compile(
+    r"^([a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?/)?"
+    r"[a-z0-9][a-z0-9._/-]*$"
+)
 IMAGE_PATTERN = re.compile(
     r"^([a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?/)?"
     r"[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$"
@@ -217,7 +222,7 @@ def backend_fragment(
         if not isinstance(tags, list) or len(tags) != 1 or not isinstance(tags[0], str):
             raise ManifestError(f"Bake plan 必须为 target {service} 提供唯一镜像 tag")
         repository = _repository_from_image_name(tags[0])
-        if not re.fullmatch(r"[a-z0-9][a-z0-9._/-]*", repository):
+        if not REPOSITORY_PATTERN.fullmatch(repository):
             raise ManifestError(f"Bake metadata 镜像仓库非法: {service}")
         images[service] = f"{repository}@{digest}"
     return {
@@ -234,6 +239,7 @@ def platform_manifest(
     frontend_sha: str,
     frontend_digest: str,
     release_id: str,
+    frontend_repository: str = DEFAULT_FRONTEND_REPOSITORY,
 ) -> dict[str, Any]:
     if backend.get("kind") != "BackendImageSet":
         raise ManifestError("backend fragment kind 必须是 BackendImageSet")
@@ -248,6 +254,10 @@ def platform_manifest(
         r"sha256:[0-9a-f]{64}", frontend_digest
     ):
         raise ManifestError("frontend-digest 必须是 sha256:<64 位小写十六进制>")
+    if not isinstance(frontend_repository, str) or not REPOSITORY_PATTERN.fullmatch(
+        frontend_repository
+    ):
+        raise ManifestError("frontend-repository 必须是合法的镜像仓库地址（不含 tag 或 digest）")
     if not isinstance(release_id, str) or not RELEASE_ID_PATTERN.fullmatch(release_id):
         raise ManifestError("release-id 只能包含字母、数字、点、下划线和连字符")
 
@@ -255,7 +265,7 @@ def platform_manifest(
     if not isinstance(backend_images, dict) or set(backend_images) != set(BACKEND_SERVICES):
         raise ManifestError("backend fragment images 必须且只能包含全部后端服务")
     images = {
-        "frontend": f"ghcr.io/pinpols/batch-console@{frontend_digest}",
+        "frontend": f"{frontend_repository}@{frontend_digest}",
         **backend_images,
     }
     manifest = {
@@ -316,6 +326,11 @@ def parse_args() -> argparse.Namespace:
     assemble.add_argument("--backend-sha", required=True)
     assemble.add_argument("--frontend-sha", required=True)
     assemble.add_argument("--frontend-digest", required=True)
+    assemble.add_argument(
+        "--frontend-repository",
+        default=DEFAULT_FRONTEND_REPOSITORY,
+        help="前端镜像仓库地址（不含 tag/digest，默认 ghcr.io/pinpols/batch-console）",
+    )
     assemble.add_argument("--release-id", required=True)
     assemble.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
@@ -356,6 +371,7 @@ def main() -> int:
                     args.frontend_sha,
                     args.frontend_digest,
                     args.release_id,
+                    frontend_repository=args.frontend_repository,
                 ),
             )
     except ManifestError as exc:
