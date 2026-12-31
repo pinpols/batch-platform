@@ -338,8 +338,36 @@ def is_l3_high_risk_path(path: str) -> bool:
     return False
 
 
+def is_worker_datasource_path(path: str) -> bool:
+    """判断路径是否涉及 Worker 数据源装配配置。"""
+    normalized = path.removeprefix("./")
+    name = PurePosixPath(normalized).name
+    if not normalized.endswith(".java") or "/src/main/" not in f"/{normalized}":
+        return False
+    if normalized == "batch-worker/core/src/main/java/io/github/pinpols/batch/worker/core/config/WorkerDataSourceSupport.java":
+        return True
+    return under(normalized, "batch-worker") and "DataSource" in name
+
+
+def is_atomic_recovery_e2e_path(path: str) -> bool:
+    """判断路径是否涉及 Atomic 数据源、生产守卫或 SQL/存储过程执行器，需在 PR 阶段前移恢复 E2E。"""
+    normalized = path.removeprefix("./")
+    name = PurePosixPath(normalized).name
+    if normalized == "batch-worker/core/src/main/java/io/github/pinpols/batch/worker/core/config/WorkerDataSourceSupport.java":
+        return True
+    if not (under(normalized, "batch-worker/atomic/src/main/java") and normalized.endswith(".java")):
+        return False
+    lowered = f"/{normalized.lower()}"
+    return (
+        "/config/" in lowered
+        or "/sql/" in lowered
+        or "/storedproc/" in lowered
+        or name == "AtomicExecutorProductionGuard.java"
+    )
+
+
 def is_l2_medium_risk_path(path: str) -> bool:
-    """判断路径是否属于 L2 契约/配置/数据访问变更（Mapper/SQL/DTO/配置/API/CI 脚本）。"""
+    """判断路径是否属于 L2 契约/配置/数据访问变更（Mapper/SQL/DTO/配置/API/CI 脚本/Worker 数据源与执行器守卫）。"""
     normalized = path.removeprefix("./")
     name = PurePosixPath(normalized).name
     if (
@@ -347,6 +375,8 @@ def is_l2_medium_risk_path(path: str) -> bool:
         or under(normalized, "db")
         or under(normalized, "scripts/db")
         or under(normalized, "batch-worker/core/src")
+        or is_worker_datasource_path(normalized)
+        or is_atomic_recovery_e2e_path(normalized)
         or name.endswith(L2_CONTRACT_NAME_SUFFIXES)
         or any(token in f"/{normalized.lower()}" for token in L2_CONTRACT_PATH_TOKENS)
     ):
@@ -396,6 +426,11 @@ def classify_paths(paths: list[str]) -> dict[str, object]:
     risk_tier, disable_tia_pruning, db_contract_required = classify_risk_tier(
         paths, scopes, docs_only, workflow_only
     )
+    atomic_recovery_e2e_required = (
+        not docs_only
+        and not workflow_only
+        and ("unknown" in scopes or any(is_atomic_recovery_e2e_path(path) for path in paths))
+    )
     return {
         "changed_files": len(paths),
         "scopes": sorted(scopes),
@@ -409,6 +444,7 @@ def classify_paths(paths: list[str]) -> dict[str, object]:
         "risk-tier": risk_tier,
         "disable-tia-pruning": disable_tia_pruning,
         "db-contract-required": db_contract_required,
+        "atomic-recovery-e2e-required": atomic_recovery_e2e_required,
         "unit-required": bool(unit_shards),
         **{shard: shard in unit_shards for shard in UNIT_SHARD_NAMES},
         **{scope: scope in scopes for scope in SCOPE_NAMES},
@@ -426,6 +462,7 @@ def full_result() -> dict[str, object]:
         "risk-tier": "L3",
         "disable-tia-pruning": True,
         "db-contract-required": True,
+        "atomic-recovery-e2e-required": True,
         "unit-required": True,
         **{shard: True for shard in UNIT_SHARD_NAMES},
         **{scope: scope != "unknown" for scope in SCOPE_NAMES},

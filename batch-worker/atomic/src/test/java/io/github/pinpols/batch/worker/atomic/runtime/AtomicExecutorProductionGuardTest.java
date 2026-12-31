@@ -6,15 +6,20 @@ import static org.mockito.Mockito.when;
 
 import java.util.Set;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.mock.env.MockEnvironment;
 
 import io.github.pinpols.batch.worker.atomic.http.HttpExecutorProperties;
@@ -44,10 +49,12 @@ class AtomicExecutorProductionGuardTest {
     private ObjectProvider<SparkSubmitExecutorProperties> sparkProvider;
 
     private MockEnvironment env;
+    private DefaultListableBeanFactory beanFactory;
 
     @BeforeEach
     void setUp() {
         env = new MockEnvironment();
+        beanFactory = new DefaultListableBeanFactory();
     }
 
     private AtomicExecutorProductionGuard newGuard() {
@@ -55,7 +62,7 @@ class AtomicExecutorProductionGuardTest {
                 .bind("batch.worker.executors.guard", Bindable.of(AtomicExecutorGuardProperties.class))
                 .orElseGet(AtomicExecutorGuardProperties::new);
         return new AtomicExecutorProductionGuard(
-                env, guardProperties, sqlProvider, spProvider, httpProvider, shellProvider, sparkProvider);
+                env, guardProperties, sqlProvider, spProvider, httpProvider, shellProvider, sparkProvider, beanFactory);
     }
 
     private void stubAllWith(
@@ -351,6 +358,99 @@ class AtomicExecutorProductionGuardTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("batch.worker.executors.stored-proc")
                 .hasMessageContaining("平台库");
+    }
+
+    @Test
+    @DisplayName("生产档位下 SQL 执行器默认或白名单引用底层平台库 atomicPlatformDataSource 时, 启动校验应快速失败")
+    void shouldFailFast_whenProdProfileAndSqlUsesAtomicPlatformDataSource() {
+        env.setActiveProfiles("prod");
+        SqlExecutorProperties sql = new SqlExecutorProperties();
+        sql.setEnabled(true);
+        sql.setDataSourceBeanName("atomicPlatformDataSource");
+        sql.setAllowedDataSourceBeans(Set.of("atomicBusinessDataSource", "atomicPlatformDataSource"));
+        stubAllWith(sql, disabledSp(), disabledHttp(), disabledShell());
+
+        assertThatThrownBy(() -> newGuard().verifyProductionFailClosed())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("batch.worker.executors.sql")
+                .hasMessageContaining("atomicPlatformDataSource")
+                .hasMessageContaining("平台库");
+    }
+
+    @Test
+    @DisplayName("生产档位下存储过程执行器默认或白名单引用底层平台库 atomicPlatformDataSource 时, 启动校验应快速失败")
+    void shouldFailFast_whenProdProfileAndStoredProcUsesAtomicPlatformDataSource() {
+        env.setActiveProfiles("prod");
+        StoredProcExecutorProperties sp = new StoredProcExecutorProperties();
+        sp.setEnabled(true);
+        sp.setAllowedSchemas(Set.of("report"));
+        sp.setDataSourceBeanName("atomicBusinessDataSource");
+        sp.setAllowedDataSourceBeans(Set.of("atomicBusinessDataSource", " atomicPlatformDataSource "));
+        stubAllWith(disabledSql(), sp, disabledHttp(), disabledShell());
+
+        assertThatThrownBy(() -> newGuard().verifyProductionFailClosed())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("batch.worker.executors.stored-proc")
+                .hasMessageContaining("atomicPlatformDataSource")
+                .hasMessageContaining("平台库");
+    }
+
+    @Test
+    @DisplayName("生产档位下 SQL 与存储过程引用平台库别名或代理包装 DataSource 时, 启动校验均应拒绝")
+    void shouldFailFast_whenProdProfileUsesPlatformDataSourceAliasOrWrapper() {
+        env.setActiveProfiles("prod");
+        DataSource rawPlatformDs = Mockito.mock(DataSource.class);
+        DataSource primaryDelegatingDs = new DelegatingDataSource(rawPlatformDs);
+        DataSource customWrapperDs = new DelegatingDataSource(rawPlatformDs);
+        DataSource businessDs = Mockito.mock(DataSource.class);
+        beanFactory.registerSingleton("atomicPlatformDataSource", rawPlatformDs);
+        beanFactory.registerSingleton("dataSource", primaryDelegatingDs);
+        beanFactory.registerAlias("atomicPlatformDataSource", "legacyPlatformAlias");
+        beanFactory.registerSingleton("wrappedPlatformDs", customWrapperDs);
+        beanFactory.registerSingleton("atomicBusinessDataSource", businessDs);
+
+        SqlExecutorProperties sql = new SqlExecutorProperties();
+        sql.setEnabled(true);
+        sql.setDataSourceBeanName("legacyPlatformAlias");
+        sql.setAllowedDataSourceBeans(Set.of("atomicBusinessDataSource", "legacyPlatformAlias"));
+
+        StoredProcExecutorProperties sp = new StoredProcExecutorProperties();
+        sp.setEnabled(true);
+        sp.setAllowedSchemas(Set.of("report"));
+        sp.setDataSourceBeanName("wrappedPlatformDs");
+        sp.setAllowedDataSourceBeans(Set.of("wrappedPlatformDs"));
+        stubAllWith(sql, sp, disabledHttp(), disabledShell());
+
+        assertThatThrownBy(() -> newGuard().verifyProductionFailClosed())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("legacyPlatformAlias")
+                .hasMessageContaining("wrappedPlatformDs")
+                .hasMessageContaining("batch.worker.executors.sql")
+                .hasMessageContaining("batch.worker.executors.stored-proc");
+    }
+
+    @Test
+    @DisplayName("生产档位下 SQL 与存储过程仅使用独立业务库 atomicBusinessDataSource 时应通过校验")
+    void shouldPass_whenProdProfileUsesIndependentBusinessDataSourceWithPlatformBeansRegistered() {
+        env.setActiveProfiles("prod");
+        DataSource rawPlatformDs = Mockito.mock(DataSource.class);
+        beanFactory.registerSingleton("atomicPlatformDataSource", rawPlatformDs);
+        beanFactory.registerSingleton("dataSource", new DelegatingDataSource(rawPlatformDs));
+        beanFactory.registerSingleton("atomicBusinessDataSource", Mockito.mock(DataSource.class));
+
+        SqlExecutorProperties sql = new SqlExecutorProperties();
+        sql.setEnabled(true);
+        sql.setDataSourceBeanName("atomicBusinessDataSource");
+        sql.setAllowedDataSourceBeans(Set.of("atomicBusinessDataSource"));
+
+        StoredProcExecutorProperties sp = new StoredProcExecutorProperties();
+        sp.setEnabled(true);
+        sp.setAllowedSchemas(Set.of("report"));
+        sp.setDataSourceBeanName("atomicBusinessDataSource");
+        sp.setAllowedDataSourceBeans(Set.of("atomicBusinessDataSource"));
+        stubAllWith(sql, sp, disabledHttp(), disabledShell());
+
+        newGuard().verifyProductionFailClosed();
     }
 
     @Test

@@ -397,6 +397,26 @@ class DetectChangeScopeTest(unittest.TestCase):
         self.assertTrue(rollback_sql["unit-a-required"])
         self.assertTrue(rollback_sql["unit-b2-console-required"])
 
+    def test_atomic_datasource_and_sql_executor_changes_escalate_to_l2_and_e2e_guard(self) -> None:
+        for path in (
+            "batch-worker/atomic/src/main/java/io/github/pinpols/batch/worker/atomic/config/AtomicPlatformDataSourceConfiguration.java",
+            "batch-worker/atomic/src/main/java/io/github/pinpols/batch/worker/atomic/runtime/AtomicExecutorProductionGuard.java",
+            "batch-worker/atomic/src/main/java/io/github/pinpols/batch/worker/atomic/sql/SqlTaskExecutor.java",
+            "batch-worker/atomic/src/main/java/io/github/pinpols/batch/worker/atomic/storedproc/StoredProcTaskExecutor.java",
+            "batch-worker/core/src/main/java/io/github/pinpols/batch/worker/core/config/WorkerDataSourceSupport.java",
+        ):
+            with self.subTest(path=path):
+                res = MODULE.classify_paths([path])
+                self.assertEqual("L2", res["risk-tier"])
+                self.assertTrue(res["disable-tia-pruning"])
+                self.assertTrue(res["atomic-recovery-e2e-required"])
+                self.assertTrue(res["unit-b2-workers-required"])
+
+        ordinary = MODULE.classify_paths(
+            ["batch-console-api/src/main/java/io/github/pinpols/batch/console/service/DemoService.java"]
+        )
+        self.assertFalse(ordinary["atomic-recovery-e2e-required"])
+
 
 if __name__ == "__main__":
     unittest.main()

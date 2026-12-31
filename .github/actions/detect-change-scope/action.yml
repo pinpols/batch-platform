@@ -36,6 +36,9 @@ outputs:
   db-contract-required:
     description: Whether database migration and mapper contract checks are required
     value: ${{ steps.scope.outputs.db-contract-required }}
+  atomic-recovery-e2e-required:
+    description: Whether Atomic worker datasource/executor recovery E2E must run in PR Gate
+    value: ${{ steps.scope.outputs.atomic-recovery-e2e-required }}
   unit-required:
     description: Whether the Maven unit reactor is required
     value: ${{ steps.scope.outputs.unit-required }}

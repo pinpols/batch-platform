@@ -75,6 +75,25 @@ class SelectHighRiskIntegrationTestsTest(unittest.TestCase):
             )
             self.assertEqual(42, proc.returncode)
 
+    def test_atomic_datasource_and_executor_change_selects_atomic_integration_tests(self) -> None:
+        selected = MODULE.select_high_risk_its(
+            root=ROOT,
+            shard="b2-workers",
+            risk_tier="L2",
+            db_contract_required=False,
+            paths=[
+                "batch-worker/atomic/src/main/java/io/github/pinpols/batch/worker/atomic/config/AtomicPlatformDataSourceConfiguration.java"
+            ],
+            already_scheduled={"BatchWorkerAtomicApplicationIntegrationTest"},
+        )
+        self.assertIn("batch-worker/atomic", selected)
+        for cls in (
+            "BatchWorkerAtomicEndToEndIntegrationTest",
+            "SqlTaskExecutorIntegrationTest",
+            "StoredProcHardeningIntegrationTest",
+        ):
+            self.assertIn(cls, selected["batch-worker/atomic"])
+
 
 if __name__ == "__main__":
     unittest.main()

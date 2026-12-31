@@ -67,6 +67,7 @@ jobs:
       risk-tier: ${{ steps.scope.outputs.risk-tier }}
       disable-tia-pruning: ${{ steps.scope.outputs.disable-tia-pruning }}
       db-contract-required: ${{ steps.scope.outputs.db-contract-required }}
+      atomic-recovery-e2e-required: ${{ steps.scope.outputs.atomic-recovery-e2e-required }}
       unit-required: ${{ steps.scope.outputs.unit-required }}
       unit-a-required: ${{ steps.scope.outputs.unit-a-required }}
       unit-b1-required: ${{ steps.scope.outputs.unit-b1-required }}
@@ -374,6 +375,7 @@ jobs:
           gate_run PR_SCRIPT_GOVERNANCE "脚本治理" python3 scripts/ci/check-script-governance.py
           gate_run PR_DESTRUCTIVE_OPS_GOVERNANCE "高风险操作清单" python3 scripts/ci/check-destructive-ops-governance.py
           gate_run PR_SIM_RUNTIME_CLEANUP_TEST "Sim/容量/恢复脚本契约" python3 -m unittest scripts/ci/tests/test_sim_runtime_cleanup.py scripts/ci/tests/test_control_plane_benchmark_cleanup.py scripts/ci/tests/test_control_plane_mixed_pressure.py scripts/ci/tests/test_dr_drill_rls_rebuild.py
+          gate_run PR_HA_SCRIPTS_TEST "HA 部署与故障演练脚本回归测试" python3 -m unittest scripts/ci/tests/test_ha_scripts.py
           gate_run PR_SHELL_SCRIPTS "Shell 语法与 ShellCheck" bash scripts/ci/check-shell-scripts.sh
           gate_run PR_SHELL_PORTABILITY "Shell 可移植性（Bash 3.2 + Linux）" python3 scripts/ci/check-shell-portability.py
           gate_run PR_SHELL_COMPAT_TESTS "Shell 兼容门禁测试" python3 -m unittest scripts/ci/tests/test_check_shell_portability.py
@@ -1744,6 +1746,18 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         shell: bash
         run: bash scripts/ci/run-pr-coverage-integration.sh b2-workers
+
+      - name: Run targeted Atomic database recovery E2E (PR drift guard)
+        if: steps.shard-reuse.outputs.cache-hit != 'true' && needs.changes.outputs.atomic-recovery-e2e-required == 'true'
+        shell: bash
+        run: |
+          TESTS='WorkerReportLostAfterBusinessCommitE2eIT#shouldStopAtomicSqlReplay_whenWorkerCrashesAfterDatabaseCommit+shouldStopAtomicStoredProcReplay_whenWorkerCrashesAfterDatabaseCommit'
+          bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-worker/atomic,batch-e2e-tests -am -DskipTests \
+            -Dspotless.check.skip=true -Dpmd.skip=true -B
+          bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl batch-e2e-tests \
+            -Dtest="$TESTS" -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dspotless.check.skip=true -Dpmd.skip=true -B
+          bash scripts/ci/check-e2e-run-completeness.sh "$TESTS" batch-e2e-tests/target/surefire-reports
 
       - name: Verify changed-line coverage
         if: steps.shard-reuse.outputs.cache-hit != 'true'
