@@ -59,8 +59,13 @@ jobs:
           prs_json="$RUNNER_TEMP/open-prs.json"
           repo_name="${REPO#*/}"
           api_status="ok"
+          main_sha=""
 
-          if ! gh api "repos/${REPO}/actions/workflows/full-ci-gate.yml/runs?branch=main&per_page=10" > "$runs_json"; then
+          if ! main_sha="$(gh api "repos/${REPO}/git/ref/heads/main" --jq '.object.sha')" || [[ -z "$main_sha" ]]; then
+            api_status="error"
+          fi
+
+          if [[ "$api_status" == "ok" ]] && ! gh api "repos/${REPO}/actions/workflows/full-ci-gate.yml/runs?branch=main&per_page=10" > "$runs_json"; then
             api_status="error"
           fi
 
@@ -81,6 +86,7 @@ jobs:
               --prs-json "$prs_json" \
               --owner "$OWNER" \
               --repo "$REPO" \
+              --main-sha "$main_sha" \
               --api-status ok \
               --github-output "$GITHUB_OUTPUT"
           else

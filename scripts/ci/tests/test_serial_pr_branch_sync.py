@@ -131,13 +131,91 @@ class SerialPrBranchSyncTest(unittest.TestCase):
         self.assertEqual("skip", result["action"])
         self.assertEqual("unknown", result["main_health"])
 
+    def test_main_sha_binding_ignores_stale_failure_when_current_sha_is_green_or_running(self) -> None:
+        current_sha = "1" * 40
+        previous_sha = "0" * 40
+        normal_prs = [_make_pr(1733, merge_state="BEHIND", sha_char="a")]
+
+        # (a1) 旧 SHA 失败 + 当前 SHA 已绿 -> 放行普通 PR
+        green_current_runs = [
+            {"head_sha": current_sha, "status": "completed", "conclusion": "success"},
+            {"head_sha": previous_sha, "status": "completed", "conclusion": "failure"},
+        ]
+        res_green = self.selector.select_pr_to_update(
+            runs=green_current_runs,
+            prs=normal_prs,
+            owner="pinpols",
+            repo="pinpols/batch-platform",
+            main_sha=current_sha,
+        )
+        self.assertEqual("update", res_green["action"])
+        self.assertEqual("1733", res_green["pr_number"])
+        self.assertEqual("healthy", res_green["main_health"])
+
+        # (a2) 旧 SHA 失败 + 当前 SHA 正在运行 -> 判定为 pending（而非被旧失败拖入 red）
+        running_current_runs = [
+            {"head_sha": current_sha, "status": "in_progress", "conclusion": None},
+            {"head_sha": previous_sha, "status": "completed", "conclusion": "failure"},
+        ]
+        res_running_normal = self.selector.select_pr_to_update(
+            runs=running_current_runs,
+            prs=normal_prs,
+            owner="pinpols",
+            repo="pinpols/batch-platform",
+            main_sha=current_sha,
+        )
+        self.assertEqual("skip", res_running_normal["action"])
+        self.assertEqual("pending", res_running_normal["main_health"])
+
+        # (c) 当前 SHA 尚无运行记录（仅有旧 SHA 绿灯）-> fail-closed 判 unknown
+        stale_only_runs = [
+            {"head_sha": previous_sha, "status": "completed", "conclusion": "success"},
+        ]
+        res_stale = self.selector.select_pr_to_update(
+            runs=stale_only_runs,
+            prs=normal_prs,
+            owner="pinpols",
+            repo="pinpols/batch-platform",
+            main_sha=current_sha,
+        )
+        self.assertEqual("skip", res_stale["action"])
+        self.assertEqual("unknown", res_stale["main_health"])
+
+    def test_main_sha_binding_blocks_sync_when_current_sha_failed(self) -> None:
+        current_sha = "2" * 40
+        previous_sha = "1" * 40
+        runs = [
+            {"head_sha": current_sha, "status": "completed", "conclusion": "failure"},
+            {"head_sha": previous_sha, "status": "completed", "conclusion": "success"},
+        ]
+        res = self.selector.select_pr_to_update(
+            runs=runs,
+            prs=[_make_pr(1735, merge_state="BEHIND", sha_char="b")],
+            owner="pinpols",
+            repo="pinpols/batch-platform",
+            main_sha=current_sha,
+        )
+        self.assertEqual("skip", res["action"])
+        self.assertEqual("red", res["main_health"])
+
     def test_cli_reads_graphql_payload_and_writes_github_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
             runs_file = tmp_dir / "runs.json"
             prs_file = tmp_dir / "prs.json"
             out_file = tmp_dir / "github_output.txt"
-            runs_file.write_text(json.dumps({"workflow_runs": HEALTHY_RUNS}), encoding="utf-8")
+            current_sha = "9" * 40
+            runs_file.write_text(
+                json.dumps(
+                    {
+                        "workflow_runs": [
+                            {"head_sha": current_sha, "status": "completed", "conclusion": "success"},
+                            {"head_sha": "8" * 40, "status": "completed", "conclusion": "failure"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
             prs_file.write_text(
                 json.dumps({"data": {"repository": {"pullRequests": {"nodes": [_make_pr(1740, sha_char="d")]}}}}),
                 encoding="utf-8",
@@ -154,6 +232,8 @@ class SerialPrBranchSyncTest(unittest.TestCase):
                     "pinpols",
                     "--repo",
                     "pinpols/batch-platform",
+                    "--main-sha",
+                    current_sha,
                     "--github-output",
                     str(out_file),
                 ],
@@ -175,6 +255,9 @@ class SerialPrBranchSyncTest(unittest.TestCase):
         checkout = steps[0]
         self.assertEqual("main", checkout["with"]["ref"])
         self.assertEqual("false", checkout["with"]["persist-credentials"])
+        select_step = next(step for step in steps if step.get("id") == "select")
+        self.assertIn("repos/${REPO}/git/ref/heads/main", select_step["run"])
+        self.assertIn('--main-sha "$main_sha"', select_step["run"])
         token = next(step for step in steps if step.get("id") == "sync-token")
         self.assertTrue(token["uses"].startswith("actions/create-github-app-token@"))
         update = next(step for step in steps if "update-branch" in step.get("run", ""))

@@ -124,6 +124,22 @@ def _has_atomic_datasource_or_executor_change(paths: list[str]) -> bool:
     return False
 
 
+def _has_archive_contract_change(paths: list[str]) -> bool:
+    for raw in paths:
+        p = raw.removeprefix("./")
+        lowered = p.lower()
+        if (
+            p.startswith("db/migration/")
+            or "/archive/" in f"/{lowered}"
+            or (
+                "archive" in Path(p).name.lower()
+                and ("/src/main/" in f"/{p}" or p.startswith("scripts/db/"))
+            )
+        ):
+            return True
+    return False
+
+
 ATOMIC_RECOVERY_INTEGRATION_TESTS = frozenset(
     {
         "BatchWorkerAtomicApplicationIntegrationTest",
@@ -132,6 +148,22 @@ ATOMIC_RECOVERY_INTEGRATION_TESTS = frozenset(
         "StoredProcHardeningIntegrationTest",
     }
 )
+
+DB_BASELINE_AND_ARCHIVE_INTEGRATION_TESTS: dict[str, frozenset[str]] = {
+    "batch-worker/import": frozenset(
+        {
+            "ImportIngressScanPersistenceIntegrationTest",
+        }
+    ),
+    "batch-orchestrator": frozenset(
+        {
+            "BatchDayReplayOutputsOnlyIntegrationTest",
+            "LineageEvidenceArchiveFallbackIntegrationTest",
+            "MonitoringAlertRecoveryIntegrationTest",
+            "OutboxReferenceIntegrityIntegrationTest",
+        }
+    ),
+}
 
 
 def select_high_risk_its(
@@ -151,12 +183,15 @@ def select_high_risk_its(
 
     migration_changed = _has_migration_change(paths)
     mapper_changed = _has_mapper_change(paths)
+    archive_contract_changed = _has_archive_contract_change(paths)
     worker_datasource_changed = _has_worker_datasource_change(paths)
     atomic_datasource_or_executor_changed = _has_atomic_datasource_or_executor_change(paths)
+    db_baseline_or_archive_changed = (
+        migration_changed or archive_contract_changed or db_contract_required
+    )
     escalated = (
         tier in {"L2", "L3"}
-        or db_contract_required
-        or migration_changed
+        or db_baseline_or_archive_changed
         or mapper_changed
         or worker_datasource_changed
         or atomic_datasource_or_executor_changed
@@ -176,6 +211,7 @@ def select_high_risk_its(
 
     for module in modules:
         chosen: list[str] = []
+        db_baseline_tests = DB_BASELINE_AND_ARCHIVE_INTEGRATION_TESTS.get(module, frozenset())
         for it_file in discover_module_integration_tests(root, module):
             cls = it_file.stem
             if cls in scheduled:
@@ -184,6 +220,8 @@ def select_high_risk_its(
             if (migration_changed or tier == "L3") and "Migration" in cls:
                 include = True
             if (mapper_changed or db_contract_required or tier == "L3") and "Mapper" in cls:
+                include = True
+            if db_baseline_or_archive_changed and cls in db_baseline_tests:
                 include = True
             if worker_datasource_changed and module.startswith("batch-worker/") and cls.endswith("ApplicationIntegrationTest"):
                 include = True

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # 用途：在未启用原生 Merge Queue 时，结合主干 Full CI 健康态筛选唯一应同步最新 main 的队头 PR（防并发惊群与主干红灯连带污染）。
-# 用法：在仓库根目录执行 python3 scripts/ci/select-serial-pr-to-update.py --runs-json <runs.json> --prs-json <prs.json> --owner <owner> --repo <owner/repo> [--api-status ok|error] [--github-output <path>]。
+# 用法：在仓库根目录执行 python3 scripts/ci/select-serial-pr-to-update.py --runs-json <runs.json> --prs-json <prs.json> --owner <owner> --repo <owner/repo> [--main-sha <sha>] [--api-status ok|error] [--github-output <path>]。
 """串行队头 PR 分支同步决策器。
 
 规则：
@@ -93,12 +93,19 @@ def select_pr_to_update(
     prs: list[dict[str, Any]],
     owner: str,
     repo: str,
+    main_sha: str | None = None,
     api_ok: bool = True,
 ) -> dict[str, str]:
     """计算本次串行同步动作，返回 action/pr_number/head_sha/main_health/reason。"""
     health_mod = _load_health_module()
     recovery_labels: frozenset[str] = health_mod.RECOVERY_LABELS
-    main_health, _ = health_mod.classify_main_health(runs, api_ok=api_ok)
+    normalized_main_sha = (main_sha or "").strip()
+    scoped_runs = (
+        [run for run in runs if str(run.get("head_sha") or "").strip() == normalized_main_sha]
+        if normalized_main_sha
+        else runs
+    )
+    main_health, _ = health_mod.classify_main_health(scoped_runs, api_ok=api_ok)
 
     if main_health == "unknown":
         return {
@@ -209,6 +216,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--prs-json", type=Path)
     parser.add_argument("--owner", required=True)
     parser.add_argument("--repo", required=True)
+    parser.add_argument("--main-sha", default="")
     parser.add_argument("--api-status", choices=("ok", "error"), default="ok")
     parser.add_argument("--github-output", type=Path)
     return parser.parse_args()
@@ -231,7 +239,12 @@ def main() -> int:
             )
         else:
             result = select_pr_to_update(
-                runs=runs, prs=prs, owner=args.owner, repo=args.repo, api_ok=True
+                runs=runs,
+                prs=prs,
+                owner=args.owner,
+                repo=args.repo,
+                main_sha=args.main_sha,
+                api_ok=True,
             )
 
     if args.github_output:

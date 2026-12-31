@@ -51,3 +51,23 @@ class AutoMergeWorkflowTest(unittest.TestCase):
             self.assertIn(condition, self.job["if"])
         full = yaml.load((WORKFLOWS / "full-ci-gate.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertIn("main", full["on"]["push"]["branches"])
+
+    def test_main_failure_triage_revokes_automerge_with_app_token_and_verifies_null(self):
+        full = yaml.load((WORKFLOWS / "full-ci-gate.yml").read_text(), Loader=yaml.BaseLoader)
+        steps = full["jobs"]["main-failure-triage"]["steps"]
+        token = next(step for step in steps if step.get("id") == "revoke-token")
+        revoke = next(step for step in steps if "--disable-auto" in step.get("run", ""))
+        self.assertLess(steps.index(token), steps.index(revoke))
+        self.assertEqual(token["if"], "vars.AUTOMERGE_APP_CLIENT_ID != ''")
+        self.assertTrue(token["uses"].startswith("actions/create-github-app-token@"))
+        self.assertEqual(token["with"], {
+            "client-id": "${{ vars.AUTOMERGE_APP_CLIENT_ID }}",
+            "private-key": "${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}",
+            "permission-contents": "write",
+            "permission-pull-requests": "write",
+        })
+        self.assertEqual(revoke["if"], "steps.revoke-token.outcome == 'success'")
+        self.assertEqual(revoke["env"]["GH_TOKEN"], "${{ steps.revoke-token.outputs.token }}")
+        self.assertIn("--json autoMergeRequest", revoke["run"])
+        self.assertIn('"$auto_merge_state" != "null"', revoke["run"])
+        self.assertIn("exit 1", revoke["run"])
