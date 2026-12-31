@@ -1,0 +1,4 @@
+- **新增串行队头 PR 自动同步机制（防止多 PR 并发重跑惊群与主干红灯连带污染）**：
+  - 新增 `scripts/ci/select-serial-pr-to-update.py`（复用 `check-main-full-gate-health.py` 四态健康与恢复标签单一事实源）及 `.github/workflows/serial-pr-branch-sync.yml`：仅在 `main` Full CI 确认 `healthy` 时推进排最前面的 1 张无冲突 `BEHIND` auto-merge PR；`pending`/`red` 暂停普通 PR 仅放行恢复标签 PR，队列已有 1 张队头 PR 在跑时跳过，调用 `update-branch` 时强制校验 `expected_head_sha`；
+  - 预留 `CI_ENABLE_SERIAL_PR_SYNC` 开关（未来迁入 Organization 启用原生 Merge Queue 后设为 `false` 即可零冲突停用）；
+  - 新增 `scripts/ci/tests/test_serial_pr_branch_sync.py` 覆盖正反例与工作流契约，并同步更新 `.github/workflows/README.md`、`scripts/ci/README.md`、`docs/runbook/ci.md` 与 `docs/runbook/ci-schedule-governance.md`。

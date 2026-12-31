@@ -49,6 +49,7 @@ PR 的 import/export/atomic Worker 分片试用 [Google Cloud Central 镜像](..
 | [pr-hygiene.yml](pr-hygiene.yml) | PR opened/edited/reopened/synchronize/ready_for_review | 校验 PR 标题符合 Conventional Commits；对同仓 PR 自动打 `size/*` 与 `area/*` 标签并维护单条可折叠汇总评论（含超大 PR 拆分提示） |
 | [stale-prs.yml](stale-prs.yml) | 每天 04:00 UTC、手动（默认 dry-run） | 对 14 天无活动的开放 PR 打 `stale` 标签提醒，再过 14 天自动关闭；`keep-open` / `pinned` / `release` / `automerge` 标签豁免 |
 | [label-automerge.yml](label-automerge.yml) | PR opened/labeled/synchronize/reopened/ready_for_review | 仅为仓库所有者的同仓非草稿 main PR 使用专用 GitHub App 登记 squash 自动合并；主干 Full CI 红灯时自动暂停普通 PR 合并，允许带 `fix-main`/`hotfix`/`revert` 标签的恢复 PR 通过门禁合入。未设置客户端 ID 时提示人工合并。见[配置与验证](../../docs/runbook/ci.md#pr-自动归并auto-merge) |
+| [serial-pr-branch-sync.yml](serial-pr-branch-sync.yml) | main push、每 15 分钟错峰定时（7/22/37/52 分）、手动（默认 dry-run） | 在个人仓库尚无法开启原生 Merge Queue 阶段，按严格串行（1-at-a-time）仅在主干 Full CI 确认 `healthy` 时自动推进 1 张队头 `BEHIND` auto-merge PR（`red`/`pending` 仅放行恢复标签 PR，已有队头在跑则跳过）；迁 Org 开启 Merge Queue 后设 `CI_ENABLE_SERIAL_PR_SYNC=false` 即可停用 |
 
 ## 供应链治理报告
 

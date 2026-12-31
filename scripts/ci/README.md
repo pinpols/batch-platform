@@ -1124,6 +1124,7 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 | [select-affected-tests.py](select-affected-tests.py) | Test Impact Analysis (TIA) — 支持 5 跳反向依赖、`implements`/`extends` 接口展开、字节码倒排索引融合与 PR 四大单测分片安全类粒度选测（fail-closed 回退全模块）；正反例 `python3 -m unittest scripts/ci/tests/test_select_affected_tests.py`。 |
 | [select-affected-tests.sh](select-affected-tests.sh) | Test Impact Analysis (TIA) POC — bash 入口,封装 python 实现。 |
 | [select-pre-push-maven-modules.py](select-pre-push-maven-modules.py) | 根据 POM 的模块声明计算本地推送前编译范围。 |
+| [select-serial-pr-to-update.py](select-serial-pr-to-update.py) | 结合主干 Full CI 四态健康挑选唯一应同步最新 `main` 的队头 PR，防止并发刷新惊群与主干红灯连带污染；正反例 `python3 -m unittest scripts/ci/tests/test_serial_pr_branch_sync.py`。 |
 | [sql/count-sdk-worker.sql](sql/count-sdk-worker.sql) | CI 门禁及运行验证的配套 SQL；由场景入口或参数化路径选择，执行边界见所属说明。 |
 | [sql/insert-sdk-api-key.sql](sql/insert-sdk-api-key.sql) | CI 门禁及运行验证的配套 SQL；由场景入口或参数化路径选择，执行边界见所属说明。 |
 | [sql/select-latest-sdk-job-status.sql](sql/select-latest-sdk-job-status.sql) | CI 门禁及运行验证的配套 SQL；由场景入口或参数化路径选择，执行边界见所属说明。 |
