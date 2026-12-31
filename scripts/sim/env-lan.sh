@@ -46,7 +46,7 @@ export CONSOLE_BASE TRIGGER_BASE ORCH_BASE MOCK_BASE
 export PG_PRIMARY_HOST="$LAN_HOST"; export PG_PRIMARY_PORT="${POSTGRES_PORT:-15432}"
 export REDIS_HOST="$LAN_HOST";      export REDIS_PORT="${REDIS_PORT:-16379}"
 KAFKA_BOOTSTRAP="$(batch_format_host_port "$LAN_HOST" "${KAFKA_HOST_PORT:-19092}")"
-OSS_URL="http://$(batch_format_host_port "$LAN_HOST" "${OSS_API_PORT:-${MINIO_API_PORT:-19000}}")"
+OSS_URL="http://$(batch_format_host_port "$LAN_HOST" "${OSS_API_PORT:-19000}")"
 export KAFKA_BOOTSTRAP OSS_URL
 export SFTP_HOST="$LAN_HOST"
 export SFTP_PORT="${SFTP_HOST_PORT:-12222}"

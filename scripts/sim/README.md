@@ -22,8 +22,8 @@
 
 | 租户 | 业务 | 4 类 worker job | 上游 source | 下游 sink |
 |---|---|---|---|---|
-| **ta** | 零售订单 (CUSTOMER / ORDER / SETTLE) | IMPORT × 2 / EXPORT / DISPATCH / Workflow | SFTP /inbound | MinIO `ta/outbound/` + LOCAL archive |
-| **tb** | 银行清算 (TRANSACTION / STATEMENT / RECONCILE) | IMPORT / EXPORT / DISPATCH / Workflow | SFTP /inbound | MinIO `tb/outbound/` + MockServer `:1080/tb/*` |
+| **ta** | 零售订单 (CUSTOMER / ORDER / SETTLE) | IMPORT × 2 / EXPORT / DISPATCH / Workflow | SFTP /inbound | OSS `ta/outbound/` + LOCAL archive |
+| **tb** | 银行清算 (TRANSACTION / STATEMENT / RECONCILE) | IMPORT / EXPORT / DISPATCH / Workflow | SFTP /inbound | OSS `tb/outbound/` + MockServer `:1080/tb/*` |
 | **tc** | 风控 (RISK_SCORE / RISK_ALERT / REVIEW) | IMPORT / EXPORT / DISPATCH / 3×Workflow | SFTP /inbound | MockServer `:1080/tc/ingest` + SFTP |
 
 租户配置(`job_definition` / `file_template_config` / `file_channel_config` / `workflow_*`)在
@@ -45,7 +45,7 @@ scripts/sim/
 ├── mockserver-stubs/
 │   └── expectations.json          # MockServer 启动期 stub 配置
 ├── 00-reset-runtime.sh            # 把运行态 + biz 数据清回基线,让整套 sim 可重复跑(保留 config/definition)
-├── 01-init-biz.sh                 # biz.* 表 + MinIO bucket
+├── 01-init-biz.sh                 # biz.* 表 + OSS bucket
 ├── 02-start-sim.sh                # 起 sftp + mockserver
 ├── 03-import-tenants.sh           # 导入 ta/tb/tc Excel 配置到 console-api
 ├── 04-seed-source-data.sh         # 投放假业务 CSV 到 SFTP /inbound/
@@ -85,7 +85,7 @@ scripts/sim/
 bash scripts/local/sim-harness.sh all
 ```
 
-`all` 清运行数据及 SIM 自有的 ta/tb/tc 入站种子；平台 reset 同时清理业务日、Occurrence、预期项和依赖等待等运行态，并保留日历/依赖定义及 catch-up 控制配置。SFTP/MockServer/MinIO 等持久容器和卷继续保留；应用启动前，只删除 SIM 专用 SFTP 入站目录中 `ta-customer-*.csv`、`tb-transaction-*.csv`、`tc-risk-score-*.csv`，并逐个确认删除后无残留；MinIO 只清理 `ingress/ta/` 下由 Stage 25/26 生成的 `sim-stage2e-ckpt-*`、`bundle-a/b-*` 与 `bundle-import-*` 输入，并复核已清空。成功结束 `sim`/`sim-selected` 后会再次执行同一精确清理，避免 Import Worker 在 SIM 结束后反复扫描测试输入；清理失败会使 SIM 失败。失败或被中断的运行保留对象供诊断，下一次 `all` 会在启动应用前清理；其他 bucket 对象和出站产物不在删除范围。MinIO 产物、MockServer 请求与业务行都按本轮 `BATCH_NO` 核对，历史结果不会替本轮通过。`clean-stale-test-env.sh` 只管理孤儿 Testcontainers、带本仓库标签的 routing-sim 分片和 SDK 样例 Worker；超出范围的持久资源会明确报告，清理错误会阻断 SIM。
+`all` 清运行数据及 SIM 自有的 ta/tb/tc 入站种子；平台 reset 同时清理业务日、Occurrence、预期项和依赖等待等运行态，并保留日历/依赖定义及 catch-up 控制配置。SFTP/MockServer/OSS 等持久容器和卷继续保留；应用启动前，只删除 SIM 专用 SFTP 入站目录中 `ta-customer-*.csv`、`tb-transaction-*.csv`、`tc-risk-score-*.csv`，并逐个确认删除后无残留；OSS 只清理 `ingress/ta/` 下由 Stage 25/26 生成的 `sim-stage2e-ckpt-*`、`bundle-a/b-*` 与 `bundle-import-*` 输入，并复核已清空。成功结束 `sim`/`sim-selected` 后会再次执行同一精确清理，避免 Import Worker 在 SIM 结束后反复扫描测试输入；清理失败会使 SIM 失败。失败或被中断的运行保留对象供诊断，下一次 `all` 会在启动应用前清理；其他 bucket 对象和出站产物不在删除范围。OSS 产物、MockServer 请求与业务行都按本轮 `BATCH_NO` 核对，历史结果不会替本轮通过。`clean-stale-test-env.sh` 只管理孤儿 Testcontainers、带本仓库标签的 routing-sim 分片和 SDK 样例 Worker；超出范围的持久资源会明确报告，清理错误会阻断 SIM。
 
 全新部署前需先在本机 PostgreSQL 容器中创建所选平台库和业务库；`all` 只重置库内运行态，不创建、删除或覆盖数据库。`preflight` 会在 reset 前确认两个目标库都存在且 SQL/JVM URL 指向同名库。
 

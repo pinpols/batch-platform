@@ -21,7 +21,7 @@
   协议层探测 + env-var 驱动,**任何环境可用**(本机走 `.env` 默认,staging/CI 覆盖
   `PG_PRIMARY_HOST` / `KAFKA_BOOTSTRAP` / `OSS_URL` 等)。
   - `--quiet`:只 exit code(供 start-all.sh fail-fast 调用)
-  - `--no-replica` / `--no-kafka` / `--no-oss`:跳过某项(staging 无 replica 时；兼容 `--no-minio`)
+  - `--no-replica` / `--no-kafka` / `--no-oss`:跳过某项(staging 无 replica 时)
   - `make dev-health` 是它的别名
 - `redis-sentinel-ha-drill.sh`：用隔离 Compose project 验证 Valkey Sentinel 自动切主、切换前复制数据、切换后写入及旧 master 重新加入；退出时清理该 project 的临时卷。
 - `pg-replica-failover-drill.sh`：复用 `replica` profile，在隔离 project 验证 standby 晋升、晋升后写入及旧 primary 从新主重新克隆为 standby；不会触碰默认本地 PG 容器或卷。
@@ -32,7 +32,7 @@
 - `build-apps.sh`：Maven 打包 8 个应用模块（`-Dmaven.test.skip=true`，不编译测试源码）；注入 `-Dbuild.revision`（当前 commit，脏树追加 `-dirty`）写入运行包 `Implementation-Build-SHA`
 - `sim-harness.sh all`：按 preflight、停止运行态写入、reset、前置装配、真实数据检查、完整 SIM 顺序执行；`sim` 保持全量 04–30 零跳过。
   - 前置真实数据路由校验创建的 shard-1 使用当前 Compose project 的 SIM 所有权标签；`verify-data` 完成或失败、`all` 任意退出时都会清理该容器及匿名数据卷。未知同名容器拒绝复用；中断后下次启动只清理带当前 project 双标签的残留，保留其它 project 和 Compose 命名卷。
-  - 全量 SIM 后若需清理本轮 SFTP/MinIO 入站 fixture，先停止全部 8 个应用，再执行 `bash scripts/local/sim-harness.sh cleanup-inputs`；命令会检查所有应用端口空闲，只删除 ta/tb/tc 的 SIM 命名输入和 Stage 25/26 命名对象，并复核为空。其它输入和对象保留。
+  - 全量 SIM 后若需清理本轮 SFTP/OSS 入站 fixture，先停止全部 8 个应用，再执行 `bash scripts/local/sim-harness.sh cleanup-inputs`；命令会检查所有应用端口空闲，只删除 ta/tb/tc 的 SIM 命名输入和 Stage 25/26 命名对象，并复核为空。其它输入和对象保留。
   - preflight 和直接 sim 入口在清理、reset、启动或重启之前检查基础设施容器属于所选 `COMPOSE_PROJECT_NAME`，并核对应用/SDK 的 Kafka 地址及容器实际发布端口。自定义 `KAFKA_HOST_PORT` 时须显式设置匹配的 `BATCH_KAFKA_BOOTSTRAP_SERVERS`；仅修改 SDK 的 `KAFKA_HOST_BOOTSTRAP` 不足以隔离应用。
   - `BATCH_SCRIPT_RUNTIME=host|docker` 优先；auto 只识别当前项目的 Console 归属，暂时停止的 Compose 容器也保留其运行方式。探测失败会停止执行。宿主机 SFTP 端口未显式配置时从 `SFTP_HOST_PORT` 派生，显式不匹配值会被拦截。
   - SFTP 探针及 Stage 20 共用 `/tmp/batch/sim-channel-trust/<Compose project>/known_hosts`，只接受合法项目名作为路径分量；不同项目不再覆盖同一个公钥文件。文件需保留至该环境的渠道重试结束，环境销毁时再清理本项目文件。
@@ -119,7 +119,7 @@ Full CI / Staging 将恢复 E2E 类按方法分片，其中包含 Spark 场景�
 - `python3 scripts/local/console-demo.py prepare` 走配置包接口创建独立演示样本，`run` 产生一次真实 Atomic 运行，`expand` 按数据规格 [test-data/console-demo/samples-spec.json](../../test-data/console-demo/samples-spec.json) 补充文件/Export、审批、告警、通知、配额策略、告警路由、资源标签、API Key 与系统参数样本，`verify` 回读配置、请求、运行和 Trace。只有本机启用认证 bypass 时才追加 `--allow-local-bypass`。默认租户为 `dev-console-demo`，保留回执于 `build/console-demo/`。
 - 脚本与数据分离：所有环境参数支持 CLI 参数 / 环境变量覆盖（`DEMO_SPEC_PATH`、`DEMO_TENANT`、`DEMO_BASE_URL` / `BATCH_CONSOLE_BASE_URL`、`DEMO_OPERATOR`、`BATCH_TIMEZONE_DEFAULT_ZONE`、`DEMO_STATE_DIR`、`DEMO_PG_CONTAINER`、`DEMO_OSS_CONTAINER`、`DEMO_OSS_INTERNAL_URL`、`DEMO_NOTIFICATION_HOST`），切换其他本机端口或容器名可直接运行。
 - `node scripts/local/console-demo-pages.cjs --all-menus` 用本机 Vite、配对前端仓及 Chromium 巡检当前账号菜单，报告是否查到演示样本、有可见行、有接口错误或需逐页复核。
-- `python3 scripts/local/console-demo.py clean` 默认预览。停止该租户的手动操作，确认没有在途运行、注册 Trigger 或未在 `samples.json` 登记的文件副作用后，显式传入 `--apply` 精确清理专属租户（含补充 SQL 与登记的 MinIO 导出对象）。脚本保留历史审计及用量，临时登录凭据与 API Key 明文不落回执。
+- `python3 scripts/local/console-demo.py clean` 默认预览。停止该租户的手动操作，确认没有在途运行、注册 Trigger 或未在 `samples.json` 登记的文件副作用后，显式传入 `--apply` 精确清理专属租户（含补充 SQL 与登记的 OSS 导出对象）。脚本保留历史审计及用量，临时登录凭据与 API Key 明文不落回执。
 
 ## 脚本与配套 SQL 索引
 

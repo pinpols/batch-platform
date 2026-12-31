@@ -13,7 +13,7 @@ OSS_CLI_HELPER="$ROOT/scripts/lib/oss-cli.sh"
 BDC="${1:-$(date +%Y%m%d)}"
 BD_ISO="${BDC:0:4}-${BDC:4:2}-${BDC:6:2}"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-OSS_CONTAINER="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+OSS_CONTAINER="${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}"
 OSS(){ OSS_CONTAINER="$OSS_CONTAINER" bash "$OSS_CLI_HELPER" "$@"; }
 
 gen_put(){ # tenant fname header rows rowfmt

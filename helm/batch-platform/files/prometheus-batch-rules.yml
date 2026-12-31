@@ -93,7 +93,7 @@ groups:
           description: "Alertmanager is still running with the previous configuration. Validate the rendered config and correct the rejected change."
 
       - alert: BatchDependencyExporterDown
-        expr: up{job=~"redis-exporter|postgres-exporter|kafka-exporter|oss|minio"} == 0
+        expr: up{job=~"redis-exporter|postgres-exporter|kafka-exporter|oss"} == 0
         for: 2m
         labels:
           severity: critical
@@ -137,20 +137,6 @@ groups:
         annotations:
           summary: "Kafka 未发现可用 Broker"
           description: "Kafka exporter 发现的 Broker 数为 0；检查集群连通性和 exporter 权限。该规则不判定部分 Broker 故障。"
-          runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
-
-      - alert: BatchMinioNodesOffline
-        expr: |
-          max by (job, instance) (minio_cluster_nodes_offline_total) > 0
-          or max by (job, instance) (minio_cluster_drive_offline_total) > 0
-        for: 2m
-        labels:
-          severity: warning
-          team: batch-platform
-          alert_group: dependency
-        annotations:
-          summary: "MinIO 集群出现离线节点或磁盘"
-          description: "MinIO 集群指标报告节点或磁盘离线；检查集群仲裁、磁盘和对象存储读写能力。"
           runbook_url: "https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射"
 
       - alert: BatchAlertmanagerNotifySkipped

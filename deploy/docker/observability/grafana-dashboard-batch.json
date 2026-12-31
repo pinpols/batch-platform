@@ -148,20 +148,20 @@
     },
     {
       "type": "timeseries",
-      "title": "Object Storage (OSS / MinIO) health / capacity",
+      "title": "Object Storage (OSS / RustFS) health / ingress scan",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 40 },
       "targets": [
         {
-          "expr": "up{job=~\"oss|minio\"}",
-          "legendFormat": "{{job}} up"
+          "expr": "up{job=\"oss\"}",
+          "legendFormat": "oss target up"
         },
         {
-          "expr": "minio_cluster_nodes_offline_total",
-          "legendFormat": "offline nodes"
+          "expr": "sum by (outcome) (rate(batch_import_ingress_scan_total[5m]))",
+          "legendFormat": "ingress scan {{outcome}}/s"
         },
         {
-          "expr": "minio_cluster_capacity_raw_total_bytes",
-          "legendFormat": "capacity total"
+          "expr": "max(batch_import_ingress_registration_delay_seconds_max)",
+          "legendFormat": "ingress reg delay max (s)"
         }
       ]
     },

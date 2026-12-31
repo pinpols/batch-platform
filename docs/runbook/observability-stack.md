@@ -169,7 +169,7 @@ prometheusRule:
 
 Docker Prometheus 会抓取自身 `localhost:9090` 和同网络内 `alertmanager:9093`，分别按 `job=prometheus`、`job=alertmanager` 监控目标可达性；规则还检查 Prometheus 配置重载、规则评估失败及 Alertmanager 通知失败。Alertmanager 目标从服务发现中消失也会触发告警。Helm 部署使用集群外 Prometheus/Alertmanager 时，外部 Prometheus 必须抓取自身 metrics 与 Alertmanager metrics，并分别赋予同名稳定 `job` 标签；否则对应 `PrometheusRule` 会把缺失序列判为目标不可用。不能仅凭本 chart 中存在 PrometheusRule 就认为两个目标已纳入监控。Prometheus 或 Alertmanager 整体不可用时，同一套规则无法可靠送达，必须由集群外的独立监控通道告警。
 
-依赖告警分开判断采集目标和服务本身：`BatchDependencyExporterDown` 检查 exporter/OSS 指标端点；`BatchPostgresUnavailable`、`BatchRedisUnavailable` 和 `BatchKafkaUnavailable` 检查数据库探测、Redis 连接及 Kafka 可用 Broker 数；`BatchMinioNodesOffline` 保留用于接入外部 MinIO 集群时监控离线节点或磁盘（默认 RustFS 1.1.0 使用 `/health` 与可选 OTLP `RUSTFS_OBS_ENDPOINT`，不暴露免鉴权 `/minio/v2/metrics/cluster`）。Kafka 规则只识别零 Broker，不表达目标集群的期望数量。Helm chart 不部署这些依赖 exporter，平台团队须维护实际启用目标清单及缺失目标告警；目标不存在时没有 `up` 序列，不能靠 exporter-down 规则发现。
+依赖告警分开判断采集目标和服务本身：`BatchDependencyExporterDown` 检查 exporter/OSS 指标端点（`job="oss"`）；`BatchPostgresUnavailable`、`BatchRedisUnavailable` 和 `BatchKafkaUnavailable` 检查数据库探测、Redis 连接及 Kafka 可用 Broker 数；对象存储（默认 RustFS 1.1.0）使用 `/health` 与可选 OTLP `RUSTFS_OBS_ENDPOINT`，不暴露免鉴权 Prometheus `/metrics` 端点，应用侧可用性与入站健康通过 `S3HealthIndicator` 及 `BatchImportIngressScanFailure` / `BatchImportIngressScanStale` 覆盖。Kafka 规则只识别零 Broker，不表达目标集群的期望数量。Helm chart 不部署这些依赖 exporter，平台团队须维护实际启用目标清单及缺失目标告警；目标不存在时没有 `up` 序列，不能靠 exporter-down 规则发现。
 
 ### 5.1 静态与配置验证
 
@@ -261,7 +261,7 @@ Collector 配置应使用对应版本官方镜像执行 `validate`；Prometheus 
 
 验收时用 `docker top batch-tempo -eo pid,user,uid,gid,comm` 和 `docker top batch-otel-collector -eo pid,user,uid,gid,comm` 确认主进程均为 10001:10001。对卷预备任务，分别运行 `docker compose -f docker-compose.yml -f deploy/docker/compose/observability.yml --env-file .env.local run --rm --no-deps tempo-init` 和同命令的 `otel-collector-init`，确认返回 0；运维脚本也使用 `run --rm`，任务完成后不会保留在 `ps -a` 中。Tempo `/ready` 与 Collector `:13133/` 健康端点还须分别返回 200，不能只凭卷权限检查判断链路可用。
 
-升级前先备份持久卷并检查实际 UID/GID。若 PostgreSQL、Valkey、MinIO、Tempo 或 Collector 使用旧的 bind mount 或所有者不一致，必须停止对应服务后由宿主机管理员一次性修正目录所有权，再启动新的非 root 容器；卷预备任务只检查权限，不迁移已有数据或修复旧卷。不要对数据目录使用 `chmod 777`，也不要在运行中递归改权限。
+升级前先备份持久卷并检查实际 UID/GID。若 PostgreSQL、Valkey、OSS（RustFS）、Tempo 或 Collector 使用旧的 bind mount 或所有者不一致，必须停止对应服务后由宿主机管理员一次性修正目录所有权，再启动新的非 root 容器；卷预备任务只检查权限，不迁移已有数据或修复旧卷。不要对数据目录使用 `chmod 777`，也不要在运行中递归改权限。
 
 ### 磁盘增长
 

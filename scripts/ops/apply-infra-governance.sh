@@ -36,7 +36,7 @@ while [[ $# -gt 0 ]]; do
       APPLY_KAFKA=true
       shift
       ;;
-    --apply-oss-lifecycle|--apply-minio-lifecycle)
+    --apply-oss-lifecycle)
       APPLY_OSS=true
       shift
       ;;
@@ -96,8 +96,8 @@ Valkey/Redis:
   appendonly=${VALKEY_APPENDONLY:-}
 
 OSS:
-  lifecycle_environment=${OSS_LIFECYCLE_ENVIRONMENT:-${MINIO_LIFECYCLE_ENVIRONMENT:-}}
-  apply_on_init=${OSS_LIFECYCLE_APPLY_ON_INIT:-${MINIO_LIFECYCLE_APPLY_ON_INIT:-}}
+  lifecycle_environment=${OSS_LIFECYCLE_ENVIRONMENT:-}
+  apply_on_init=${OSS_LIFECYCLE_APPLY_ON_INIT:-}
 
 File channels:
   governed_types=${BATCH_DISPATCH_CHANNEL_TYPES_GOVERNED:-}

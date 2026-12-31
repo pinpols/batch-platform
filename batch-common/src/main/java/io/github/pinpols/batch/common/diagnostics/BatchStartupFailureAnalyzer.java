@@ -60,9 +60,11 @@ public class BatchStartupFailureAnalyzer extends AbstractFailureAnalyzer<Illegal
                     "注入 BATCH_S3_ACCESS_KEY 与 BATCH_S3_SECRET_KEY，并确认 batch.storage.backend=s3 时 endpoint、region、bucket "
                             + "均指向目标环境。");
         }
-        if (message.contains("known MinIO default credentials")) {
+        if (message.contains("known default credentials") || message.contains("known MinIO default credentials")) {
             return analysis(
-                    cause, "生产对象存储仍在使用 MinIO 默认凭据，存在直接接管风险。", "更换为真实访问密钥；生产环境不得使用 minioadmin/minioadmin123 等默认值。");
+                    cause,
+                    "生产对象存储仍在使用已知默认凭据（MinIO/RustFS），存在直接接管风险。",
+                    "更换为真实访问密钥；生产环境不得使用 minioadmin/minioadmin123、rustfsadmin/rustfsadmin123 等默认值。");
         }
         if (message.contains("production database password")) {
             return analysis(

@@ -45,6 +45,18 @@ class BatchStartupFailureAnalyzerTest {
     }
 
     @Test
+    @DisplayName("生产对象存储使用已知默认凭据时给出对应更换提示")
+    void shouldReportObjectStorageDefaultCredentialsHint_whenDefaultCredentialsUsed() {
+        FailureAnalysis analysis = analyzer.analyze(
+                new IllegalStateException(
+                        "FATAL: production object storage still uses known default credentials (MinIO/RustFS); inject real credentials"));
+
+        assertThat(analysis).isNotNull();
+        assertThat(analysis.getDescription()).contains("已知默认凭据");
+        assertThat(analysis.getAction()).contains("rustfsadmin");
+    }
+
+    @Test
     @DisplayName("与本启动校验无关的非法状态异常不产生分析结果")
     void shouldReturnNull_whenIllegalStateExceptionIsUnrelated() {
         FailureAnalysis analysis = analyzer.analyze(new IllegalStateException("unrelated failure"));

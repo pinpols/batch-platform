@@ -38,10 +38,10 @@ docker compose --profile apps --profile test up -d   # 连同 Java 服务一起
 
 `scripts/sim/03-import-tenants.sh` 在 Apply 前按 canonical 运行模式准备私有上传副本：宿主机使用环境解析的 MockServer 端口，Compose 保留模板的容器地址；不会修改此目录中的原模板。API JSON 不使用已退役的 `url`、`method`、`tokenHeader`，鉴权参数按 SIM bootstrap 的规范字段提供。
 
-样本文件（执行 `scripts/data/load-system-test-data.sh` 自动装载 MinIO 部分；SFTP 部分由 `deploy/docker/sftp/data/` 通过 volume 挂载自动生效）：
+样本文件（执行 `scripts/data/load-system-test-data.sh` 自动装载 OSS 部分；SFTP 部分由 `deploy/docker/sftp/data/` 通过 volume 挂载自动生效）：
 
 - SFTP：`deploy/docker/sftp/data/{ta,tb,tc}/inbound/*.{csv,json}` → 容器内 `/home/{tenant}/inbound/`
-- MinIO：`batch-dev/{ta,tb,tc}/inbound/*` 同名文件；`{ta,tb}/outbound/*/.keep` 占位导出目录
+- OSS：`batch-dev/{ta,tb,tc}/inbound/*` 同名文件；`{ta,tb}/outbound/*/.keep` 占位导出目录
 - MockServer：POST `/ta/callback` / `/tb/callback` / `/tc/ingest` 均返回 200（定义在 `deploy/docker/mockserver/expectations.json`）
 
 宿主机端口默认：SFTP `12222`、MockServer `11080`（由 `.env` 的 `SFTP_HOST_PORT` / `MOCKSERVER_HOST_PORT` 覆盖）。
