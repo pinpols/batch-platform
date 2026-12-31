@@ -1646,7 +1646,7 @@ jobs:
       needs.changes.outputs.unit-b2-workers-required == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       MAVEN_ARGS: >-
         ${{ vars.CI_PR_WORKER_CENTRAL_MIRROR != 'false' &&
@@ -1752,11 +1752,14 @@ jobs:
         shell: bash
         run: |
           TESTS='WorkerReportLostAfterBusinessCommitE2eIT#shouldStopAtomicSqlReplay_whenWorkerCrashesAfterDatabaseCommit+shouldStopAtomicStoredProcReplay_whenWorkerCrashesAfterDatabaseCommit'
-          bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-worker/atomic,batch-e2e-tests -am -DskipTests \
-            -Dspotless.check.skip=true -Dpmd.skip=true -B
-          bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl batch-e2e-tests \
+          # batch-e2e-tests 无 main 源码且 maven-jar-plugin skipIfEmpty=true，不能对其执行 install；
+          # 复用 install-upstream-modules.sh 安装全部上游模块，并预热 atomic 离线打包依赖。
+          bash scripts/ci/install-upstream-modules.sh
+          bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -B -ntp -DskipTests package \
+            -pl batch-worker/atomic -am
+          bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -B -ntp test -pl batch-e2e-tests \
             -Dtest="$TESTS" -Dsurefire.failIfNoSpecifiedTests=false \
-            -Dspotless.check.skip=true -Dpmd.skip=true -B
+            -Dspotless.check.skip=true -Dpmd.skip=true
           bash scripts/ci/check-e2e-run-completeness.sh "$TESTS" batch-e2e-tests/target/surefire-reports
 
       - name: Verify changed-line coverage
