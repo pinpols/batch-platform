@@ -325,6 +325,8 @@ CREATE TABLE archive.job_execution_log_archive (
     CONSTRAINT ck_job_execution_log_level CHECK ((log_level IN ('DEBUG', 'INFO', 'WARN', 'ERROR'))),
     CONSTRAINT ck_job_execution_log_type CHECK ((log_type IN ('SYSTEM', 'BUSINESS', 'RETRY', 'ALARM', 'AUDIT', 'COMPENSATION')))
 );
+CREATE INDEX idx_job_execution_log_archive_created ON archive.job_execution_log_archive USING btree (tenant_id, created_at DESC);
+CREATE INDEX idx_job_execution_log_archive_instance ON archive.job_execution_log_archive USING btree (tenant_id, job_instance_id, id);
 COMMENT ON TABLE archive.job_execution_log_archive IS 'batch.job_execution_log 的冷表镜像。';
 
 CREATE TABLE archive.job_instance_archive (

@@ -1211,7 +1211,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.replay_operation'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.replay_operation_preview_token TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.replay_operation_preview_token TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.replay_operation_preview_token', attname) AS sequence_name
               FROM pg_attribute

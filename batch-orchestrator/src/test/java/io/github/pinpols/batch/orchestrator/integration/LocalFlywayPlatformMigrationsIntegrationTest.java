@@ -547,7 +547,8 @@ class LocalFlywayPlatformMigrationsIntegrationTest {
     private static void assertFreshSchemaManifest(JdbcTemplate jdbc, String manifestPath, String manifestDescription)
             throws Exception {
         // PostgreSQL 会按会话时区呈现 timestamptz 分区边界，快照须与迁移会话一致。
-        // V172/V173/V216 用 CURRENT_DATE 滑动创建固定数量的月分区。跨月后表名和边界会变，
+        // 平台库（outbox_event/job_instance/console_usage_daily）与业务库（biz.transaction/risk_score/risk_alert）
+        // 均用 CURRENT_DATE 滑动创建固定数量的月分区。跨月后表名和边界会变，
         // 但对象数量不变，所以清单按这次会话的当前月改写成相对偏移再哈希。
         jdbc.execute("SET TIME ZONE 'Asia/Shanghai'");
         LocalDate catalogDate =
@@ -625,6 +626,8 @@ class LocalFlywayPlatformMigrationsIntegrationTest {
             Path root = repositoryRoot();
             try (Connection connection = dataSource.getConnection();
                     Statement statement = connection.createStatement()) {
+                // 保持与 assertFreshSchemaManifest 一致的会话时区，避免跨月末 UTC 与上海时区 CURRENT_DATE 偏移 1 个月。
+                statement.execute("SET TIME ZONE 'Asia/Shanghai'");
                 String createBusinessTablesSql =
                         Files.readString(root.resolve("scripts/db/business/create_biz_tables.sql"));
                 statement.execute(createBusinessTablesSql);

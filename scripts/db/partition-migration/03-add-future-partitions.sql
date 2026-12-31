@@ -1,6 +1,6 @@
 -- =========================================================
 -- 03-add-future-partitions.sql
--- 演练入口：在 outbox_event / job_instance 上创建当前月到未来 N 个月的分区。
+-- 演练入口：在 outbox_event / job_instance / console_usage_daily 上创建当前月到未来 N 个月的分区。
 -- 生产维护责任与审批按本目录 README / PostgreSQL 分区运维手册执行。
 -- DEFAULT 中只有落在目标新边界内的行会与该分区创建冲突。
 --
@@ -31,6 +31,8 @@ DECLARE
     months_ahead INT := current_setting('batch.months_ahead')::int;
     target_table TEXT;
     partition_key TEXT;
+    name_prefix TEXT;
+    month_fmt TEXT;
     m INT;
     start_month DATE;
     end_month DATE;
@@ -39,14 +41,15 @@ DECLARE
     failed INT := 0;
     failed_list TEXT := '';
 BEGIN
-    FOR target_table, partition_key IN VALUES
-        ('outbox_event', 'created_at'),
-        ('job_instance', 'biz_date')
+    FOR target_table, partition_key, name_prefix, month_fmt IN VALUES
+        ('outbox_event', 'created_at', 'outbox_event_p_', 'YYYY_MM'),
+        ('job_instance', 'biz_date', 'job_instance_p_', 'YYYY_MM'),
+        ('console_usage_daily', 'stat_date', 'console_usage_daily_', 'YYYYMM')
     LOOP
         FOR m IN 0..months_ahead LOOP
-            start_month := date_trunc('month', CURRENT_DATE) + (m || ' months')::interval;
-            end_month := start_month + interval '1 month';
-            pname := target_table || '_p_' || to_char(start_month, 'YYYY_MM');
+            start_month := (date_trunc('month', CURRENT_DATE) + (m || ' months')::interval)::date;
+            end_month := (start_month + interval '1 month')::date;
+            pname := name_prefix || to_char(start_month, month_fmt);
             parent := 'batch.' || target_table;
             -- 子块失败后继续收集其它月份的问题；最终任一失败会回滚整个 DO。
             BEGIN
@@ -79,3 +82,8 @@ WHERE inhparent = 'batch.outbox_event'::regclass;
 SELECT count(*) AS partitions
 FROM pg_inherits
 WHERE inhparent = 'batch.job_instance'::regclass;
+
+\echo '=== 当前 console_usage_daily 分区数 ==='
+SELECT count(*) AS partitions
+FROM pg_inherits
+WHERE inhparent = 'batch.console_usage_daily'::regclass;

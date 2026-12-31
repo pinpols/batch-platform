@@ -11,7 +11,7 @@
 | 结构、索引、分区与容量巡检 | [inspect-schema-governance.sh](inspect-schema-governance.sh)、[控制面预检](check-postgres-control-plane-readiness.sh) | 只读采样；不自动执行 DDL 或清理 |
 | 备份、恢复与灾备演练 | [backup](backup/README.md) | 备份与破坏性恢复分别确认目标，不以本地演练替代生产灾备证据 |
 | 到期实例、工作流、Outbox 与死信清理 | [使用场景](sql-script-usage-scenarios.md)及本页 SQL 索引 | 依照保留、审计、租户及外键约束执行，不能将清理当作通用修复 |
-| 业务库初始化与 RLS | [business](business/README.md) | 与平台 Flyway 分开；目标库、角色与租户隔离显式指定 |
+| 业务库初始化、RLS 与分区维护 | [business](business/README.md) | 与平台 Flyway 分开；目标库、角色与租户隔离显式指定 |
 | 配置缓存失效队列角色授权 | [config-cache-invalidation-role.sql](config-cache-invalidation-role.sql) | 平台库 DBA 显式指定已有可信 Console 主库角色；只调整该角色的 V372 队列权限和专属策略 |
 | 导入入口扫描协调角色授权 | [import-ingress-scan-role.sql](import-ingress-scan-role.sql) | 平台库 DBA 在 Worker 授权后，为指定可信 Import 主库角色授予或撤销 V377 扫描状态及跨租户协调的专属 RLS 策略 |
 | 导入入口扫描规则切换 | [import-ingress-scan-maintenance.sql](import-ingress-scan-maintenance.sql) | 状态表所有者预览指定 scope，在停用旧扫描器后分批清理可重建扫描状态；不清理业务文件与审计 |

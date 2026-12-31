@@ -17,7 +17,7 @@
   "docs/runbook/backup-and-pitr.md|postgres-clean-restore": 2,
   "docs/runbook/db-migration-checklist.md|database-delete": 2,
   "docs/runbook/db-migration-checklist.md|database-drop": 1,
-  "docs/runbook/dedup-ledger-retention.md|database-delete": 2,
+  "docs/runbook/dedup-ledger-retention.md|database-delete": 3,
   "docs/runbook/feature-switches.md|database-delete": 2,
   "docs/runbook/forensic-replay-howto.md|database-drop": 2,
   "docs/runbook/forensic-replay-howto.md|filesystem-remove": 1,
