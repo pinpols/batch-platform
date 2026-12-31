@@ -395,7 +395,7 @@ docker() {
             'BATCH_ENV_COMMON_HELPERS_ONLY': '1', 'BATCH_ENV': 'local',
             'BATCH_SCRIPT_RUNTIME': 'host', 'COMPOSE_PROJECT_NAME': 'isolated-sim',
             'PG_CONTAINER': 'isolated-postgres', 'KAFKA_CONTAINER': 'isolated-kafka',
-            'OSS_CONTAINER': 'isolated-oss', 'REDIS_CONTAINER': 'isolated-valkey',
+            'OSS_CONTAINER': 'isolated-oss', 'VALKEY_CONTAINER': 'isolated-valkey',
             'SFTP_CONTAINER': 'isolated-sftp', 'KAFKA_HOST_PORT': '19092',
             'KAFKA_HOST_BOOTSTRAP': 'localhost:19092',
             'KAFKA_CONTAINER_BOOTSTRAP': 'kafka:29092',
@@ -416,6 +416,22 @@ docker() {
             'BATCH_KAFKA_BOOTSTRAP_SERVERS': 'localhost:29092',
             'SIM_TEST_KAFKA_PUBLISHED_PORT': '29092', **overrides,
         })
+
+    def test_valkey_container_uses_new_name_before_legacy_fallback(self):
+        for current, legacy, expected in (
+            ('', '', 'batch-valkey'),
+            ('', 'legacy-valkey', 'legacy-valkey'),
+            ('isolated-valkey', '', 'isolated-valkey'),
+            ('isolated-valkey', 'legacy-valkey', 'isolated-valkey'),
+        ):
+            with self.subTest(current=current, legacy=legacy):
+                result = subprocess.run(
+                    ['bash', '-ec', 'source scripts/lib/env-common.sh; batch_valkey_container'],
+                    cwd=ROOT, capture_output=True, text=True, check=True,
+                    env={'PATH': os.environ['PATH'], 'BATCH_ENV_COMMON_HELPERS_ONLY': '1',
+                         'VALKEY_CONTAINER': current, 'REDIS_CONTAINER': legacy},
+                )
+                self.assertEqual(result.stdout.strip(), expected)
 
     def test_default_local_broker_and_selected_sftp_mapping_are_valid(self):
         result = self.run_validation()

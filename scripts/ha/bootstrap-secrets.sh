@@ -23,11 +23,11 @@ kc -n oss create secret generic batch-oss-creds \
   --dry-run=client -o yaml | kc apply -f -
 log "oss creds OK (oss/batch-oss-creds)"
 
-# Redis 鉴权(redis-operator auth.secretPath 引用)
-kc -n redis create secret generic batch-redis-auth \
+# Valkey 鉴权(redis-operator auth.secretPath 引用)
+kc -n redis create secret generic batch-valkey-auth \
   --from-literal=password="$REDIS_PASSWORD" \
   --dry-run=client -o yaml | kc apply -f -
-log "redis auth OK (redis/batch-redis-auth)"
+log "redis auth OK (redis/batch-valkey-auth)"
 
 # postgres-operator 访问对象存储（S3）做 WAL/备份的凭据(若用 WAL-G/WAL-E S3)
 kc -n postgres-operator create secret generic pg-backup-s3 \

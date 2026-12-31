@@ -296,7 +296,7 @@ Import 在 LOAD 前校验插件幂等能力；`NONE/UNKNOWN` 会以 `IMPORT_LOAD
 **验证**：
 ```bash
 # Redis 命中观察
-docker exec batch-redis redis-cli --scan --pattern "batch:worker-registry:*" | head
+docker exec batch-valkey valkey-cli --scan --pattern "batch:worker-registry:*" | head
 # 应看到 batch:worker-registry:{tenant}:{group} 形式的 key
 ```
 
@@ -383,7 +383,7 @@ batch:
 **验证**：
 ```bash
 # Redis 模式下应看到 quota Lua 操作的 key
-docker exec batch-redis redis-cli --scan --pattern "batch:quota:*" | head
+docker exec batch-valkey valkey-cli --scan --pattern "batch:quota:*" | head
 ```
 
 **回滚**：先暂停写入并确认 snapshot 已落 PG，设置 `BATCH_QUOTA_RUNTIME_STORE=database` 和新的唯一 `BATCH_QUOTA_BACKEND_CUTOVER_ID`，再重启 orchestrator。切换成功后清除 ID；Redis 中残留 key 按 TTL 过期。

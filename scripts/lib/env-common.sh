@@ -25,6 +25,11 @@ export BATCH_JVM_NETWORK_OPTS="${BATCH_JVM_NETWORK_OPTS:--Djava.net.preferIPv4St
 # Kafka 官方镜像内 CLI 目录。容器镜像布局变化时只需覆盖这一处。
 export KAFKA_CONTAINER_BIN_DIR="${KAFKA_CONTAINER_BIN_DIR:-$BATCH_DEFAULT_KAFKA_CONTAINER_BIN_DIR}"
 
+# 在调用时解析，以便读取所选环境文件中的容器名。
+batch_valkey_container() {
+  printf '%s\n' "${VALKEY_CONTAINER:-${REDIS_CONTAINER:-$BATCH_DEFAULT_VALKEY_CONTAINER}}"
+}
+
 batch_source_env_file() {
   local env_file="${1:-${COMPOSE_ENV_FILE:-$BATCH_ENV_COMMON_ROOT/.env.local}}"
   if [[ -f "$env_file" ]]; then

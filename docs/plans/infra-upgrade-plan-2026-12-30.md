@@ -8,7 +8,7 @@
 |---|---|---|
 | [PostgreSQL](https://www.postgresql.org/support/versioning/) | 17.11 → 19.0 | 新卷初始化平台库和业务库，沿用仓库初始化脚本与 Flyway。先验证 JDBC、Flyway PostgreSQL 模块及 Testcontainers 对 19 的支持，遇到不兼容时只升级必要依赖。 |
 | [Kafka](https://kafka.apache.org/44/getting-started/upgrade/) | 4.1.2 → 4.4.0 | 新建 KRaft 数据卷，验证单节点和三节点控制器配置、监听地址、集群 ID 与存储格式化。由 kafka-init 重建 Topic，核对分区、副本和保留策略。 |
-| [Valkey](https://valkey.io/download/) | 8.1.10 → 9.2.2 | 新卷启动，核实 Sentinel、ACL、持久化和客户端兼容性。同步 VALKEY_IMAGE_TAG 与兼容变量 REDIS_IMAGE_TAG。 |
+| [Valkey](https://valkey.io/download/) | 8.1.10 → 9.2.2 | 新卷启动，核实 Sentinel、ACL、持久化和客户端兼容性。仅维护 `VALKEY_IMAGE_TAG`，容器名兼容旧变量。 |
 
 - PG 主库、副本、业务分片和故障重入覆盖统一按[官方镜像目录约定](https://github.com/docker-library/docs/blob/master/postgres/README.md)挂载到 `/var/lib/postgresql`，核实 19 的实际 PGDATA、非 root 写权限和卷内持久化。同步副本入口、容量检查、Sim 临时客户端及运维工具箱的 19 版客户端。副本从新主库重新执行 pg_basebackup。
 - 对齐环境模板与开发、测试覆盖值，排查本机旧 .env 遮蔽。同步 Compose 及 HA 叠层、Docker Bake、Dockerfile.ops-toolbox、TestContainerImages、独立缓存故障测试镜像、CI setup-build-env 预拉取和运行手册。应用客户端版本由依赖管理和兼容测试决定。

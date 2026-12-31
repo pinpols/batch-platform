@@ -22,7 +22,7 @@ kubectl -n batch-data wait --for=condition=Ready --timeout=600s postgresql/batch
 # 阶段2:Kafka / Redis / 对象存储(RustFS)
 log "阶段2 Kafka"; kubectl apply -f "$HA_DIR/20-kafka-strimzi.yaml"
 kubectl -n kafka wait --for=condition=Ready --timeout=600s kafka/batch-kafka || true
-log "阶段2 Redis"; kubectl apply -f "$HA_DIR/30-redis-failover.yaml"
+log "阶段2 Valkey"; kubectl apply -f "$HA_DIR/30-redis-failover.yaml"
 log "阶段2 对象存储(RustFS)"; kubectl apply -f "$HA_DIR/40-oss-rustfs.yaml"
 kubectl -n oss rollout status statefulset/batch-oss --timeout=600s || true
 

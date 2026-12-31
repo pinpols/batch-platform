@@ -238,7 +238,7 @@ PR 四大单测主分片（`unit-it-a-main`、`unit-it-b1-main`、`unit-it-b2-wo
 
 | 检查项 | 工具 / 脚本 | 触发流水线 |
 |---|---|---|
-| 应用与基础设施版本对齐 | `check-version-alignment.sh`：应用发布版本、基础服务镜像环境值、Testcontainers 镜像和 Compose/Sim 运行入口对齐 | PR Gate；Full CI Gate |
+| 应用与基础设施版本对齐 | `check-version-alignment.sh`：应用发布版本、基础服务镜像环境值、Testcontainers 镜像和 Compose/Sim 运行入口对齐，含 Valkey Sentinel 与 HA 清单 | PR Gate；Full CI Gate |
 | OpenAPI 路径对齐 | `check-console-openapi-paths.py` | PR 静态策略、Full Gate 静态检查、手动 Staging Gate；每个流程执行一次 |
 | Shell 可移植性 | `check-shell-portability.py`（Bash 3.2 + Linux） | PR/Full 全量；pre-commit 增量（暂存 `.sh` 与 `.githooks/*`）；Staging 不运行 |
 | API 字段命名 | `check-api-field-naming.py`（OpenAPI schema/参数 + `@JsonProperty` camelCase；group=contract） | PR 静态策略、Full Gate 静态检查、手动 Staging Gate；**全量**扫描两份 OpenAPI 与生产 Java；字段名含下划线即阻断 |
