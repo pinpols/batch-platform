@@ -53,6 +53,9 @@ class ReplayOperationMapperXmlTest {
                                 "io.github.pinpols.batch.orchestrator.mapper.ReplayOperationPreviewTokenMapper.selectForUpdate"))
                 .isTrue();
         assertThat(configuration.hasStatement(
+                        "io.github.pinpols.batch.orchestrator.mapper.ReplayOperationPreviewTokenMapper.deleteExpired"))
+                .isTrue();
+        assertThat(configuration.hasStatement(
                         "io.github.pinpols.batch.orchestrator.mapper.BatchDayReplaySessionMapper.insert"))
                 .isTrue();
     }

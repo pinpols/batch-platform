@@ -205,6 +205,7 @@ CREATE TABLE batch.idempotency_record (
     CONSTRAINT uq_idempotency_key UNIQUE (tenant_id, idempotency_key)
 );
 ALTER SEQUENCE batch.idempotency_record_id_seq OWNED BY batch.idempotency_record.id;
+CREATE INDEX idx_idempotency_record_created_at ON batch.idempotency_record USING btree (created_at);
 COMMENT ON TABLE batch.idempotency_record IS '全局幂等保护记录；每行代表一次已执行操作，按租户和业务键确定身份。';
 COMMENT ON COLUMN batch.idempotency_record.idempotency_key IS '调用方定义的唯一幂等键，例如 trigger_request:tenantId:requestId 或 node_dispatch:workflowRunId:nodeCode。';
 COMMENT ON COLUMN batch.idempotency_record.result_payload IS '可选的 JSON 结果；供调用方查询此前执行的结果。';
@@ -218,6 +219,7 @@ CREATE TABLE batch.job_instance_dedup_key (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT job_instance_dedup_key_pkey PRIMARY KEY (tenant_id, dedup_key, run_attempt)
 );
+CREATE INDEX idx_job_instance_dedup_key_created_at ON batch.job_instance_dedup_key USING btree (created_at);
 COMMENT ON TABLE batch.job_instance_dedup_key IS '跨分区作业实例幂等账本；确保同 tenant、dedup_key 和 run_attempt 唯一。';
 COMMENT ON COLUMN batch.job_instance_dedup_key.dedup_key IS '实例创建幂等键。';
 
@@ -227,7 +229,7 @@ CREATE SEQUENCE batch.outbox_event_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.outbox_event (
     id bigint DEFAULT nextval('batch.outbox_event_id_seq'::regclass) NOT NULL,
@@ -295,6 +297,7 @@ CREATE TABLE batch.outbox_event_dedup_key (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT outbox_event_dedup_key_pkey PRIMARY KEY (tenant_id, event_key)
 );
+CREATE INDEX idx_outbox_event_dedup_key_created_at ON batch.outbox_event_dedup_key USING btree (created_at);
 COMMENT ON TABLE batch.outbox_event_dedup_key IS '跨分区 Outbox 事件键幂等账本；确保同 tenant 和 event_key 只发布一次。';
 
 CREATE SEQUENCE batch.readiness_wait_id_seq
@@ -727,7 +730,7 @@ CREATE SEQUENCE batch.worker_report_outbox_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.worker_report_outbox (
     id bigint DEFAULT nextval('batch.worker_report_outbox_id_seq'::regclass) NOT NULL,
@@ -1008,7 +1011,7 @@ CREATE SEQUENCE batch.job_instance_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.job_instance (
     id bigint DEFAULT nextval('batch.job_instance_id_seq'::regclass) NOT NULL,
@@ -1230,7 +1233,7 @@ CREATE SEQUENCE batch.trigger_outbox_event_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.trigger_outbox_event (
     id bigint DEFAULT nextval('batch.trigger_outbox_event_id_seq'::regclass) NOT NULL,
@@ -1440,7 +1443,7 @@ CREATE SEQUENCE batch.job_partition_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.job_partition (
     id bigint DEFAULT nextval('batch.job_partition_id_seq'::regclass) NOT NULL,
@@ -1477,11 +1480,12 @@ CREATE TABLE batch.job_partition (
     CONSTRAINT ck_job_partition_status CHECK ((partition_status IN ('CREATED', 'WAITING', 'READY', 'RUNNING', 'SUCCESS', 'FAILED', 'RETRYING', 'CANCELLED', 'TERMINATED'))),
     CONSTRAINT fk_job_partition_instance_tenant_date FOREIGN KEY (tenant_id, job_instance_id, job_instance_biz_date) REFERENCES batch.job_instance(tenant_id, id, biz_date),
     CONSTRAINT fk_job_partition_source_file_tenant FOREIGN KEY (tenant_id, source_file_id) REFERENCES batch.file_record(tenant_id, id)
-);
+)
+WITH (fillfactor = 80);
 ALTER SEQUENCE batch.job_partition_id_seq OWNED BY batch.job_partition.id;
 CREATE INDEX idx_job_partition_business_key ON batch.job_partition USING btree (business_key);
 CREATE INDEX idx_job_partition_instance_status ON batch.job_partition USING btree (tenant_id, job_instance_id, partition_status);
-CREATE INDEX idx_job_partition_lease_expire_at ON batch.job_partition USING btree (lease_expire_at);
+CREATE INDEX idx_job_partition_lease_expire_at ON batch.job_partition USING btree (lease_expire_at, id) WHERE (lease_expire_at IS NOT NULL);
 CREATE INDEX idx_job_partition_source_file_tenant ON batch.job_partition USING btree (tenant_id, source_file_id);
 CREATE INDEX idx_job_partition_status_worker_group ON batch.job_partition USING btree (partition_status, worker_group);
 CREATE INDEX idx_job_partition_tenant_instance_date ON batch.job_partition USING btree (tenant_id, job_instance_id, job_instance_biz_date);
@@ -1599,7 +1603,7 @@ CREATE SEQUENCE batch.job_execution_log_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.job_execution_log (
     id bigint DEFAULT nextval('batch.job_execution_log_id_seq'::regclass) NOT NULL,
@@ -1634,7 +1638,7 @@ CREATE SEQUENCE batch.job_task_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.job_task (
     id bigint DEFAULT nextval('batch.job_task_id_seq'::regclass) NOT NULL,
@@ -1685,7 +1689,8 @@ CREATE TABLE batch.job_task (
     CONSTRAINT fk_job_task_external_outcome_resolution_request FOREIGN KEY (external_outcome_resolution_trigger_request_id) REFERENCES batch.trigger_request(id) ON DELETE SET NULL,
     CONSTRAINT fk_job_task_instance_tenant_date FOREIGN KEY (tenant_id, job_instance_id, job_instance_biz_date) REFERENCES batch.job_instance(tenant_id, id, biz_date),
     CONSTRAINT fk_job_task_partition_tenant_instance FOREIGN KEY (tenant_id, job_partition_id, job_instance_id) REFERENCES batch.job_partition(tenant_id, id, job_instance_id) ON DELETE CASCADE
-);
+)
+WITH (fillfactor = 80);
 ALTER SEQUENCE batch.job_task_id_seq OWNED BY batch.job_task.id;
 CREATE INDEX idx_job_task_instance ON batch.job_task USING btree (job_instance_id, created_at);
 CREATE INDEX idx_job_task_partition_tenant_instance ON batch.job_task USING btree (tenant_id, job_partition_id, job_instance_id) WHERE (job_partition_id IS NOT NULL);
@@ -1730,7 +1735,7 @@ CREATE SEQUENCE batch.job_step_instance_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.job_step_instance (
     id bigint DEFAULT nextval('batch.job_step_instance_id_seq'::regclass) NOT NULL,

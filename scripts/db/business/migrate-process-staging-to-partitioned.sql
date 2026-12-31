@@ -67,8 +67,6 @@ BEGIN
     CREATE TABLE batch.process_staging_default
         PARTITION OF batch.process_staging DEFAULT;
 
-    CREATE INDEX idx_process_staging_batch_key
-        ON batch.process_staging (batch_key);
     CREATE INDEX idx_process_staging_tenant_batch
         ON batch.process_staging (tenant_id, batch_key);
     CREATE INDEX idx_process_staging_target_batch

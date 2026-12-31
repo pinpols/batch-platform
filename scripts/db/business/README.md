@@ -32,11 +32,11 @@
 - `biz.settlement_detail`
   - 结算导出明细表示例
 - `biz.transaction`
-  - 交易流水导入目标示例；按 `txn_date` RANGE 分区，默认分区兜底
+  - 交易流水导入目标示例；按 `txn_date` 月度 RANGE 分区（初始化 `[-6..12]` 月并保留 `*_default` 兜底，未来月份由 `add-future-biz-partitions.sql` 扩建）
 - `biz.risk_score`
-  - 风险评分导入目标示例；按 `score_date` RANGE 分区
+  - 风险评分导入目标示例；按 `score_date` 月度 RANGE 分区（初始化 `[-6..12]` 月并保留 `*_default` 兜底，未来月份由 `add-future-biz-partitions.sql` 扩建）
 - `biz.risk_alert`
-  - 风险预警导出源表示例；按 `alert_date` RANGE 分区
+  - 风险预警导出源表示例；按 `alert_date` 月度 RANGE 分区（初始化 `[-6..12]` 月并保留 `*_default` 兜底，未来月份由 `add-future-biz-partitions.sql` 扩建）
 - `biz.process_order_event`
   - PROCESS 聚合演示源表
 - `biz.process_account_summary`
@@ -98,6 +98,7 @@ docker exec -i batch-postgres \
 
 | 文件 | 用途 / 调用归属 |
 |---|---|
+| [add-future-biz-partitions.sql](add-future-biz-partitions.sql) | 幂等预建 `biz.transaction` / `biz.risk_score` / `biz.risk_alert` 未来月分区；若父表已启用 RLS，则同步补齐子分区 strict RLS 并校验 writer DML，失败非零退出，DEFAULT 冲突不自动迁移。 |
 | [add-future-process-staging-partitions.sql](add-future-process-staging-partitions.sql) | owner 侧按日预建 `batch.process_staging` 分区并启用/强制 strict RLS（PG-R5）；必须由执行过 `ALTER DEFAULT PRIVILEGES` 的同一 owner 运行，失败非零退出，DEFAULT 冲突不自动迁移。 |
 | [check-process-staging-partition-privileges.sql](check-process-staging-partition-privileges.sql) | 以实际业务账号只读复核 PG-R5 前提：非属主、无 schema `CREATE`、DML、RLS 与日分区覆盖；任一不满足非零退出。 |
 | [create_biz_tables.sql](create_biz_tables.sql) | batch_business.biz 业务表（导入/导出演示模型） |

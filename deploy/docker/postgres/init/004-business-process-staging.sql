@@ -64,8 +64,7 @@ CREATE TABLE IF NOT EXISTS batch.process_staging_default
     PARTITION OF batch.process_staging DEFAULT;
 
 -- 父表建索引 → PG 自动在所有现有 + 未来分区上同名建索引。
-CREATE INDEX IF NOT EXISTS idx_process_staging_batch_key
-    ON batch.process_staging (batch_key);
+-- 注：batch_key 已被 idx_process_staging_batch_generation (batch_key, staging_generation_id) 与 PK 左前缀覆盖，不重复建单列索引。
 CREATE INDEX IF NOT EXISTS idx_process_staging_batch_generation
     ON batch.process_staging (batch_key, staging_generation_id);
 CREATE INDEX IF NOT EXISTS idx_process_staging_tenant_batch

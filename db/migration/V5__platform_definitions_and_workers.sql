@@ -343,7 +343,8 @@ CREATE TABLE batch.worker_registry (
     CONSTRAINT uk_worker_registry_tenant_worker UNIQUE (tenant_id, worker_code),
     CONSTRAINT ck_worker_registry_max_concurrent CHECK ((max_concurrent > 0)),
     CONSTRAINT ck_worker_registry_status CHECK ((status IN ('ONLINE', 'OFFLINE', 'DRAINING', 'DECOMMISSIONED')))
-);
+)
+WITH (fillfactor = 80);
 ALTER SEQUENCE batch.worker_registry_id_seq OWNED BY batch.worker_registry.id;
 CREATE INDEX idx_worker_registry_group_status ON batch.worker_registry USING btree (worker_group, status);
 CREATE INDEX idx_worker_registry_heartbeat_at ON batch.worker_registry USING btree (heartbeat_at);

@@ -22,4 +22,11 @@ public interface ReplayOperationPreviewTokenMapper {
             @Param("tenantId") String tenantId,
             @Param("tokenHash") String tokenHash,
             @Param("operationId") Long operationId);
+
+    /** 按租户有界清理已过期未消费或已消费超过保留期的预览凭证；须在租户 RLS 事务内调用。 */
+    int deleteExpired(
+            @Param("tenantId") String tenantId,
+            @Param("now") Instant now,
+            @Param("consumedBefore") Instant consumedBefore,
+            @Param("limit") int limit);
 }

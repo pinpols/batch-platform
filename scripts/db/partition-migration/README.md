@@ -4,7 +4,7 @@
 
 - `01-outbox-event-partitioned.sql`：`outbox_event` 分区化演练。
 - `02-job-instance-partitioned.sql`：`job_instance` 分区化演练。
-- `03-add-future-partitions.sql`：补未来分区。
+- `03-add-future-partitions.sql`：补未来分区（`outbox_event` / `job_instance` / `console_usage_daily`）。
 
 这些脚本用于 rehearsal，不是 Flyway 正式迁移。正式落库前需要拆成 `db/migration/V*.sql` 并走迁移安全检查。
 
@@ -24,4 +24,4 @@
 |---|---|
 | [01-outbox-event-partitioned.sql](01-outbox-event-partitioned.sql) | outbox_event 改造为按 created_at 月分区。配合 02-job-instance-partitioned.sql 使用。 |
 | [02-job-instance-partitioned.sql](02-job-instance-partitioned.sql) | job_instance 改造为按 biz_date 月分区。配合 01-outbox-event-partitioned.sql 使用。 |
-| [03-add-future-partitions.sql](03-add-future-partitions.sql) | 演练入口：在 outbox_event / job_instance 上创建当前月到未来 N 个月的分区。 |
+| [03-add-future-partitions.sql](03-add-future-partitions.sql) | 演练入口：在 outbox_event / job_instance / console_usage_daily 上创建当前月到未来 N 个月的分区。 |

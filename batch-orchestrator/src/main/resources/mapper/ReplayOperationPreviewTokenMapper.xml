@@ -51,4 +51,22 @@
         set operation_id = #{operationId}
         where tenant_id = #{tenantId} and token_hash = #{tokenHash} and operation_id is null
     </update>
+
+    <delete id="deleteExpired">
+        with expired as (
+            select ctid
+            from batch.replay_operation_preview_token
+            where tenant_id = #{tenantId}
+              and (
+                  (consumed_at is null and expires_at &lt;= #{now})
+                  or (consumed_at is not null and consumed_at &lt;= #{consumedBefore})
+              )
+            order by coalesce(consumed_at, expires_at)
+            limit #{limit}
+        )
+        delete from batch.replay_operation_preview_token token
+        using expired
+        where token.tenant_id = #{tenantId}
+          and token.ctid = expired.ctid
+    </delete>
 </mapper>

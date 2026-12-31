@@ -136,8 +136,7 @@ CREATE TABLE IF NOT EXISTS batch.process_staging_default
     PARTITION OF batch.process_staging DEFAULT;
 
 -- 父表建索引 → PG 自动在所有现有 + 未来分区上同名建索引。
-CREATE INDEX IF NOT EXISTS idx_process_staging_batch_key
-    ON batch.process_staging (batch_key);
+-- 注：batch_key 已被 idx_process_staging_batch_generation (batch_key, staging_generation_id) 与 PK 左前缀覆盖，不重复建单列索引。
 CREATE INDEX IF NOT EXISTS idx_process_staging_batch_generation
     ON batch.process_staging (batch_key, staging_generation_id);
 CREATE INDEX IF NOT EXISTS idx_process_staging_tenant_batch
@@ -312,7 +311,7 @@ CREATE INDEX IF NOT EXISTS idx_transaction_account
 -- conflictColumns = (tenant_id, entity_id, score_date)
 -- ---------------------------------------------------------
 -- 分区(P2):时序表按 score_date RANGE 分区。分区键 score_date 进 PK;UNIQUE 已含 score_date(幂等不变,
--- ON CONFLICT 仍按 tenant_id+entity_id+score_date)。DEFAULT 分区兜全部日期,后续可按月切独立分区 + archive。
+-- ON CONFLICT 仍按 tenant_id+entity_id+score_date)。初始化 [-6..12] 月分区并保留 DEFAULT 兜底，后续由 add-future-biz-partitions.sql 持续扩建。
 CREATE TABLE IF NOT EXISTS biz.risk_score (
     id              BIGSERIAL,
     tenant_id       VARCHAR(64)   NOT NULL,
@@ -363,6 +362,34 @@ CREATE INDEX IF NOT EXISTS idx_risk_alert_tenant_date
     ON biz.risk_alert (tenant_id, alert_date);
 CREATE INDEX IF NOT EXISTS idx_risk_alert_entity
     ON biz.risk_alert (tenant_id, entity_id, alert_date);
+
+-- ---------------------------------------------------------
+-- 时序业务表滑窗月分区初始化（[-6..12] 月，基于 CURRENT_DATE）
+-- 避免新库开局数据静默落入 *_default 分区导致后续补建月分区时触发 ACCESS EXCLUSIVE 排他锁与边界冲突。
+-- 未来月份由 scripts/db/business/add-future-biz-partitions.sql 幂等扩建。
+-- 注意：本文件会被 Spring @Sql / Testcontainers ScriptUtils 按分号切分，DO 块必须使用单引号字符串。
+-- ---------------------------------------------------------
+DO '
+DECLARE
+    v_table TEXT;
+    v_month INT;
+    v_start_month DATE;
+    v_end_month DATE;
+    v_partition_name TEXT;
+BEGIN
+    FOREACH v_table IN ARRAY ARRAY[''transaction'', ''risk_score'', ''risk_alert'']
+    LOOP
+        FOR v_month IN -6..12 LOOP
+            v_start_month := (date_trunc(''month'', CURRENT_DATE) + (v_month || '' months'')::interval)::date;
+            v_end_month := (v_start_month + interval ''1 month'')::date;
+            v_partition_name := v_table || ''_p_'' || to_char(v_start_month, ''YYYYMM'');
+            EXECUTE format(
+                ''CREATE TABLE IF NOT EXISTS biz.%I PARTITION OF biz.%I FOR VALUES FROM (%L) TO (%L)'',
+                v_partition_name, v_table, v_start_month, v_end_month
+            );
+        END LOOP;
+    END LOOP;
+END';
 
 -- ---------------------------------------------------------
 -- PROCESS WAP 演示：订单事件源表 + 账户汇总目标表。

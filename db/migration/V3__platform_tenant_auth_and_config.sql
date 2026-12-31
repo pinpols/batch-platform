@@ -336,7 +336,8 @@ CREATE TABLE batch.quota_runtime_state (
     CONSTRAINT uk_quota_runtime_state UNIQUE (tenant_id, quota_scope, owner_code),
     CONSTRAINT ck_quota_runtime_state_peak CHECK ((peak_borrowed_count >= 0)),
     CONSTRAINT ck_quota_runtime_state_policy CHECK ((quota_reset_policy IN ('NONE', 'CALENDAR_DAY', 'SLIDING_WINDOW')))
-);
+)
+WITH (fillfactor = 80);
 ALTER SEQUENCE batch.quota_runtime_state_id_seq OWNED BY batch.quota_runtime_state.id;
 CREATE INDEX idx_quota_runtime_state_expire ON batch.quota_runtime_state USING btree (window_expires_at);
 COMMENT ON TABLE batch.quota_runtime_state IS '配额运行态；以 CAS 维护窗口内已占用和借用容量。';

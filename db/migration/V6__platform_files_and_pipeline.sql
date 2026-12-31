@@ -118,7 +118,7 @@ CREATE SEQUENCE batch.file_error_record_id_seq
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
-    CACHE 1;
+    CACHE 50;
 
 CREATE TABLE batch.file_error_record (
     id bigint DEFAULT nextval('batch.file_error_record_id_seq'::regclass) NOT NULL,
@@ -267,7 +267,6 @@ CREATE INDEX idx_file_record_biz_type_status ON batch.file_record USING btree (t
 CREATE INDEX idx_file_record_file_name_trgm ON batch.file_record USING gin (file_name batch.gin_trgm_ops);
 CREATE INDEX idx_file_record_latest ON batch.file_record USING btree (tenant_id, is_latest, file_name);
 CREATE INDEX idx_file_record_metadata_json_gin ON batch.file_record USING gin (metadata_json);
-CREATE INDEX idx_file_record_metadata_json_gin_partial ON batch.file_record USING gin (metadata_json) WHERE (metadata_json IS NOT NULL);
 CREATE INDEX idx_file_record_tenant_id_desc ON batch.file_record USING btree (tenant_id, id DESC);
 CREATE INDEX idx_file_record_trace_id ON batch.file_record USING btree (trace_id);
 CREATE UNIQUE INDEX uk_file_record_no_checksum ON batch.file_record USING btree (tenant_id, storage_path) WHERE (checksum_value IS NULL);
@@ -786,7 +785,7 @@ CREATE TABLE batch.pipeline_progress (
     CONSTRAINT ck_pipeline_progress_processed_count CHECK ((processed_count >= 0)),
     CONSTRAINT ck_pipeline_progress_stage CHECK ((stage IN ('LOAD', 'GENERATE'))),
     CONSTRAINT fk_pipeline_progress_tenant_pipeline FOREIGN KEY (tenant_id, pipeline_instance_id) REFERENCES batch.pipeline_instance(tenant_id, id) ON DELETE RESTRICT
-);
+) WITH (fillfactor = 80);
 ALTER SEQUENCE batch.pipeline_progress_id_seq OWNED BY batch.pipeline_progress.id;
 CREATE INDEX idx_pipeline_progress_completed_at ON batch.pipeline_progress USING btree (completed_at) WHERE (completed = true);
 CREATE INDEX idx_pipeline_progress_tenant_instance ON batch.pipeline_progress USING btree (tenant_id, pipeline_instance_id);

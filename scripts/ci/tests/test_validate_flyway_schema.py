@@ -158,7 +158,7 @@ class ValidateFlywaySchemaTest(unittest.TestCase):
         return guard_copy
 
     def test_pinned_prelaunch_rebaseline_passes(self) -> None:
-        """上线前旧链（含 V406）切换至与 PR-2 锁定清单逐字节一致的 V1..V12 应放行。"""
+        """上线前旧链（含 V406）切换至与 PR-2b 锁定清单逐字节一致的 V1..V12 应放行。"""
         with tempfile.TemporaryDirectory(prefix="flyway-rebaseline-pass-") as workdir:
             root = Path(workdir)
             migrations = root / "db" / "migration"
@@ -176,7 +176,7 @@ class ValidateFlywaySchemaTest(unittest.TestCase):
 
             (migrations / "V406__create_job_definition_version.sql").unlink()
             self._copy_real_baseline_migrations(migrations)
-            self._init_git_commit(root, "rebaseline-v1-v12-pr2")
+            self._init_git_commit(root, "rebaseline-v1-v12-pr2b")
 
             env = os.environ.copy()
             env["BASE_REF"] = "base-ref"
@@ -189,7 +189,10 @@ class ValidateFlywaySchemaTest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("Verified pinned pre-launch Flyway PR-2 slimming manifest (V1..V12)", result.stdout)
+            self.assertIn(
+                "Verified pinned pre-launch Flyway PR-2b capacity-hardening manifest (V1..V12)",
+                result.stdout,
+            )
 
     def test_pinned_prelaunch_pr2_slimming_from_pr1_base_passes(self) -> None:
         """BASE_REF 精确匹配 PR-1 清单且当前迁移精确匹配 PR-2 清单时应放行。"""
@@ -290,6 +293,87 @@ class ValidateFlywaySchemaTest(unittest.TestCase):
             )
             self._write_manifest(root, root / "scripts" / "ci" / "baselines" / "flyway-pr2-slimming-2026-12-31.txt")
             self._init_git_commit(root, "switch-to-pr2-from-unmatched")
+
+            env = os.environ.copy()
+            env["BASE_REF"] = "base-ref"
+            result = subprocess.run(
+                ["bash", str(guard), "db/migration"],
+                cwd=root,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("Verified pinned pre-launch Flyway", result.stdout)
+            self.assertIn("existing migration file(s) modified", result.stdout)
+
+    def test_pinned_prelaunch_pr2b_hardening_from_pr2_base_passes(self) -> None:
+        """BASE_REF 精确匹配 PR-2a 清单且当前迁移精确匹配 PR-2b 清单时应放行。"""
+        with tempfile.TemporaryDirectory(prefix="flyway-pr2b-from-pr2-pass-") as workdir:
+            root = Path(workdir)
+            guard = self._setup_isolated_guard_repo(root)
+            migrations = root / "db" / "migration"
+            migrations.mkdir(parents=True)
+            (migrations / "V1__create_schema.sql").write_text("CREATE SCHEMA batch;\n", encoding="utf-8")
+            (migrations / "V2__platform_schemas_extensions_and_quartz.sql").write_text(
+                "CREATE TABLE batch.sample (id bigint);\n", encoding="utf-8"
+            )
+            self._write_manifest(root, root / "scripts" / "ci" / "baselines" / "flyway-pr2-slimming-2026-12-31.txt")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            self._init_git_commit(root, "pr2a-base")
+            subprocess.run(["git", "tag", "base-ref"], cwd=root, check=True)
+
+            (migrations / "V2__platform_schemas_extensions_and_quartz.sql").write_text(
+                "CREATE TABLE batch.sample (id bigint) WITH (fillfactor = 80);\n", encoding="utf-8"
+            )
+            self._write_manifest(
+                root, root / "scripts" / "ci" / "baselines" / "flyway-pr2b-capacity-hardening-2026-12-31.txt"
+            )
+            self._init_git_commit(root, "pr2b-hardening")
+
+            env = os.environ.copy()
+            env["BASE_REF"] = "base-ref"
+            result = subprocess.run(
+                ["bash", str(guard), "db/migration"],
+                cwd=root,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(
+                "Verified pinned pre-launch Flyway PR-2b capacity-hardening manifest (V1..V12)",
+                result.stdout,
+            )
+
+    def test_pinned_prelaunch_pr2b_hardening_from_pr2_base_tamper_fails_closed(self) -> None:
+        """PR-2a -> PR-2b 切换中任一字节偏离 PR-2b 锁定清单必须 fail-closed 阻断。"""
+        with tempfile.TemporaryDirectory(prefix="flyway-pr2b-from-pr2-tamper-") as workdir:
+            root = Path(workdir)
+            guard = self._setup_isolated_guard_repo(root)
+            migrations = root / "db" / "migration"
+            migrations.mkdir(parents=True)
+            (migrations / "V1__create_schema.sql").write_text("CREATE SCHEMA batch;\n", encoding="utf-8")
+            (migrations / "V2__platform_schemas_extensions_and_quartz.sql").write_text(
+                "CREATE TABLE batch.sample (id bigint);\n", encoding="utf-8"
+            )
+            self._write_manifest(root, root / "scripts" / "ci" / "baselines" / "flyway-pr2-slimming-2026-12-31.txt")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            self._init_git_commit(root, "pr2a-base")
+            subprocess.run(["git", "tag", "base-ref"], cwd=root, check=True)
+
+            (migrations / "V2__platform_schemas_extensions_and_quartz.sql").write_text(
+                "CREATE TABLE batch.sample (id bigint) WITH (fillfactor = 80);\n", encoding="utf-8"
+            )
+            self._write_manifest(
+                root, root / "scripts" / "ci" / "baselines" / "flyway-pr2b-capacity-hardening-2026-12-31.txt"
+            )
+            (migrations / "V2__platform_schemas_extensions_and_quartz.sql").write_text(
+                "CREATE TABLE batch.sample (id bigint, tampered text) WITH (fillfactor = 80);\n", encoding="utf-8"
+            )
+            self._init_git_commit(root, "pr2b-tampered")
 
             env = os.environ.copy()
             env["BASE_REF"] = "base-ref"

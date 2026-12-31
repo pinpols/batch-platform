@@ -20,7 +20,11 @@ class RollingMonthCatalogNormalizerTest {
         batch.outbox_event_p_2026_10
         batch.job_instance_p_2026_10_pkey
         batch.console_usage_daily_202609
+        biz.transaction_p_202610
+        biz.risk_score_p_202610_pkey
+        biz.risk_alert_p_202610_tenant_id_alert_date_idx
         FOR VALUES FROM ('2026-09-01') TO ('2026-10-01')
+        FOR VALUES FROM ('2026-10-01') TO ('2026-11-01')
         FOR VALUES FROM ('2026-09-01 00:00:00+08') TO ('2026-10-01 00:00:00+08')
         """;
         String novemberCatalog = """
@@ -28,12 +32,35 @@ class RollingMonthCatalogNormalizerTest {
         batch.outbox_event_p_2026_11
         batch.job_instance_p_2026_11_pkey
         batch.console_usage_daily_202610
+        biz.transaction_p_202611
+        biz.risk_score_p_202611_pkey
+        biz.risk_alert_p_202611_tenant_id_alert_date_idx
         FOR VALUES FROM ('2026-10-01') TO ('2026-11-01')
+        FOR VALUES FROM ('2026-11-01') TO ('2026-12-01')
         FOR VALUES FROM ('2026-10-01 00:00:00+08') TO ('2026-11-01 00:00:00+08')
         """;
 
         assertThat(RollingMonthCatalogNormalizer.normalize(octoberCatalog, october))
                 .isEqualTo(RollingMonthCatalogNormalizer.normalize(novemberCatalog, november));
+    }
+
+    @Test
+    @DisplayName("业务库滑窗月分区对象的分区边界和子索引名能归一成相同相对偏移")
+    void shouldNormalizeBusinessRollingPartitions_whenCatalogDateCrossesMonth() {
+        LocalDate december = LocalDate.of(2026, 12, 31);
+        LocalDate january = LocalDate.of(2027, 1, 1);
+        String decemberPartition =
+                "[\"PARTITION\", \"biz.transaction -> biz.transaction_p_202612\", [\"FOR VALUES FROM ('2026-12-01') TO ('2027-01-01')\"]]";
+        String januaryPartition =
+                "[\"PARTITION\", \"biz.transaction -> biz.transaction_p_202701\", [\"FOR VALUES FROM ('2027-01-01') TO ('2027-02-01')\"]]";
+
+        String normalizedDecember = RollingMonthCatalogNormalizer.normalize(decemberPartition, december);
+        String normalizedJanuary = RollingMonthCatalogNormalizer.normalize(januaryPartition, january);
+
+        assertThat(normalizedDecember)
+                .isEqualTo(normalizedJanuary)
+                .contains("biz.transaction_p_ROLLING_MONTH_+0")
+                .contains("FOR VALUES FROM ('ROLLING_MONTH_+0') TO ('ROLLING_MONTH_+1')");
     }
 
     @Test

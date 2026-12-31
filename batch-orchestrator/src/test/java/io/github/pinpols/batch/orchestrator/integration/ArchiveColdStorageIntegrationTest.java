@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -1511,6 +1512,62 @@ class ArchiveColdStorageIntegrationTest extends AbstractIntegrationTest {
 
         Map<String, Object> afterSequenceState = jdbcTemplate.queryForMap(sequenceStateSql);
         assertThat(afterSequenceState).isEqualTo(beforeSequenceState);
+    }
+
+    @Test
+    @DisplayName("V6 与 V10 容量与索引硬化后,冷日志二级索引,去重 GIN 索引,pipeline_progress fillfactor 与高频序列缓存均生效")
+    void shouldExposeHardenedV6AndV10IndexesFillfactorAndSequenceCache() {
+        String archiveLogIndexesSql = """
+        select indexname, indexdef
+          from pg_indexes
+         where schemaname = 'archive'
+           and tablename = 'job_execution_log_archive'
+         order by indexname
+        """;
+        Map<String, String> archiveLogIndexes = jdbcTemplate.query(archiveLogIndexesSql, rs -> {
+            Map<String, String> result = new LinkedHashMap<>();
+            while (rs.next()) {
+                result.put(rs.getString("indexname"), rs.getString("indexdef"));
+            }
+            return result;
+        });
+        assertThat(archiveLogIndexes)
+                .containsKeys("idx_job_execution_log_archive_instance", "idx_job_execution_log_archive_created");
+        assertThat(archiveLogIndexes.get("idx_job_execution_log_archive_instance"))
+                .contains("USING btree (tenant_id, job_instance_id, id)");
+        assertThat(archiveLogIndexes.get("idx_job_execution_log_archive_created"))
+                .contains("USING btree (tenant_id, created_at DESC)");
+
+        String fileRecordGinIndexesSql = """
+        select indexname
+          from pg_indexes
+         where schemaname = 'batch'
+           and tablename = 'file_record'
+           and indexname like 'idx_file_record_metadata_json_gin%'
+         order by indexname
+        """;
+        List<String> fileRecordGinIndexes = jdbcTemplate.queryForList(fileRecordGinIndexesSql, String.class);
+        assertThat(fileRecordGinIndexes).containsExactly("idx_file_record_metadata_json_gin");
+
+        String pipelineProgressOptionsSql = """
+        select coalesce(array_to_string(c.reloptions, ','), '')
+          from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'batch'
+           and c.relname = 'pipeline_progress'
+        """;
+        assertThat(jdbcTemplate.queryForObject(pipelineProgressOptionsSql, String.class))
+                .contains("fillfactor=80");
+
+        String sequenceCacheSql = """
+        select s.seqcache
+          from pg_sequence s
+          join pg_class c on c.oid = s.seqrelid
+          join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'batch'
+           and c.relname = 'file_error_record_id_seq'
+        """;
+        assertThat(jdbcTemplate.queryForObject(sequenceCacheSql, Long.class)).isEqualTo(50L);
     }
 
     private Long insertOldSupersededResultVersion(String tenantId, Long instanceId, String marker) {

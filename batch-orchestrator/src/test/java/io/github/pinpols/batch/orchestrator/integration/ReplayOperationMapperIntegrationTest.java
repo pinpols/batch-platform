@@ -3,6 +3,7 @@ package io.github.pinpols.batch.orchestrator.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.InputStream;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -652,8 +653,122 @@ class ReplayOperationMapperIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("强制 RLS 下按租户有界删除过期未消费与超期已消费预览凭证，保留有效行与他租户行")
+    void shouldDeleteExpiredPreviewTokensWithinTenantRlsBoundary() throws Exception {
+        Flyway flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas("batch", "quartz")
+                .defaultSchema("batch")
+                .locations("classpath:db/migration")
+                .configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
+                .load();
+        flyway.migrate();
+
+        try (SingleConnectionDataSource adminDataSource = new SingleConnectionDataSource(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), true)) {
+            JdbcTemplate adminJdbc = new JdbcTemplate(adminDataSource);
+            final String createRoleSql = """
+                    DO $$ BEGIN
+                      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'replay_operation_rls_test') THEN
+                        CREATE ROLE replay_operation_rls_test NOSUPERUSER NOBYPASSRLS;
+                      END IF;
+                    END $$
+                    """;
+            adminJdbc.execute(createRoleSql);
+            adminJdbc.execute("GRANT USAGE ON SCHEMA batch TO " + RLS_ROLE);
+            adminJdbc.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA batch TO " + RLS_ROLE);
+            adminJdbc.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA batch TO " + RLS_ROLE);
+        }
+
+        String tenantA = "replay-preview-cleanup-a";
+        String tenantB = "replay-preview-cleanup-b";
+        Instant now = Instant.parse("2026-12-31T02:00:00Z");
+        Instant consumedBefore = now.minus(Duration.ofHours(24));
+
+        String expiredUnconsumedHash = "1".repeat(64);
+        String activeUnconsumedHash = "2".repeat(64);
+        String expiredConsumedHash = "3".repeat(64);
+        String recentConsumedHash = "4".repeat(64);
+        String otherTenantExpiredHash = "5".repeat(64);
+
+        try (SingleConnectionDataSource dataSource = new SingleConnectionDataSource(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), true)) {
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            jdbc.execute("SET ROLE " + RLS_ROLE);
+            SqlSessionFactory sessionFactory = sqlSessionFactory(dataSource);
+            try (SqlSession session = sessionFactory.openSession(false)) {
+                ReplayOperationPreviewTokenMapper tokenMapper =
+                        session.getMapper(ReplayOperationPreviewTokenMapper.class);
+
+                tokenMapper.setTenantContext(tenantA);
+                tokenMapper.insert(previewToken(
+                        tenantA, expiredUnconsumedHash, UUID.randomUUID().toString(), now, now.minusSeconds(60), null));
+                tokenMapper.insert(previewToken(
+                        tenantA, activeUnconsumedHash, UUID.randomUUID().toString(), now, now.plusSeconds(300), null));
+                tokenMapper.insert(previewToken(
+                        tenantA,
+                        expiredConsumedHash,
+                        UUID.randomUUID().toString(),
+                        now,
+                        now.minus(Duration.ofHours(25)),
+                        now.minus(Duration.ofHours(25))));
+                tokenMapper.insert(previewToken(
+                        tenantA,
+                        recentConsumedHash,
+                        UUID.randomUUID().toString(),
+                        now,
+                        now.minus(Duration.ofHours(1)),
+                        now.minus(Duration.ofHours(1))));
+
+                tokenMapper.setTenantContext(tenantB);
+                tokenMapper.insert(previewToken(
+                        tenantB,
+                        otherTenantExpiredHash,
+                        UUID.randomUUID().toString(),
+                        now,
+                        now.minusSeconds(60),
+                        null));
+                session.commit();
+
+                tokenMapper.setTenantContext(tenantA);
+                int firstBatch = tokenMapper.deleteExpired(tenantA, now, consumedBefore, 1);
+                assertThat(firstBatch).isEqualTo(1);
+                int secondBatch = tokenMapper.deleteExpired(tenantA, now, consumedBefore, 10);
+                assertThat(secondBatch).isEqualTo(1);
+                int thirdBatch = tokenMapper.deleteExpired(tenantA, now, consumedBefore, 10);
+                assertThat(thirdBatch).isZero();
+
+                assertThat(tokenMapper.selectForUpdate(tenantA, expiredUnconsumedHash))
+                        .isNull();
+                assertThat(tokenMapper.selectForUpdate(tenantA, expiredConsumedHash))
+                        .isNull();
+                assertThat(tokenMapper.selectForUpdate(tenantA, activeUnconsumedHash))
+                        .isNotNull();
+                assertThat(tokenMapper.selectForUpdate(tenantA, recentConsumedHash))
+                        .isNotNull();
+                session.commit();
+
+                tokenMapper.setTenantContext(tenantB);
+                assertThat(tokenMapper.selectForUpdate(tenantB, otherTenantExpiredHash))
+                        .isNotNull();
+                session.commit();
+            }
+        }
+    }
+
     private static ReplayOperationPreviewTokenEntity previewToken(
             String tenantId, String tokenHash, String operationKey, Instant now) {
+        return previewToken(tenantId, tokenHash, operationKey, now, now.plusSeconds(300), null);
+    }
+
+    private static ReplayOperationPreviewTokenEntity previewToken(
+            String tenantId,
+            String tokenHash,
+            String operationKey,
+            Instant now,
+            Instant expiresAt,
+            Instant consumedAt) {
         return ReplayOperationPreviewTokenEntity.builder()
                 .tenantId(tenantId)
                 .tokenHash(tokenHash)
@@ -661,7 +776,8 @@ class ReplayOperationMapperIntegrationTest {
                 .requestHash("a".repeat(64))
                 .snapshotHash("b".repeat(64))
                 .snapshotPayload("{}")
-                .expiresAt(now.plusSeconds(300))
+                .expiresAt(expiresAt)
+                .consumedAt(consumedAt)
                 .createdAt(now)
                 .build();
     }

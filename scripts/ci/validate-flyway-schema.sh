@@ -157,11 +157,13 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
     comment_only=""
     rebaseline_manifest="$ROOT_DIR/scripts/ci/baselines/flyway-rebaseline-2026-12-31.txt"
     pr2_slimming_manifest="$ROOT_DIR/scripts/ci/baselines/flyway-pr2-slimming-2026-12-31.txt"
+    pr2b_hardening_manifest="$ROOT_DIR/scripts/ci/baselines/flyway-pr2b-capacity-hardening-2026-12-31.txt"
     rebaseline_verified=0
-    # 一次性上线前基线重组（PR-1：V1..V406 -> V1..V12）与紧随其后的 PR-2 结构瘦身精确校验：
+    # 一次性上线前基线重组（PR-1：V1..V406 -> V1..V12）、PR-2a 结构瘦身与 PR-2b 容量硬化精确校验：
     # - PR-1：BASE_REF 仍含旧 V406 且不含新 V2，且当前 db/migration/V*.sql 与 flyway-rebaseline-2026-12-31.txt 逐字节一致。
-    # - PR-2：BASE_REF 仍含旧 V406 或与 PR-1 清单（flyway-rebaseline-2026-12-31.txt）逐字节一致，且当前 db/migration/V*.sql 与 flyway-pr2-slimming-2026-12-31.txt 逐字节一致。
-    # 合并进 main 后，BASE_REF 将不再含 V406 且不再匹配 PR-1 清单，两条放行分支均永久失效，对后续 V13+ 维持严格不可变校验。
+    # - PR-2a：BASE_REF 仍含旧 V406 或与 PR-1 清单逐字节一致，且当前 db/migration/V*.sql 与 flyway-pr2-slimming-2026-12-31.txt 逐字节一致。
+    # - PR-2b：BASE_REF 仍含旧 V406 或与 PR-1 / PR-2a 清单逐字节一致，且当前 db/migration/V*.sql 与 flyway-pr2b-capacity-hardening-2026-12-31.txt 逐字节一致。
+    # 合并进 main 后，BASE_REF 将不再含 V406 且不再匹配 PR-1 / PR-2a 清单，三条放行分支均永久失效，对后续 V13+ 维持严格不可变校验。
     if [[ "$MIGRATION_DIR" == "db/migration" ]]; then
       base_is_pre_rebaseline=0
       if git cat-file -e "${BASE_REF}:db/migration/V406__create_job_definition_version.sql" 2>/dev/null \
@@ -169,22 +171,31 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
         base_is_pre_rebaseline=1
       fi
       base_is_pr1_rebaseline=0
-      if [[ "$base_is_pre_rebaseline" -eq 0 ]] && [[ -f "$rebaseline_manifest" ]]; then
+      base_is_pr2_slimming=0
+      if [[ "$base_is_pre_rebaseline" -eq 0 ]]; then
         base_manifest="$(compute_git_ref_migration_manifest "$BASE_REF")"
-        if [[ -n "$base_manifest" ]] && [[ "$base_manifest" == "$(cat "$rebaseline_manifest")" ]]; then
+        if [[ -n "$base_manifest" ]] && [[ -f "$rebaseline_manifest" ]] \
+          && [[ "$base_manifest" == "$(cat "$rebaseline_manifest")" ]]; then
           base_is_pr1_rebaseline=1
+        elif [[ -n "$base_manifest" ]] && [[ -f "$pr2_slimming_manifest" ]] \
+          && [[ "$base_manifest" == "$(cat "$pr2_slimming_manifest")" ]]; then
+          base_is_pr2_slimming=1
         fi
       fi
-      if [[ "$base_is_pre_rebaseline" -eq 1 ]] || [[ "$base_is_pr1_rebaseline" -eq 1 ]]; then
+      if [[ "$base_is_pre_rebaseline" -eq 1 ]] || [[ "$base_is_pr1_rebaseline" -eq 1 ]] || [[ "$base_is_pr2_slimming" -eq 1 ]]; then
         current_manifest="$(compute_workdir_migration_manifest)"
         if [[ "$base_is_pre_rebaseline" -eq 1 ]] && [[ -f "$rebaseline_manifest" ]] \
           && [[ "$current_manifest" == "$(cat "$rebaseline_manifest")" ]]; then
           rebaseline_verified=1
           echo "ℹ️  Verified pinned pre-launch Flyway rebaseline manifest (V1..V12) against $BASE_REF"
-        elif [[ -f "$pr2_slimming_manifest" ]] \
+        elif [[ "$base_is_pr2_slimming" -eq 0 ]] && [[ -f "$pr2_slimming_manifest" ]] \
           && [[ "$current_manifest" == "$(cat "$pr2_slimming_manifest")" ]]; then
           rebaseline_verified=1
           echo "ℹ️  Verified pinned pre-launch Flyway PR-2 slimming manifest (V1..V12) against $BASE_REF"
+        elif [[ -f "$pr2b_hardening_manifest" ]] \
+          && [[ "$current_manifest" == "$(cat "$pr2b_hardening_manifest")" ]]; then
+          rebaseline_verified=1
+          echo "ℹ️  Verified pinned pre-launch Flyway PR-2b capacity-hardening manifest (V1..V12) against $BASE_REF"
         fi
       fi
     fi
