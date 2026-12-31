@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# 用途：② 凭据 secret 引导。在 apply CR 之前建好,避免弱默认(本仓 prod profile 会拦 minioadmin/弱口令)。
+# 用途：② 凭据 secret 引导。在 apply CR 之前建好,避免弱默认(本仓 prod profile 会拦已知默认弱口令)。
 # 用法：在仓库根目录执行 bash scripts/ha/bootstrap-secrets.sh；参数与前置环境见下方说明及所属 README。
-# ② 凭据 secret 引导。在 apply CR 之前建好,避免弱默认(本仓 prod profile 会拦 minioadmin/弱口令)。
+# ② 凭据 secret 引导。在 apply CR 之前建好,避免弱默认(本仓 prod profile 会拦已知默认弱口令)。
 # 凭据从环境变量读;**不落盘、不进 git**。CI/生产建议用 ExternalSecret/Vault 替代本脚本。
 set -euo pipefail
 
-OSS_AK="${OSS_AK:-${MINIO_AK:-}}"
-OSS_SK="${OSS_SK:-${MINIO_SK:-}}"
-: "${OSS_AK:?需设 OSS_AK（或兼容变量 MINIO_AK）}"
-: "${OSS_SK:?需设 OSS_SK（或兼容变量 MINIO_SK）}"
+OSS_AK="${OSS_AK:-}"
+OSS_SK="${OSS_SK:-}"
+: "${OSS_AK:?需设 OSS_AK}"
+: "${OSS_SK:?需设 OSS_SK}"
 : "${REDIS_PASSWORD:?需设 REDIS_PASSWORD}"
 # PG 用户密码由 postgres-operator 自动生成到 Secret(<user>.<cluster>.credentials.postgresql.acid.zalan.do);
 # 如需指定可在此建,默认让 operator 生成。

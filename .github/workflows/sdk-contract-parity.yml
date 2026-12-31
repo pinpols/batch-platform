@@ -292,6 +292,7 @@ jobs:
         typescript-contract,
         go-contract,
         rust-contract,
+        sdk-live-transport,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -307,6 +308,7 @@ jobs:
           TS_RESULT: ${{ needs.typescript-contract.result }}
           GO_RESULT: ${{ needs.go-contract.result }}
           RUST_RESULT: ${{ needs.rust-contract.result }}
+          LIVE_TRANSPORT_RESULT: ${{ needs.sdk-live-transport.result }}
         shell: bash
         run: |
           set -euo pipefail
@@ -324,7 +326,8 @@ jobs:
             "${PYTHON_RESULT}" \
             "${TS_RESULT}" \
             "${GO_RESULT}" \
-            "${RUST_RESULT}"; do
+            "${RUST_RESULT}" \
+            "${LIVE_TRANSPORT_RESULT}"; do
             if [[ "${result}" != "success" ]]; then
               echo "an SDK contract job did not pass: ${result}"
               exit 1

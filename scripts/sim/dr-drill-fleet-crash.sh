@@ -56,7 +56,7 @@ fi
 # ---- 2) 全 worker 组崩溃:kill 所有 worker 容器(SIGKILL,模拟硬崩非优雅停)---------
 # 自动清理:本演练唯一的残留是「被 kill 的 worker」。装 EXIT trap,确保无论脚本
 # 正常退出、断言失败 exit、还是 Ctrl-C/出错中断,都把被本脚本 kill 的 worker 拉回
-# running——不留 killed 容器残留。(基础设施栈 PG/Kafka/MinIO 不是本脚本起的,不动。)
+# running——不留 killed 容器残留。(基础设施栈 PG/Kafka/OSS 不是本脚本起的,不动。)
 KILLED=""
 restart_killed_workers() {
   [ -z "$KILLED" ] && return 0

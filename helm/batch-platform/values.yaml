@@ -762,7 +762,7 @@ workerProcess:
 
 # ADR-029 专用 Task SPI worker:dual-use(RCE 级 shell/stored-proc)能力隔离进程。
 # 最小权限部署:配独立 serviceAccountName + 独立受限 envFromSecretName(平台库 claim/lease 用
-# 低权限账号,不含业务库/MinIO 凭据)+ NetworkPolicy 限制出向。executors 默认全关,按需开。
+# 低权限账号,不含业务库/OSS 凭据)+ NetworkPolicy 限制出向。executors 默认全关,按需开。
 workerAtomic:
   javaOptsExtra: "-XX:+UseG1GC"
   replicaCount: 1

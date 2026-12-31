@@ -487,7 +487,7 @@ make scan-dast          # DAST（需本地服务已启动）
 ```bash
 make data-system        # 系统测试数据
 make data-kafka         # 初始化 Kafka topics
-make data-oss           # 初始化 OSS buckets 与 lifecycle（兼容别名：data-minio）
+make data-oss           # 初始化 OSS buckets 与 lifecycle
 make db-reset-flyway    # 清空 Flyway 历史
 ```
 
@@ -537,7 +537,7 @@ make ops-compensate     # 触发补偿
 - General → "Allow auto-merge" 必须勾上
 - Branch protection / Ruleset 必须要求 `Gate / PR Scope`、`Gate / SDK Scope`、
   `Gate / Static Checks`、`Gate / Orchestration & Core`、`Gate / Trigger & Workers`、`Gate / Console & Workers`、`Gate / Security Scan`、
-  `Gate / SDK Contract`（对应 YAML job ID 仍为 `changes`、`static-checks`、`unit-it-a`、`unit-it-b1`、`unit-it-b2`、`security-scan`、`sdk-contract-required`）。后者聚合 `SDK checks / fixtures schema` 和五语言契约矩阵，避免矩阵
+  `Gate / SDK Contract`（对应 YAML job ID 仍为 `changes`、`static-checks`、`unit-it-a`、`unit-it-b1`、`unit-it-b2`、`security-scan`、`sdk-contract-required`）。后者聚合 `SDK checks / fixtures schema`、五语言契约矩阵与 `SDK tests / live transport`，避免矩阵
   版本名漂移导致 Ruleset required context 失效。否则 `--auto` 可能在部分契约检查完成前合并。
 - required contexts 必须与当前 Ruleset 完全一致；merge queue 目前是可选协作策略，只有 Ruleset 实际启用后，才要求相关 workflow 的 `merge_group` 触发覆盖完整。
 

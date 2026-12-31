@@ -46,8 +46,8 @@ scrape_configs:
     static_configs:
       - targets: ['kafka-exporter:9308']
 
-  # 默认对象存储（RustFS 1.1.0，Compose 服务 oss:9000）使用 /health 与可选 OTLP（RUSTFS_OBS_ENDPOINT），
-  # 不暴露免鉴权 /minio/v2/metrics/cluster；如站点接入外部 MinIO 集群可按需补充独立 scrape job。
+  # 默认对象存储（RustFS 1.1.0，Compose 服务 oss:9000）通过 /health 提供存活探针，并支持 OTLP 遥测（RUSTFS_OBS_ENDPOINT），
+  # 不暴露免鉴权 Prometheus /metrics 端点；对象存储运行态可用性由应用侧 S3HealthIndicator 及 Import 入站扫描告警共同观测。
 
   - job_name: node-exporter
     file_sd_configs:

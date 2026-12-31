@@ -93,7 +93,7 @@ Start with the [SDK hub](sdk/README.md) and [5-minute quickstart](docs/sdk/quick
 Requires **JDK 25 (LTS)**, **Maven 3.9+** (or `./mvnw`), and **Docker** (Java tenant SDK keeps JDK 21+ bytecode compatibility).
 
 ```bash
-# 1. Configure local env and start infrastructure (PostgreSQL / Valkey / Kafka / MinIO)
+# 1. Configure local env and start infrastructure (PostgreSQL / Valkey / Kafka / OSS (RustFS))
 cp .env.example .env.local
 docker compose --env-file .env.local -f docker-compose.yml up -d
 

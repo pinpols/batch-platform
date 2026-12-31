@@ -24,7 +24,7 @@ from pathlib import Path
 args = sys.argv[1:]
 with open(os.environ['GIT_CALL_LOG'], 'a') as log:
     log.write(json.dumps(args) + '\n')
-if args == ['rev-parse', '--verify', 'origin/main']:
+if args in (['rev-parse', '--verify', 'origin/main'], ['rev-parse', '--verify', 'origin/main^{commit}']):
     print('1111111111111111111111111111111111111111')
 elif args == ['rev-list', '--parents', '-n1', 'HEAD']:
     print('2222222222222222222222222222222222222222')
@@ -164,6 +164,23 @@ class OpenApiSkipReasonCutoverTest(unittest.TestCase):
     def test_unchanged_specs_pass(self):
         result = self.run_gate(changed=False)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_missing_base_ref_fails_closed(self):
+        with tempfile.TemporaryDirectory(prefix="openapi-base-ref-") as directory:
+            root = Path(directory)
+            gate_path = root / "scripts/ci/check-openapi-breaking.sh"
+            gate_path.parent.mkdir(parents=True)
+            gate_path.write_bytes(self.gate_bytes)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            result = subprocess.run(
+                ["bash", str(gate_path), "refs/heads/nonexistent-base"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertIn("fail-closed", result.stdout)
 
 
 if __name__ == "__main__":

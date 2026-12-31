@@ -8,7 +8,7 @@
 # 业界标准是 clean-at-START(幂等)而非只靠退出清理:sim-harness.sh 启动时先调本脚本,
 # 这样无论上次怎么死的,下次一开跑就自净;也可手动 `bash scripts/local/clean-stale-test-env.sh`。
 #
-# 只清"残留",不碰 batch-local 受管 dev 栈(batch-postgres-primary/valkey/minio/kafka):
+# 只清"残留",不碰 batch-local 受管 dev 栈(batch-postgres-primary/valkey/oss/kafka):
 #   - 已退出的 testcontainers:label org.testcontainers=true 且无 org.testcontainers.hash
 #     (反复 kill-9 / Ryuk 没机会清的;保留显式 withReuse 容器和仍运行的未知容器)。
 #   - biz-shard:仅清理当前 Compose project 下显式带本仓库 SIM 所有权标签的临时分片；持久分片保留。
@@ -164,5 +164,5 @@ printf '  本脚本管理范围：已移除容器=%d，已停止 SDK 样例进�
 if [ "$running_unowned" -gt 0 ]; then
   printf '  保留 %d 个运行中且无复用标签的 Testcontainers(缺少所有权证据，不自动删除)\n' "$running_unowned"
 fi
-echo "  持久 SFTP/MockServer/MinIO、未标记分片、其它 Compose project、运行中未知容器和开发栈不属于本脚本清理范围"
+echo "  持久 SFTP/MockServer/OSS、未标记分片、其它 Compose project、运行中未知容器和开发栈不属于本脚本清理范围"
 exit 0

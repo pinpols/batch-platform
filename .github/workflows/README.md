@@ -21,7 +21,7 @@ PR 的 import/export/atomic Worker 分片试用 [Google Cloud Central 镜像](..
 
 | 工作流 | 触发条件 | 用途与结果边界 |
 |---|---|---|
-| [sdk-contract-parity.yml](sdk-contract-parity.yml) | PR → main、merge_group、手动 | 五语言共享 fixture、Python lint/pytest 与契约测试；`Gate / SDK Contract` 汇总稳定门禁，独立汇总各语言和 live transport 测试日志。live transport 不纳入该 required 门禁 |
+| [sdk-contract-parity.yml](sdk-contract-parity.yml) | PR → main、merge_group、手动 | 五语言共享 fixture、Python lint/pytest、契约测试与真实 Kafka 传输联调；`Gate / SDK Contract` 汇总稳定门禁（含 `sdk-live-transport`），独立汇总各语言和 live transport 测试日志 |
 | [sdk-orchestrator-e2e.yml](sdk-orchestrator-e2e.yml) | main 的 SDK、服务、迁移、容器等相关变更；手动 | 预热镜像后，在五语言各自隔离服务栈运行真实 Orchestrator/Trigger E2E；Java、TypeScript、Rust 对应语言追加真实 Kafka 心跳或分区恢复回归；不自动替代 PR 合入检查 |
 | [sdk-release-validation.yml](sdk-release-validation.yml) | GitHub Release published、`sdk-python-v*.*.*` tag push、手动 | 契约/破坏性变更、打包和供应链验证；发布 job 依据事件、dry-run、版本及 Environment 条件执行，涉及包仓库写入（含 PyPI Trusted Publishing）。手动 dry-run 默认为 true |
 

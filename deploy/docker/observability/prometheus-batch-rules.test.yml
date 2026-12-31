@@ -376,6 +376,10 @@ tests:
     input_series:
       - series: 'up{job="redis-exporter", instance="redis-exporter:9121"}'
         values: '0+0x3'
+      - series: 'up{job="oss", instance="oss:9000"}'
+        values: '0+0x3'
+      - series: 'up{job="minio", instance="minio:9000"}'
+        values: '0+0x3'
       - series: 'am_notify_skipped_total{receiver="batch-sla"}'
         values: '0 1 1 1'
       - series: 'am_notify_failed_total{receiver="batch-sla"}'
@@ -393,6 +397,15 @@ tests:
             exp_annotations:
               summary: Dependency metrics target redis-exporter is unavailable
               description: The configured scrape target redis-exporter:9121 is not reachable. Verify the dependency service, exporter and monitoring network.
+          - exp_labels:
+              job: oss
+              instance: oss:9000
+              severity: critical
+              team: batch-platform
+              alert_group: dependency
+            exp_annotations:
+              summary: Dependency metrics target oss is unavailable
+              description: The configured scrape target oss:9000 is not reachable. Verify the dependency service, exporter and monitoring network.
       - eval_time: 2m
         alertname: BatchAlertmanagerNotifySkipped
         exp_alerts:
@@ -425,8 +438,6 @@ tests:
         values: '1 0 0 0'
       - series: 'kafka_brokers{job="kafka-exporter", instance="kafka-exporter:9308"}'
         values: '3 0 0 0'
-      - series: 'minio_cluster_nodes_offline_total{job="minio", instance="minio:9000"}'
-        values: '0 1 1 1'
     alert_rule_test:
       - eval_time: 3m
         alertname: BatchPostgresUnavailable
@@ -466,19 +477,6 @@ tests:
             exp_annotations:
               summary: Kafka 未发现可用 Broker
               description: Kafka exporter 发现的 Broker 数为 0；检查集群连通性和 exporter 权限。该规则不判定部分 Broker 故障。
-              runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
-      - eval_time: 3m
-        alertname: BatchMinioNodesOffline
-        exp_alerts:
-          - exp_labels:
-              job: minio
-              instance: minio:9000
-              severity: warning
-              team: batch-platform
-              alert_group: dependency
-            exp_annotations:
-              summary: MinIO 集群出现离线节点或磁盘
-              description: MinIO 集群指标报告节点或磁盘离线；检查集群仲裁、磁盘和对象存储读写能力。
               runbook_url: https://github.com/pinpols/batch-platform/blob/main/docs/runbook/slo-sli-catalog.md#告警映射
 
   - name: Kafka lag includes namespaced trigger and Console event consumers

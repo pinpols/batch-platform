@@ -23,7 +23,7 @@ CONFIRM_PROJECT=""
 LOAD_BIZ_DATE="${BIZ_DATE:-2026-05-05}"
 KAFKA_CONTAINER_NAME="${KAFKA_CONTAINER_NAME:-$BATCH_DEFAULT_KAFKA_CONTAINER}"
 POSTGRES_CONTAINER_NAME="${POSTGRES_CONTAINER_NAME:-$BATCH_DEFAULT_POSTGRES_CONTAINER}"
-OSS_BUCKET_NAME="${OSS_BUCKET:-${MINIO_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}}"
+OSS_BUCKET_NAME="${OSS_BUCKET:-$BATCH_DEFAULT_OSS_BUCKET}"
 KAFKA_TOPICS_CSV="${KAFKA_TOPICS_CSV:-batch.trigger.launch.v1,batch.task.dispatch.import,batch.task.dispatch.export,batch.task.dispatch.process,batch.task.dispatch.dispatch,batch.task.dispatch.atomic,batch.task.result,batch.task.retry,batch.task.dead-letter}"
 LOAD_TEST_KAFKA_RETENTION_MS="${LOAD_TEST_KAFKA_RETENTION_MS:-21600000}"
 LOAD_TEST_KAFKA_SEGMENT_MS="${LOAD_TEST_KAFKA_SEGMENT_MS:-300000}"
@@ -44,8 +44,8 @@ usage() {
   --biz-date <YYYY-MM-DD>    OSS 导出压测前缀日期，默认 2026-05-05
   --kafka                    将本地压测 topic 调整为安全保留，等待 broker 回收日志段
   --kafka-reset-topics       删除并重建本地压测 topic，立刻释放 Kafka topic 日志；只适合可重建的本地环境
-  --oss                      清理本地 OSS 压测前缀（兼容别名：--minio）
-  --oss-trash                清理本地对象存储删除回收站（如存在）；只适合可重建的本地环境（兼容别名：--minio-trash）
+  --oss                      清理本地 OSS 压测前缀
+  --oss-trash                清理本地对象存储（RustFS）删除回收站（如存在）；只适合可重建的本地环境
   --postgres-maintenance     对压测高频表执行 VACUUM ANALYZE
   --postgres-reclaim         对压测高频表执行 VACUUM FULL，需停写且可能锁表；不会被 --all 默认启用
   -h, --help                 显示帮助
@@ -102,10 +102,10 @@ while [[ "$#" -gt 0 ]]; do
       RESET_KAFKA_TOPICS=true
       CLEAN_KAFKA=true
       ;;
-    --oss|--minio)
+    --oss)
       CLEAN_OSS=true
       ;;
-    --oss-trash|--minio-trash)
+    --oss-trash)
       CLEAN_OSS_TRASH=true
       ;;
     --postgres-maintenance)
@@ -245,8 +245,8 @@ diagnose() {
     || true
   echo
   echo "OSS:"
-  docker exec "${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}" sh -lc \
-    'du -sh /data /bitnami/minio/data 2>/dev/null || true; find /data/.rustfs.sys/tmp /bitnami/minio/data/.minio.sys/tmp -maxdepth 2 -type d -exec du -sh {} + 2>/dev/null | sort -h | tail -n 10' \
+  docker exec "${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}" sh -lc \
+    'du -sh /data 2>/dev/null || true; find /data/.rustfs.sys/tmp -maxdepth 2 -type d -exec du -sh {} + 2>/dev/null | sort -h | tail -n 10' \
     || true
   echo
   echo "PostgreSQL:"
@@ -325,11 +325,11 @@ clean_oss() {
 }
 
 clean_oss_trash() {
-  local oss_container="${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}"
+  local oss_container="${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}"
   echo "OSS 本地删除回收站:"
-  docker exec "$oss_container" sh -lc 'for d in /data/.rustfs.sys/tmp/.trash /bitnami/minio/data/.minio.sys/tmp/.trash; do [ -d "$d" ] && du -sh "$d" 2>/dev/null; done || true'
+  docker exec "$oss_container" sh -lc 'if [ -d /data/.rustfs.sys/tmp/.trash ]; then du -sh /data/.rustfs.sys/tmp/.trash 2>/dev/null; fi || true'
   if [[ "$APPLY" == "true" ]]; then
-    docker exec "$oss_container" sh -lc 'for d in /data/.rustfs.sys/tmp/.trash /bitnami/minio/data/.minio.sys/tmp/.trash; do [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf {} +; done' || true
+    docker exec "$oss_container" sh -lc 'if [ -d /data/.rustfs.sys/tmp/.trash ]; then find /data/.rustfs.sys/tmp/.trash -mindepth 1 -maxdepth 1 -exec rm -rf {} +; fi' || true
     echo "已清理 OSS 本地删除回收站"
   else
     echo "[预览] docker exec ${oss_container} 清理本地对象存储回收站目录（如存在）"
@@ -387,8 +387,8 @@ if [[ "$APPLY" == "true" ]]; then
     batch_require_compose_container "$KAFKA_CONTAINER_NAME" "$expected_project" || exit $?
   fi
   if [[ "$CLEAN_OSS" == "true" || "$CLEAN_OSS_TRASH" == "true" ]]; then
-    batch_require_compose_container "${OSS_CONTAINER:-${MINIO_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}}" "$expected_project" || exit $?
-    batch_require_local_host "$(python3 - "${OSS_CLI_ENDPOINT:-${MINIO_MC_ENDPOINT:-$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT}}" <<'PY'
+    batch_require_compose_container "${OSS_CONTAINER:-$BATCH_DEFAULT_OSS_CONTAINER}" "$expected_project" || exit $?
+    batch_require_local_host "$(python3 - "${OSS_CLI_ENDPOINT:-$BATCH_DEFAULT_OSS_CONTAINER_ENDPOINT}" <<'PY'
 from urllib.parse import urlparse
 import sys
 print(urlparse(sys.argv[1]).hostname or "")
