@@ -1,5 +1,10 @@
 # 工程基线规范条款变化日志
 
+## 2027-01-01 Phase 2.1–2.4 架构收敛试点与 ADR-015 回报存储决策
+
+- 更新 [ADR-015 Worker 侧汇报 Outbox](architecture/adr/ADR-015-worker-side-outbox.md) 独立决策评估：维持生产默认关闭（`enabled=false`），确需试点优先 `PLATFORM_PG`，`SQLITE` 标记为非生产 K8s 受限模式 / 逐步废弃候选。
+- 更新 [后端架构收敛规划](plans/backend-architecture-convergence-plan-2027-01-01.md) 落盘 Phase 2.4 等价性结论（保留 Process JDBC 提交围栏与 Dispatch 单 SQL 原子 CTE）以及 Phase 2.1–2.3 设计取舍、开关前置条件与验证分层边界。
+
 ## 2026-12-31 Staging 接入与发布验收规划
 
 - 新增[Staging 环境建设与 CD 闭环实施方案](plans/staging-compose-cd-plan-2026-12-31.md)，明确两种主机路径、双仓基线（后端 `main@82c33c315` / 前端 `main@126d3100`）、版本核对、迁移、前端 `FE-REL-1231` 入口/缓存校验与回滚验收。未变更部署行为。
