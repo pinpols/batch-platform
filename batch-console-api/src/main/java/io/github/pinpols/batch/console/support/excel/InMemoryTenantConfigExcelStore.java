@@ -53,7 +53,7 @@ public class InMemoryTenantConfigExcelStore implements TenantConfigPackageExcelI
             return null;
         }
         synchronized (session) {
-            if (sessions.getIfPresent(uploadToken) != session || applying.contains(uploadToken)) {
+            if (sessions.getIfPresent(uploadToken) != session || applying.containsKey(uploadToken)) {
                 return null;
             }
             UUID previewTokenUuid = UUID.randomUUID();
@@ -112,7 +112,7 @@ public class InMemoryTenantConfigExcelStore implements TenantConfigPackageExcelI
         }
         synchronized (current) {
             boolean previewReplacementIsNoLongerAllowed = sessions.getIfPresent(uploadToken) != current
-                    || applying.contains(uploadToken)
+                    || applying.containsKey(uploadToken)
                     || !expectedPreviewToken.equals(previewTokens.getIfPresent(uploadToken));
             if (previewReplacementIsNoLongerAllowed) {
                 return false;

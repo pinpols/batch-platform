@@ -75,6 +75,9 @@ class InMemoryTenantConfigExcelStoreTest {
         }
 
         assertThat(store.isApplyInProgress(token)).isTrue();
+        assertThat(store.issuePreviewSnapshot(token, 8L)).isNull();
+        assertThat(store.replaceSession(token, previewToken, emptySession(), "next-preview", 8L))
+                .isFalse();
         assertThat(store.configurationRevisionForApply(token, "apply-1")).isEqualTo(7L);
         store.releaseApply(token, "apply-1");
         assertThat(store.claimForApply(token, previewToken, "apply-2")).isTrue();
