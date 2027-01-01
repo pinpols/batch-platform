@@ -36,7 +36,7 @@ import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 @SpringBootTest(
         classes = BatchOrchestratorApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"batch.security.bypass-mode=true"})
+        properties = {"batch.security.bypass-mode=true", "batch.admin.test-data-cleanup.enabled=true"})
 @DisplayName("内部测试数据清理接口的真库验证:按前缀清理只命中受试数据,按租户标识清理覆盖全部映射删除目标")
 class AdminTestDataCleanupControllerIntegrationTest extends AbstractIntegrationTest {
 

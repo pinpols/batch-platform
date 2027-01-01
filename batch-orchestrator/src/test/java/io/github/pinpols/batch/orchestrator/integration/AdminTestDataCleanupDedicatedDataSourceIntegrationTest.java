@@ -55,9 +55,9 @@ import io.github.pinpols.batch.testing.AbstractIntegrationTest;
         classes = AdminTestDataCleanupDedicatedDataSourceIntegrationTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-            "batch.security.internal-secret=test-internal-secret-0123456789abcdef",
+            "batch.security.internal-secret=test-secret-aaaaaaaaaaaaaaaaaaaaaaaa",
             "batch.security.bypass-mode=false",
-            "batch.console.jwt-secret=test-console-jwt-secret-0123456789abcdef"
+            "batch.console.jwt-secret=test-jwt-secret-aaaaaaaaaaaaaaaaaaaa"
         })
 @ActiveProfiles("staging")
 @DisplayName("测试数据清理独立数据源与受限主角色端到端（PostgreSQL 19 真库）")
@@ -66,10 +66,10 @@ class AdminTestDataCleanupDedicatedDataSourceIntegrationTest extends AbstractInt
     private static final String PREFIX = "itboot";
     private static final String ORCHESTRATOR_ROLE =
             "orch_role_" + UUID.randomUUID().toString().replace("-", "");
-    private static final String ORCHESTRATOR_PASSWORD = "orch_pass_1234567890";
+    private static final String ORCHESTRATOR_PASSWORD = "orch_test_password";
     private static final String CLEANUP_ROLE =
             "cleanup_role_" + UUID.randomUUID().toString().replace("-", "");
-    private static final String CLEANUP_PASSWORD = "cleanup_pass_1234567890";
+    private static final String CLEANUP_PASSWORD = "cleanup_test_password";
     private static JdbcTemplate ownerJdbc;
 
     static {
