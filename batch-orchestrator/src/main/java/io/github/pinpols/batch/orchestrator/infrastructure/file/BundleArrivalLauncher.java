@@ -23,6 +23,7 @@ import io.github.pinpols.batch.common.dto.LaunchResponse;
 import io.github.pinpols.batch.common.enums.TriggerRequestStatus;
 import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.common.persistence.entity.TriggerRequestEntity;
+import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.rls.RlsTenantContextHolder;
 import io.github.pinpols.batch.common.security.CryptoAlgorithms;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
@@ -39,6 +40,7 @@ import io.github.pinpols.batch.orchestrator.mapper.BatchDayInstanceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.ExpectedWorkOccurrenceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.TriggerRequestMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowDefinitionMapper;
+import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
 
 /**
  * ADR-046:到达组满足条件(TRIGGERED)→ 若该组是文件束(成员 file_record 的 metadata 带 {@code bundleWorkflowCode})→ 据 {@code
@@ -83,6 +85,7 @@ public class BundleArrivalLauncher {
     private final ExpectedWorkOccurrenceMapper expectedWorkOccurrenceMapper;
     private final BatchDayInstanceMapper batchDayInstanceMapper;
     private final WorkflowDefinitionMapper workflowDefinitionMapper;
+    private final WorkflowRunMapper workflowRunMapper;
     private final PlatformTransactionManager transactionManager;
 
     public BundleArrivalLauncher(
@@ -91,12 +94,14 @@ public class BundleArrivalLauncher {
             ExpectedWorkOccurrenceMapper expectedWorkOccurrenceMapper,
             BatchDayInstanceMapper batchDayInstanceMapper,
             WorkflowDefinitionMapper workflowDefinitionMapper,
+            WorkflowRunMapper workflowRunMapper,
             PlatformTransactionManager transactionManager) {
         this.workflowRunLaunchServiceProvider = workflowRunLaunchServiceProvider;
         this.triggerRequestMapper = triggerRequestMapper;
         this.expectedWorkOccurrenceMapper = expectedWorkOccurrenceMapper;
         this.batchDayInstanceMapper = batchDayInstanceMapper;
         this.workflowDefinitionMapper = workflowDefinitionMapper;
+        this.workflowRunMapper = workflowRunMapper;
         this.transactionManager = transactionManager;
     }
 
@@ -107,21 +112,35 @@ public class BundleArrivalLauncher {
         REJECTED
     }
 
+    /** 到达组文件束启动回执：记录状态、确定性 triggerRequestId、已落库 workflowRunId 与等待/拒绝原因。 */
+    public record LaunchReceipt(LaunchOutcome outcome, String triggerRequestId, Long workflowRunId, String reason) {
+
+        public static LaunchReceipt notBundle() {
+            return new LaunchReceipt(LaunchOutcome.NOT_BUNDLE, null, null, null);
+        }
+    }
+
     /** 到达组满足条件时调用;非束组(无 bundleWorkflowCode)直接返回,不发 launch。 */
     public LaunchOutcome launchIfBundle(
             String tenantId, String fileGroupCode, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
+        return launchIfBundleWithReceipt(tenantId, fileGroupCode, groupFiles).outcome();
+    }
+
+    /** 到达组满足条件或人工立即触发时调用，返回包含请求与运行回执的幂等结果。 */
+    public LaunchReceipt launchIfBundleWithReceipt(
+            String tenantId, String fileGroupCode, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
         if (EmptyValues.isEmpty(groupFiles) || !EmptyValues.hasText(tenantId)) {
-            return LaunchOutcome.NOT_BUNDLE;
+            return LaunchReceipt.notBundle();
         }
         return RlsTenantContextHolder.runWithTenant(
                 tenantId, () -> launchIfBundleForTenant(tenantId, fileGroupCode, groupFiles));
     }
 
-    private LaunchOutcome launchIfBundleForTenant(
+    private LaunchReceipt launchIfBundleForTenant(
             String tenantId, String fileGroupCode, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
         BundleLaunchCandidate candidate = collectCandidate(tenantId, fileGroupCode, groupFiles);
         if (candidate.bundleWorkflowCode() == null) {
-            return LaunchOutcome.NOT_BUNDLE; // 普通到达组,不是文件束
+            return LaunchReceipt.notBundle(); // 普通到达组,不是文件束
         }
         validateCandidate(tenantId, fileGroupCode, candidate);
         return launchCandidate(tenantId, fileGroupCode, candidate);
@@ -253,7 +272,7 @@ public class BundleArrivalLauncher {
         }
     }
 
-    private LaunchOutcome launchCandidate(String tenantId, String fileGroupCode, BundleLaunchCandidate candidate) {
+    private LaunchReceipt launchCandidate(String tenantId, String fileGroupCode, BundleLaunchCandidate candidate) {
         WorkflowDefinitionView workflow = workflowDefinitionMapper.selectFirstByTenantAndCodeAndEnabled(
                 tenantId, candidate.bundleWorkflowCode(), true);
         if (workflow == null || workflow.id() == null) {
@@ -277,14 +296,15 @@ public class BundleArrivalLauncher {
                     calendarCode,
                     candidate.bizDate(),
                     fileGroupCode);
-            return LaunchOutcome.REJECTED;
+            return new LaunchReceipt(LaunchOutcome.REJECTED, null, null, "TERMINAL_BATCH_DAY");
         }
         // 确定性 requestId:同组同 bizDate 只 launch 一次(trigger_request UNIQUE 回退)
         String requestId = requestId(tenantId, workflow.id(), fileGroupCode, candidate.bizDate());
-        LaunchOutcome existingOutcome = persistedOutcome(tenantId, requestId);
-        if (existingOutcome != null) {
-            markExpectedWorkSatisfied(tenantId, workflow, fileGroupCode, candidate, requestId, existingOutcome);
-            return existingOutcome;
+        LaunchReceipt existingReceipt = persistedReceipt(tenantId, requestId);
+        if (existingReceipt != null) {
+            markExpectedWorkSatisfied(
+                    tenantId, workflow, fileGroupCode, candidate, requestId, existingReceipt.outcome());
+            return existingReceipt;
         }
         String traceId = IdGenerator.newTraceId();
         // 与同仓库其它内部 launcher(ChildJobLaunchSupport / DefaultCompensationService /
@@ -303,9 +323,9 @@ public class BundleArrivalLauncher {
         triggerRequestMapper.insertIfAbsent(triggerRequest);
 
         // 并发扫描可能已推进同一请求;等待载荷由批次日恢复流程负责,不能再次登记。
-        existingOutcome = persistedOutcome(tenantId, requestId);
-        if (existingOutcome != null) {
-            return existingOutcome;
+        existingReceipt = persistedReceipt(tenantId, requestId);
+        if (existingReceipt != null) {
+            return existingReceipt;
         }
 
         LaunchRequest request = LaunchRequest.builder()
@@ -318,24 +338,27 @@ public class BundleArrivalLauncher {
                 .params(Map.of("bundleFiles", candidate.bundleFiles()))
                 .build();
         LaunchResponse response = workflowRunLaunchServiceProvider.getObject().launch(request);
-        LaunchOutcome outcome = response != null && EmptyValues.hasText(response.instanceNo())
-                ? LaunchOutcome.LAUNCHED
-                : persistedOutcome(tenantId, requestId);
-        if (outcome == null) {
+        LaunchReceipt receipt = persistedReceipt(tenantId, requestId);
+        if (receipt == null && response != null && EmptyValues.hasText(response.instanceNo())) {
+            receipt = new LaunchReceipt(
+                    LaunchOutcome.LAUNCHED, requestId, tryParseWorkflowRunId(response.instanceNo()), null);
+        }
+        if (receipt == null) {
             throw new IllegalStateException("bundle launch returned no instance or durable outcome");
         }
-        markExpectedWorkSatisfied(tenantId, workflow, fileGroupCode, candidate, requestId, outcome);
+        markExpectedWorkSatisfied(tenantId, workflow, fileGroupCode, candidate, requestId, receipt.outcome());
         log.info(
                 "bundle arrival outcome={}: tenantId={}, fileGroupCode={}, workflowCode={}, fileCount={},"
-                        + " bizDate={}, requestId={}",
-                outcome,
+                        + " bizDate={}, requestId={}, workflowRunId={}",
+                receipt.outcome(),
                 tenantId,
                 fileGroupCode,
                 candidate.bundleWorkflowCode(),
                 candidate.bundleFiles().size(),
                 candidate.bizDate(),
-                requestId);
-        return outcome;
+                requestId,
+                receipt.workflowRunId());
+        return receipt;
     }
 
     private boolean registerArrivalOccurrence(
@@ -427,25 +450,45 @@ public class BundleArrivalLauncher {
         });
     }
 
-    private LaunchOutcome persistedOutcome(String tenantId, String requestId) {
+    private LaunchReceipt persistedReceipt(String tenantId, String requestId) {
         TriggerRequestEntity existing = triggerRequestMapper.selectByTenantAndRequestId(tenantId, requestId);
         if (existing == null) {
             return null;
         }
         TriggerRequestStatus status = TriggerRequestStatus.fromCodeOrNull(existing.getRequestStatus());
         if (status == TriggerRequestStatus.WAITING) {
-            return LaunchOutcome.WAITING;
+            return new LaunchReceipt(LaunchOutcome.WAITING, requestId, null, "BUNDLE_LAUNCH_WAITING");
         }
         if (status == TriggerRequestStatus.LAUNCHED) {
-            return LaunchOutcome.LAUNCHED;
+            Long workflowRunId = resolveWorkflowRunId(tenantId, existing.getId());
+            return new LaunchReceipt(LaunchOutcome.LAUNCHED, requestId, workflowRunId, null);
         }
         boolean requestWasNotAcceptedForLaunch = status == TriggerRequestStatus.REJECTED
                 || status == TriggerRequestStatus.GIVE_UP
                 || status == TriggerRequestStatus.DUPLICATE;
         if (requestWasNotAcceptedForLaunch) {
-            return LaunchOutcome.REJECTED;
+            return new LaunchReceipt(LaunchOutcome.REJECTED, requestId, null, "TRIGGER_REQUEST_" + status.code());
         }
         return null;
+    }
+
+    private Long resolveWorkflowRunId(String tenantId, Long triggerRequestDbId) {
+        if (workflowRunMapper == null || triggerRequestDbId == null) {
+            return null;
+        }
+        WorkflowRunEntity run = workflowRunMapper.selectByTenantAndTriggerRequestId(tenantId, triggerRequestDbId);
+        return run == null ? null : run.getId();
+    }
+
+    private static Long tryParseWorkflowRunId(String instanceNo) {
+        if (!EmptyValues.hasText(instanceNo)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(instanceNo.trim());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static String requestId(

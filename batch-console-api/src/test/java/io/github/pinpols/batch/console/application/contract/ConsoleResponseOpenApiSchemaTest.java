@@ -21,6 +21,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 
+import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileArrivalGroupActionResponse;
+import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileArrivalGroupResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChannelResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFilePipelineResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileRecordResponse;
@@ -70,6 +72,8 @@ class ConsoleResponseOpenApiSchemaTest {
                 Arguments.of(ConsoleJobDefinitionResponse.class, "ConsoleJobDefinitionResponse"),
                 Arguments.of(ConsoleJobStepInstanceResponse.class, "ConsoleJobStepInstanceResponse"),
                 Arguments.of(ConsoleTenantResponse.class, "ConsoleTenantResponse"),
+                Arguments.of(ConsoleFileArrivalGroupResponse.class, "ConsoleFileArrivalGroupResponse"),
+                Arguments.of(ConsoleFileArrivalGroupActionResponse.class, "ConsoleFileArrivalGroupActionResponse"),
                 Arguments.of(ConsoleFileChannelResponse.class, "ConsoleFileChannelResponse"),
                 Arguments.of(ConsoleFileRecordResponse.class, "ConsoleFileRecordResponse"),
                 Arguments.of(ConsoleBatchDayResponse.class, "ConsoleBatchDayResponse"),

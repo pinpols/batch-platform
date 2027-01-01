@@ -14,12 +14,15 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.config.BatchSecurityProperties;
+import io.github.pinpols.batch.common.enums.ArrivalGroupAction;
 import io.github.pinpols.batch.common.enums.FileStatus;
 import io.github.pinpols.batch.common.enums.PartitionStatus;
 import io.github.pinpols.batch.common.enums.ResultCode;
@@ -51,6 +54,7 @@ import io.github.pinpols.batch.orchestrator.domain.query.JobTaskQuery;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.DispatchRecordRow;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.FileRecordRow;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.TemplateSecurityRow;
+import io.github.pinpols.batch.orchestrator.infrastructure.file.BundleArrivalLauncher;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceArrivalViews;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceLatencyMetrics;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceRepository;
@@ -112,6 +116,8 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
     private final FileGovernanceCommitService fileGovernanceCommitService;
     private final FileGroupExpectationService fileGroupExpectationService;
     private final FileGovernanceScheduler fileGovernanceScheduler;
+    private final BundleArrivalLauncher bundleArrivalLauncher;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
     public FileGovernanceLatencyResponse loadLatencyMetrics(String tenantId) {
@@ -501,9 +507,14 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
     }
 
     @Override
-    @Transactional
     public String operateArrivalGroup(ArrivalGroupGovernanceCommand command) {
+        return operateArrivalGroupWithReceipt(command).status();
+    }
+
+    @Override
+    public ArrivalGroupActionReceipt operateArrivalGroupWithReceipt(ArrivalGroupGovernanceCommand command) {
         validateArrivalGroupCommand(command);
+        ArrivalGroupAction action = requireValidArrivalAction(command);
         List<FileGovernanceArrivalViews.ArrivalGroupFileView> groupFiles = EmptyValues.hasText(command.bizDate())
                 ? fileGovernanceRepository.selectArrivalGroupFiles(
                         command.tenantId(), command.fileGroupCode(), command.bizDate())
@@ -514,33 +525,111 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
         FileGovernanceArrivalViews.ArrivalGroupFileView firstGroupFile = groupFiles.get(0);
         rejectAmbiguousArrivalGroupOperation(command, groupFiles);
         Instant now = BatchDateTimeSupport.utcNow();
-        String requestedAction = command.action();
-        String trimmedAction = requestedAction.trim();
-        String action = trimmedAction.toUpperCase();
-        String nextState = requireArrivalActionState(command, firstGroupFile, action);
-        String latestTolerableTime = resolveManualArrivalDeadline(command, firstGroupFile, action, now);
-        ManualArrivalOperation operation = new ManualArrivalOperation(action, nextState, latestTolerableTime, now);
-        for (FileGovernanceArrivalViews.ArrivalGroupFileView groupFile : groupFiles) {
-            applyManualArrivalAction(command, groupFile, operation);
-        }
-        return nextState;
+        String baseNextState = requireArrivalActionState(firstGroupFile, action);
+        String resolvedBizDate =
+                EmptyValues.hasText(command.bizDate()) ? command.bizDate().trim() : firstGroupFile.bizDate();
+        String latestTolerableTime = resolveManualArrivalDeadline(command, firstGroupFile, action.code(), now);
+        BundleArrivalLauncher.LaunchReceipt launchReceipt =
+                action == ArrivalGroupAction.TRIGGER_NOW ? launchBundleForManualTrigger(command, groupFiles) : null;
+        String nextState = resolveEffectiveArrivalState(baseNextState, launchReceipt);
+        String arrivalReason = resolveEffectiveArrivalReason(action, launchReceipt);
+        ManualArrivalOperation operation = new ManualArrivalOperation(
+                action.code(), nextState, arrivalReason, latestTolerableTime, now, launchReceipt);
+        int affectedFileCount = persistManualArrivalAction(command, groupFiles, operation);
+        return ArrivalGroupActionReceipt.builder()
+                .status(nextState)
+                .action(action.code())
+                .fileGroupCode(command.fileGroupCode())
+                .bizDate(resolvedBizDate)
+                .affectedFileCount(affectedFileCount)
+                .launchStatus(
+                        launchReceipt == null ? null : launchReceipt.outcome().name())
+                .triggerRequestId(launchReceipt == null ? null : launchReceipt.triggerRequestId())
+                .workflowRunId(launchReceipt == null ? null : launchReceipt.workflowRunId())
+                .reason(
+                        launchReceipt != null && EmptyValues.hasText(launchReceipt.reason())
+                                ? launchReceipt.reason()
+                                : arrivalReason)
+                .build();
     }
 
-    private void applyManualArrivalAction(
+    private BundleArrivalLauncher.LaunchReceipt launchBundleForManualTrigger(
+            ArrivalGroupGovernanceCommand command, List<FileGovernanceArrivalViews.ArrivalGroupFileView> groupFiles) {
+        if (bundleArrivalLauncher == null) {
+            return BundleArrivalLauncher.LaunchReceipt.notBundle();
+        }
+        List<FileGovernanceArrivalViews.ArrivalCandidateView> candidates = groupFiles.stream()
+                .map(file -> file.toArrivalCandidate(command.tenantId(), command.fileGroupCode()))
+                .toList();
+        return bundleArrivalLauncher.launchIfBundleWithReceipt(command.tenantId(), command.fileGroupCode(), candidates);
+    }
+
+    private int persistManualArrivalAction(
+            ArrivalGroupGovernanceCommand command,
+            List<FileGovernanceArrivalViews.ArrivalGroupFileView> groupFiles,
+            ManualArrivalOperation operation) {
+        if (transactionManager == null) {
+            return applyManualArrivalActionBatch(command, groupFiles, operation);
+        }
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        Integer updated =
+                transactionTemplate.execute(status -> applyManualArrivalActionBatch(command, groupFiles, operation));
+        return updated == null ? 0 : updated;
+    }
+
+    private int applyManualArrivalActionBatch(
+            ArrivalGroupGovernanceCommand command,
+            List<FileGovernanceArrivalViews.ArrivalGroupFileView> groupFiles,
+            ManualArrivalOperation operation) {
+        int affected = 0;
+        for (FileGovernanceArrivalViews.ArrivalGroupFileView groupFile : groupFiles) {
+            if (applyManualArrivalAction(command, groupFile, operation)) {
+                affected++;
+            }
+        }
+        return affected;
+    }
+
+    private static String resolveEffectiveArrivalState(
+            String baseNextState, BundleArrivalLauncher.LaunchReceipt launchReceipt) {
+        if (launchReceipt == null) {
+            return baseNextState;
+        }
+        return switch (launchReceipt.outcome()) {
+            case NOT_BUNDLE, LAUNCHED -> "TRIGGERED";
+            case WAITING -> "WAITING_ARRIVAL";
+            case REJECTED -> "WAITING_MANUAL_CONFIRM";
+        };
+    }
+
+    private static String resolveEffectiveArrivalReason(
+            ArrivalGroupAction action, BundleArrivalLauncher.LaunchReceipt launchReceipt) {
+        if (launchReceipt == null) {
+            return "MANUAL_" + action.code();
+        }
+        return switch (launchReceipt.outcome()) {
+            case NOT_BUNDLE, LAUNCHED -> "MANUAL_" + action.code();
+            case WAITING -> "BUNDLE_LAUNCH_WAITING";
+            case REJECTED -> "BUNDLE_LAUNCH_REJECTED";
+        };
+    }
+
+    private boolean applyManualArrivalAction(
             ArrivalGroupGovernanceCommand command,
             FileGovernanceArrivalViews.ArrivalGroupFileView groupFile,
             ManualArrivalOperation operation) {
         Long fileId = groupFile.fileId();
         if (fileId == null) {
-            return;
+            return false;
         }
         String action = operation.action();
         String nextState = operation.nextState();
         Instant now = operation.now();
         String latestTolerableTime = operation.latestTolerableTime();
+        BundleArrivalLauncher.LaunchReceipt launchReceipt = operation.launchReceipt();
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("arrivalState", nextState);
-        metadata.put("arrivalReason", "MANUAL_" + action);
+        metadata.put("arrivalReason", operation.arrivalReason());
         metadata.put("arrivalCheckedAt", now.toString());
         metadata.put("manualArrivalAction", action);
         metadata.put("manualArrivalActionAt", now.toString());
@@ -555,6 +644,18 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
         if ("TIMEOUT".equals(nextState)) {
             metadata.put("arrivalTimedOutAt", now.toString());
         }
+        if (launchReceipt != null) {
+            metadata.put("manualLaunchStatus", launchReceipt.outcome().name());
+            if (EmptyValues.hasText(launchReceipt.triggerRequestId())) {
+                metadata.put("triggerRequestId", launchReceipt.triggerRequestId());
+            }
+            if (launchReceipt.workflowRunId() != null) {
+                metadata.put("workflowRunId", launchReceipt.workflowRunId());
+            }
+            if (EmptyValues.hasText(launchReceipt.reason())) {
+                metadata.put("manualLaunchReason", launchReceipt.reason());
+            }
+        }
         fileGovernanceRepository.updateFileMetadata(command.tenantId(), fileId, metadata);
         String operatorType = resolveOperatorType(command.operatorId());
         FileGovernanceRepository.FileAuditCommand auditCommand = new FileGovernanceRepository.FileAuditCommand(
@@ -566,9 +667,27 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
                 command.traceId(),
                 metadata);
         fileGovernanceRepository.appendAudit(auditCommand);
+        return true;
     }
 
-    private record ManualArrivalOperation(String action, String nextState, String latestTolerableTime, Instant now) {}
+    private record ManualArrivalOperation(
+            String action,
+            String nextState,
+            String arrivalReason,
+            String latestTolerableTime,
+            Instant now,
+            BundleArrivalLauncher.LaunchReceipt launchReceipt) {}
+
+    private ArrivalGroupAction requireValidArrivalAction(ArrivalGroupGovernanceCommand command) {
+        ArrivalGroupAction action = ArrivalGroupAction.fromCodeOrNull(command.action());
+        if (action == null) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "unsupported arrival action: " + command.action());
+        }
+        return action;
+    }
 
     private String resolveManualArrivalDeadline(
             ArrivalGroupGovernanceCommand command,
@@ -590,24 +709,17 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
     }
 
     private String requireArrivalActionState(
-            ArrivalGroupGovernanceCommand command,
-            FileGovernanceArrivalViews.ArrivalGroupFileView firstGroupFile,
-            String action) {
+            FileGovernanceArrivalViews.ArrivalGroupFileView firstGroupFile, ArrivalGroupAction action) {
         String nextState =
                 switch (action) {
-                    case "CONTINUE_WAITING" -> "WAITING_ARRIVAL";
-                    case "SKIP_BATCH" -> "TIMEOUT";
-                    case "EMPTY_RUN", "TRIGGER_NOW" -> "TRIGGERED";
-                    default ->
-                        throw BizException.of(
-                                ResultCode.INVALID_ARGUMENT,
-                                ResultCode.INVALID_ARGUMENT.detailKey(),
-                                "unsupported arrival action: " + command.action());
+                    case CONTINUE_WAITING -> "WAITING_ARRIVAL";
+                    case SKIP_BATCH -> "TIMEOUT";
+                    case EMPTY_RUN, TRIGGER_NOW -> "TRIGGERED";
                 };
-        if ("EMPTY_RUN".equals(action) && !firstGroupFile.allowEmptyRun()) {
+        if (action == ArrivalGroupAction.EMPTY_RUN && !firstGroupFile.allowEmptyRun()) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.arrival_group.empty_run_not_allowed");
         }
-        if ("SKIP_BATCH".equals(action) && !firstGroupFile.allowSkipBizDate()) {
+        if (action == ArrivalGroupAction.SKIP_BATCH && !firstGroupFile.allowSkipBizDate()) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.arrival_group.skip_batch_not_allowed");
         }
         return nextState;

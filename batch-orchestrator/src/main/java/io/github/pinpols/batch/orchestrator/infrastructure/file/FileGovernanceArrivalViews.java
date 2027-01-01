@@ -33,7 +33,15 @@ public final class FileGovernanceArrivalViews {
         String bizDate = textValue(row.bizDate());
         boolean allowEmptyRun = Boolean.parseBoolean(row.allowEmptyRun());
         boolean allowSkipBizDate = Boolean.parseBoolean(row.allowSkipBizDate());
-        return new ArrivalGroupFileView(row.id(), bizDate, allowEmptyRun, allowSkipBizDate, row.latestTolerableTime());
+        return new ArrivalGroupFileView(
+                row.id(),
+                row.tenantId(),
+                row.fileName(),
+                bizDate,
+                allowEmptyRun,
+                allowSkipBizDate,
+                row.latestTolerableTime(),
+                row.metadataJson());
     }
 
     public static ArrivalGroupSummaryView arrivalGroupSummary(FileGovernanceViews.ArrivalGroupSummaryRow row) {
@@ -73,7 +81,7 @@ public final class FileGovernanceArrivalViews {
      * JSON，交由文件束 launch 解析 bundleJobCode 等扩展键。
      */
     @Builder
-    record ArrivalCandidateView(
+    public record ArrivalCandidateView(
             Long fileId,
             String tenantId,
             String fileName,
@@ -89,9 +97,38 @@ public final class FileGovernanceArrivalViews {
             String checksumType,
             Object metadataJson) {}
 
-    /** 人工到达组文件行：允许空跑 / 跳过业务日开关 + 容忍时间。 */
+    /** 人工到达组文件行：允许空跑 / 跳过业务日开关 + 容忍时间 + 束元数据。 */
     public record ArrivalGroupFileView(
-            Long fileId, String bizDate, boolean allowEmptyRun, boolean allowSkipBizDate, String latestTolerableTime) {}
+            Long fileId,
+            String tenantId,
+            String fileName,
+            String bizDate,
+            boolean allowEmptyRun,
+            boolean allowSkipBizDate,
+            String latestTolerableTime,
+            Object metadataJson) {
+
+        public ArrivalGroupFileView(
+                Long fileId,
+                String bizDate,
+                boolean allowEmptyRun,
+                boolean allowSkipBizDate,
+                String latestTolerableTime) {
+            this(fileId, null, null, bizDate, allowEmptyRun, allowSkipBizDate, latestTolerableTime, null);
+        }
+
+        public ArrivalCandidateView toArrivalCandidate(String fallbackTenantId, String fileGroupCode) {
+            return ArrivalCandidateView.builder()
+                    .fileId(fileId)
+                    .tenantId(tenantId != null ? tenantId : fallbackTenantId)
+                    .fileName(fileName)
+                    .bizDate(bizDate)
+                    .fileGroupCode(fileGroupCode)
+                    .latestTolerableTime(latestTolerableTime)
+                    .metadataJson(metadataJson)
+                    .build();
+        }
+    }
 
     record ArrivalGroupBacklogView(Long waitingGroups, Long oldestWaitSeconds) {}
 

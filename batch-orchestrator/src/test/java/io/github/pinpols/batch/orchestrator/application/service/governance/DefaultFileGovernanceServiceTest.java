@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -49,6 +50,7 @@ import io.github.pinpols.batch.orchestrator.domain.query.JobTaskQuery;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.DispatchRecordRow;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.FileRecordRow;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.TemplateSecurityRow;
+import io.github.pinpols.batch.orchestrator.infrastructure.file.BundleArrivalLauncher;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceArrivalViews;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceRepository;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceScheduler;
@@ -97,6 +99,9 @@ class DefaultFileGovernanceServiceTest {
     @Mock
     private FileGovernanceScheduler fileGovernanceScheduler;
 
+    @Mock
+    private BundleArrivalLauncher bundleArrivalLauncher;
+
     private final FileGovernanceProperties fileGovernanceProperties = new FileGovernanceProperties();
     private final BatchSecurityProperties batchSecurityProperties = new BatchSecurityProperties();
 
@@ -104,6 +109,9 @@ class DefaultFileGovernanceServiceTest {
 
     @BeforeEach
     void setUp() {
+        lenient()
+                .when(bundleArrivalLauncher.launchIfBundleWithReceipt(anyString(), anyString(), any()))
+                .thenReturn(BundleArrivalLauncher.LaunchReceipt.notBundle());
         service = new DefaultFileGovernanceService(
                 fileGovernanceRepository,
                 jobTaskMapper,
@@ -116,7 +124,9 @@ class DefaultFileGovernanceServiceTest {
                 batchSecurityProperties,
                 fileGovernanceCommitService,
                 fileGroupExpectationService,
-                fileGovernanceScheduler);
+                fileGovernanceScheduler,
+                bundleArrivalLauncher,
+                null);
     }
 
     // ── validateCommand / validateArrivalGroupCommand ────────────────────────
@@ -801,14 +811,80 @@ class DefaultFileGovernanceServiceTest {
     }
 
     @Test
-    @DisplayName("不支持的动作被拒绝并抛出参数非法异常")
+    @DisplayName("不支持的动作(含 CONFIRM)被拒绝并抛出参数非法异常且不查询文件")
     void shouldThrowInvalidArgument_whenUnsupportedAction() {
-        ArrivalGroupGovernanceCommand cmd = arrivalCmd("UNKNOWN");
-        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp")).thenReturn(List.of(fileMap(11L, Map.of())));
-        assertThatThrownBy(() -> service.operateArrivalGroup(cmd))
-                .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo(ResultCode.INVALID_ARGUMENT);
+        for (String invalidAction : List.of("UNKNOWN", "CONFIRM")) {
+            ArrivalGroupGovernanceCommand cmd = arrivalCmd(invalidAction);
+            assertThatThrownBy(() -> service.operateArrivalGroup(cmd))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.INVALID_ARGUMENT);
+        }
+        verify(fileGovernanceRepository, never()).updateFileMetadata(anyString(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("工作流束到达组执行 TRIGGER_NOW 时调用 BundleArrivalLauncher 并返回启动/等待/拒绝回执")
+    void shouldInvokeBundleArrivalLauncherAndReturnReceipt_whenTriggerNow() {
+        ArrivalGroupGovernanceCommand cmd = ArrivalGroupGovernanceCommand.builder()
+                .tenantId("t1")
+                .fileGroupCode("grp-bundle")
+                .bizDate("2026-06-21")
+                .action("TRIGGER_NOW")
+                .operatorId("op")
+                .traceId("tr")
+                .reason("manual")
+                .build();
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp-bundle", "2026-06-21"))
+                .thenReturn(List.of(fileMap(11L, Map.of("biz_date", "2026-06-21"))));
+
+        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp-bundle"), any()))
+                .thenReturn(new BundleArrivalLauncher.LaunchReceipt(
+                        BundleArrivalLauncher.LaunchOutcome.LAUNCHED,
+                        "bundle-arrival-t1-901-grp-bundle-2026-06-21",
+                        5001L,
+                        null));
+        ArrivalGroupActionReceipt launched = service.operateArrivalGroupWithReceipt(cmd);
+        assertThat(launched.status()).isEqualTo("TRIGGERED");
+        assertThat(launched.launchStatus()).isEqualTo("LAUNCHED");
+        assertThat(launched.triggerRequestId()).isEqualTo("bundle-arrival-t1-901-grp-bundle-2026-06-21");
+        assertThat(launched.workflowRunId()).isEqualTo(5001L);
+        assertThat(launched.bizDate()).isEqualTo("2026-06-21");
+        assertThat(launched.affectedFileCount()).isEqualTo(1);
+
+        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp-bundle"), any()))
+                .thenReturn(new BundleArrivalLauncher.LaunchReceipt(
+                        BundleArrivalLauncher.LaunchOutcome.WAITING,
+                        "bundle-arrival-t1-901-grp-bundle-2026-06-21",
+                        null,
+                        "BUNDLE_LAUNCH_WAITING"));
+        ArrivalGroupActionReceipt waiting = service.operateArrivalGroupWithReceipt(cmd);
+        assertThat(waiting.status()).isEqualTo("WAITING_ARRIVAL");
+        assertThat(waiting.launchStatus()).isEqualTo("WAITING");
+        assertThat(waiting.reason()).isEqualTo("BUNDLE_LAUNCH_WAITING");
+
+        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp-bundle"), any()))
+                .thenReturn(new BundleArrivalLauncher.LaunchReceipt(
+                        BundleArrivalLauncher.LaunchOutcome.REJECTED, null, null, "TERMINAL_BATCH_DAY"));
+        ArrivalGroupActionReceipt rejected = service.operateArrivalGroupWithReceipt(cmd);
+        assertThat(rejected.status()).isEqualTo("WAITING_MANUAL_CONFIRM");
+        assertThat(rejected.launchStatus()).isEqualTo("REJECTED");
+        assertThat(rejected.reason()).isEqualTo("TERMINAL_BATCH_DAY");
+    }
+
+    @Test
+    @DisplayName("工作流束启动异常时不得提前将到达组文件写为 TRIGGERED")
+    void shouldNotMarkTriggered_whenBundleLaunchThrows() {
+        ArrivalGroupGovernanceCommand cmd = arrivalCmd("TRIGGER_NOW");
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
+                .thenReturn(List.of(fileMap(11L, Map.of("biz_date", "2026-06-21"))));
+        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp"), any()))
+                .thenThrow(new IllegalStateException("workflow missing"));
+
+        assertThatThrownBy(() -> service.operateArrivalGroupWithReceipt(cmd))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("workflow missing");
+        verify(fileGovernanceRepository, never()).updateFileMetadata(anyString(), anyLong(), any());
     }
 
     @Test

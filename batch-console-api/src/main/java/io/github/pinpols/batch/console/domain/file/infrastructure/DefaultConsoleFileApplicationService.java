@@ -31,6 +31,7 @@ import io.github.pinpols.batch.console.domain.file.application.contract.request.
 import io.github.pinpols.batch.console.domain.file.application.contract.request.FileArrivalGroupActionRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.request.PresignDownloadFileRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.request.RedispatchFileRequest;
+import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileArrivalGroupActionResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunkUploadResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunksStatusResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileOperationResponse;
@@ -184,19 +185,21 @@ public class DefaultConsoleFileApplicationService implements ConsoleFileApplicat
     }
 
     @Override
-    public ConsoleFileOperationResponse operateArrivalGroup(
+    public ConsoleFileArrivalGroupActionResponse operateArrivalGroup(
             FileArrivalGroupActionRequest request, String idempotencyKey) {
         String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         ConsoleRequestMetadata requestMetadata = requestMetadataResolver.current();
         RestClient restClient = orchestratorInternalRestClient.client();
+        String bizDate =
+                request.getBizDate() == null ? null : request.getBizDate().toString();
         String action = request.getAction();
         String operatorId = ConsoleTextSanitizer.safeInput(requestMetadata.operatorId(), OPERATOR_ID_MAX_LENGTH);
         String traceId = requestMetadata.traceId();
         String reason = ConsoleTextSanitizer.safeInput(request.getReason(), REASON_MAX_LENGTH);
         Long extendWaitSeconds = request.getExtendWaitSeconds();
-        ArrivalGroupOperationRequest arrivalGroupOperation =
-                new ArrivalGroupOperationRequest(tenantId, action, operatorId, traceId, reason, extendWaitSeconds);
-        FileOperationResponse response = restClient
+        ArrivalGroupOperationRequest arrivalGroupOperation = new ArrivalGroupOperationRequest(
+                tenantId, bizDate, action, operatorId, traceId, reason, extendWaitSeconds);
+        ArrivalGroupOperationResponse response = restClient
                 .post()
                 .uri("/internal/files/arrival-groups/{fileGroupCode}/actions", request.getFileGroupCode())
                 .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, idempotencyKey)
@@ -204,8 +207,23 @@ public class DefaultConsoleFileApplicationService implements ConsoleFileApplicat
                 .header(CommonConstants.DEFAULT_TRACE_ID_HEADER, requestMetadata.traceId())
                 .body(arrivalGroupOperation)
                 .retrieve()
-                .body(FileOperationResponse.class);
-        return response == null ? null : new ConsoleFileOperationResponse(response.status());
+                .body(ArrivalGroupOperationResponse.class);
+        if (response == null) {
+            return null;
+        }
+        LocalDate responseBizDate =
+                EmptyValues.hasText(response.bizDate()) ? LocalDate.parse(response.bizDate()) : request.getBizDate();
+        return ConsoleFileArrivalGroupActionResponse.builder()
+                .status(response.status())
+                .action(response.action())
+                .fileGroupCode(response.fileGroupCode())
+                .bizDate(responseBizDate)
+                .affectedFileCount(response.affectedFileCount())
+                .launchStatus(response.launchStatus())
+                .triggerRequestId(response.triggerRequestId())
+                .workflowRunId(response.workflowRunId())
+                .reason(response.reason())
+                .build();
     }
 
     @Override
@@ -487,5 +505,22 @@ public class DefaultConsoleFileApplicationService implements ConsoleFileApplicat
     private record FileDownloadResponse(String downloadUrl) {}
 
     private record ArrivalGroupOperationRequest(
-            String tenantId, String action, String operatorId, String traceId, String reason, Long extendWaitSeconds) {}
+            String tenantId,
+            String bizDate,
+            String action,
+            String operatorId,
+            String traceId,
+            String reason,
+            Long extendWaitSeconds) {}
+
+    private record ArrivalGroupOperationResponse(
+            String status,
+            String action,
+            String fileGroupCode,
+            String bizDate,
+            Integer affectedFileCount,
+            String launchStatus,
+            String triggerRequestId,
+            Long workflowRunId,
+            String reason) {}
 }
