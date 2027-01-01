@@ -15,10 +15,10 @@ import org.springframework.core.env.Environment;
 public final class AdminTestDataCleanupPolicy {
 
     public static final String ENABLED_PROPERTY = "batch.admin.test-data-cleanup.enabled";
-    public static final Set<String> ALLOWED_PROFILES = Set.of("local", "dev", "test", "e2e", "staging");
-    /** 任意命中即一票否决，防止 prod,local 等混合 profile 绕过白名单。staging 由显式开关单独控制。 */
+    public static final Set<String> ALLOWED_PROFILES = Set.of("local", "dev", "test", "e2e");
+    /** 任意命中即一票否决，防止 prod/staging 与 local/test 等混合 profile 绕过白名单；共享 Staging 同样禁用。 */
     public static final Set<String> DENIED_PROFILES =
-            Set.of("prod", "production", "uat", "preprod", "pre-prod", "pre-production");
+            Set.of("prod", "production", "staging", "uat", "preprod", "pre-prod", "pre-production");
 
     private AdminTestDataCleanupPolicy() {}
 
