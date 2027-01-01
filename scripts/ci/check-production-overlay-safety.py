@@ -135,10 +135,17 @@ def main() -> int:
     cleanup_enabled_override = "BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED: ${BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED:-true}"
     if cleanup_default not in compose_app or cleanup_default not in deploy_compose:
         errors.append(
-            "Compose app/deploy overlays must default BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED=false; staging CD passes true explicitly"
+            "Compose app/deploy overlays must default BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED=false"
         )
     if cleanup_enabled_override in deploy_compose:
         errors.append("Compose deployment overlay must not default test-data cleanup enabled=true")
+    compose_cd_path = ROOT / ".github/workflows/compose-cd.yml"
+    if compose_cd_path.is_file():
+        compose_cd = compose_cd_path.read_text(encoding="utf-8")
+        if "BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED=true" in compose_cd:
+            errors.append(
+                "Shared staging CD workflow (.github/workflows/compose-cd.yml) must not enable BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED=true"
+            )
     if "BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED: ${BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED:-true}" not in deploy_compose:
         errors.append("Compose deployment overlay must default BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED=true")
     if deploy_compose.count("BATCH_FLYWAY_MODE: ${BATCH_FLYWAY_MODE:-validate-only}") < 2:

@@ -1,13 +1,6 @@
 package io.github.pinpols.batch.orchestrator.infrastructure.file;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.sql.Date;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,17 +18,15 @@ import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.common.persistence.entity.TriggerRequestEntity;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.rls.RlsTenantContextHolder;
-import io.github.pinpols.batch.common.security.CryptoAlgorithms;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.IdGenerator;
-import io.github.pinpols.batch.common.utils.JsonUtils;
-import io.github.pinpols.batch.common.utils.PostgresqlJsonbTexts;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowRunLaunchService;
 import io.github.pinpols.batch.orchestrator.domain.entity.BatchDayInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.param.ExpectedWorkOccurrenceInsertIfAbsentParam;
 import io.github.pinpols.batch.orchestrator.domain.param.ExpectedWorkOccurrenceTransitionStatusByGenerationParam;
 import io.github.pinpols.batch.orchestrator.domain.view.WorkflowDefinitionView;
+import io.github.pinpols.batch.orchestrator.infrastructure.file.BundleArrivalIdentityPolicy.BundleLaunchCandidate;
 import io.github.pinpols.batch.orchestrator.mapper.BatchDayInstanceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.ExpectedWorkOccurrenceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.TriggerRequestMapper;
@@ -65,20 +56,6 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
 @Slf4j
 @Component
 public class BundleArrivalLauncher {
-
-    /**
-     * 可读 requestId 的长度上限，对应 trigger_request.request_id VARCHAR(128)
-     * （V5__create_runtime_tables.sql）；超长时改用哈希形式。
-     */
-    private static final int READABLE_REQUEST_ID_MAX_LENGTH = 128;
-
-    private static final String META_BUNDLE_WORKFLOW_CODE = "bundleWorkflowCode";
-    private static final String META_BUNDLE_TEMPLATE_CODE = "bundleTemplateCode";
-    // ADR-046 Phase3:分发束 per-file 绑定下游渠道(channel_code),落 file_record metadata.bundleTargetRef。
-    private static final String META_BUNDLE_TARGET_REF = "bundleTargetRef";
-    // ADR-046 Phase3:导出束「manifest-only」——一条 trigger 记录的 metadata 携带导出模板 code 列表(导出无源文件,
-    // 一个声明展成 N 个 partition),scanner 落 metadata.bundleExportTemplates。
-    private static final String META_BUNDLE_EXPORT_TEMPLATES = "bundleExportTemplates";
 
     private final ObjectProvider<WorkflowRunLaunchService> workflowRunLaunchServiceProvider;
     private final TriggerRequestMapper triggerRequestMapper;
@@ -138,138 +115,13 @@ public class BundleArrivalLauncher {
 
     private LaunchReceipt launchIfBundleForTenant(
             String tenantId, String fileGroupCode, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
-        BundleLaunchCandidate candidate = collectCandidate(tenantId, fileGroupCode, groupFiles);
+        BundleLaunchCandidate candidate =
+                BundleArrivalIdentityPolicy.collectCandidate(tenantId, fileGroupCode, groupFiles);
         if (candidate.bundleWorkflowCode() == null) {
             return LaunchReceipt.notBundle(); // 普通到达组,不是文件束
         }
-        validateCandidate(tenantId, fileGroupCode, candidate);
+        BundleArrivalIdentityPolicy.validateCandidate(tenantId, fileGroupCode, candidate);
         return launchCandidate(tenantId, fileGroupCode, candidate);
-    }
-
-    private BundleLaunchCandidate collectCandidate(
-            String tenantId, String fileGroupCode, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
-        String bundleWorkflowCode = null;
-        LocalDate bizDate = null;
-        List<Map<String, Object>> bundleFiles = new ArrayList<>();
-        boolean bindingWithoutWorkflowCode = false;
-        boolean workflowCodedMemberWithoutBinding = false;
-        for (FileGovernanceArrivalViews.ArrivalCandidateView file : groupFiles) {
-            Map<String, Object> meta = parseMetadata(file.metadataJson());
-            String workflowCode = text(meta.get(META_BUNDLE_WORKFLOW_CODE));
-            String templateCode = text(meta.get(META_BUNDLE_TEMPLATE_CODE));
-            String targetRef = text(meta.get(META_BUNDLE_TARGET_REF));
-            List<String> exportTemplates = textList(meta.get(META_BUNDLE_EXPORT_TEMPLATES));
-            bundleWorkflowCode = mergeWorkflowCode(tenantId, fileGroupCode, bundleWorkflowCode, workflowCode);
-            bizDate = mergeBizDate(tenantId, fileGroupCode, bizDate, toLocalDate(file.bizDate()));
-            boolean workflowIsMissingForExportTargets = workflowCode == null
-                    && (!EmptyValues.isEmpty(exportTemplates) || templateCode != null || targetRef != null);
-            if (workflowIsMissingForExportTargets) {
-                bindingWithoutWorkflowCode = true;
-            }
-            boolean emittedBinding =
-                    appendBundleBindings(bundleFiles, file.fileId(), templateCode, targetRef, exportTemplates);
-            if (workflowCode != null && !emittedBinding) {
-                workflowCodedMemberWithoutBinding = true;
-            }
-        }
-        return new BundleLaunchCandidate(
-                bundleWorkflowCode,
-                bizDate,
-                bundleFiles,
-                bindingWithoutWorkflowCode,
-                workflowCodedMemberWithoutBinding);
-    }
-
-    private static String mergeWorkflowCode(
-            String tenantId, String fileGroupCode, String existingWorkflowCode, String workflowCode) {
-        if (workflowCode == null) {
-            return existingWorkflowCode;
-        }
-        if (existingWorkflowCode == null) {
-            return workflowCode;
-        }
-        if (!existingWorkflowCode.equals(workflowCode)) {
-            throw new IllegalStateException("bundle arrival group mixes bundleWorkflowCode: tenantId="
-                    + tenantId
-                    + ", fileGroupCode="
-                    + fileGroupCode);
-        }
-        return existingWorkflowCode;
-    }
-
-    private static LocalDate mergeBizDate(
-            String tenantId, String fileGroupCode, LocalDate existingBizDate, LocalDate fileBizDate) {
-        if (fileBizDate == null) {
-            return existingBizDate;
-        }
-        if (existingBizDate == null) {
-            return fileBizDate;
-        }
-        if (!existingBizDate.equals(fileBizDate)) {
-            throw new IllegalStateException(
-                    "bundle arrival group mixes bizDate: tenantId=" + tenantId + ", fileGroupCode=" + fileGroupCode);
-        }
-        return existingBizDate;
-    }
-
-    private static boolean appendBundleBindings(
-            List<Map<String, Object>> bundleFiles,
-            Long fileId,
-            String templateCode,
-            String targetRef,
-            List<String> exportTemplates) {
-        if (!exportTemplates.isEmpty()) {
-            for (String tpl : exportTemplates) {
-                Map<String, Object> entry = new LinkedHashMap<>();
-                entry.put("templateCode", tpl);
-                bundleFiles.add(entry);
-            }
-            return true;
-        }
-        boolean bundleBindingIsIncomplete = fileId == null || (templateCode == null && targetRef == null);
-        if (bundleBindingIsIncomplete) {
-            return false;
-        }
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("sourceFileId", fileId);
-        if (templateCode != null) {
-            entry.put("templateCode", templateCode);
-        }
-        if (targetRef != null) {
-            entry.put("targetRef", targetRef);
-        }
-        bundleFiles.add(entry);
-        return true;
-    }
-
-    private void validateCandidate(String tenantId, String fileGroupCode, BundleLaunchCandidate candidate) {
-        if (candidate.bindingWithoutWorkflowCode()) {
-            throw new IllegalStateException("bundle arrival group has binding without bundleWorkflowCode: tenantId="
-                    + tenantId
-                    + ", fileGroupCode="
-                    + fileGroupCode);
-        }
-        if (candidate.workflowCodedMemberWithoutBinding()) {
-            throw new IllegalStateException("bundle arrival group has bundle member without usable binding: tenantId="
-                    + tenantId
-                    + ", fileGroupCode="
-                    + fileGroupCode
-                    + ", workflowCode="
-                    + candidate.bundleWorkflowCode());
-        }
-        if (candidate.bizDate() == null) {
-            throw new IllegalStateException(
-                    "bundle arrival group missing bizDate: tenantId=" + tenantId + ", fileGroupCode=" + fileGroupCode);
-        }
-        if (candidate.bundleFiles().isEmpty()) {
-            throw new IllegalStateException(
-                    "bundle arrival group has bundleWorkflowCode but no usable bundle binding: tenantId="
-                            + tenantId
-                            + ", fileGroupCode="
-                            + fileGroupCode
-                            + ", workflowCode="
-                            + candidate.bundleWorkflowCode());
-        }
     }
 
     private LaunchReceipt launchCandidate(String tenantId, String fileGroupCode, BundleLaunchCandidate candidate) {
@@ -299,7 +151,8 @@ public class BundleArrivalLauncher {
             return new LaunchReceipt(LaunchOutcome.REJECTED, null, null, "TERMINAL_BATCH_DAY");
         }
         // 确定性 requestId:同组同 bizDate 只 launch 一次(trigger_request UNIQUE 回退)
-        String requestId = requestId(tenantId, workflow.id(), fileGroupCode, candidate.bizDate());
+        String requestId = BundleArrivalIdentityPolicy.deliveryRequestId(
+                tenantId, workflow.id(), fileGroupCode, candidate.bizDate());
         LaunchReceipt existingReceipt = persistedReceipt(tenantId, requestId);
         if (existingReceipt != null) {
             markExpectedWorkSatisfied(
@@ -405,14 +258,7 @@ public class BundleArrivalLauncher {
     }
 
     private static boolean isTerminal(BatchDayInstanceEntity batchDay) {
-        if (batchDay == null) {
-            return false;
-        }
-        String status = batchDay.dayStatus();
-        return "SETTLED".equals(status)
-                || "FAILED".equals(status)
-                || "SKIPPED".equals(status)
-                || "MANUAL_RELEASED".equals(status);
+        return batchDay != null && BundleArrivalIdentityPolicy.isTerminalBatchDayStatus(batchDay.dayStatus());
     }
 
     private void markExpectedWorkSatisfied(
@@ -455,21 +301,21 @@ public class BundleArrivalLauncher {
         if (existing == null) {
             return null;
         }
-        TriggerRequestStatus status = TriggerRequestStatus.fromCodeOrNull(existing.getRequestStatus());
-        if (status == TriggerRequestStatus.WAITING) {
-            return new LaunchReceipt(LaunchOutcome.WAITING, requestId, null, "BUNDLE_LAUNCH_WAITING");
+        LaunchOutcome outcome = BundleArrivalIdentityPolicy.mapPersistedTriggerStatus(existing.getRequestStatus());
+        if (outcome == null) {
+            return null;
         }
-        if (status == TriggerRequestStatus.LAUNCHED) {
-            Long workflowRunId = resolveWorkflowRunId(tenantId, existing.getId());
-            return new LaunchReceipt(LaunchOutcome.LAUNCHED, requestId, workflowRunId, null);
-        }
-        boolean requestWasNotAcceptedForLaunch = status == TriggerRequestStatus.REJECTED
-                || status == TriggerRequestStatus.GIVE_UP
-                || status == TriggerRequestStatus.DUPLICATE;
-        if (requestWasNotAcceptedForLaunch) {
-            return new LaunchReceipt(LaunchOutcome.REJECTED, requestId, null, "TRIGGER_REQUEST_" + status.code());
-        }
-        return null;
+        return switch (outcome) {
+            case WAITING -> new LaunchReceipt(LaunchOutcome.WAITING, requestId, null, "BUNDLE_LAUNCH_WAITING");
+            case LAUNCHED -> {
+                Long workflowRunId = resolveWorkflowRunId(tenantId, existing.getId());
+                yield new LaunchReceipt(LaunchOutcome.LAUNCHED, requestId, workflowRunId, null);
+            }
+            case REJECTED ->
+                new LaunchReceipt(
+                        LaunchOutcome.REJECTED, requestId, null, "TRIGGER_REQUEST_" + existing.getRequestStatus());
+            case NOT_BUNDLE -> LaunchReceipt.notBundle();
+        };
     }
 
     private Long resolveWorkflowRunId(String tenantId, Long triggerRequestDbId) {
@@ -487,94 +333,6 @@ public class BundleArrivalLauncher {
         try {
             return Long.parseLong(instanceNo.trim());
         } catch (NumberFormatException ignored) {
-            return null;
-        }
-    }
-
-    private static String requestId(
-            String tenantId, Long workflowDefinitionId, String fileGroupCode, LocalDate bizDate) {
-        String readable =
-                "bundle-arrival-" + tenantId + "-" + workflowDefinitionId + "-" + fileGroupCode + "-" + bizDate;
-        if (readable.length() <= READABLE_REQUEST_ID_MAX_LENGTH) {
-            return readable;
-        }
-        List<String> identityComponents =
-                List.of(tenantId, workflowDefinitionId.toString(), fileGroupCode, bizDate.toString());
-        String identity = JsonUtils.toJson(identityComponents);
-        try {
-            MessageDigest sha256Digest = MessageDigest.getInstance(CryptoAlgorithms.SHA_256);
-            byte[] identityBytes = identity.getBytes(StandardCharsets.UTF_8);
-            byte[] digest = sha256Digest.digest(identityBytes);
-            String digestHex = HexFormat.of().formatHex(digest);
-            return "bundle-arrival-sha256-" + digestHex;
-        } catch (NoSuchAlgorithmException unavailable) {
-            throw new IllegalStateException("SHA-256 unavailable", unavailable);
-        }
-    }
-
-    private record BundleLaunchCandidate(
-            String bundleWorkflowCode,
-            LocalDate bizDate,
-            List<Map<String, Object>> bundleFiles,
-            boolean bindingWithoutWorkflowCode,
-            boolean workflowCodedMemberWithoutBinding) {}
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> parseMetadata(Object metadataJson) {
-        // metadata_json 来自 selectArrivalGroupFiles 的 resultType="map":PG jsonb 列经 JDBC 回来是
-        // org.postgresql.util.PGobject(不是 String)。只认 String 会让本方法恒返回空表 → bundleWorkflowCode 读不到
-        // → 静默 NOT_BUNDLE、到达组永不 launch(无日志无异常)。故用仓库既有 PostgresqlJsonbTexts 归一化。
-        String json = metadataJson instanceof String text ? text : PostgresqlJsonbTexts.tryExtract(metadataJson);
-        if (EmptyValues.isBlank(json)) {
-            return Map.of();
-        }
-        try {
-            Map<String, Object> parsed = JsonUtils.fromJson(json, Map.class);
-            return parsed == null ? Map.of() : parsed;
-        } catch (RuntimeException ex) {
-            return Map.of();
-        }
-    }
-
-    private static String text(Object value) {
-        if (value == null) {
-            return null;
-        }
-        String rawText = String.valueOf(value);
-        String trimmedText = rawText.trim();
-        return EmptyValues.isEmpty(trimmedText) ? null : trimmedText;
-    }
-
-    /** 把 metadata 里的「字符串列表」字段(如 bundleExportTemplates)归一成非空 trim 后的 List;非 List / 空 → 空表。 */
-    private static List<String> textList(Object value) {
-        if (!(value instanceof List<?> list)) {
-            return List.of();
-        }
-        List<String> result = new ArrayList<>();
-        for (Object item : list) {
-            String s = text(item);
-            if (s != null) {
-                result.add(s);
-            }
-        }
-        return result;
-    }
-
-    private static LocalDate toLocalDate(Object value) {
-        if (value instanceof LocalDate d) {
-            return d;
-        }
-        if (value instanceof Date sqlDate) {
-            return sqlDate.toLocalDate();
-        }
-        if (value == null) {
-            return null;
-        }
-        try {
-            String dateText = String.valueOf(value);
-            String trimmedDateText = dateText.trim();
-            return LocalDate.parse(trimmedDateText);
-        } catch (RuntimeException ignored) {
             return null;
         }
     }
