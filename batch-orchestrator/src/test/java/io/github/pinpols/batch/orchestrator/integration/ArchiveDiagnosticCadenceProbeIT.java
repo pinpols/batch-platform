@@ -129,28 +129,51 @@ class ArchiveDiagnosticCadenceProbeIT extends AbstractIntegrationTest {
         String localSettingSql = bound.getSql();
         jdbc.execute((ConnectionCallback<Void>) connection -> {
             boolean autoCommit = connection.getAutoCommit();
+            String originalSessionJit = null;
             try {
                 connection.setAutoCommit(false);
-                String original = readSingleValue(connection, currentSettingSql);
-                assertThat(original).isEqualTo("on");
+                originalSessionJit = readSingleValue(connection, currentSettingSql);
+                // 显式建立会话级 jit=on 基线并提交，确保 PG 19+ 默认 jit=off 时仍能证明 SET LOCAL 未泄漏。
+                String enabledBaseline = setSessionJit(connection, "on");
+                assertThat(enabledBaseline).isEqualTo("on");
+                connection.commit();
+                String baseline = readSingleValue(connection, currentSettingSql);
+                assertThat(baseline).isEqualTo("on");
                 String configured = readSingleValue(connection, localSettingSql);
                 assertThat(configured).isEqualTo("off");
                 String beforeCommit = readSingleValue(connection, currentSettingSql);
                 assertThat(beforeCommit).isEqualTo("off");
                 connection.commit();
                 String afterCommit = readSingleValue(connection, currentSettingSql);
-                assertThat(afterCommit).isEqualTo(original);
+                assertThat(afterCommit).isEqualTo(baseline);
                 String reconfigured = readSingleValue(connection, localSettingSql);
                 assertThat(reconfigured).isEqualTo("off");
                 connection.rollback();
                 String afterRollback = readSingleValue(connection, currentSettingSql);
-                assertThat(afterRollback).isEqualTo(original);
+                assertThat(afterRollback).isEqualTo(baseline);
             } finally {
-                connection.rollback();
-                connection.setAutoCommit(autoCommit);
+                try {
+                    connection.rollback();
+                    if (originalSessionJit != null) {
+                        setSessionJit(connection, originalSessionJit);
+                        connection.commit();
+                    }
+                } finally {
+                    connection.setAutoCommit(autoCommit);
+                }
             }
             return null;
         });
+    }
+
+    private static String setSessionJit(Connection connection, String value) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("select set_config('jit', ?, false)")) {
+            statement.setString(1, value);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) throw new IllegalStateException("archive session jit update returned no row");
+                return rows.getString(1);
+            }
+        }
     }
 
     private static String readSingleValue(Connection connection, String querySql) throws SQLException {
