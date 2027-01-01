@@ -219,6 +219,53 @@ class WorkflowRunReplaySnapshotResolverTest {
         verify(secretPayloadProtector).revealEncrypted("sealed-root-params");
     }
 
+    @Test
+    @DisplayName("拒绝会静默截断或溢出的非整数标识与版本号快照")
+    void shouldRejectSnapshot_whenIdentifierOrVersionWouldTruncateOrOverflow() throws Exception {
+        assertInvalidNumericPreviewField("workflowDefinitionId", 81.9);
+        assertInvalidNumericPreviewField("workflowVersion", 4.5);
+        assertInvalidNumericPreviewField("workflowVersion", 2_147_483_648L);
+        assertInvalidNumericPreviewField("configVersion", 2.5);
+    }
+
+    @Test
+    @DisplayName("拒绝可空单作业标识中的浮点或非正数输入")
+    void shouldRejectSnapshot_whenSingleJobDefinitionIdIsFractionalOrNonPositive() throws Exception {
+        for (Object invalidValue : List.of(12.5, 0, -3)) {
+            Fixture fixture = fixture();
+            Map<String, Object> snapshot = JsonUtils.fromJson(fixture.snapshotJson(), new TypeReference<>() {});
+            snapshot.put("singleJobDefinitionId", invalidValue);
+            String snapshotJson = JsonUtils.toJson(snapshot);
+            ReplayOperationEntity operation = fixture.operation().toBuilder()
+                    .snapshotHash(sha256(snapshotJson))
+                    .build();
+            when(secretPayloadProtector.revealEncrypted("sealed-operation-snapshot"))
+                    .thenReturn(snapshotJson);
+            when(secretPayloadProtector.revealEncrypted("sealed-root-params")).thenReturn("{}");
+
+            assertThatThrownBy(() -> resolver.resolve(operation, "workflow-replay-808"))
+                    .isInstanceOf(BizException.class);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void assertInvalidNumericPreviewField(String field, Object invalidValue) throws Exception {
+        Fixture fixture = fixture();
+        Map<String, Object> snapshot = JsonUtils.fromJson(fixture.snapshotJson(), new TypeReference<>() {});
+        Map<String, Object> preview = (Map<String, Object>) snapshot.get("preview");
+        preview.put(field, invalidValue);
+        String snapshotJson = JsonUtils.toJson(snapshot);
+        ReplayOperationEntity operation = fixture.operation().toBuilder()
+                .snapshotHash(sha256(snapshotJson))
+                .build();
+        when(secretPayloadProtector.revealEncrypted("sealed-operation-snapshot"))
+                .thenReturn(snapshotJson);
+        when(secretPayloadProtector.revealEncrypted("sealed-root-params")).thenReturn("{}");
+
+        assertThatThrownBy(() -> resolver.resolve(operation, "workflow-replay-808"))
+                .isInstanceOf(BizException.class);
+    }
+
     private Fixture fixture() throws Exception {
         return fixture("IMPORT");
     }

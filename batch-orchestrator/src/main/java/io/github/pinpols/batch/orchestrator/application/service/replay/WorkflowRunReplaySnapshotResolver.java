@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.orchestrator.application.service.replay;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -430,10 +431,14 @@ public class WorkflowRunReplaySnapshotResolver {
     }
 
     private Long positiveLongOrNull(Object value) {
-        if (value instanceof Number number && number.longValue() > 0) {
-            return number.longValue();
+        if (value == null) {
+            return null;
         }
-        return null;
+        long exact = exactLong(value);
+        if (exact <= 0) {
+            throw invalidSnapshot();
+        }
+        return exact;
     }
 
     private Integer positiveInteger(Object value) {
@@ -445,7 +450,28 @@ public class WorkflowRunReplaySnapshotResolver {
     }
 
     private Integer nullableInteger(Object value) {
-        return value instanceof Number number ? number.intValue() : null;
+        if (value == null) {
+            return null;
+        }
+        long exact = exactLong(value);
+        if (exact < Integer.MIN_VALUE || exact > Integer.MAX_VALUE) {
+            throw invalidSnapshot();
+        }
+        return (int) exact;
+    }
+
+    private long exactLong(Object value) {
+        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof BigInteger bigInteger) {
+            try {
+                return bigInteger.longValueExact();
+            } catch (ArithmeticException overflow) {
+                throw invalidSnapshot();
+            }
+        }
+        throw invalidSnapshot();
     }
 
     private LocalDate localDate(Object value) {
