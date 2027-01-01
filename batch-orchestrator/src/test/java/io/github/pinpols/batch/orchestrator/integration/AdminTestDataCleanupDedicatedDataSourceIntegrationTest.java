@@ -59,7 +59,7 @@ import io.github.pinpols.batch.testing.AbstractIntegrationTest;
             "batch.security.bypass-mode=false",
             "batch.console.jwt-secret=test-jwt-secret-aaaaaaaaaaaaaaaaaaaa"
         })
-@ActiveProfiles("staging")
+@ActiveProfiles("test")
 @DisplayName("测试数据清理独立数据源与受限主角色端到端（PostgreSQL 19 真库）")
 class AdminTestDataCleanupDedicatedDataSourceIntegrationTest extends AbstractIntegrationTest {
 
