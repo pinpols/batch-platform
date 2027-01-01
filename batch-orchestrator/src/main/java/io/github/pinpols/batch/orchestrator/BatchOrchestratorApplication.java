@@ -37,11 +37,13 @@ import io.micrometer.observation.ObservationRegistry;
     BatchStartupSelfCheckAutoConfiguration.class,
     RestClientAutoConfiguration.class
 })
-@MapperScan({
-    "io.github.pinpols.batch.orchestrator.mapper",
-    "io.github.pinpols.batch.orchestrator.auth",
-    "io.github.pinpols.batch.common.mapper"
-})
+@MapperScan(
+        sqlSessionFactoryRef = "sqlSessionFactory",
+        basePackages = {
+            "io.github.pinpols.batch.orchestrator.mapper",
+            "io.github.pinpols.batch.orchestrator.auth",
+            "io.github.pinpols.batch.common.mapper"
+        })
 @ConfigurationPropertiesScan(basePackages = "io.github.pinpols.batch")
 @EnableScheduling
 public class BatchOrchestratorApplication {

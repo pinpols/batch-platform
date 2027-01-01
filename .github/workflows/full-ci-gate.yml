@@ -145,6 +145,14 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_GENERATED_CONTRACT_DRIFT "生成物与双仓契约同步" -- python3 scripts/ci/check-generated-contract-drift.py --check --frontend-root "$GITHUB_WORKSPACE/batch-console-frontend" --require-frontend
 
+      - name: Verify platform DB grant manifests and cross-module write ratchet
+        shell: bash
+        run: bash scripts/ci/run-gate.sh FULL_PLATFORM_WORKER_GRANTS "平台库授权清单同步与写权限棘轮" -- python3 scripts/db/generate-platform-worker-grants.py
+
+      - name: Test platform DB grant generator and write-permission ratchet
+        shell: bash
+        run: bash scripts/ci/run-gate.sh FULL_PLATFORM_WORKER_GRANTS_TEST "平台库授权生成器与写权限棘轮测试" -- python3 -m unittest scripts/ci/tests/test_generate_platform_worker_grants.py
+
       - name: Test engineering flow harness
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_ENGINEERING_FLOW_HARNESS_TEST "工程流程 Harness 自测" -- python3 -m unittest scripts/ci/tests/test_project_structure_report.py scripts/ci/tests/test_change_precheck_plan.py scripts/ci/tests/test_check_shard_test_execution.py scripts/ci/tests/test_check_guard_boundaries.py scripts/ci/tests/test_generated_contract_drift.py scripts/ci/tests/test_report_pr_closure.py scripts/local/tests/test_business_acceptance.py scripts/local/tests/test_report_runtime_state.py

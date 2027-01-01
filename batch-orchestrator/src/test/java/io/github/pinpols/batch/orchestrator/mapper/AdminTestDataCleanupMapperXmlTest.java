@@ -15,9 +15,10 @@ import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.CleanupTarget;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.OutboxEventIdentity;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.PrefixCleanupScope;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.CleanupTarget;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.OutboxEventIdentity;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.PrefixCleanupScope;
 
 @DisplayName("测试数据清理映射文件解析与冻结范围绑定,覆盖全部前缀删除目标和空集合安全")
 class AdminTestDataCleanupMapperXmlTest {

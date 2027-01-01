@@ -24,10 +24,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.CleanupTarget;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.OutboxEventIdentity;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.PrefixCleanupScope;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.CleanupTarget;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.OutboxEventIdentity;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.PrefixCleanupScope;
 
 @DisplayName("测试数据清理仓储的前缀删除与精确租户删除行为,覆盖删除链目标,返回值汇总与租户入参校验")
 @ExtendWith(MockitoExtension.class)

@@ -268,7 +268,7 @@ jobs:
             release/platform-release.tar.gz "$remote:$archive"
           # shellcheck disable=SC2029
           ssh "${ssh_opts[@]}" "$remote" \
-            "tar -xzf '$archive' -C '$DEPLOY_ROOT/releases/$RELEASE_ID' && rm -f '$archive' && IMAGE_TAG='sha-$BACKEND_SHA' BATCH_RELEASE_ENV_FILE='$DEPLOY_ENV_FILE' BATCH_RELEASE_STATE_DIR='$DEPLOY_ROOT/state' BATCH_RELEASE_COMPOSE_MODE=external BATCH_RELEASE_PROJECT_NAME=batch-platform-staging BATCH_RELEASE_FRONTEND_COMPOSE_FILE='$DEPLOY_ROOT/releases/$RELEASE_ID/frontend/docker-compose.yml' BATCH_RELEASE_FRONTEND_DEPLOY_COMPOSE_FILE='$DEPLOY_ROOT/releases/$RELEASE_ID/frontend/docker-compose.deploy.yml' bash '$DEPLOY_ROOT/releases/$RELEASE_ID/backend/scripts/deploy/compose-release.sh' deploy '$DEPLOY_ROOT/releases/$RELEASE_ID/release-manifest.json' staging"
+            "tar -xzf '$archive' -C '$DEPLOY_ROOT/releases/$RELEASE_ID' && rm -f '$archive' && IMAGE_TAG='sha-$BACKEND_SHA' BATCH_RELEASE_ENV_FILE='$DEPLOY_ENV_FILE' BATCH_RELEASE_STATE_DIR='$DEPLOY_ROOT/state' BATCH_RELEASE_COMPOSE_MODE=external BATCH_RELEASE_PROJECT_NAME=batch-platform-staging BATCH_RELEASE_FRONTEND_COMPOSE_FILE='$DEPLOY_ROOT/releases/$RELEASE_ID/frontend/docker-compose.yml' BATCH_RELEASE_FRONTEND_DEPLOY_COMPOSE_FILE='$DEPLOY_ROOT/releases/$RELEASE_ID/frontend/docker-compose.deploy.yml' BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED=true bash '$DEPLOY_ROOT/releases/$RELEASE_ID/backend/scripts/deploy/compose-release.sh' deploy '$DEPLOY_ROOT/releases/$RELEASE_ID/release-manifest.json' staging"
           rm -f "$key_file" "$known_hosts_file"
 
   staging-smoke:
@@ -433,5 +433,5 @@ jobs:
           release_dir="$DEPLOY_ROOT/releases/$RELEASE_ID"
           # shellcheck disable=SC2029
           ssh "${ssh_opts[@]}" "$remote" \
-            "BATCH_RELEASE_ENV_FILE='$DEPLOY_ENV_FILE' BATCH_RELEASE_STATE_DIR='$DEPLOY_ROOT/state' BATCH_RELEASE_COMPOSE_MODE=external BATCH_RELEASE_PROJECT_NAME=batch-platform-staging BATCH_RELEASE_FRONTEND_COMPOSE_FILE='$release_dir/frontend/docker-compose.yml' BATCH_RELEASE_FRONTEND_DEPLOY_COMPOSE_FILE='$release_dir/frontend/docker-compose.deploy.yml' bash '$release_dir/backend/scripts/deploy/compose-release.sh' rollback staging"
+            "BATCH_RELEASE_ENV_FILE='$DEPLOY_ENV_FILE' BATCH_RELEASE_STATE_DIR='$DEPLOY_ROOT/state' BATCH_RELEASE_COMPOSE_MODE=external BATCH_RELEASE_PROJECT_NAME=batch-platform-staging BATCH_RELEASE_FRONTEND_COMPOSE_FILE='$release_dir/frontend/docker-compose.yml' BATCH_RELEASE_FRONTEND_DEPLOY_COMPOSE_FILE='$release_dir/frontend/docker-compose.deploy.yml' BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED=true bash '$release_dir/backend/scripts/deploy/compose-release.sh' rollback staging"
           rm -f "$key_file" "$known_hosts_file"

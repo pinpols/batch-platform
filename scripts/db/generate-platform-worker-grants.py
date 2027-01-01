@@ -28,6 +28,53 @@ MIGRATION_DIR = ROOT / "db/migration"
 SQL_PATH = ROOT / "scripts/db/platform-worker-roles.sql"
 CONTROL_PLANE_MANIFEST_PATH = ROOT / "scripts/db/platform-control-plane-grants.json"
 CONTROL_PLANE_SQL_PATH = ROOT / "scripts/db/platform-control-plane-roles.sql"
+CLEANUP_MANIFEST_PATH = ROOT / "scripts/db/test-data-cleanup-grants.json"
+CLEANUP_SQL_PATH = ROOT / "scripts/db/test-data-cleanup-role.sql"
+WRITE_BASELINE_PATH = ROOT / "scripts/ci/baselines/cross-module-write-grants.json"
+
+# 管理端测试数据清理 Mapper 仅用于 Local/Test/E2E/Staging 显式开启的清理能力，不能污染生产控制面角色授权。
+ADMIN_TEST_DATA_CLEANUP_SOURCE = (
+    "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+)
+PRODUCTION_EXCLUDED_CONTROL_PLANE_SOURCES = {ADMIN_TEST_DATA_CLEANUP_SOURCE}
+
+# 仅由 AdminTestDataCleanupMapper.xml 引入、生产 orchestrator 必须彻底撤销的权限集合（供棘轮与测试引用）。
+CLEANUP_ONLY_TABLES = (
+    "batch.alert_routing_config",
+    "batch.archive_policy",
+    "batch.console_user_account",
+    "batch.file_error_record",
+    "batch.scheduled_occurrence_catch_up_audit",
+)
+CLEANUP_ONLY_DELETE_TABLES = (
+    "batch.alert_routing_config",
+    "batch.api_key",
+    "batch.approval_command",
+    "batch.archive_policy",
+    "batch.batch_day_waiting_launch",
+    "batch.console_user_account",
+    "batch.expected_work_occurrence",
+    "batch.file_channel_config",
+    "batch.file_error_record",
+    "batch.file_record",
+    "batch.file_template_config",
+    "batch.job_definition",
+    "batch.job_dependency",
+    "batch.job_dependency_waiting_launch",
+    "batch.outbox_event_dedup_key",
+    "batch.scheduled_occurrence",
+    "batch.scheduled_occurrence_catch_up_audit",
+    "batch.scheduled_occurrence_coverage",
+    "batch.tenant",
+    "batch.tenant_quota_policy",
+    "batch.trigger_misfire_pending",
+    "batch.trigger_outbox_event",
+    "batch.trigger_request",
+    "batch.workflow_definition",
+    "batch.workflow_edge",
+    "batch.workflow_launch_wait",
+    "batch.workflow_node",
+)
 
 WORKERS = ("import", "export", "process", "dispatch", "atomic")
 CORE_MODULE = "core"
@@ -429,6 +476,8 @@ def build_control_plane_manifest() -> dict:
             shared_paths.append(ROOT / INGRESS_OWNERSHIP_SOURCE)
         for path in module_paths + shared_paths:
             relative = path.relative_to(ROOT).as_posix()
+            if relative in PRODUCTION_EXCLUDED_CONTROL_PLANE_SOURCES:
+                continue
             for fragment in sql_fragments(path):
                 collect(fragment, access, relative)
                 collect_function_calls(fragment, access, revoked, relative)
@@ -480,6 +529,124 @@ def render_worker(access: Access, existing: set[str],
     return {"schemas": schemas, "tables": dict(sorted(tables.items())), "excluded_non_platform": excluded}
 
 
+def build_cleanup_manifest() -> dict:
+    """非生产测试数据清理专用角色授权：仅来自 AdminTestDataCleanupMapper.xml 的最小权限。"""
+    existing = platform_tables()
+    triggers = table_triggers()
+    revoked = revoked_public_functions()
+    access = Access()
+    path = ROOT / ADMIN_TEST_DATA_CLEANUP_SOURCE
+    relative = path.relative_to(ROOT).as_posix()
+    for fragment in sql_fragments(path):
+        collect(fragment, access, relative)
+        collect_function_calls(fragment, access, revoked, relative)
+    expand_trigger_dependencies(access, triggers, revoked)
+    rendered = render_worker(access, existing, column_scoped={"batch.job_instance"})
+    # 清理 Mapper 只更新 job_instance.parent_instance_id；不额外授予 updated_at 等未使用列。
+    job_instance_columns = sorted(access.update_columns.get("batch.job_instance", set()))
+    if job_instance_columns and "batch.job_instance" in rendered["tables"]:
+        rendered["tables"]["batch.job_instance"]["update_columns"] = job_instance_columns
+    return {
+        "description": "由 scripts/db/generate-platform-worker-grants.py 生成，勿手改；仅限 Local/Test/E2E/Staging 显式开启的测试数据清理专用角色。",
+        "rls": {
+            "mode": "bypassrls",
+            "note": "跨租户清理遍历多个租户，ROLES 需为专用非超级用户并具备 BYPASSRLS；不得复用生产 orchestrator 运行时角色，生产不执行本脚本。",
+            "allowedProfiles": ["local", "dev", "test", "e2e", "staging"],
+        },
+        "schemas": rendered["schemas"],
+        "tables": rendered["tables"],
+        "functions": sorted(access.functions),
+        "excluded_non_platform": rendered["excluded_non_platform"],
+    }
+
+
+CLEANUP_SQL_HEADER = (
+    "-- 用途：为非生产测试数据清理专用角色授予/撤销最小权限（BE-ARCH-0101）；由 generate-platform-worker-grants.py 生成，勿手改。",
+    "-- 用法：psql -X -v ON_ERROR_STOP=1 -v action=grant|revoke -v cleanup_role=专用角色 -f scripts/db/test-data-cleanup-role.sql",
+    "-- 仅限 Local/Test/E2E/Staging 显式开启 batch.admin.test-data-cleanup.enabled=true 时使用；禁止用于生产。",
+    "-- 跨租户清理需要该专用角色非 SUPERUSER 且具备 BYPASSRLS；不得与生产 orchestrator 运行时角色共用。",
+    "-- 每个角色先撤销 batch/archive 下全部表、序列与函数权限，再按清理 Mapper 推导清单授予；action=revoke 时撤销后不再授予。",
+)
+
+
+def render_cleanup_sql(manifest: dict) -> str:
+    return render_roles_sql(
+        CLEANUP_SQL_HEADER,
+        {"cleanup": manifest},
+        "测试数据清理专用角色",
+        ("batch", "archive"),
+        require_bypass_rls=True,
+    )
+
+
+def write_grants_for_manifest(roles: dict) -> list[dict]:
+    """展开机器授权为精确写权限元组：角色/表/操作/受控列。"""
+    grants: list[dict] = []
+    for role, spec in roles.items():
+        for table, entry in spec["tables"].items():
+            privileges = set(entry.get("privileges", []))
+            for operation in ("INSERT", "DELETE"):
+                if operation in privileges:
+                    grants.append({"role": role, "table": table, "operation": operation, "columns": ["*"]})
+            if "UPDATE" in privileges:
+                grants.append({"role": role, "table": table, "operation": "UPDATE", "columns": ["*"]})
+            if entry.get("update_columns"):
+                for column in entry["update_columns"]:
+                    grants.append({"role": role, "table": table, "operation": "UPDATE", "columns": [column]})
+            if entry.get("lock_only"):
+                grants.append({"role": role, "table": table, "operation": "UPDATE_LOCK_ONLY", "columns": ["*"]})
+    return sorted(grants, key=lambda item: (item["role"], item["table"], item["operation"], item["columns"]))
+
+
+def all_write_grants(worker_manifest: dict, control_plane_manifest: dict) -> list[dict]:
+    roles = dict(worker_manifest["workers"])
+    roles.update(control_plane_manifest["modules"])
+    return write_grants_for_manifest(roles)
+
+
+def render_write_baseline(grants: list[dict]) -> str:
+    return json.dumps(
+        {
+            "description": "跨模块写权限精确棘轮基线；由 generate-platform-worker-grants.py --write-baseline 生成，变更须经显式评审。",
+            "schemaVersion": 1,
+            "grants": grants,
+        },
+        ensure_ascii=False,
+        indent=2,
+    ) + "\n"
+
+
+def check_write_ratchet(worker_manifest: dict, control_plane_manifest: dict, baseline_path: Path = WRITE_BASELINE_PATH) -> list[str]:
+    current = all_write_grants(worker_manifest, control_plane_manifest)
+    if not baseline_path.exists():
+        try:
+            display_path = baseline_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            display_path = str(baseline_path)
+        return [f"缺少写权限棘轮基线 {display_path}；执行 --write-baseline 并提交评审"]
+    try:
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8")).get("grants")
+    except (OSError, json.JSONDecodeError) as failure:
+        return [f"写权限棘轮基线无法解析: {failure}"]
+    if not isinstance(baseline, list):
+        return ["写权限棘轮基线缺少 grants 列表"]
+    def key(item: dict) -> tuple:
+        return (
+            str(item.get("role", "")),
+            str(item.get("table", "")),
+            str(item.get("operation", "")),
+            tuple(item.get("columns", [])),
+        )
+    current_keys = {key(item) for item in current}
+    baseline_keys = {key(item) for item in baseline}
+    errors = []
+    for role, table, operation, columns in sorted(current_keys - baseline_keys):
+        errors.append(f"未经基线批准的新增/变更写权限: {role} {operation} {table} columns={list(columns)}")
+    for role, table, operation, columns in sorted(baseline_keys - current_keys):
+        errors.append(f"基线中存在已不在当前授权的写权限（请同步增减基线）: {role} {operation} {table} columns={list(columns)}")
+    return errors
+
+
 WORKER_SQL_HEADER = (
     "-- 用途：为内建 Worker 的平台库角色授予或撤销最小权限（ARCH-20261103-01）；由 generate-platform-worker-grants.py 生成，勿手改。",
     "-- 用法：psql -X -v ON_ERROR_STOP=1 -v action=grant -v import_role=可信角色 [-v export_role=… -v process_role=…",
@@ -510,7 +677,8 @@ def render_control_plane_sql(manifest: dict) -> str:
         CONTROL_PLANE_SQL_HEADER, manifest["modules"], "{name}", ("batch", "archive", "quartz"))
 
 
-def render_roles_sql(header: tuple[str, ...], roles: dict, label: str, revoke_schemas: tuple[str, ...]) -> str:
+def render_roles_sql(header: tuple[str, ...], roles: dict, label: str, revoke_schemas: tuple[str, ...],
+                     require_bypass_rls: bool = False) -> str:
     lines = [
         *header,
         "",
@@ -541,13 +709,27 @@ def render_roles_sql(header: tuple[str, ...], roles: dict, label: str, revoke_sc
             "",
             f"-- ===== {label.format(name=name)} =====",
             f"\\if :{{?{var}}}",
-            f"  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'{var}' AND lower(rolname) <> 'public'",
-            f"     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \\gset",
+            (f"  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'{var}' AND lower(rolname) <> 'public'"
+             f" AND NOT rolsuper AND rolbypassrls) AS role_ok \\gset"
+             if require_bypass_rls else
+             f"  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'{var}' AND lower(rolname) <> 'public'"
+             f" AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \\gset"),
             "  \\if :role_ok",
             "  \\else",
-            f"    DO $$ BEGIN RAISE EXCEPTION '{var} 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;",
+            (f"    DO $$ BEGIN RAISE EXCEPTION '{var} 不存在、为 PUBLIC、为 SUPERUSER 或缺少跨租户清理所需 BYPASSRLS'; END $$;"
+             if require_bypass_rls else
+             f"    DO $$ BEGIN RAISE EXCEPTION '{var} 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;"),
             "  \\endif",
         ]
+        if require_bypass_rls:
+            lines += [
+                f"  SELECT NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member",
+                f"    WHERE r.rolname = :'{var}') AS role_has_no_membership \\gset",
+                "  \\if :role_has_no_membership",
+                "  \\else",
+                f"    DO $$ BEGIN RAISE EXCEPTION '{var} 存在角色成员继承关系，必须使用无成员关系的独立清理角色'; END $$;",
+                "  \\endif",
+            ]
         for schema in revoke_schemas:
             lines += [
                 f"  SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA {schema} FROM %I', :'{var}')"
@@ -608,15 +790,26 @@ GATE = "code=PLATFORM_WORKER_GRANTS | gate=平台库授权清单同步 | group=g
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="写入授权清单与 SQL 脚本")
+    parser.add_argument("--write-baseline", action="store_true", help="显式更新跨模块写权限棘轮基线")
     args = parser.parse_args()
     manifest = build_manifest()
     control_plane = build_control_plane_manifest()
+    cleanup = build_cleanup_manifest()
     outputs = (
         (MANIFEST_PATH, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"),
         (SQL_PATH, render_sql(manifest)),
         (CONTROL_PLANE_MANIFEST_PATH, json.dumps(control_plane, ensure_ascii=False, indent=2) + "\n"),
         (CONTROL_PLANE_SQL_PATH, render_control_plane_sql(control_plane)),
+        (CLEANUP_MANIFEST_PATH, json.dumps(cleanup, ensure_ascii=False, indent=2) + "\n"),
+        (CLEANUP_SQL_PATH, render_cleanup_sql(cleanup)),
     )
+    if args.write_baseline:
+        WRITE_BASELINE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        WRITE_BASELINE_PATH.write_text(
+            render_write_baseline(all_write_grants(manifest, control_plane)), encoding="utf-8")
+        print("已写入 " + WRITE_BASELINE_PATH.relative_to(ROOT).as_posix())
+        if not args.write:
+            return 0
     if args.write:
         for path, text in outputs:
             path.write_text(text, encoding="utf-8")
@@ -624,9 +817,13 @@ def main() -> int:
         return 0
     stale = [path.relative_to(ROOT).as_posix() for path, expected in outputs
              if not path.exists() or path.read_text(encoding="utf-8") != expected]
-    if stale:
-        print(f"❌ 不通过 | {GATE} | exit_code=1 | action=fix_and_retry"
-              f" | reason=产物与模块 SQL 不一致：{', '.join(stale)}；执行 --write 后复核差异", file=sys.stderr)
+    ratchet_errors = check_write_ratchet(manifest, control_plane)
+    if stale or ratchet_errors:
+        reason = []
+        if stale:
+            reason.append(f"产物与模块 SQL 不一致：{', '.join(stale)}；执行 --write 后复核差异")
+        reason.extend(ratchet_errors)
+        print(f"❌ 不通过 | {GATE} | exit_code=1 | action=fix_and_retry | reason=" + "；".join(reason), file=sys.stderr)
         return 1
     print(f"✅ 通过 | {GATE} | exit_code=0 | action=none")
     return 0

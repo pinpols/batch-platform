@@ -379,7 +379,7 @@ pre-commit 分组为 `hygiene`、`quality`、`docs`、`config`、`supply-chain`�
 | `check-guard-boundaries.py` | 全量：Controller/Worker/Mapper/SDK 守卫登记 |
 | Java 新增行编码反例（`@Autowired`、`@Transactional` 位置、`RuntimeException`、日志拼接、`ZoneId.systemDefault`、`Charset.forName`） | 按需（Java 改动）：PR 新增有效代码行 |
 | `check-trivy-ignore-expiry.py` | 全量：安全白名单有效期 |
-| `scripts/db/generate-platform-worker-grants.py`（`PLATFORM_WORKER_GRANTS`） | 按域触发的全量：Worker 或 Console/Trigger/Orchestrator 生产代码、所用 batch-common SQL、授权生成器或数据库变更时，校验已提交的 Worker 与控制面平台库授权清单及 psql 脚本仍与源码一致（PR 与本地 pre-commit） |
+| `scripts/db/generate-platform-worker-grants.py`（`PLATFORM_WORKER_GRANTS`） | 按域触发的全量：Worker 或 Console/Trigger/Orchestrator 生产代码、所用 batch-common SQL、授权生成器或数据库变更时，校验已提交的 Worker 与控制面平台库授权清单、非生产测试清理专用角色清单及 psql 脚本仍与源码一致，并校验跨模块写权限精确棘轮基线（PR 与本地 pre-commit） |
 | `test_helm_worker_platform_db_credentials.py`、`test_helm_control_plane_platform_db_credentials.py`（`PR_HELM_WORKER_DB_CREDENTIALS`） | 按域触发：Helm 或 CI 变更时渲染 Worker 与控制面的默认与分账号两种配置；本地未装 Helm 时跳过，跳过不等于通过 |
 | `check-production-capacity-governance.py` | 按域触发的全量：生产容量巡检脚本、只读 SQL、runbook 和 workflow 入口变更时运行 |
 | `check-hardcoded-runtime-config.sh` | 按域触发的全量：运行配置、脚本、容器、测试基础设施变更时运行；检查 BE 验收脚本的平台服务端口以及观测脚本的 Console/Orchestrator 地址必须来自公共环境配置 |

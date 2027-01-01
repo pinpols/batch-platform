@@ -1,0 +1,4014 @@
+{
+  "description": "跨模块写权限精确棘轮基线；由 generate-platform-worker-grants.py --write-baseline 生成，变更须经显式评审。",
+  "schemaVersion": 1,
+  "grants": [
+    {
+      "role": "atomic",
+      "table": "batch.biz_table_schema",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.biz_table_schema",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.biz_table_schema",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.file_audit_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.file_error_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.file_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.file_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.job_instance",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.pipeline_instance",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.pipeline_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.pipeline_progress",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.pipeline_progress",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.pipeline_progress",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.pipeline_step_run",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.pipeline_step_run",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.stateful_backend_binding",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.stateful_backend_binding",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.step_registry",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.step_registry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.worker_report_outbox",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.worker_report_outbox",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "atomic",
+      "table": "batch.worker_report_outbox",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "archive.console_operation_audit_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "archive.console_push_job_delivery_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "archive.notification_delivery_log_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "archive.webhook_delivery_log_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "archive.workflow_terminal_notification_receipt_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.alert_escalation_notification_outbox",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.alert_escalation_notification_outbox",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.alert_event",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.alert_notification_receipt",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.alert_notification_receipt",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.alert_routing_config",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.alert_routing_config",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.api_key",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.api_key",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.archive_policy",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.archive_policy",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.asset_freshness_policy",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.asset_freshness_policy",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.atomic_task_config",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.batch_day_catchup_operation",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.batch_day_catchup_operation",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.batch_window",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.batch_window",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.business_calendar",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.business_calendar",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.business_shard_catalog",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.business_shard_catalog",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.business_shard_catalog",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.business_tenant_placement",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.business_tenant_placement",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.business_tenant_placement",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.calendar_holiday",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.calendar_holiday",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.calendar_holiday",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_approval",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_approval",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_batch_operation",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_batch_target_receipt",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_cache_invalidation_outbox",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_cache_invalidation_outbox",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_cache_invalidation_outbox",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_change_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_release",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_release",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_sync_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_sync_log",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.config_sync_target_receipt",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_attachment",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_attachment",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_attachment",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_audit_log",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_audit_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_conversation",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_conversation",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_conversation",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_conversation_share",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_conversation_share",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_diagnosis_feedback",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_diagnosis_feedback",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_monthly_usage",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_monthly_usage",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_object_cleanup",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_object_cleanup",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_object_cleanup",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_turn",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_ai_turn",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_external_identity",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_external_identity",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_festive_config",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_festive_config",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_maintenance_state",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_operation_audit",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_operation_audit",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_push_approval_notification",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_push_job_delivery",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_push_job_delivery",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_push_job_delivery",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_push_subscription",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_push_subscription",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_push_subscription",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_usage_daily",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_usage_daily",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_account",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_account",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_account",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_batch_operation",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_passkey",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_passkey",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_passkey",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_recovery_code",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_recovery_code",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_recovery_code",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_totp",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_totp",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_totp",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_trusted_device",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.console_user_trusted_device",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.file_channel_config",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.file_channel_config",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.file_template_config",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.file_template_config",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.idempotency_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.job_definition",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.job_definition",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.job_definition",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.job_definition_version",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.job_dependency",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.job_dependency",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.job_monitoring_policy",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.job_monitoring_policy",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.notification_channel",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.notification_channel",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.notification_delivery_log",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.notification_delivery_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.notification_delivery_log",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.resource_queue",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.resource_queue",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.resource_tag",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.resource_tag",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.resource_tag",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.secret_version",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.secret_version",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.stateful_backend_binding",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.stateful_backend_binding",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.subscription_rule",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.subscription_rule",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.subscription_rule",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.system_parameter",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.system_parameter",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.system_parameter",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.tenant",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.tenant",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.tenant_quota_policy",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.tenant_quota_policy",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.webhook_delivery_log",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.webhook_delivery_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.webhook_delivery_log",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.webhook_subscription",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.webhook_subscription",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_definition",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_definition",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_definition",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_definition_version",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_edge",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_edge",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_edge",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_monitoring_policy",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_monitoring_policy",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_node",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_node",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_node",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_terminal_notification_receipt",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_terminal_notification_receipt",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "console",
+      "table": "batch.workflow_terminal_notification_receipt",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.biz_table_schema",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.biz_table_schema",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.biz_table_schema",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.file_audit_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.file_channel_health",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.file_channel_health",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.file_dispatch_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.file_dispatch_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.file_error_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.file_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.file_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.job_instance",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.job_task",
+      "operation": "UPDATE",
+      "columns": [
+        "external_outcome_resolution_consumed_at"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.job_task",
+      "operation": "UPDATE",
+      "columns": [
+        "updated_at"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.pipeline_instance",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.pipeline_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.pipeline_progress",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.pipeline_progress",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.pipeline_progress",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.pipeline_step_run",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.pipeline_step_run",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.shedlock",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.shedlock",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.stateful_backend_binding",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.stateful_backend_binding",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.step_registry",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.step_registry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.worker_report_outbox",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.worker_report_outbox",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "dispatch",
+      "table": "batch.worker_report_outbox",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.biz_table_schema",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.biz_table_schema",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.biz_table_schema",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.file_audit_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.file_error_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.file_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.file_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.job_instance",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.pipeline_instance",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.pipeline_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.pipeline_progress",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.pipeline_progress",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.pipeline_progress",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.pipeline_step_run",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.pipeline_step_run",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.stateful_backend_binding",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.stateful_backend_binding",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.step_registry",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.step_registry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.worker_report_outbox",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.worker_report_outbox",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "export",
+      "table": "batch.worker_report_outbox",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.biz_table_schema",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.biz_table_schema",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.biz_table_schema",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.file_audit_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.file_error_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.file_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.file_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.import_ingress_scan_object",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.import_ingress_scan_object",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.import_ingress_scan_object",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.import_ingress_scan_state",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.import_ingress_scan_state",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.import_ingress_scan_storage_lease",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.import_ingress_scan_storage_lease",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.job_instance",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.pipeline_instance",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.pipeline_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.pipeline_progress",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.pipeline_progress",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.pipeline_progress",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.pipeline_step_run",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.pipeline_step_run",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.stateful_backend_binding",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.stateful_backend_binding",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.step_registry",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.step_registry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.worker_report_outbox",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.worker_report_outbox",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "import",
+      "table": "batch.worker_report_outbox",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.compensation_command_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.data_quality_check_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.event_delivery_log_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.event_outbox_retry_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.file_dispatch_record_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.file_record_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.job_execution_log_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.job_instance_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.job_partition_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.job_step_instance_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.job_task_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.outbox_event_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.pipeline_instance_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.pipeline_progress_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.pipeline_step_run_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.result_version_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.result_version_archive",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.workflow_node_run_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "archive.workflow_run_archive",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.alert_event",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.alert_event",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.api_key",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.approval_command",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.approval_command",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.asset_partition",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.asset_partition",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_catchup_control",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_catchup_control",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_catchup_control_event",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_instance",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_open_cursor",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_open_cursor",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_operation_audit",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_replay_entry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_replay_entry",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_replay_preview_token",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_replay_preview_token",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_replay_preview_token",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_replay_session",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_replay_session",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_waiting_launch",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.batch_day_waiting_launch",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.calendar_dependency",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.calendar_dependency_wait",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.calendar_dependency_wait",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.compensation_command",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.compensation_command",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.compensation_command",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.custom_task_type_registry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.custom_task_type_registry",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.data_asset",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.data_asset",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.data_quality_check",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.data_quality_check",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.data_quality_check",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.data_quality_rule",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.data_quality_rule",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.dead_letter_task",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.dead_letter_task",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.disaster_day_override",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.event_delivery_log",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.event_delivery_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.event_outbox_retry",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.event_outbox_retry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.expected_work_occurrence",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.expected_work_occurrence",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.external_event_expectation_definition",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.external_event_expectation_definition",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.external_event_expectation_definition",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_audit_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_dispatch_record",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_dispatch_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_governance_reconcile_cursor",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_governance_reconcile_cursor",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_group_expectation_definition",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_group_expectation_definition",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_group_expectation_definition",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.file_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.forensic_export_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.forensic_export_log",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.idempotency_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.idempotency_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_dependency_waiting_launch",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_dependency_waiting_launch",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_execution_log",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_execution_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_execution_log",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_instance",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_instance",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_instance_dedup_key",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_monitoring_alert_claim",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_monitoring_alert_claim",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_monitoring_policy",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_partition",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_partition",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_partition",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_step_instance",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_step_instance",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_step_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_task",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_task",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.job_task",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.outbox_event",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.outbox_event",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.outbox_event",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.outbox_event_dedup_key",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.pipeline_instance",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.pipeline_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.pipeline_progress",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.pipeline_progress",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.pipeline_step_run",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.pipeline_step_run",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.quota_runtime_state",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.quota_runtime_state",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.readiness_wait",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.readiness_wait",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.replay_operation",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.replay_operation",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.replay_operation_preview_token",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.replay_operation_preview_token",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.replay_operation_preview_token",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.result_version",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.result_version",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.result_version",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.retry_schedule",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.retry_schedule",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.shedlock",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.shedlock",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.stateful_backend_binding",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.stateful_backend_binding",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.tenant_scheduler_snapshot",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.trigger_launch_recovery",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.trigger_launch_recovery",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.trigger_request",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.trigger_request",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.waiting_partition_scan_cursor",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.worker_registry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.worker_registry",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_launch_wait",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_launch_wait",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_monitoring_policy",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_node_run",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_node_run",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_node_run",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_run",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_run",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.workflow_run",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.biz_table_schema",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.biz_table_schema",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.biz_table_schema",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.file_audit_log",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.file_error_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.file_record",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.file_record",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.job_instance",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.job_task",
+      "operation": "UPDATE",
+      "columns": [
+        "process_staging_batch_key"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.job_task",
+      "operation": "UPDATE",
+      "columns": [
+        "process_staging_generation_id"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.job_task",
+      "operation": "UPDATE",
+      "columns": [
+        "updated_at"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.pipeline_instance",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.pipeline_instance",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.pipeline_progress",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.pipeline_progress",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.pipeline_progress",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.pipeline_step_run",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.pipeline_step_run",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.shedlock",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.shedlock",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.stateful_backend_binding",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.stateful_backend_binding",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.step_registry",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.step_registry",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.worker_report_outbox",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.worker_report_outbox",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "process",
+      "table": "batch.worker_report_outbox",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.api_key",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.external_event_delivery",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.external_event_delivery",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.external_event_delivery_alias",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.external_event_expectation_definition",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.job_instance",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.scheduled_occurrence",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.scheduled_occurrence",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.scheduled_occurrence_catch_up_audit",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.scheduled_occurrence_coverage",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.scheduled_occurrence_coverage",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.scheduled_occurrence_fire",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.shedlock",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.shedlock",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.stateful_backend_binding",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.stateful_backend_binding",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.trigger_misfire_pending",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.trigger_misfire_pending",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.trigger_outbox_event",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.trigger_outbox_event",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.trigger_request",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.trigger_request",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.trigger_request_idempotency_alias",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.workflow_definition",
+      "operation": "UPDATE",
+      "columns": [
+        "schedule_enabled"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.workflow_definition",
+      "operation": "UPDATE",
+      "columns": [
+        "updated_at"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "batch.workflow_run",
+      "operation": "UPDATE_LOCK_ONLY",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_blob_triggers",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_blob_triggers",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_blob_triggers",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_calendars",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_calendars",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_calendars",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_cron_triggers",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_cron_triggers",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_cron_triggers",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_fired_triggers",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_fired_triggers",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_fired_triggers",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_job_details",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_job_details",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_job_details",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_locks",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_locks",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_locks",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_paused_trigger_grps",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_paused_trigger_grps",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_paused_trigger_grps",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_scheduler_state",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_scheduler_state",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_scheduler_state",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_simple_triggers",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_simple_triggers",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_simple_triggers",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_simprop_triggers",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_simprop_triggers",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_simprop_triggers",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_triggers",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_triggers",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "trigger",
+      "table": "quartz.qrtz_triggers",
+      "operation": "UPDATE",
+      "columns": [
+        "*"
+      ]
+    }
+  ]
+}

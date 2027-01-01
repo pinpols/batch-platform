@@ -1,0 +1,7 @@
+- **BE-ARCH-0101 · 阶段 1.0 P0：测试数据清理权限隔离与精确架构棘轮**：
+  - 测试数据清理链路（Console/Orchestrator Controller、Service、Repository、独立 `admin.mapper.AdminTestDataCleanupMapper`）改为正向 profile 白名单（`local`/`dev`/`test`/`e2e`/`staging`）+ 默认关闭开关 `batch.admin.test-data-cleanup.enabled=false` 双重 fail-closed 装配；生产/未知 profile 及 prod 混合 profile 一票否决，Bean 不注册且 HTTP 404；
+  - 新增可选独立清理数据源/事务管理器（`batch.admin.test-data-cleanup.datasource.*`，Staging/E2E 可切专用 cleanup 受限角色，本地/测试未配置复用主数据源），清理 Mapper 移出主 `@MapperScan`；
+  - `OrchestratorSchedulerLockContractTest` 改用 class 元数据扫描（不受 `@ConditionalOnProperty` 过滤）并对持有 `TaskScheduler`/`ScheduledExecutorService` 的生产类反向核对，补全 `QuotaRuntimeResetScheduler#scheduledReconcile`；
+  - 平台授权生成器将 `AdminTestDataCleanupMapper.xml` 从生产控制面清单彻底排除（生产 orchestrator 撤销 5 张表全部权限与 27 张表 `DELETE`），新增 `scripts/db/test-data-cleanup-role.sql` / `test-data-cleanup-grants.json` 非生产专用清理角色轨道，并新增跨模块写权限精确棘轮基线；
+  - `OrchestratorSchedulerLockContractTest` 移除 `>=45` 数量下限，升级为显式后台循环身份/锁分类清单棘轮；新增 `batch-trigger` 同类守卫；
+  - 新增 PG19 真库角色隔离与清理受限角色集成测试、条件装配 404 测试、生成器 Python 单测，并同步开关登记、配置治理、脚本/文档与行动计划记录。

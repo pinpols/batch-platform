@@ -2,6 +2,7 @@ package io.github.pinpols.batch.orchestrator.controller;
 
 import java.util.Map;
 
+import org.springframework.context.annotation.Conditional;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.RequiredArgsConstructor;
 
+import io.github.pinpols.batch.common.config.AdminTestDataCleanupCondition;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.EmptyValues;
@@ -26,6 +28,7 @@ import jakarta.validation.constraints.Pattern;
 @RestController
 @Validated
 @RequestMapping("/internal/admin/test-data")
+@Conditional(AdminTestDataCleanupCondition.class)
 @RequiredArgsConstructor
 public class AdminTestDataCleanupController {
 

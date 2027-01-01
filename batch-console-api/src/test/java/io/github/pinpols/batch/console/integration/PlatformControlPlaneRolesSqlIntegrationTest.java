@@ -45,6 +45,40 @@ class PlatformControlPlaneRolesSqlIntegrationTest {
     private static final String SCRIPT_IN_CONTAINER = "/tmp/platform-control-plane-roles.sql";
     // 权限不足与非属主执行 DDL 都返回 42501。
     private static final String PERMISSION_DENIED = "42501";
+    private static final List<String> CLEANUP_ONLY_TABLES = List.of(
+            "batch.alert_routing_config",
+            "batch.archive_policy",
+            "batch.console_user_account",
+            "batch.file_error_record",
+            "batch.scheduled_occurrence_catch_up_audit");
+    private static final List<String> CLEANUP_ONLY_DELETE_TABLES = List.of(
+            "batch.alert_routing_config",
+            "batch.api_key",
+            "batch.approval_command",
+            "batch.archive_policy",
+            "batch.batch_day_waiting_launch",
+            "batch.console_user_account",
+            "batch.expected_work_occurrence",
+            "batch.file_channel_config",
+            "batch.file_error_record",
+            "batch.file_record",
+            "batch.file_template_config",
+            "batch.job_definition",
+            "batch.job_dependency",
+            "batch.job_dependency_waiting_launch",
+            "batch.outbox_event_dedup_key",
+            "batch.scheduled_occurrence",
+            "batch.scheduled_occurrence_catch_up_audit",
+            "batch.scheduled_occurrence_coverage",
+            "batch.tenant",
+            "batch.tenant_quota_policy",
+            "batch.trigger_misfire_pending",
+            "batch.trigger_outbox_event",
+            "batch.trigger_request",
+            "batch.workflow_definition",
+            "batch.workflow_edge",
+            "batch.workflow_launch_wait",
+            "batch.workflow_node");
 
     @Container
     private static final PostgreSQLContainer POSTGRES =
@@ -162,7 +196,17 @@ class PlatformControlPlaneRolesSqlIntegrationTest {
         assertDenied(roles.get("trigger"), "UPDATE batch.tenant SET tenant_id = tenant_id WHERE false");
         assertDenied(roles.get("console"), "SELECT 1 FROM quartz.qrtz_locks");
 
-        assertAllowed(roles.get("orchestrator"), "UPDATE batch.job_instance SET tenant_id = tenant_id WHERE false");
+        String orchestratorRole = roles.get("orchestrator");
+        assertDenied(orchestratorRole, "DELETE FROM batch.job_definition WHERE false");
+        assertDenied(orchestratorRole, "DELETE FROM batch.tenant WHERE false");
+        for (String table : CLEANUP_ONLY_DELETE_TABLES) {
+            assertDenied(orchestratorRole, "DELETE FROM " + table + " WHERE false");
+        }
+        for (String table : CLEANUP_ONLY_TABLES) {
+            assertDenied(orchestratorRole, "SELECT 1 FROM " + table + " WHERE false");
+            assertDenied(orchestratorRole, "DELETE FROM " + table + " WHERE false");
+        }
+        assertAllowed(orchestratorRole, "UPDATE batch.job_instance SET tenant_id = tenant_id WHERE false");
         assertAllowed(roles.get("trigger"), "UPDATE quartz.qrtz_locks SET lock_name = lock_name WHERE false");
         assertAllowed(roles.get("trigger"), "UPDATE batch.trigger_request SET tenant_id = tenant_id WHERE false");
 

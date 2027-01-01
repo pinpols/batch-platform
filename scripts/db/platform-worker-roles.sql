@@ -29,8 +29,7 @@ SELECT (:{?import_role} OR :{?export_role} OR :{?process_role} OR :{?dispatch_ro
 
 -- ===== import Worker =====
 \if :{?import_role}
-  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'import_role' AND lower(rolname) <> 'public'
-     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'import_role' AND lower(rolname) <> 'public' AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
   \if :role_ok
   \else
     DO $$ BEGIN RAISE EXCEPTION 'import_role 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;
@@ -143,8 +142,7 @@ SELECT (:{?import_role} OR :{?export_role} OR :{?process_role} OR :{?dispatch_ro
 
 -- ===== export Worker =====
 \if :{?export_role}
-  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'export_role' AND lower(rolname) <> 'public'
-     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'export_role' AND lower(rolname) <> 'public' AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
   \if :role_ok
   \else
     DO $$ BEGIN RAISE EXCEPTION 'export_role 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;
@@ -237,8 +235,7 @@ SELECT (:{?import_role} OR :{?export_role} OR :{?process_role} OR :{?dispatch_ro
 
 -- ===== process Worker =====
 \if :{?process_role}
-  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'process_role' AND lower(rolname) <> 'public'
-     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'process_role' AND lower(rolname) <> 'public' AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
   \if :role_ok
   \else
     DO $$ BEGIN RAISE EXCEPTION 'process_role 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;
@@ -343,8 +340,7 @@ SELECT (:{?import_role} OR :{?export_role} OR :{?process_role} OR :{?dispatch_ro
 
 -- ===== dispatch Worker =====
 \if :{?dispatch_role}
-  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'dispatch_role' AND lower(rolname) <> 'public'
-     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'dispatch_role' AND lower(rolname) <> 'public' AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
   \if :role_ok
   \else
     DO $$ BEGIN RAISE EXCEPTION 'dispatch_role 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;
@@ -461,8 +457,7 @@ SELECT (:{?import_role} OR :{?export_role} OR :{?process_role} OR :{?dispatch_ro
 
 -- ===== atomic Worker =====
 \if :{?atomic_role}
-  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'atomic_role' AND lower(rolname) <> 'public'
-     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'atomic_role' AND lower(rolname) <> 'public' AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
   \if :role_ok
   \else
     DO $$ BEGIN RAISE EXCEPTION 'atomic_role 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;

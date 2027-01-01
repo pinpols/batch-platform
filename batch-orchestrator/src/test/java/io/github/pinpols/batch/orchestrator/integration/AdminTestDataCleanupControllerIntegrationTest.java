@@ -28,8 +28,8 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 
 import io.github.pinpols.batch.orchestrator.BatchOrchestratorApplication;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.CleanupTarget;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.CleanupTarget;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 
 /** Orchestrator 内部测试数据清理接口的真 DB 验证。 */

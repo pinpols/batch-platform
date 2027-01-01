@@ -18,6 +18,8 @@
 x-deploy-runtime-env: &deploy-runtime-env
   # 生产/预发布部署覆盖层强制要求显式指定 SPRING_PROFILES_ACTIVE（禁止静默回落到 local 开发配置）。
   SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?Set SPRING_PROFILES_ACTIVE to prod or staging}
+  # 联合部署 overlay 默认关闭；仅 Staging CD 显式传入 true，生产保持 false（白名单同时一票否决 prod profile）。
+  BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED: ${BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED:-false}
 
 services:
   console-api:

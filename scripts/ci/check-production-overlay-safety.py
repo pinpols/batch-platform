@@ -131,6 +131,14 @@ def main() -> int:
         errors.append("Compose deployment overlay must apply *deploy-runtime-env to all 8 backend services")
     if "BATCH_CONSOLE_JWT_SECRET: ${BATCH_CONSOLE_JWT_SECRET:?" not in deploy_compose:
         errors.append("Compose deployment overlay must require BATCH_CONSOLE_JWT_SECRET for console-api")
+    cleanup_default = "BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED: ${BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED:-false}"
+    cleanup_enabled_override = "BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED: ${BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED:-true}"
+    if cleanup_default not in compose_app or cleanup_default not in deploy_compose:
+        errors.append(
+            "Compose app/deploy overlays must default BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED=false; staging CD passes true explicitly"
+        )
+    if cleanup_enabled_override in deploy_compose:
+        errors.append("Compose deployment overlay must not default test-data cleanup enabled=true")
     if "BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED: ${BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED:-true}" not in deploy_compose:
         errors.append("Compose deployment overlay must default BATCH_CONSOLE_SECURITY_LOGIN_ENCRYPTION_REQUIRED=true")
     if deploy_compose.count("BATCH_FLYWAY_MODE: ${BATCH_FLYWAY_MODE:-validate-only}") < 2:

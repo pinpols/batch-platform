@@ -63,6 +63,9 @@ mybatis:
   type-handlers-package: io.github.pinpols.batch.console.config
 
 batch:
+  admin:
+    test-data-cleanup:
+      enabled: ${BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED:false}
   resource-scheduler:
     # Console 与 Orchestrator 使用同一平台共享租户，展示当前租户有权使用的共享池节点。
     shared-tenant-fallback: ${BATCH_RESOURCE_SCHEDULER_SHARED_TENANT_FALLBACK:}

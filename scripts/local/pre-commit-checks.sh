@@ -172,7 +172,11 @@ for file in "${staged_files[@]}"; do
   [[ "$file" == helm/* ]] && helm_changed=1
   # Worker 或控制面 SQL、授权生成器变化时重新校验平台库最小授权清单（ARCH-20261103-01）。
   [[ "$file" == batch-worker/*/src/main/* || "$file" == scripts/db/*platform-worker* \
-    || "$file" == scripts/db/*platform-control-plane* || "$file" == batch-console-api/src/main/* \
+    || "$file" == scripts/db/*platform-control-plane* || "$file" == scripts/db/*test-data-cleanup* \
+    || "$file" == scripts/db/generate-platform-worker-grants.py \
+    || "$file" == scripts/ci/baselines/cross-module-write-grants.json \
+    || "$file" == scripts/ci/tests/test_generate_platform_worker_grants.py \
+    || "$file" == batch-console-api/src/main/* \
     || "$file" == batch-trigger/src/main/* || "$file" == batch-orchestrator/src/main/* \
     || "$file" == batch-common/src/main/resources/mapper/BusinessTenantPlacementMapper.xml \
     || "$file" == batch-common/src/main/java/io/github/pinpols/batch/common/stateful/StatefulBackendGuard.java ]] \
@@ -366,6 +370,8 @@ fi
 if ((worker_grants_changed == 1)); then
   gate_run PRE_COMMIT_PLATFORM_WORKER_GRANTS "平台库授权清单同步" \
     "$PYTHON_BIN" scripts/db/generate-platform-worker-grants.py
+  gate_run PRE_COMMIT_PLATFORM_WORKER_GRANTS_TEST "平台库授权生成器与写权限棘轮测试" \
+    "$PYTHON_BIN" -m unittest scripts/ci/tests/test_generate_platform_worker_grants.py
 fi
 
 if ((${#mapper_resource_files[@]} > 0)); then
