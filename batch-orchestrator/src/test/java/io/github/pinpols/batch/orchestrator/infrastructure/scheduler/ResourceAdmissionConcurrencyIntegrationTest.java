@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
@@ -743,6 +744,96 @@ class ResourceAdmissionConcurrencyIntegrationTest extends AbstractIntegrationTes
                     .isEqualTo("READY");
         } finally {
             governance.resourceScheduler().setWaitingDispatchBatchSize(originalBatchSize);
+        }
+    }
+
+    @Test
+    @DisplayName("多租户多等待分片按租户批量预加载任务与实例，实测 PG19 SQL 从 2N 降至 2T 且隔离跨租户")
+    void shouldBatchLoadWaitingTasksAndInstancesAcrossTenantsWithoutPointLookups() {
+        String suffix = Long.toUnsignedString(System.nanoTime());
+        String tenantA = "batch-preview-a-" + suffix;
+        String tenantB = "batch-preview-b-" + suffix;
+        WaitingJob a1 = launchWaiting(tenantA);
+        WaitingJob a2 = launchWaiting(tenantA);
+        WaitingJob a3 = launchWaiting(tenantA);
+        WaitingJob b1 = launchWaiting(tenantB);
+        WaitingJob b2 = launchWaiting(tenantB);
+        enableWorker(tenantA, a1.seed());
+        enableWorker(tenantB, b1.seed());
+
+        // 跨租户隔离核对：tenantA 批量查询不能读到 tenantB 的任务或实例。
+        assertThat(taskMapper.selectByPartitionsAndSeq(
+                        tenantA, List.of(b1.partition().getId()), 1))
+                .isEmpty();
+        assertThat(instanceMapper.selectByIds(tenantA, List.of(b1.instance().getId())))
+                .isEmpty();
+
+        long minPartitionId = List.of(a1, a2, a3, b1, b2).stream()
+                .mapToLong(job -> job.partition().getId())
+                .min()
+                .orElseThrow();
+        long maxPartitionId = List.of(a1, a2, a3, b1, b2).stream()
+                .mapToLong(job -> job.partition().getId())
+                .max()
+                .orElseThrow();
+        var initial = partitionMapper.selectWaitingPartitionScanCursor();
+        assertThat(partitionMapper.advanceWaitingPartitionScanCursor(
+                        minPartitionId - 1, maxPartitionId, false, initial.version()))
+                .isEqualTo(1);
+
+        AtomicInteger batchTaskQueries = new AtomicInteger();
+        AtomicInteger pointTaskQueries = new AtomicInteger();
+        AtomicInteger batchInstanceQueries = new AtomicInteger();
+        AtomicInteger pointInstanceQueries = new AtomicInteger();
+        JobTaskMapper countingTaskMapper = (JobTaskMapper) Proxy.newProxyInstance(
+                JobTaskMapper.class.getClassLoader(), new Class<?>[] {JobTaskMapper.class}, (proxy, method, args) -> {
+                    if ("selectByPartitionsAndSeq".equals(method.getName())) {
+                        batchTaskQueries.incrementAndGet();
+                    } else if ("selectByPartitionAndSeq".equals(method.getName())) {
+                        pointTaskQueries.incrementAndGet();
+                    }
+                    return method.invoke(taskMapper, args);
+                });
+        JobInstanceMapper countingInstanceMapper = (JobInstanceMapper) Proxy.newProxyInstance(
+                JobInstanceMapper.class.getClassLoader(),
+                new Class<?>[] {JobInstanceMapper.class},
+                (proxy, method, args) -> {
+                    if ("selectByIds".equals(method.getName())) {
+                        batchInstanceQueries.incrementAndGet();
+                    } else if ("selectById".equals(method.getName())) {
+                        pointInstanceQueries.incrementAndGet();
+                    }
+                    return method.invoke(instanceMapper, args);
+                });
+        OrchestratorJobMappers countingMappers = new OrchestratorJobMappers(
+                countingInstanceMapper,
+                partitionMapper,
+                countingTaskMapper,
+                jobMappers.jobStepInstanceMapper,
+                jobMappers.triggerRequestMapper);
+
+        WaitingPartitionDispatchScheduler scanner = new WaitingPartitionDispatchScheduler(
+                resourceScheduler, governance, countingMappers, configCacheService, gracefulShutdown, dispatcher);
+        scanner.dispatchWaitingPartitions();
+
+        // 5 个分片（原 2N = 10 次点查）压至每租户 1 次任务批量查 + 1 次实例批量查 = 4 次查询，0 次点查。
+        assertThat(pointTaskQueries.get()).isZero();
+        assertThat(pointInstanceQueries.get()).isZero();
+        assertThat(batchTaskQueries.get()).isEqualTo(2);
+        assertThat(batchInstanceQueries.get()).isEqualTo(2);
+
+        for (WaitingJob job : List.of(a1, a2, a3, b1, b2)) {
+            assertThat(partitionMapper
+                            .selectById(
+                                    job.instance().getTenantId(),
+                                    job.partition().getId())
+                            .getPartitionStatus())
+                    .isEqualTo("READY");
+            assertThat(instanceMapper
+                            .selectById(
+                                    job.instance().getTenantId(), job.instance().getId())
+                            .getInstanceStatus())
+                    .isEqualTo("RUNNING");
         }
     }
 

@@ -2,8 +2,13 @@ package io.github.pinpols.batch.orchestrator.infrastructure.scheduler;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -121,51 +126,132 @@ public class WaitingPartitionDispatchScheduler {
     }
 
     private List<WaitingDispatchCandidate> collectWaitingCandidates(List<JobPartitionEntity> waitingPartitions) {
+        Map<String, List<JobPartitionEntity>> partitionsByTenant = groupPartitionsByTenant(waitingPartitions);
+        if (EmptyValues.isEmpty(partitionsByTenant)) {
+            return List.of();
+        }
         List<WaitingDispatchCandidate> candidates = new ArrayList<>();
         // 开启 DefaultResourceScheduler 的 tick 级活跃计数缓存:同租户/队列的 4 路 COUNT 在本批
         // 内只查 DB 一次,消除 N x 4 重复 round-trip。
         DefaultResourceScheduler.openTickCache();
         try {
-            for (JobPartitionEntity partition : waitingPartitions) {
-                WaitingDispatchCandidate candidate = null;
+            for (Map.Entry<String, List<JobPartitionEntity>> entry : partitionsByTenant.entrySet()) {
+                String tenantId = entry.getKey();
+                List<JobPartitionEntity> tenantPartitions = entry.getValue();
                 // R3-P2-3：@Scheduled 后台线程默认 MDC 空，多 tenant 循环里的 log 行不带 tenantId/traceId
-                // 字段，无法按 tenant 过滤。每个 per-tenant 迭代用 BatchMdc.withTenantAndTrace 套一层。
-                // partition 持有 tenantId；jobInstance.traceId 此处暂未取，传 null（BatchMdc 会跳过空值）。
-                String tenantTag = partition == null ? null : partition.getTenantId();
-                BatchMdc.put(StructuredLogField.TENANT_ID, tenantTag);
+                // 字段，无法按 tenant 过滤。每个 per-tenant 迭代用 BatchMdc 套一层并在 finally 清理。
+                BatchMdc.put(StructuredLogField.TENANT_ID, tenantId);
                 try {
-                    if (EmptyValues.isBlank(tenantTag)) {
-                        // 没 tenantId 的 partition 进不了 RLS 路径，直接退回回退（与原行为等价：buildCandidate 会再判 null）
-                        candidate = buildCandidate(partition);
-                    } else {
-                        // RLS Phase B：buildCandidate 内部走 jobTask / jobInstance / jobDefinition /
-                        // resourceScheduler
-                        // 一连串 mapper 查询，全部需要 app.tenant_id 在 ThreadLocal 上。
-                        candidate = RlsTenantContextHolder.runWithTenant(tenantTag, () -> buildCandidate(partition));
-                    }
+                    // RLS Phase B：batch load + buildCandidate 内部走 jobTask / jobInstance / jobDefinition /
+                    // resourceScheduler 一连串 mapper 查询，全部需要 app.tenant_id 在 ThreadLocal 上。
+                    RlsTenantContextHolder.runWithTenant(
+                            tenantId, () -> collectTenantWaitingCandidates(tenantId, tenantPartitions, candidates));
                 } catch (RuntimeException exception) {
-                    // 单个候选的资源评估失败（常见于 quota_runtime_state 的 @Version CAS 冲突）不应中断整批 tick，
-                    // 否则会出现"第一条 partition 撞 OLFE → 整轮 scheduled 任务被 ErrorHandler 捕获并抑制 → 后面几千条
-                    // WAITING 永远轮不到"的级联阻塞。跳过本条，下 tick 重新评估。
                     log.warn(
-                            "buildCandidate failed, skipping this tick's partition: tenantId={}, partitionId={},"
+                            "batch candidate preparation failed, skipping tenant this tick: tenantId={}, count={},"
                                     + " error={}",
-                            partition == null ? null : partition.getTenantId(),
-                            partition == null ? null : partition.getId(),
+                            tenantId,
+                            tenantPartitions.size(),
                             SwallowedExceptionLogger.summary(exception));
                 } finally {
-                    // R3-P2-3：循环结束清 MDC，避免 ThreadLocal 污染下一 partition / 下一 tick；
-                    // 包括 buildCandidate 抛异常的分支。
                     BatchMdc.remove(StructuredLogField.TENANT_ID);
-                }
-                if (candidate != null) {
-                    candidates.add(candidate);
                 }
             }
         } finally {
             DefaultResourceScheduler.closeTickCache();
         }
         return candidates;
+    }
+
+    private Map<String, List<JobPartitionEntity>> groupPartitionsByTenant(List<JobPartitionEntity> waitingPartitions) {
+        Map<String, List<JobPartitionEntity>> grouped = new LinkedHashMap<>();
+        for (JobPartitionEntity partition : waitingPartitions) {
+            if (partition == null || EmptyValues.isBlank(partition.getTenantId())) {
+                continue;
+            }
+            grouped.computeIfAbsent(partition.getTenantId(), ignored -> new ArrayList<>())
+                    .add(partition);
+        }
+        return grouped;
+    }
+
+    private void collectTenantWaitingCandidates(
+            String tenantId, List<JobPartitionEntity> tenantPartitions, List<WaitingDispatchCandidate> candidates) {
+        Map<Long, JobTaskEntity> tasksByPartitionId = loadTasksByPartitionId(tenantId, tenantPartitions);
+        Map<Long, JobInstanceEntity> instancesById = loadInstancesById(tenantId, tenantPartitions, tasksByPartitionId);
+        for (JobPartitionEntity partition : tenantPartitions) {
+            try {
+                JobTaskEntity task = partition.getId() == null ? null : tasksByPartitionId.get(partition.getId());
+                JobInstanceEntity jobInstance =
+                        partition.getJobInstanceId() == null ? null : instancesById.get(partition.getJobInstanceId());
+                WaitingDispatchCandidate candidate = buildCandidate(partition, task, jobInstance);
+                if (candidate != null) {
+                    candidates.add(candidate);
+                }
+            } catch (RuntimeException exception) {
+                // 单个候选的资源评估失败（常见于 quota_runtime_state 的 @Version CAS 冲突）不应中断整批 tick，
+                // 否则会出现"第一条 partition 撞 OLFE → 整轮 scheduled 任务被 ErrorHandler 捕获并抑制 → 后面几千条
+                // WAITING 永远轮不到"的级联阻塞。跳过本条，下 tick 重新评估。
+                log.warn(
+                        "buildCandidate failed, skipping this tick's partition: tenantId={}, partitionId={}, error={}",
+                        partition.getTenantId(),
+                        partition.getId(),
+                        SwallowedExceptionLogger.summary(exception));
+            }
+        }
+    }
+
+    private Map<Long, JobTaskEntity> loadTasksByPartitionId(
+            String tenantId, List<JobPartitionEntity> tenantPartitions) {
+        List<Long> partitionIds = tenantPartitions.stream()
+                .map(JobPartitionEntity::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (EmptyValues.isEmpty(partitionIds)) {
+            return Map.of();
+        }
+        List<JobTaskEntity> tasks = jobMappers.jobTaskMapper.selectByPartitionsAndSeq(tenantId, partitionIds, 1);
+        if (EmptyValues.isEmpty(tasks)) {
+            return Map.of();
+        }
+        Map<Long, JobTaskEntity> tasksByPartitionId = new HashMap<>(tasks.size());
+        for (JobTaskEntity task : tasks) {
+            if (task != null && task.getJobPartitionId() != null) {
+                tasksByPartitionId.putIfAbsent(task.getJobPartitionId(), task);
+            }
+        }
+        return tasksByPartitionId;
+    }
+
+    private Map<Long, JobInstanceEntity> loadInstancesById(
+            String tenantId, List<JobPartitionEntity> tenantPartitions, Map<Long, JobTaskEntity> tasksByPartitionId) {
+        List<Long> instanceIds = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        for (JobPartitionEntity partition : tenantPartitions) {
+            JobTaskEntity task = partition.getId() == null ? null : tasksByPartitionId.get(partition.getId());
+            if (task == null || !TaskStatus.CREATED.code().equals(task.getTaskStatus())) {
+                continue;
+            }
+            Long instanceId = partition.getJobInstanceId();
+            if (instanceId != null && seen.add(instanceId)) {
+                instanceIds.add(instanceId);
+            }
+        }
+        if (EmptyValues.isEmpty(instanceIds)) {
+            return Map.of();
+        }
+        List<JobInstanceEntity> instances = jobMappers.jobInstanceMapper.selectByIds(tenantId, instanceIds);
+        if (EmptyValues.isEmpty(instances)) {
+            return Map.of();
+        }
+        Map<Long, JobInstanceEntity> instancesById = new HashMap<>(instances.size());
+        for (JobInstanceEntity instance : instances) {
+            if (instance != null && instance.getId() != null) {
+                instancesById.putIfAbsent(instance.getId(), instance);
+            }
+        }
+        return instancesById;
     }
 
     private List<JobPartitionEntity> selectWaitingCandidates(int batchSize) {
@@ -179,9 +265,13 @@ public class WaitingPartitionDispatchScheduler {
         if (upperId == 0) {
             upperId = jobMappers.jobPartitionMapper.selectLatestPartitionId();
             dryRunPhase = false;
+            if (upperId == 0 && scanCursor.lastPartitionId() == 0 && scanCursor.cycleUpperId() == 0) {
+                return List.of();
+            }
         }
-        List<JobPartitionEntity> waitingPartitions = selectWaitingPage(batchSize, cursor, upperId, dryRunPhase);
-        if (EmptyValues.isEmpty(waitingPartitions) && !dryRunPhase) {
+        List<JobPartitionEntity> waitingPartitions =
+                upperId == 0 ? List.of() : selectWaitingPage(batchSize, cursor, upperId, dryRunPhase);
+        if (EmptyValues.isEmpty(waitingPartitions) && !dryRunPhase && upperId > 0) {
             dryRunPhase = true;
             cursor = 0;
             waitingPartitions = selectWaitingPage(batchSize, cursor, upperId, true);
@@ -191,10 +281,12 @@ public class WaitingPartitionDispatchScheduler {
             upperId = jobMappers.jobPartitionMapper.selectLatestPartitionId();
             cursor = 0;
             dryRunPhase = false;
-            waitingPartitions = selectWaitingPage(batchSize, cursor, upperId, false);
-            if (EmptyValues.isEmpty(waitingPartitions)) {
-                dryRunPhase = true;
-                waitingPartitions = selectWaitingPage(batchSize, cursor, upperId, true);
+            if (upperId > 0) {
+                waitingPartitions = selectWaitingPage(batchSize, cursor, upperId, false);
+                if (EmptyValues.isEmpty(waitingPartitions)) {
+                    dryRunPhase = true;
+                    waitingPartitions = selectWaitingPage(batchSize, cursor, upperId, true);
+                }
             }
         }
         long lastId = EmptyValues.isEmpty(waitingPartitions)
@@ -223,12 +315,11 @@ public class WaitingPartitionDispatchScheduler {
         return jobMappers.jobPartitionMapper.selectWaitingPartitionsGlobalInCycle(query);
     }
 
-    private WaitingDispatchCandidate buildCandidate(JobPartitionEntity partition) {
+    private WaitingDispatchCandidate buildCandidate(
+            JobPartitionEntity partition, JobTaskEntity task, JobInstanceEntity jobInstance) {
         if (partition == null) {
             return null;
         }
-        JobTaskEntity task =
-                jobMappers.jobTaskMapper.selectByPartitionAndSeq(partition.getTenantId(), partition.getId(), 1);
         if (task == null || !TaskStatus.CREATED.code().equals(task.getTaskStatus())) {
             log.debug(
                     "skip partitionId={}: task missing or not CREATED (status={})",
@@ -236,8 +327,6 @@ public class WaitingPartitionDispatchScheduler {
                     task == null ? "null" : task.getTaskStatus());
             return null;
         }
-        JobInstanceEntity jobInstance =
-                jobMappers.jobInstanceMapper.selectById(partition.getTenantId(), partition.getJobInstanceId());
         if (jobInstance == null) {
             log.debug("skip partitionId={}: job_instance missing", partition.getId());
             return null;
