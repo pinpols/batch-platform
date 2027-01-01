@@ -7,6 +7,7 @@
 
 | 文档 | 范围 |
 |---|---|
+| [be-arch-0101-pre20-readiness-2027-01-01.md](be-arch-0101-pre20-readiness-2027-01-01.md) | `BE-ARCH-0101` §4.3 2.0 准入条件 #4 与 #5 本地实测基线（`origin/main@aa0eb970d`，PG 19.0 / JDK 25 / OrbStack）：归档诊断频率探针（3 组配对诊断 `3→1`、墙钟 `-10.8%`~`-32.0%`，并记录 PG 19 默认 `jit=off` 导致的 1 项夹具失败）、首派发 1/8/32 宽度耗时与配额并发（21/21 PASS）、§4.1 关键链路 3 模块 17 类回归（157/157 PASS）、`dr-drill.sh`（RTO `9 s`）及隔离库角色 Expand/Cutover/幂等/Revoke/对账演练（0 漂移）；明确区分本地基线与待 Staging 补验项 |
 | [be-arch-0101-p0-2027-01-01.md](be-arch-0101-p0-2027-01-01.md) | `BE-ARCH-0101` 阶段 1.0 P0：测试数据清理正向白名单+默认关闭条件装配、生产控制面排除 `AdminTestDataCleanupMapper.xml`（5 表全权/27 表 DELETE 撤销）与非生产清理专用角色双轨、跨模块写权限精确棘轮与 Orchestrator/Trigger 后台循环身份清单棘轮；PG19 Testcontainers 角色隔离与清理受限角色验证 |
 | [s3-backend-selection-2026-12-30.md](s3-backend-selection-2026-12-30.md) | MinIO 替代选型（`BE-S3-1230`）：RustFS 1.1.0 与 SeaweedFS 4.59 同条件 S0/S1 6 项契约、S2 65 MiB 性能/内存/启动、重启持久化与隔离 MinIO 迁移实测，锁定 RustFS 1.1.0 为默认自建 S3 后端（多节点 MNMD 生产 HA 留待多宿主 Staging 补验） |
 | [agent-harness-p3-blind-eval-2026-12-30.md](agent-harness-p3-blind-eval-2026-12-30.md) | `GOV-SKILL-1230-01`（P3 / `BE-04`）：`V0`（`HEAD@8c17a9936`）vs `V1`（增强候选）16 题自然任务 2 轮独立推理（64 次）+ 匿名交替顺序双盲裁判（`V1` 3 胜 13 平 0 负）+ 6 题细粒度规则压力集（显式条款依据 `0/4→4/4`，0 越权、0 误拒、0 回退），正式采纳并关闭 P3 |
