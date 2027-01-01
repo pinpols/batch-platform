@@ -51,6 +51,7 @@ final class ExportPageGenerationCoordinator {
                     : ctx.dataPlugin().loadDetailPage(ctx.dataCtx(), batchIdLong, ctx.pageSize(), null);
         }
         StageProgressObserver observer = StageProgressObserver.from(ctx.progressRegistry());
+        PageSink sink = new PageSink(observer, fileSync, rowWriter);
         int pageNo = 0;
         while (page != null) {
             List<Map<String, Object>> details = page.rows();
@@ -58,7 +59,7 @@ final class ExportPageGenerationCoordinator {
                 break;
             }
             Object cursor = page.nextCursor();
-            recordCount = writeAndCheckpointPage(ctx, observer, fileSync, rowWriter, details, cursor, recordCount);
+            recordCount = writeAndCheckpointPage(ctx, sink, details, cursor, recordCount);
             if (cursor == null) {
                 break;
             }
@@ -71,17 +72,17 @@ final class ExportPageGenerationCoordinator {
         return recordCount;
     }
 
+    private record PageSink(StageProgressObserver observer, FileSync fileSync, PageRowWriter rowWriter) {}
+
     private static long writeAndCheckpointPage(
             ExportFormatContext ctx,
-            StageProgressObserver observer,
-            FileSync fileSync,
-            PageRowWriter rowWriter,
+            PageSink sink,
             List<Map<String, Object>> details,
             Object cursor,
             long pageStartCount)
             throws Exception {
-        long recordCount = writePageRows(ctx, observer, rowWriter, details, pageStartCount);
-        checkpointPage(ctx, observer, fileSync, cursor, pageStartCount, recordCount);
+        long recordCount = writePageRows(ctx, sink.observer(), sink.rowWriter(), details, pageStartCount);
+        checkpointPage(ctx, sink.observer(), sink.fileSync(), cursor, pageStartCount, recordCount);
         return recordCount;
     }
 

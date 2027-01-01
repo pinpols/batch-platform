@@ -16,6 +16,9 @@ public record StageProgress(PipelineStageProgressRegistry registry, String stage
     }
 
     public static void report(ExecutionContext context, Long rows, Long total, Milestone milestone) {
+        if (context == null) {
+            return;
+        }
         StageProgress progress = context.getStageProgress();
         if (progress != null) {
             StageProgressObserver.from(progress.registry)
