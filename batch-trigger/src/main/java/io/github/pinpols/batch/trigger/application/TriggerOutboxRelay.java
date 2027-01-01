@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.ContextClosedEvent;
@@ -104,6 +105,7 @@ public class TriggerOutboxRelay {
     private Counter releaseBudgetExhaustedCounter;
     private Counter negativePublishLatencyCounter;
 
+    @Autowired
     public TriggerOutboxRelay(
             TriggerOutboxEventMapper mapper,
             TriggerEventPublisher publisher,
