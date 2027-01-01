@@ -44,7 +44,7 @@
 | Kafka | `SPRING_KAFKA_BOOTSTRAP_SERVERS`、`BATCH_KAFKA_BOOTSTRAP_SERVERS`、`BATCH_MQ_ROUTING_MODE`、`BATCH_WORKER_KAFKA_SUBSCRIBE_MODE` | topic 路由和 worker 订阅必须成对灰度，避免 producer/consumer 不匹配 |
 | 对象存储 | `BATCH_STORAGE_BACKEND`、`BATCH_S3_*`、`BATCH_STORAGE_FILESYSTEM_*` | 后端切换需要 cutover-id 和对象迁移核对 |
 | 内部安全 | `BATCH_INTERNAL_SECRET`、`BATCH_CONSOLE_JWT_SECRET`、`BATCH_SECURITY_BYPASS_MODE`、`BATCH_REQUEST_SIGNING_ENABLED` | 生产强密钥，bypass 必须 false；签名灰度先升 SDK |
-| 测试数据清理 | `BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED`、`BATCH_ADMIN_TEST_DATA_CLEANUP_DATASOURCE_URL`、`BATCH_ADMIN_TEST_DATA_CLEANUP_DATASOURCE_USERNAME`、`BATCH_ADMIN_TEST_DATA_CLEANUP_DATASOURCE_PASSWORD` | 仅白名单 profile（local/dev/test/e2e/staging）显式开启；全局默认 false，生产/未知 profile 及 prod 混合 profile 一票否决 fail-closed；仅非生产清理专用角色持有数据库权限；可选独立数据源凭据用于 Staging/E2E cleanup 受限角色（local/test 未配置时复用主数据源） |
+| 测试数据清理 | `BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED`、`BATCH_ADMIN_TEST_DATA_CLEANUP_DATASOURCE_URL`、`BATCH_ADMIN_TEST_DATA_CLEANUP_DATASOURCE_USERNAME`、`BATCH_ADMIN_TEST_DATA_CLEANUP_DATASOURCE_PASSWORD` | 仅隔离的白名单 profile（local/dev/test/e2e）显式开启；全局默认 false，生产、共享 Staging、未知 profile 及含 prod/staging 的混合 profile 一票否决 fail-closed；仅非生产清理专用角色持有数据库权限；可选独立数据源凭据用于隔离 E2E/测试 cleanup 受限角色（local/test 未配置时复用主数据源） |
 | 控制面容量 | `BATCH_TRIGGER_*`、`BATCH_ORCHESTRATOR_*`、`BATCH_RATE_LIMIT_*` | 压测参数写 benchmark profile；生产阈值必须结合连接池、Kafka lag 和 DB 锁等待验证 |
 | Worker 能力 | `BATCH_WORKER_*`、`BATCH_WORKER_IMPORT_SCANNER_*`、`BATCH_WORKER_ATOMIC_*` | L0 开关走 registry；细粒度 scanner/skip/drain 参数按 L1-L3 分层处理 |
 | 平台共享 Worker 池 | `BATCH_RESOURCE_SCHEDULER_SHARED_TENANT_FALLBACK` | Console API 和 Orchestrator 统一配置，重启生效。通用配置默认空，local profile 默认 `default-tenant`。 |
