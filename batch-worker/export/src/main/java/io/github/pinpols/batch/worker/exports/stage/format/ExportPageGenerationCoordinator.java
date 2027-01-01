@@ -6,6 +6,7 @@ import java.util.Map;
 import io.github.pinpols.batch.common.dto.WorkerPipelineProgressDto.Milestone;
 import io.github.pinpols.batch.common.plugin.ExportDataPlugin;
 import io.github.pinpols.batch.common.utils.EmptyValues;
+import io.github.pinpols.batch.worker.core.infrastructure.StageProgressObserver;
 
 /**
  * 负责导出格式共用的分页执行边界。
@@ -49,6 +50,7 @@ final class ExportPageGenerationCoordinator {
                     ? preFetchedFirstPage
                     : ctx.dataPlugin().loadDetailPage(ctx.dataCtx(), batchIdLong, ctx.pageSize(), null);
         }
+        StageProgressObserver observer = StageProgressObserver.from(ctx.progressRegistry());
         int pageNo = 0;
         while (page != null) {
             List<Map<String, Object>> details = page.rows();
@@ -56,7 +58,7 @@ final class ExportPageGenerationCoordinator {
                 break;
             }
             Object cursor = page.nextCursor();
-            recordCount = writeAndCheckpointPage(ctx, fileSync, rowWriter, details, cursor, recordCount);
+            recordCount = writeAndCheckpointPage(ctx, observer, fileSync, rowWriter, details, cursor, recordCount);
             if (cursor == null) {
                 break;
             }
@@ -65,20 +67,21 @@ final class ExportPageGenerationCoordinator {
             page = ctx.dataPlugin().loadDetailPage(ctx.dataCtx(), batchIdLong, ctx.pageSize(), cursor);
         }
         // 最后一页可能不足节流阈值，终态仍需上报准确计数。
-        publishProgress(ctx, recordCount);
+        observer.onProgress(ctx.jobContext(), "GENERATE", recordCount, null);
         return recordCount;
     }
 
     private static long writeAndCheckpointPage(
             ExportFormatContext ctx,
+            StageProgressObserver observer,
             FileSync fileSync,
             PageRowWriter rowWriter,
             List<Map<String, Object>> details,
             Object cursor,
             long pageStartCount)
             throws Exception {
-        long recordCount = writePageRows(ctx, rowWriter, details, pageStartCount);
-        checkpointPage(ctx, fileSync, cursor, pageStartCount, recordCount);
+        long recordCount = writePageRows(ctx, observer, rowWriter, details, pageStartCount);
+        checkpointPage(ctx, observer, fileSync, cursor, pageStartCount, recordCount);
         return recordCount;
     }
 
@@ -91,7 +94,11 @@ final class ExportPageGenerationCoordinator {
     }
 
     private static long writePageRows(
-            ExportFormatContext ctx, PageRowWriter rowWriter, List<Map<String, Object>> details, long recordCount)
+            ExportFormatContext ctx,
+            StageProgressObserver observer,
+            PageRowWriter rowWriter,
+            List<Map<String, Object>> details,
+            long recordCount)
             throws Exception {
         for (Map<String, Object> detail : details) {
             if (ctx.maxRows() > 0 && recordCount >= ctx.maxRows()) {
@@ -100,36 +107,42 @@ final class ExportPageGenerationCoordinator {
             rowWriter.writeRow(ctx.batch(), detail, recordCount);
             recordCount++;
             if (recordCount % PROGRESS_PUBLISH_EVERY_N_ROWS == 0) {
-                publishProgress(ctx, recordCount);
+                observer.onProgress(ctx.jobContext(), "GENERATE", recordCount, null);
             }
         }
         return recordCount;
     }
 
     private static void checkpointPage(
-            ExportFormatContext ctx, FileSync fileSync, Object cursor, long pageStartCount, long recordCount)
+            ExportFormatContext ctx,
+            StageProgressObserver observer,
+            FileSync fileSync,
+            Object cursor,
+            long pageStartCount,
+            long recordCount)
             throws Exception {
         // 终页不记 null cursor；下一次续跑必须从最后一个有效页边界开始，避免重复写整份文件。
         GenerateCheckpoint checkpoint = ctx.checkpoint();
         boolean checkpointCanResumeWithFileCursor = checkpoint != null && fileSync != null && cursor != null;
-        if (checkpointCanResumeWithFileCursor) {
-            boolean reportSync = ctx.progressRegistry() != null
-                    && recordCount / PROGRESS_PUBLISH_EVERY_N_ROWS > pageStartCount / PROGRESS_PUBLISH_EVERY_N_ROWS;
-            if (reportSync) {
-                ctx.progressRegistry().publish(ctx.jobContext(), "GENERATE", recordCount, null, Milestone.SYNCING_FILE);
-            }
-            long byteOffset = fileSync.flushAndSync();
-            checkpoint.advance(byteOffset, cursor, recordCount);
-            if (reportSync) {
-                publishProgress(ctx, recordCount);
-            }
+        if (!checkpointCanResumeWithFileCursor) {
+            return;
+        }
+        boolean reportSync =
+                recordCount / PROGRESS_PUBLISH_EVERY_N_ROWS > pageStartCount / PROGRESS_PUBLISH_EVERY_N_ROWS;
+        if (reportSync) {
+            observer.onMilestone(ctx.jobContext(), "GENERATE", recordCount, null, Milestone.SYNCING_FILE);
+        }
+        // ADR-038 & Phase 2.3：纯恢复位点持久化路径（临时文件 fsync + 字节位点 + cursor），不依赖进度展示状态。
+        flushAndAdvanceCheckpoint(checkpoint, fileSync, cursor, recordCount);
+        if (reportSync) {
+            observer.onProgress(ctx.jobContext(), "GENERATE", recordCount, null);
         }
     }
 
-    private static void publishProgress(ExportFormatContext ctx, long recordCount) {
-        if (ctx.progressRegistry() != null) {
-            ctx.progressRegistry().publish(ctx.jobContext(), "GENERATE", recordCount, null);
-        }
+    private static void flushAndAdvanceCheckpoint(
+            GenerateCheckpoint checkpoint, FileSync fileSync, Object cursor, long recordCount) throws Exception {
+        long byteOffset = fileSync.flushAndSync();
+        checkpoint.advance(byteOffset, cursor, recordCount);
     }
 
     @FunctionalInterface
