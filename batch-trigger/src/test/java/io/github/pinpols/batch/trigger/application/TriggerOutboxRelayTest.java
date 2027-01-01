@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -138,6 +139,42 @@ class TriggerOutboxRelayTest {
         verify(mapper).resetStalePublishing(anyString(), anyString(), anyString(), anyLong());
         verify(publisher, never()).publishAsync(any(), any(), any(), any());
         verify(mapper, never()).markPublishedBatch(anyList(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("5 秒窗口内连续空轮询复用上次巡检，不重复执行重置和统计 SQL，到达窗口后重新巡检")
+    void poll_throttlesStaleResetAndBacklogSamplingWithinMaintenanceWindow() {
+        AtomicLong clockNanos = new AtomicLong(1_000_000L);
+        TriggerOutboxRelay throttledRelay = new TriggerOutboxRelay(
+                mapper,
+                publisher,
+                lockingTaskExecutor,
+                meterRegistry,
+                relayProperties,
+                lagMonitor,
+                scheduler,
+                clockNanos::get);
+        when(mapper.claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class)))
+                .thenReturn(List.of());
+
+        throttledRelay.poll();
+        clockNanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(200L));
+        throttledRelay.poll();
+        clockNanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(200L));
+        throttledRelay.poll();
+
+        verify(mapper, times(3)).claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class));
+        verify(mapper, times(1)).resetStalePublishing(anyString(), anyString(), anyString(), anyLong());
+        verify(mapper, times(1)).countByStatuses(any());
+        verify(mapper, times(1)).countStalePublishing(anyString(), anyLong());
+
+        clockNanos.addAndGet(TriggerOutboxRelay.MAINTENANCE_INTERVAL_NANOS);
+        throttledRelay.poll();
+
+        verify(mapper, times(4)).claimPendingBatch(any(TriggerOutboxEventClaimPendingBatchParam.class));
+        verify(mapper, times(2)).resetStalePublishing(anyString(), anyString(), anyString(), anyLong());
+        verify(mapper, times(2)).countByStatuses(any());
+        verify(mapper, times(2)).countStalePublishing(anyString(), anyLong());
     }
 
     @Test
