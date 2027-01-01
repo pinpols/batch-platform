@@ -531,7 +531,7 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
         }
         if (stateCheck == ManualArrivalStateCheck.ALREADY_EMPTY_RUN) {
             return ArrivalGroupActionReceipt.builder()
-                    .status("TRIGGERED")
+                    .status(ARRIVAL_STATE_TRIGGERED)
                     .action(action.code())
                     .fileGroupCode(command.fileGroupCode())
                     .bizDate(resolvedBizDate)
@@ -543,8 +543,7 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
         List<FileGovernanceArrivalViews.ArrivalGroupFileView> mutableGroupFiles =
                 selectMutableArrivalGroupFiles(groupFiles);
         if (action == ArrivalGroupAction.TRIGGER_NOW) {
-            return executeManualTriggerNow(
-                    command, groupFiles, mutableGroupFiles, baseNextState, resolvedBizDate, latestTolerableTime, now);
+            return executeManualTriggerNow(command, groupFiles, mutableGroupFiles, resolvedBizDate, now);
         }
         String arrivalReason = resolveEffectiveArrivalReason(action, null);
         ManualArrivalOperation operation =
@@ -565,9 +564,7 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
             ArrivalGroupGovernanceCommand command,
             List<FileGovernanceArrivalViews.ArrivalGroupFileView> groupFiles,
             List<FileGovernanceArrivalViews.ArrivalGroupFileView> mutableGroupFiles,
-            String baseNextState,
             String resolvedBizDate,
-            String latestTolerableTime,
             Instant now) {
         // 先原子化占位 TRIGGERING，再发起工作流启动，避免并发 SKIP_BATCH 已落库 TIMEOUT 却误启动工作流。
         if (!claimArrivalGroupForTriggerNow(command, mutableGroupFiles, now)) {
@@ -590,8 +587,9 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
             releaseTriggeringClaim(command, mutableGroupFiles, now);
             throw ex;
         }
-        String nextState = resolveEffectiveArrivalState(baseNextState, launchReceipt);
+        String nextState = resolveEffectiveArrivalState(ARRIVAL_STATE_TRIGGERED, launchReceipt);
         String arrivalReason = resolveEffectiveArrivalReason(ArrivalGroupAction.TRIGGER_NOW, launchReceipt);
+        String latestTolerableTime = groupFiles.get(0).latestTolerableTime();
         ManualArrivalOperation operation = new ManualArrivalOperation(
                 ArrivalGroupAction.TRIGGER_NOW.code(),
                 nextState,
@@ -624,7 +622,7 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
             String resolvedBizDate) {
         BundleArrivalLauncher.LaunchReceipt persisted = findPersistedBundleReceipt(command, groupFiles);
         return ArrivalGroupActionReceipt.builder()
-                .status("TRIGGERED")
+                .status(ARRIVAL_STATE_TRIGGERED)
                 .action(ArrivalGroupAction.TRIGGER_NOW.code())
                 .fileGroupCode(command.fileGroupCode())
                 .bizDate(resolvedBizDate)
@@ -770,7 +768,7 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
             return baseNextState;
         }
         return switch (launchReceipt.outcome()) {
-            case NOT_BUNDLE, LAUNCHED -> "TRIGGERED";
+            case NOT_BUNDLE, LAUNCHED -> ARRIVAL_STATE_TRIGGERED;
             case WAITING -> "WAITING_ARRIVAL";
             case REJECTED -> "WAITING_MANUAL_CONFIRM";
         };
@@ -813,7 +811,7 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
         if ("CONTINUE_WAITING".equals(action)) {
             metadata.put("latestTolerableTime", latestTolerableTime);
         }
-        if ("TRIGGERED".equals(nextState)) {
+        if (ARRIVAL_STATE_TRIGGERED.equals(nextState)) {
             metadata.put("arrivalTriggeredAt", now.toString());
         }
         if ("TIMEOUT".equals(nextState)) {
@@ -866,6 +864,8 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
         ALREADY_EMPTY_RUN
     }
 
+    private static final String ARRIVAL_STATE_TRIGGERED = "TRIGGERED";
+
     private static final List<String> MANUAL_OPERABLE_ARRIVAL_STATES =
             List.of("WAITING_ARRIVAL", "WAITING_MANUAL_CONFIRM");
 
@@ -894,7 +894,7 @@ public class DefaultFileGovernanceService implements FileGovernanceService {
         boolean anyOperable = false;
         for (FileGovernanceArrivalViews.ArrivalGroupFileView groupFile : groupFiles) {
             String state = normalizeArrivalState(groupFile.arrivalState());
-            if ("TRIGGERED".equals(state)) {
+            if (ARRIVAL_STATE_TRIGGERED.equals(state)) {
                 anyTriggered = true;
                 if (isEmptyRunOrigin(groupFile)) {
                     anyEmptyRun = true;

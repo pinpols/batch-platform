@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -50,6 +52,7 @@ class ArrivalGroupManualActionIntegrationTest extends AbstractIntegrationTest {
     private final FileGovernanceService fileGovernanceService;
     private final FileGovernanceScheduler fileGovernanceScheduler;
     private final JdbcTemplate jdbcTemplate;
+    private final List<Long> createdFileIds = new ArrayList<>();
 
     ArrivalGroupManualActionIntegrationTest(
             FileGovernanceService fileGovernanceService,
@@ -58,6 +61,31 @@ class ArrivalGroupManualActionIntegrationTest extends AbstractIntegrationTest {
         this.fileGovernanceService = fileGovernanceService;
         this.fileGovernanceScheduler = fileGovernanceScheduler;
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @AfterEach
+    void cleanupCreatedFileRecords() {
+        final String deleteAuditSql = """
+                delete from batch.file_audit_log
+                where tenant_id = ? and file_id = ?
+                  and not exists (
+                      select 1 from batch.job_partition jp
+                      where jp.tenant_id = ? and jp.source_file_id = ?
+                  )
+                """;
+        final String deleteFileSql = """
+                delete from batch.file_record
+                where tenant_id = ? and id = ?
+                  and not exists (
+                      select 1 from batch.job_partition jp
+                      where jp.tenant_id = ? and jp.source_file_id = ?
+                  )
+                """;
+        for (Long fileId : createdFileIds) {
+            jdbcTemplate.update(deleteAuditSql, TENANT, fileId, TENANT, fileId);
+            jdbcTemplate.update(deleteFileSql, TENANT, fileId, TENANT, fileId);
+        }
+        createdFileIds.clear();
     }
 
     @Test
@@ -557,6 +585,10 @@ class ArrivalGroupManualActionIntegrationTest extends AbstractIntegrationTest {
                 "s3://test-bucket/" + groupCode + "/" + bizDate + "/" + fileName,
                 bizDate,
                 JsonUtils.toJson(metadata));
-        return id == null ? -1L : id;
+        if (id != null) {
+            createdFileIds.add(id);
+            return id;
+        }
+        return -1L;
     }
 }
