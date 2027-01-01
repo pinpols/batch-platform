@@ -14,6 +14,7 @@ import lombok.Data;
 import io.github.pinpols.batch.common.dto.WorkerPipelineProgressDto.Milestone;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineRuntimeKeys;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineStageProgressRegistry;
+import io.github.pinpols.batch.worker.core.infrastructure.StageProgressObserver;
 
 @DisplayName("Phase 2.3 StageProgress 与 StageProgressObserver：rows=null 里程碑不拆箱 NPE 且异常全隔离")
 class StageProgressObserverTest {
@@ -62,6 +63,31 @@ class StageProgressObserverTest {
         assertThatCode(() -> StageProgress.report(ctx, null, null, Milestone.COMPUTING))
                 .doesNotThrowAnyException();
         assertThatCode(() -> progress.clear(ctx)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("空注册表回退 NOOP，且行级进度发布异常同样被隔离")
+    void shouldUseNoopForNullRegistryAndSwallowRowProgressFailures() {
+        TestContext ctx = new TestContext();
+        assertThat(StageProgressObserver.from(null)).isSameAs(StageProgressObserver.NOOP);
+
+        StageProgressObserver.NOOP.onProgress(ctx, "COMPUTE", 1L, 10L);
+        StageProgressObserver.NOOP.onMilestone(ctx, "COMPUTE", null, 10L, Milestone.COMPUTING);
+        StageProgressObserver.NOOP.onCleared(ctx, "COMPUTE");
+
+        PipelineStageProgressRegistry registry = new PipelineStageProgressRegistry();
+        StageProgressObserver.from(registry).onProgress(ctx, "COMPUTE", 3L, 10L);
+        assertThat(registry.snapshots()).hasSize(1);
+        assertThat(registry.snapshots().getFirst().rowsProcessed()).isEqualTo(3L);
+
+        PipelineStageProgressRegistry failing = new PipelineStageProgressRegistry() {
+            @Override
+            public void publish(ExecutionContext context, String stageCode, long rowsProcessed, Long totalRowsHint) {
+                throw new IllegalStateException("row progress boom");
+            }
+        };
+        assertThatCode(() -> StageProgressObserver.from(failing).onProgress(ctx, "COMPUTE", 3L, 10L))
+                .doesNotThrowAnyException();
     }
 
     @Data
