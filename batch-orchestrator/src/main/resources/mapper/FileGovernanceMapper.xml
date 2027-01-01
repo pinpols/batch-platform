@@ -109,6 +109,7 @@
             <arg column="metadata_json" javaType="java.lang.Object"/>
             <arg column="file_group_code" javaType="java.lang.String"/>
             <arg column="arrival_state" javaType="java.lang.String"/>
+            <arg column="manual_arrival_action" javaType="java.lang.String"/>
             <arg column="arrival_timeout_action" javaType="java.lang.String"/>
             <arg column="allow_empty_run" javaType="java.lang.String"/>
             <arg column="allow_skip_biz_date" javaType="java.lang.String"/>
@@ -339,7 +340,7 @@
           and (metadata_json -&gt;&gt; 'uploadMode' is distinct from 'APP_MANAGED'
                or jsonb_exists(metadata_json, 'arrivalConfirmedAt'))
           and coalesce(metadata_json -&gt;&gt; 'arrivalState', 'WAITING_ARRIVAL')
-                not in ('TRIGGERED', 'TIMEOUT', 'WAITING_MANUAL_CONFIRM')
+                not in ('TRIGGERED', 'TIMEOUT', 'WAITING_MANUAL_CONFIRM', 'TRIGGERING')
         order by coalesce((metadata_json -&gt;&gt; 'latestTolerableTime')::timestamptz, created_at) asc,
                  created_at asc
         limit #{limit}
@@ -443,6 +444,7 @@
                metadata_json,
                metadata_json -&gt;&gt; 'fileGroupCode' as file_group_code,
                coalesce(metadata_json -&gt;&gt; 'arrivalState', 'WAITING_ARRIVAL') as arrival_state,
+               metadata_json -&gt;&gt; 'manualArrivalAction' as manual_arrival_action,
                coalesce(metadata_json -&gt;&gt; 'arrivalTimeoutAction', 'MANUAL_CONFIRM') as arrival_timeout_action,
                coalesce(metadata_json -&gt;&gt; 'allowEmptyRun', 'false') as allow_empty_run,
                coalesce(metadata_json -&gt;&gt; 'allowSkipBizDate', 'false') as allow_skip_biz_date,
@@ -591,7 +593,7 @@
         where tenant_id = #{tenantId}
           and id = #{fileId}
           and coalesce(metadata_json -&gt;&gt; 'arrivalState', 'WAITING_ARRIVAL')
-                not in ('TRIGGERED', 'TIMEOUT', 'WAITING_MANUAL_CONFIRM')
+                not in ('TRIGGERED', 'TIMEOUT', 'WAITING_MANUAL_CONFIRM', 'TRIGGERING')
     </update>
 
     <update id="updateArrivalGroupMetadataIfInStates">

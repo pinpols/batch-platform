@@ -770,7 +770,8 @@ class DefaultFileGovernanceServiceTest {
         assertThat(state).isEqualTo("TRIGGERED");
         verify(fileGovernanceRepository).selectArrivalGroupFiles("t1", "grp", "2026-06-21");
         verify(fileGovernanceRepository, never()).selectArrivalGroupFiles("t1", "grp");
-        verify(fileGovernanceRepository).updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any());
+        verify(fileGovernanceRepository, times(2))
+                .updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any());
     }
 
     @Test
@@ -841,13 +842,38 @@ class DefaultFileGovernanceServiceTest {
         verify(fileGovernanceRepository, never())
                 .updateArrivalGroupMetadataIfInStates(anyString(), anyLong(), any(), any());
 
-        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp"), any()))
+        when(bundleArrivalLauncher.findPersistedReceipt(eq("t1"), eq("grp"), any()))
                 .thenReturn(new BundleArrivalLauncher.LaunchReceipt(
                         BundleArrivalLauncher.LaunchOutcome.LAUNCHED, "req-idem-1", 9001L, null));
         ArrivalGroupActionReceipt idempotent = service.operateArrivalGroupWithReceipt(arrivalCmd("TRIGGER_NOW"));
         assertThat(idempotent.status()).isEqualTo("TRIGGERED");
         assertThat(idempotent.affectedFileCount()).isZero();
         assertThat(idempotent.workflowRunId()).isEqualTo(9001L);
+        verify(bundleArrivalLauncher, never()).launchIfBundleWithReceipt(anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("空跑终态禁止再次 TRIGGER_NOW 创建工作流，仅允许 EMPTY_RUN 只读幂等回执")
+    void shouldRejectTriggerNowAfterEmptyRun_andKeepEmptyRunIdempotent() {
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
+                .thenReturn(List.of(fileMap(
+                        11L,
+                        Map.of(
+                                "arrival_state", "TRIGGERED",
+                                "manual_arrival_action", "EMPTY_RUN",
+                                "allow_empty_run", true))));
+
+        assertThatThrownBy(() -> service.operateArrivalGroupWithReceipt(arrivalCmd("TRIGGER_NOW")))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo(ResultCode.STATE_CONFLICT);
+        verify(bundleArrivalLauncher, never()).launchIfBundleWithReceipt(anyString(), anyString(), any());
+
+        ArrivalGroupActionReceipt retryEmpty = service.operateArrivalGroupWithReceipt(arrivalCmd("EMPTY_RUN"));
+        assertThat(retryEmpty.status()).isEqualTo("TRIGGERED");
+        assertThat(retryEmpty.affectedFileCount()).isZero();
+        assertThat(retryEmpty.workflowRunId()).isNull();
+        assertThat(retryEmpty.reason()).isEqualTo("ALREADY_EMPTY_RUN");
     }
 
     @Test
@@ -939,18 +965,22 @@ class DefaultFileGovernanceServiceTest {
     }
 
     @Test
-    @DisplayName("工作流束启动异常时不得提前将到达组文件写为 TRIGGERED")
+    @DisplayName("工作流束启动异常时不得提前将到达组文件写为 TRIGGERED，并释放 TRIGGERING 占位")
     void shouldNotMarkTriggered_whenBundleLaunchThrows() {
         ArrivalGroupGovernanceCommand cmd = arrivalCmd("TRIGGER_NOW");
         when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
                 .thenReturn(List.of(fileMap(11L, Map.of("biz_date", "2026-06-21"))));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(1);
         when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp"), any()))
                 .thenThrow(new IllegalStateException("workflow missing"));
 
         assertThatThrownBy(() -> service.operateArrivalGroupWithReceipt(cmd))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("workflow missing");
-        verify(fileGovernanceRepository, never()).updateFileMetadata(anyString(), anyLong(), any());
+        verify(fileGovernanceRepository)
+                .updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), eq(List.of("TRIGGERING")), any());
+        verify(fileGovernanceRepository, never()).appendAudit(any());
     }
 
     @Test
@@ -1176,12 +1206,15 @@ class DefaultFileGovernanceServiceTest {
         map.putAll(extra);
         String arrivalState =
                 map.containsKey("arrival_state") ? String.valueOf(map.get("arrival_state")) : "WAITING_ARRIVAL";
+        String manualAction =
+                map.containsKey("manual_arrival_action") ? String.valueOf(map.get("manual_arrival_action")) : null;
         return new FileGovernanceArrivalViews.ArrivalGroupFileView(
                 id,
                 null,
                 null,
                 (String) map.get("biz_date"),
                 arrivalState,
+                manualAction,
                 Boolean.parseBoolean(String.valueOf(map.get("allow_empty_run"))),
                 Boolean.parseBoolean(String.valueOf(map.get("allow_skip_biz_date"))),
                 (String) map.get("latest_tolerable_time"),

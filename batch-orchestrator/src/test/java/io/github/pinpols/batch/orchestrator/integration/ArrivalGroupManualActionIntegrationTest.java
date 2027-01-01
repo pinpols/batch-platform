@@ -3,15 +3,20 @@ package io.github.pinpols.batch.orchestrator.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -361,6 +366,142 @@ class ArrivalGroupManualActionIntegrationTest extends AbstractIntegrationTest {
         Long skippedRuns = jdbcTemplate.queryForObject(
                 countWorkflowRunsSql, Long.class, TENANT, seed.workflowDefinitionId(), bizDate2);
         assertThat(skippedRuns).isZero();
+    }
+
+    @Test
+    @DisplayName("空跑终态后再次 TRIGGER_NOW 必须拒绝且不得新建工作流，重复 EMPTY_RUN 保持只读幂等")
+    void shouldRejectTriggerNowAfterEmptyRunWithoutCreatingWorkflow() {
+        WorkflowLaunchSeed seed =
+                LaunchIntegrationFixture.prepareBundleLaunchWithWorker(jdbcTemplate, TENANT, "BUNDLE_IMPORT", "IMPORT");
+        String workflowCode = "WF-" + seed.jobCode();
+        LocalDate bizDate = LocalDate.of(2026, 7, 3);
+        String groupCode = "manual-empty-origin-" + Long.toUnsignedString(System.nanoTime());
+        final String enablePolicyFlagsSql = """
+                update batch.file_record
+                set metadata_json = metadata_json || '{"allowEmptyRun":true,"allowSkipBizDate":true}'::jsonb
+                where id = ?
+                """;
+        final String countWorkflowRunsSql = """
+                select count(1) from batch.workflow_run
+                where tenant_id = ? and workflow_definition_id = ? and biz_date = ?
+                """;
+        long fileId = insertArrivalFile(groupCode, bizDate, "e1.csv", workflowCode, "TPL_EMPTY", false, false);
+        jdbcTemplate.update(enablePolicyFlagsSql, fileId);
+
+        ArrivalGroupGovernanceCommand emptyCmd = ArrivalGroupGovernanceCommand.builder()
+                .tenantId(TENANT)
+                .fileGroupCode(groupCode)
+                .bizDate(bizDate.toString())
+                .action("EMPTY_RUN")
+                .operatorId("op-empty")
+                .traceId("trace-empty-1")
+                .reason("当日允许空跑")
+                .build();
+        ArrivalGroupActionReceipt emptyReceipt = RlsTenantContextHolder.runWithTenant(
+                TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(emptyCmd));
+        assertThat(emptyReceipt.status()).isEqualTo("TRIGGERED");
+        assertThat(emptyReceipt.workflowRunId()).isNull();
+
+        ArrivalGroupGovernanceCommand triggerAfterEmptyCmd = ArrivalGroupGovernanceCommand.builder()
+                .tenantId(TENANT)
+                .fileGroupCode(groupCode)
+                .bizDate(bizDate.toString())
+                .action("TRIGGER_NOW")
+                .operatorId("op-late-trigger")
+                .traceId("trace-trigger-after-empty")
+                .reason("空跑后误点立即触发")
+                .build();
+        assertThatThrownBy(() -> RlsTenantContextHolder.runWithTenant(
+                        TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(triggerAfterEmptyCmd)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo(ResultCode.STATE_CONFLICT);
+
+        Long runCount = jdbcTemplate.queryForObject(
+                countWorkflowRunsSql, Long.class, TENANT, seed.workflowDefinitionId(), bizDate);
+        assertThat(runCount).isZero();
+
+        ArrivalGroupActionReceipt emptyRetry = RlsTenantContextHolder.runWithTenant(
+                TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(emptyCmd));
+        assertThat(emptyRetry.status()).isEqualTo("TRIGGERED");
+        assertThat(emptyRetry.affectedFileCount()).isZero();
+        assertThat(emptyRetry.workflowRunId()).isNull();
+        assertThat(emptyRetry.reason()).isEqualTo("ALREADY_EMPTY_RUN");
+    }
+
+    @Test
+    @DisplayName("SKIP_BATCH 与 TRIGGER_NOW 并发竞争行锁时，已跳过批次不得误启动工作流")
+    void shouldRejectTriggerNowWithoutLaunchingWorkflow_whenSkipBatchWinsRowLock() throws Exception {
+        WorkflowLaunchSeed seed =
+                LaunchIntegrationFixture.prepareBundleLaunchWithWorker(jdbcTemplate, TENANT, "BUNDLE_IMPORT", "IMPORT");
+        String workflowCode = "WF-" + seed.jobCode();
+        LocalDate bizDate = LocalDate.of(2026, 7, 4);
+        String groupCode = "manual-skip-race-" + Long.toUnsignedString(System.nanoTime());
+        final String enablePolicyFlagsSql = """
+                update batch.file_record
+                set metadata_json = metadata_json || '{"allowEmptyRun":true,"allowSkipBizDate":true}'::jsonb
+                where id = ?
+                """;
+        final String lockAndSkipSql = """
+                update batch.file_record
+                set metadata_json = metadata_json || jsonb_build_object('arrivalState','TIMEOUT','manualArrivalAction','SKIP_BATCH')
+                where id = ?
+                """;
+        final String checkWaitingLockSql = """
+                select count(*) from pg_stat_activity
+                where wait_event_type = 'Lock' and query ilike '%update batch.file_record%'
+                """;
+        final String countWorkflowRunsSql = """
+                select count(1) from batch.workflow_run
+                where tenant_id = ? and workflow_definition_id = ? and biz_date = ?
+                """;
+        long fileId = insertArrivalFile(groupCode, bizDate, "race.csv", workflowCode, "TPL_RACE", false, false);
+        jdbcTemplate.update(enablePolicyFlagsSql, fileId);
+
+        ArrivalGroupGovernanceCommand triggerCmd = ArrivalGroupGovernanceCommand.builder()
+                .tenantId(TENANT)
+                .fileGroupCode(groupCode)
+                .bizDate(bizDate.toString())
+                .action("TRIGGER_NOW")
+                .operatorId("op-trigger")
+                .traceId("trace-skip-race")
+                .reason("并发立即触发")
+                .build();
+
+        DataSource dataSource = jdbcTemplate.getDataSource();
+        assertThat(dataSource).isNotNull();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement stmt = conn.prepareStatement(lockAndSkipSql)) {
+                stmt.setLong(1, fileId);
+                assertThat(stmt.executeUpdate()).isEqualTo(1);
+            }
+            Future<ArrivalGroupActionReceipt> task = pool.submit(() -> RlsTenantContextHolder.runWithTenant(
+                    TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(triggerCmd)));
+            boolean observedLockWait = false;
+            for (int i = 0; i < 100; i++) {
+                Integer waitingCount = jdbcTemplate.queryForObject(checkWaitingLockSql, Integer.class);
+                if (waitingCount != null && waitingCount > 0) {
+                    observedLockWait = true;
+                    break;
+                }
+                Thread.sleep(50);
+            }
+            conn.commit();
+            assertThat(observedLockWait).isTrue();
+            assertThatThrownBy(() -> task.get(15, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e.getCause()).getCode())
+                    .isEqualTo(ResultCode.STATE_CONFLICT);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(arrivalStateOf(fileId)).isEqualTo("TIMEOUT");
+        Long runCount = jdbcTemplate.queryForObject(
+                countWorkflowRunsSql, Long.class, TENANT, seed.workflowDefinitionId(), bizDate);
+        assertThat(runCount).isZero();
     }
 
     private String arrivalStateOf(long fileId) {

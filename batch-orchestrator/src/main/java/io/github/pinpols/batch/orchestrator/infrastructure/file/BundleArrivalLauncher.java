@@ -113,6 +113,33 @@ public class BundleArrivalLauncher {
                 tenantId, () -> launchIfBundleForTenant(tenantId, fileGroupCode, groupFiles));
     }
 
+    /** 只读查询已持久化的文件束启动回执（不插入 trigger_request、不发起新运行），用于终态幂等查询。 */
+    public LaunchReceipt findPersistedReceipt(
+            String tenantId, String fileGroupCode, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
+        if (EmptyValues.isEmpty(groupFiles) || !EmptyValues.hasText(tenantId)) {
+            return LaunchReceipt.notBundle();
+        }
+        return RlsTenantContextHolder.runWithTenant(
+                tenantId, () -> findPersistedReceiptForTenant(tenantId, fileGroupCode, groupFiles));
+    }
+
+    private LaunchReceipt findPersistedReceiptForTenant(
+            String tenantId, String fileGroupCode, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
+        BundleLaunchCandidate candidate =
+                BundleArrivalIdentityPolicy.collectCandidate(tenantId, fileGroupCode, groupFiles);
+        if (candidate.bundleWorkflowCode() == null || candidate.bizDate() == null) {
+            return LaunchReceipt.notBundle();
+        }
+        WorkflowDefinitionView workflow = workflowDefinitionMapper.selectFirstByTenantAndCodeAndEnabled(
+                tenantId, candidate.bundleWorkflowCode(), true);
+        if (workflow == null || workflow.id() == null) {
+            return null;
+        }
+        String requestId = BundleArrivalIdentityPolicy.deliveryRequestId(
+                tenantId, workflow.id(), fileGroupCode, candidate.bizDate());
+        return persistedReceipt(tenantId, requestId);
+    }
+
     private LaunchReceipt launchIfBundleForTenant(
             String tenantId, String fileGroupCode, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
         BundleLaunchCandidate candidate =

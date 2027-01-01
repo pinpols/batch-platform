@@ -39,6 +39,7 @@ public final class FileGovernanceArrivalViews {
                 row.fileName(),
                 bizDate,
                 row.arrivalState(),
+                row.manualArrivalAction(),
                 allowEmptyRun,
                 allowSkipBizDate,
                 row.latestTolerableTime(),
@@ -98,13 +99,14 @@ public final class FileGovernanceArrivalViews {
             String checksumType,
             Object metadataJson) {}
 
-    /** 人工到达组文件行：当前到达状态 + 允许空跑 / 跳过业务日开关 + 容忍时间 + 束元数据。 */
+    /** 人工到达组文件行：当前到达状态 + 人工动作来源 + 允许空跑 / 跳过业务日开关 + 容忍时间 + 束元数据。 */
     public record ArrivalGroupFileView(
             Long fileId,
             String tenantId,
             String fileName,
             String bizDate,
             String arrivalState,
+            String manualArrivalAction,
             boolean allowEmptyRun,
             boolean allowSkipBizDate,
             String latestTolerableTime,
@@ -122,6 +124,7 @@ public final class FileGovernanceArrivalViews {
                     null,
                     bizDate,
                     "WAITING_ARRIVAL",
+                    null,
                     allowEmptyRun,
                     allowSkipBizDate,
                     latestTolerableTime,
@@ -143,6 +146,30 @@ public final class FileGovernanceArrivalViews {
                     fileName,
                     bizDate,
                     "WAITING_ARRIVAL",
+                    null,
+                    allowEmptyRun,
+                    allowSkipBizDate,
+                    latestTolerableTime,
+                    metadataJson);
+        }
+
+        public ArrivalGroupFileView(
+                Long fileId,
+                String tenantId,
+                String fileName,
+                String bizDate,
+                String arrivalState,
+                boolean allowEmptyRun,
+                boolean allowSkipBizDate,
+                String latestTolerableTime,
+                Object metadataJson) {
+            this(
+                    fileId,
+                    tenantId,
+                    fileName,
+                    bizDate,
+                    arrivalState,
+                    null,
                     allowEmptyRun,
                     allowSkipBizDate,
                     latestTolerableTime,
