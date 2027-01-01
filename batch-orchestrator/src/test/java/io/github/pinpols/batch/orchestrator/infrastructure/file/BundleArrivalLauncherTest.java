@@ -40,6 +40,7 @@ import io.github.pinpols.batch.orchestrator.mapper.BatchDayInstanceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.ExpectedWorkOccurrenceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.TriggerRequestMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowDefinitionMapper;
+import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
 
 @DisplayName("束文件到达启动器,校验到达组内束Workflow 识别,文件绑定解析与失败快速返回")
 class BundleArrivalLauncherTest {
@@ -49,6 +50,7 @@ class BundleArrivalLauncherTest {
     private ExpectedWorkOccurrenceMapper expectedWorkOccurrenceMapper;
     private BatchDayInstanceMapper batchDayInstanceMapper;
     private WorkflowDefinitionMapper workflowDefinitionMapper;
+    private WorkflowRunMapper workflowRunMapper;
     private BundleArrivalLauncher launcher;
 
     @BeforeEach
@@ -59,6 +61,7 @@ class BundleArrivalLauncherTest {
         expectedWorkOccurrenceMapper = mock(ExpectedWorkOccurrenceMapper.class);
         batchDayInstanceMapper = mock(BatchDayInstanceMapper.class);
         workflowDefinitionMapper = mock(WorkflowDefinitionMapper.class);
+        workflowRunMapper = mock(WorkflowRunMapper.class);
         ObjectProvider<WorkflowRunLaunchService> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(launchService);
         when(workflowDefinitionMapper.selectFirstByTenantAndCodeAndEnabled(
@@ -71,6 +74,7 @@ class BundleArrivalLauncherTest {
                 expectedWorkOccurrenceMapper,
                 batchDayInstanceMapper,
                 workflowDefinitionMapper,
+                workflowRunMapper,
                 mock(PlatformTransactionManager.class));
     }
 

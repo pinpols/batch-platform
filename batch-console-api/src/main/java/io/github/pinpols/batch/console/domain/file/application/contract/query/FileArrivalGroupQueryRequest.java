@@ -18,6 +18,9 @@ public class FileArrivalGroupQueryRequest extends PageQueryRequest {
     @Size(max = 128, message = "fileGroupCode too long (max 128)")
     private String fileGroupCode;
 
+    @Size(max = 16, message = "bizDate too long (max 16)")
+    private String bizDate;
+
     @Size(max = 32, message = "arrivalState too long (max 32)")
     private String arrivalState;
 }

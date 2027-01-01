@@ -4676,11 +4676,11 @@ paths:
               $ref: '#/components/schemas/FileArrivalGroupActionRequest'
       responses:
         '200':
-          description: Operation result
+          description: Operation receipt
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CommonResponseConsoleFileOperationResponse'
+                $ref: '#/components/schemas/CommonResponseConsoleFileArrivalGroupActionResponse'
   /api/console/alerts/{alertId}/ack:
     post:
       tags: [Alerts]
@@ -6078,8 +6078,22 @@ paths:
         - $ref: '#/components/parameters/TenantIdQuery'
         - $ref: '#/components/parameters/PageNoQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
-        - $ref: '#/components/parameters/PageNoQuery'
-        - $ref: '#/components/parameters/PageSizeQuery'
+        - name: fileGroupCode
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: bizDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: arrivalState
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           description: File arrival group list
@@ -14614,6 +14628,13 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/ConsoleFileOperationResponse'
+    CommonResponseConsoleFileArrivalGroupActionResponse:
+      allOf:
+        - $ref: '#/components/schemas/CommonResponseBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ConsoleFileArrivalGroupActionResponse'
     CommonResponseConsolePresignDownloadResponse:
       allOf:
         - $ref: '#/components/schemas/CommonResponseBase'
@@ -17585,8 +17606,14 @@ components:
           type: string
         fileGroupCode:
           type: string
+        bizDate:
+          type: string
+          format: date
+          description: 目标业务日期（yyyy-MM-dd）；同组跨日时必填，确保仅作用于所选业务日。
         action:
           type: string
+          enum: [CONTINUE_WAITING, SKIP_BATCH, EMPTY_RUN, TRIGGER_NOW]
+          description: 显式到达组人工处置动作；拒绝模糊的 CONFIRM。
         reason:
           type: string
         extendWaitSeconds:
@@ -20224,6 +20251,9 @@ components:
       properties:
         tenantId:
           type: string
+        bizDate:
+          type: string
+          format: date
         fileGroupCode:
           type: string
         waitFileGroupMode:
@@ -20234,6 +20264,10 @@ components:
           type: string
         arrivalState:
           type: string
+        allowEmptyRun:
+          type: boolean
+        allowSkipBizDate:
+          type: boolean
         expectedArrivalTime:
           type: string
           format: date-time
@@ -20256,6 +20290,38 @@ components:
           type: string
           format: date-time
       required: [tenantId, fileGroupCode, waitFileGroupMode, requiredFileSet, arrivalTimeoutAction, arrivalState, expectedArrivalTime, latestTolerableTime, arrivedCount, triggeredCount, timeoutCount, waitingCount, lastUpdatedAt]
+    ConsoleFileArrivalGroupActionResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          description: 处置后的到达组状态（TRIGGERED / WAITING_ARRIVAL / TIMEOUT / WAITING_MANUAL_CONFIRM）。
+        action:
+          type: string
+          enum: [CONTINUE_WAITING, SKIP_BATCH, EMPTY_RUN, TRIGGER_NOW]
+        fileGroupCode:
+          type: string
+        bizDate:
+          type: string
+          format: date
+        affectedFileCount:
+          type: integer
+          format: int32
+        launchStatus:
+          type: string
+          enum: [NOT_BUNDLE, LAUNCHED, WAITING, REJECTED]
+          description: 工作流束触发结果（仅 TRIGGER_NOW 时返回）。
+        triggerRequestId:
+          type: string
+          description: 工作流束幂等触发请求 ID。
+        workflowRunId:
+          type: integer
+          format: int64
+          description: 已创建的根 WorkflowRun ID（已启动时返回）。
+        reason:
+          type: string
+          description: 处置、等待或拒绝原因码。
+      required: [status, action, fileGroupCode, affectedFileCount]
     ConsoleFileErrorRecordResponse:
       type: object
       properties:

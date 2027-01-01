@@ -16,6 +16,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +26,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.match.MockRestRequestMatchers;
+import org.springframework.test.web.client.response.MockRestResponseCreators;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -36,7 +41,9 @@ import io.github.pinpols.batch.common.storage.BatchObjectStore;
 import io.github.pinpols.batch.common.storage.ObjectListing;
 import io.github.pinpols.batch.common.storage.ObjectSummary;
 import io.github.pinpols.batch.console.domain.file.application.contract.request.ConsoleFileCompleteChunksRequest;
+import io.github.pinpols.batch.console.domain.file.application.contract.request.FileArrivalGroupActionRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.request.PresignDownloadFileRequest;
+import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileArrivalGroupActionResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunkUploadResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunksStatusResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileOperationResponse;
@@ -254,6 +261,55 @@ class DefaultConsoleFileApplicationServiceTest {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo(ResultCode.INVALID_ARGUMENT);
+    }
+
+    @Test
+    @DisplayName("到达组人工处置透传 bizDate 与动作枚举到 Orchestrator 并映射完整回执")
+    void shouldForwardArrivalGroupActionAndMapReceipt() {
+        when(tenantGuard.resolveTenant("t1")).thenReturn("t1");
+        when(metadataResolver.current())
+                .thenReturn(new ConsoleRequestMetadata("req-arr-1", "trace-arr-1", "t1", "op-arr", null, null));
+        RestClient.Builder builder = RestClient.builder().baseUrl("http://orchestrator.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        when(orchestratorClient.client()).thenReturn(builder.build());
+        String responseJson = """
+                {
+                  "status": "TRIGGERED",
+                  "action": "TRIGGER_NOW",
+                  "fileGroupCode": "grp-daily",
+                  "bizDate": "2026-06-21",
+                  "affectedFileCount": 2,
+                  "launchStatus": "LAUNCHED",
+                  "triggerRequestId": "bundle-arrival-t1-1-grp-daily-2026-06-21",
+                  "workflowRunId": 88,
+                  "reason": "MANUAL_TRIGGER_NOW"
+                }
+                """;
+        server.expect(MockRestRequestMatchers.requestTo(
+                        "http://orchestrator.test/internal/files/arrival-groups/grp-daily/actions"))
+                .andRespond(MockRestResponseCreators.withSuccess(responseJson, MediaType.APPLICATION_JSON));
+
+        FileArrivalGroupActionRequest request = new FileArrivalGroupActionRequest();
+        request.setTenantId("t1");
+        request.setFileGroupCode("grp-daily");
+        request.setBizDate(LocalDate.of(2026, 6, 21));
+        request.setAction("TRIGGER_NOW");
+        request.setReason("人工触发");
+        request.setExtendWaitSeconds(600L);
+
+        ConsoleFileArrivalGroupActionResponse receipt = service.operateArrivalGroup(request, "idem-arr-1");
+
+        server.verify();
+        assertThat(receipt).isNotNull();
+        assertThat(receipt.status()).isEqualTo("TRIGGERED");
+        assertThat(receipt.action()).isEqualTo("TRIGGER_NOW");
+        assertThat(receipt.fileGroupCode()).isEqualTo("grp-daily");
+        assertThat(receipt.bizDate()).isEqualTo(LocalDate.of(2026, 6, 21));
+        assertThat(receipt.affectedFileCount()).isEqualTo(2);
+        assertThat(receipt.launchStatus()).isEqualTo("LAUNCHED");
+        assertThat(receipt.triggerRequestId()).isEqualTo("bundle-arrival-t1-1-grp-daily-2026-06-21");
+        assertThat(receipt.workflowRunId()).isEqualTo(88L);
+        assertThat(receipt.reason()).isEqualTo("MANUAL_TRIGGER_NOW");
     }
 
     private static final class CloseTrackingMultipartFile implements MultipartFile {

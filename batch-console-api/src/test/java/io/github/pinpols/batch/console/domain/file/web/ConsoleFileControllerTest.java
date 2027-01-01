@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +31,7 @@ import io.github.pinpols.batch.common.dto.ResponseMeta;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.application.contract.response.file.ConsolePresignDownloadResponse;
 import io.github.pinpols.batch.console.domain.file.application.ConsoleFileApplicationService;
+import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileArrivalGroupActionResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunkUploadResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunksStatusResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileOperationResponse;
@@ -169,5 +171,51 @@ class ConsoleFileControllerTest {
                     """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("UPLOADED"));
+    }
+
+    @Test
+    @DisplayName("到达组人工动作传入非法 CONFIRM 时返回 400 且不转发业务层")
+    void shouldRejectConfirmActionWith400() throws Exception {
+        mockMvc.perform(post("/api/console/files/arrival-groups/action")
+                        .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, "idem-confirm-bad")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                    {"tenantId":"t1","fileGroupCode":"grp-1","bizDate":"2026-06-21","action":"CONFIRM"}
+                    """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(applicationService);
+    }
+
+    @Test
+    @DisplayName("到达组人工动作传入合法枚举与业务日时返回可追溯回执")
+    void shouldOperateArrivalGroupAndReturnReceipt() throws Exception {
+        when(applicationService.operateArrivalGroup(any(), eq("idem-trigger-1")))
+                .thenReturn(ConsoleFileArrivalGroupActionResponse.builder()
+                        .status("TRIGGERED")
+                        .action("TRIGGER_NOW")
+                        .fileGroupCode("grp-1")
+                        .bizDate(LocalDate.of(2026, 6, 21))
+                        .affectedFileCount(2)
+                        .launchStatus("LAUNCHED")
+                        .triggerRequestId("bundle-arrival-t1-901-grp-1-2026-06-21")
+                        .workflowRunId(7001L)
+                        .reason("MANUAL_TRIGGER_NOW")
+                        .build());
+
+        mockMvc.perform(post("/api/console/files/arrival-groups/action")
+                        .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, "idem-trigger-1")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                    {"tenantId":"t1","fileGroupCode":"grp-1","bizDate":"2026-06-21","action":"TRIGGER_NOW","reason":"manual"}
+                    """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.status").value("TRIGGERED"))
+                .andExpect(jsonPath("$.data.action").value("TRIGGER_NOW"))
+                .andExpect(jsonPath("$.data.bizDate").value("2026-06-21"))
+                .andExpect(jsonPath("$.data.launchStatus").value("LAUNCHED"))
+                .andExpect(jsonPath("$.data.triggerRequestId").value("bundle-arrival-t1-901-grp-1-2026-06-21"))
+                .andExpect(jsonPath("$.data.workflowRunId").value(7001));
     }
 }

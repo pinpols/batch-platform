@@ -110,6 +110,12 @@ public interface FileGovernanceMapper {
             @Param("fileId") Long fileId,
             @Param("metadataJson") String metadataJson);
 
+    int updateArrivalGroupMetadataIfInStates(
+            @Param("tenantId") String tenantId,
+            @Param("fileId") Long fileId,
+            @Param("allowedStates") List<String> allowedStates,
+            @Param("metadataJson") String metadataJson);
+
     int markFileArrivalConfirmed(
             @Param("tenantId") String tenantId,
             @Param("fileId") Long fileId,

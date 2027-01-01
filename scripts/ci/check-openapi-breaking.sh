@@ -188,6 +188,10 @@ APPROVED_REQUEST_CONSTRAINTS
       >> "$clarification_ignore_tmp" || true
     grep -E 'in API POST /api/console/self-service/jobs/compensation-request .*compensationType.*(request-property-became-required|request-property-became-enum)|in API POST /api/console/self-service/jobs/compensation-request .*targetInstanceNo.*\[request-property-became-required\]' "$raw_diff_tmp" \
       >> "$clarification_ignore_tmp" || true
+    # BE-FILE-0101（投产前前后端同步切换，配对 batch-console#627）：将文件到达组人工处置 action
+    # 从无约束字符串收敛为四个显式枚举值（禁用静默 CONFIRM），仅放行该精确路径与字段。
+    grep -E 'in API POST /api/console/files/arrival-groups/action .*action.*\[request-property-became-enum\]' "$raw_diff_tmp" \
+      >> "$clarification_ignore_tmp" || true
   fi
   # 仅 ERR 级 breaking 才 fail;成功时静默(该 spec 有重复参数定义,oasdiff 会刷大量
   # request-parameter-removed 的 WARN 噪音,失败时才打全量便于定位)。

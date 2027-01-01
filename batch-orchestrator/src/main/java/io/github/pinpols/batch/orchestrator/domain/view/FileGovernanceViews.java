@@ -82,6 +82,7 @@ public final class FileGovernanceViews {
             Object metadataJson,
             String fileGroupCode,
             String arrivalState,
+            String manualArrivalAction,
             String arrivalTimeoutAction,
             String allowEmptyRun,
             String allowSkipBizDate,

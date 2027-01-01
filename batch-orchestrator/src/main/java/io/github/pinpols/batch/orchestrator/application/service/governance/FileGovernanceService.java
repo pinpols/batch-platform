@@ -22,4 +22,6 @@ public interface FileGovernanceService {
     String redispatchFile(FileGovernanceCommand command);
 
     String operateArrivalGroup(ArrivalGroupGovernanceCommand command);
+
+    ArrivalGroupActionReceipt operateArrivalGroupWithReceipt(ArrivalGroupGovernanceCommand command);
 }

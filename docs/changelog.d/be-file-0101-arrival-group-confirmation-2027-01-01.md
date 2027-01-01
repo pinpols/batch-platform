@@ -1,0 +1,5 @@
+- **文件到达组人工处置契约统一、业务日身份对齐与幂等启动闭环（`BE-FILE-0101`）**：
+  - `batch-common` 新增 `ArrivalGroupAction` 严格枚举（`CONTINUE_WAITING` / `SKIP_BATCH` / `EMPTY_RUN` / `TRIGGER_NOW`），在 Console API `@Pattern`、OpenAPI `enum` 与 Orchestrator 入口全链路强制校验，非法动作（含历史 `CONFIRM`）直接返回 `400 INVALID_ARGUMENT`；
+  - `FileArrivalGroupMapper.xml` 按 `tenant_id + biz_date + file_group_code` 投影并分组，补齐 `allowEmptyRun` / `allowSkipBizDate` 及可选 `bizDate` 查询过滤，并排除未确认 `APP_MANAGED` 上传占位行与未接纳对账行（零新增数据库权限）；
+  - `BundleArrivalLauncher#launchIfBundleWithReceipt` 与 `DefaultFileGovernanceService#operateArrivalGroupWithReceipt` 打通工作流束人工 `TRIGGER_NOW` 幂等启动闭环（先查持久化 `trigger_request` / `workflow_run` 再落元数据与审计，失败/等待/拒绝不误标 `TRIGGERED`），对外返回 `ConsoleFileArrivalGroupActionResponse` 可追溯回执；
+  - 同步更新 `docs/api/console-api.openapi.yaml`、`docs/api/console-api-protocol.md`、PG 19 集成测试与配对前端 `batch-console`。
