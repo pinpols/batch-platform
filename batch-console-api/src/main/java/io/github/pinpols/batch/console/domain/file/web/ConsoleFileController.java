@@ -29,6 +29,7 @@ import io.github.pinpols.batch.console.domain.file.application.contract.request.
 import io.github.pinpols.batch.console.domain.file.application.contract.request.FileArrivalGroupActionRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.request.PresignDownloadFileRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.request.RedispatchFileRequest;
+import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileArrivalGroupActionResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunkUploadResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunksStatusResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileOperationResponse;
@@ -99,7 +100,7 @@ public class ConsoleFileController {
 
     /** 对到达组执行批量动作。 */
     @PostMapping("/arrival-groups/action")
-    public CommonResponse<ConsoleFileOperationResponse> operateArrivalGroup(
+    public CommonResponse<ConsoleFileArrivalGroupActionResponse> operateArrivalGroup(
             @RequestHeader(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER) String idempotencyKey,
             @Valid @RequestBody FileArrivalGroupActionRequest request) {
         return responseFactory.success(applicationService.operateArrivalGroup(request, idempotencyKey));

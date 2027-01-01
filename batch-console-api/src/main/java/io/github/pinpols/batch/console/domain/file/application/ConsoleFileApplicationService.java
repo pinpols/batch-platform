@@ -12,6 +12,7 @@ import io.github.pinpols.batch.console.domain.file.application.contract.request.
 import io.github.pinpols.batch.console.domain.file.application.contract.request.FileArrivalGroupActionRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.request.PresignDownloadFileRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.request.RedispatchFileRequest;
+import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileArrivalGroupActionResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunkUploadResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChunksStatusResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileOperationResponse;
@@ -34,7 +35,8 @@ public interface ConsoleFileApplicationService {
     ConsolePresignDownloadResponse presignDownload(PresignDownloadFileRequest request, String idempotencyKey);
 
     /** 对文件到达组执行批量动作（如确认、跳过等）。 */
-    ConsoleFileOperationResponse operateArrivalGroup(FileArrivalGroupActionRequest request, String idempotencyKey);
+    ConsoleFileArrivalGroupActionResponse operateArrivalGroup(
+            FileArrivalGroupActionRequest request, String idempotencyKey);
 
     /** 生成对象存储预签名上传 URL（租户主动上传文件）。 */
     ConsoleFilePresignUploadResponse presignUpload(

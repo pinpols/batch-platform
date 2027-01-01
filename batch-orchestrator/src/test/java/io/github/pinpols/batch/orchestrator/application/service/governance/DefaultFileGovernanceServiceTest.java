@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -49,6 +50,7 @@ import io.github.pinpols.batch.orchestrator.domain.query.JobTaskQuery;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.DispatchRecordRow;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.FileRecordRow;
 import io.github.pinpols.batch.orchestrator.domain.view.FileGovernanceViews.TemplateSecurityRow;
+import io.github.pinpols.batch.orchestrator.infrastructure.file.BundleArrivalLauncher;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceArrivalViews;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceRepository;
 import io.github.pinpols.batch.orchestrator.infrastructure.file.FileGovernanceScheduler;
@@ -97,6 +99,9 @@ class DefaultFileGovernanceServiceTest {
     @Mock
     private FileGovernanceScheduler fileGovernanceScheduler;
 
+    @Mock
+    private BundleArrivalLauncher bundleArrivalLauncher;
+
     private final FileGovernanceProperties fileGovernanceProperties = new FileGovernanceProperties();
     private final BatchSecurityProperties batchSecurityProperties = new BatchSecurityProperties();
 
@@ -104,6 +109,9 @@ class DefaultFileGovernanceServiceTest {
 
     @BeforeEach
     void setUp() {
+        lenient()
+                .when(bundleArrivalLauncher.launchIfBundleWithReceipt(anyString(), anyString(), any()))
+                .thenReturn(BundleArrivalLauncher.LaunchReceipt.notBundle());
         service = new DefaultFileGovernanceService(
                 fileGovernanceRepository,
                 jobTaskMapper,
@@ -116,7 +124,9 @@ class DefaultFileGovernanceServiceTest {
                 batchSecurityProperties,
                 fileGovernanceCommitService,
                 fileGroupExpectationService,
-                fileGovernanceScheduler);
+                fileGovernanceScheduler,
+                bundleArrivalLauncher,
+                null);
     }
 
     // ── validateCommand / validateArrivalGroupCommand ────────────────────────
@@ -699,12 +709,14 @@ class DefaultFileGovernanceServiceTest {
                 .build();
         when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
                 .thenReturn(List.of(fileMap(11L, Map.of()), fileMap(12L, Map.of())));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), anyLong(), any(), any()))
+                .thenReturn(1);
 
         String state = service.operateArrivalGroup(cmd);
 
         assertThat(state).isEqualTo("WAITING_ARRIVAL");
-        verify(fileGovernanceRepository).updateFileMetadata(eq("t1"), eq(11L), any());
-        verify(fileGovernanceRepository).updateFileMetadata(eq("t1"), eq(12L), any());
+        verify(fileGovernanceRepository).updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any());
+        verify(fileGovernanceRepository).updateArrivalGroupMetadataIfInStates(eq("t1"), eq(12L), any(), any());
         verify(fileGovernanceRepository, times(2)).appendAudit(any());
     }
 
@@ -713,6 +725,8 @@ class DefaultFileGovernanceServiceTest {
     void shouldReturnTriggered_whenTriggerNow() {
         ArrivalGroupGovernanceCommand cmd = arrivalCmd("TRIGGER_NOW");
         when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp")).thenReturn(List.of(fileMap(11L, Map.of())));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(1);
         String state = service.operateArrivalGroup(cmd);
         assertThat(state).isEqualTo("TRIGGERED");
     }
@@ -730,7 +744,8 @@ class DefaultFileGovernanceServiceTest {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo(ResultCode.STATE_CONFLICT);
-        verify(fileGovernanceRepository, never()).updateFileMetadata(anyString(), anyLong(), any());
+        verify(fileGovernanceRepository, never())
+                .updateArrivalGroupMetadataIfInStates(anyString(), anyLong(), any(), any());
     }
 
     @Test
@@ -747,13 +762,16 @@ class DefaultFileGovernanceServiceTest {
                 .build();
         when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp", "2026-06-21"))
                 .thenReturn(List.of(fileMap(11L, Map.of("biz_date", "2026-06-21"))));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(1);
 
         String state = service.operateArrivalGroup(cmd);
 
         assertThat(state).isEqualTo("TRIGGERED");
         verify(fileGovernanceRepository).selectArrivalGroupFiles("t1", "grp", "2026-06-21");
         verify(fileGovernanceRepository, never()).selectArrivalGroupFiles("t1", "grp");
-        verify(fileGovernanceRepository).updateFileMetadata(eq("t1"), eq(11L), any());
+        verify(fileGovernanceRepository, times(2))
+                .updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any());
     }
 
     @Test
@@ -762,6 +780,8 @@ class DefaultFileGovernanceServiceTest {
         ArrivalGroupGovernanceCommand cmd = arrivalCmd("EMPTY_RUN");
         when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
                 .thenReturn(List.of(fileMap(11L, Map.of("allow_empty_run", true))));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(1);
         String state = service.operateArrivalGroup(cmd);
         assertThat(state).isEqualTo("TRIGGERED");
     }
@@ -784,6 +804,8 @@ class DefaultFileGovernanceServiceTest {
         ArrivalGroupGovernanceCommand cmd = arrivalCmd("SKIP_BATCH");
         when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
                 .thenReturn(List.of(fileMap(11L, Map.of("allow_skip_biz_date", true))));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(1);
         String state = service.operateArrivalGroup(cmd);
         assertThat(state).isEqualTo("TIMEOUT");
     }
@@ -801,14 +823,164 @@ class DefaultFileGovernanceServiceTest {
     }
 
     @Test
-    @DisplayName("不支持的动作被拒绝并抛出参数非法异常")
-    void shouldThrowInvalidArgument_whenUnsupportedAction() {
-        ArrivalGroupGovernanceCommand cmd = arrivalCmd("UNKNOWN");
-        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp")).thenReturn(List.of(fileMap(11L, Map.of())));
-        assertThatThrownBy(() -> service.operateArrivalGroup(cmd))
+    @DisplayName("已触发到达组拒绝回退为继续等待或跳过，仅允许 TRIGGER_NOW 幂等回执")
+    void shouldRejectRegressionOnTriggeredGroup_andKeepTriggerNowIdempotent() {
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
+                .thenReturn(List.of(fileMap(
+                        11L,
+                        Map.of(
+                                "arrival_state", "TRIGGERED",
+                                "allow_skip_biz_date", true,
+                                "allow_empty_run", true))));
+
+        for (String regressAction : List.of("CONTINUE_WAITING", "SKIP_BATCH", "EMPTY_RUN")) {
+            assertThatThrownBy(() -> service.operateArrivalGroup(arrivalCmd(regressAction)))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.STATE_CONFLICT);
+        }
+        verify(fileGovernanceRepository, never())
+                .updateArrivalGroupMetadataIfInStates(anyString(), anyLong(), any(), any());
+
+        when(bundleArrivalLauncher.findPersistedReceipt(eq("t1"), eq("grp"), any()))
+                .thenReturn(new BundleArrivalLauncher.LaunchReceipt(
+                        BundleArrivalLauncher.LaunchOutcome.LAUNCHED, "req-idem-1", 9001L, null));
+        ArrivalGroupActionReceipt idempotent = service.operateArrivalGroupWithReceipt(arrivalCmd("TRIGGER_NOW"));
+        assertThat(idempotent.status()).isEqualTo("TRIGGERED");
+        assertThat(idempotent.affectedFileCount()).isZero();
+        assertThat(idempotent.workflowRunId()).isEqualTo(9001L);
+        verify(bundleArrivalLauncher, never()).launchIfBundleWithReceipt(anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("空跑终态禁止再次 TRIGGER_NOW 创建工作流，仅允许 EMPTY_RUN 只读幂等回执")
+    void shouldRejectTriggerNowAfterEmptyRun_andKeepEmptyRunIdempotent() {
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
+                .thenReturn(List.of(fileMap(
+                        11L,
+                        Map.of(
+                                "arrival_state", "TRIGGERED",
+                                "manual_arrival_action", "EMPTY_RUN",
+                                "allow_empty_run", true))));
+
+        assertThatThrownBy(() -> service.operateArrivalGroupWithReceipt(arrivalCmd("TRIGGER_NOW")))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo(ResultCode.INVALID_ARGUMENT);
+                .isEqualTo(ResultCode.STATE_CONFLICT);
+        verify(bundleArrivalLauncher, never()).launchIfBundleWithReceipt(anyString(), anyString(), any());
+
+        ArrivalGroupActionReceipt retryEmpty = service.operateArrivalGroupWithReceipt(arrivalCmd("EMPTY_RUN"));
+        assertThat(retryEmpty.status()).isEqualTo("TRIGGERED");
+        assertThat(retryEmpty.affectedFileCount()).isZero();
+        assertThat(retryEmpty.workflowRunId()).isNull();
+        assertThat(retryEmpty.reason()).isEqualTo("ALREADY_EMPTY_RUN");
+    }
+
+    @Test
+    @DisplayName("超时终态到达组拒绝所有人工操作，并发状态变更时条件更新零行抛出状态冲突")
+    void shouldRejectTimeoutGroupAndConcurrentStateDrift() {
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
+                .thenReturn(List.of(fileMap(11L, Map.of("arrival_state", "TIMEOUT"))));
+        for (String action : List.of("CONTINUE_WAITING", "TRIGGER_NOW")) {
+            assertThatThrownBy(() -> service.operateArrivalGroup(arrivalCmd(action)))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.STATE_CONFLICT);
+        }
+
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
+                .thenReturn(List.of(fileMap(11L, Map.of("arrival_state", "WAITING_ARRIVAL"))));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(0);
+        assertThatThrownBy(() -> service.operateArrivalGroup(arrivalCmd("CONTINUE_WAITING")))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo(ResultCode.STATE_CONFLICT);
+        verify(fileGovernanceRepository, never()).appendAudit(any());
+    }
+
+    @Test
+    @DisplayName("不支持的动作(含 CONFIRM)被拒绝并抛出参数非法异常且不查询文件")
+    void shouldThrowInvalidArgument_whenUnsupportedAction() {
+        for (String invalidAction : List.of("UNKNOWN", "CONFIRM")) {
+            ArrivalGroupGovernanceCommand cmd = arrivalCmd(invalidAction);
+            assertThatThrownBy(() -> service.operateArrivalGroup(cmd))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.INVALID_ARGUMENT);
+        }
+        verify(fileGovernanceRepository, never())
+                .updateArrivalGroupMetadataIfInStates(anyString(), anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("工作流束到达组执行 TRIGGER_NOW 时调用 BundleArrivalLauncher 并返回启动/等待/拒绝回执")
+    void shouldInvokeBundleArrivalLauncherAndReturnReceipt_whenTriggerNow() {
+        ArrivalGroupGovernanceCommand cmd = ArrivalGroupGovernanceCommand.builder()
+                .tenantId("t1")
+                .fileGroupCode("grp-bundle")
+                .bizDate("2026-06-21")
+                .action("TRIGGER_NOW")
+                .operatorId("op")
+                .traceId("tr")
+                .reason("manual")
+                .build();
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp-bundle", "2026-06-21"))
+                .thenReturn(List.of(fileMap(11L, Map.of("biz_date", "2026-06-21"))));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(1);
+
+        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp-bundle"), any()))
+                .thenReturn(new BundleArrivalLauncher.LaunchReceipt(
+                        BundleArrivalLauncher.LaunchOutcome.LAUNCHED,
+                        "bundle-arrival-t1-901-grp-bundle-2026-06-21",
+                        5001L,
+                        null));
+        ArrivalGroupActionReceipt launched = service.operateArrivalGroupWithReceipt(cmd);
+        assertThat(launched.status()).isEqualTo("TRIGGERED");
+        assertThat(launched.launchStatus()).isEqualTo("LAUNCHED");
+        assertThat(launched.triggerRequestId()).isEqualTo("bundle-arrival-t1-901-grp-bundle-2026-06-21");
+        assertThat(launched.workflowRunId()).isEqualTo(5001L);
+        assertThat(launched.bizDate()).isEqualTo("2026-06-21");
+        assertThat(launched.affectedFileCount()).isEqualTo(1);
+
+        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp-bundle"), any()))
+                .thenReturn(new BundleArrivalLauncher.LaunchReceipt(
+                        BundleArrivalLauncher.LaunchOutcome.WAITING,
+                        "bundle-arrival-t1-901-grp-bundle-2026-06-21",
+                        null,
+                        "BUNDLE_LAUNCH_WAITING"));
+        ArrivalGroupActionReceipt waiting = service.operateArrivalGroupWithReceipt(cmd);
+        assertThat(waiting.status()).isEqualTo("WAITING_ARRIVAL");
+        assertThat(waiting.launchStatus()).isEqualTo("WAITING");
+        assertThat(waiting.reason()).isEqualTo("BUNDLE_LAUNCH_WAITING");
+
+        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp-bundle"), any()))
+                .thenReturn(new BundleArrivalLauncher.LaunchReceipt(
+                        BundleArrivalLauncher.LaunchOutcome.REJECTED, null, null, "TERMINAL_BATCH_DAY"));
+        ArrivalGroupActionReceipt rejected = service.operateArrivalGroupWithReceipt(cmd);
+        assertThat(rejected.status()).isEqualTo("WAITING_MANUAL_CONFIRM");
+        assertThat(rejected.launchStatus()).isEqualTo("REJECTED");
+        assertThat(rejected.reason()).isEqualTo("TERMINAL_BATCH_DAY");
+    }
+
+    @Test
+    @DisplayName("工作流束启动异常时不得提前将到达组文件写为 TRIGGERED，并释放 TRIGGERING 占位")
+    void shouldNotMarkTriggered_whenBundleLaunchThrows() {
+        ArrivalGroupGovernanceCommand cmd = arrivalCmd("TRIGGER_NOW");
+        when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp"))
+                .thenReturn(List.of(fileMap(11L, Map.of("biz_date", "2026-06-21"))));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(1);
+        when(bundleArrivalLauncher.launchIfBundleWithReceipt(eq("t1"), eq("grp"), any()))
+                .thenThrow(new IllegalStateException("workflow missing"));
+
+        assertThatThrownBy(() -> service.operateArrivalGroupWithReceipt(cmd))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("workflow missing");
+        verify(fileGovernanceRepository)
+                .updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), eq(List.of("TRIGGERING")), any());
+        verify(fileGovernanceRepository, never()).appendAudit(any());
     }
 
     @Test
@@ -820,12 +992,15 @@ class DefaultFileGovernanceServiceTest {
                 new FileGovernanceArrivalViews.ArrivalGroupFileView(null, null, false, false, null);
         FileGovernanceArrivalViews.ArrivalGroupFileView withId = fileMap(99L, Map.of());
         when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp")).thenReturn(List.of(noId, withId));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(99L), any(), any()))
+                .thenReturn(1);
 
         String state = service.operateArrivalGroup(cmd);
 
         assertThat(state).isEqualTo("WAITING_ARRIVAL");
         // 只对有 id 的写一次
-        verify(fileGovernanceRepository, times(1)).updateFileMetadata(eq("t1"), eq(99L), any());
+        verify(fileGovernanceRepository, times(1))
+                .updateArrivalGroupMetadataIfInStates(eq("t1"), eq(99L), any(), any());
         verify(fileGovernanceRepository, times(1)).appendAudit(any());
     }
 
@@ -841,6 +1016,8 @@ class DefaultFileGovernanceServiceTest {
                 .extendWaitSeconds(0L)
                 .build();
         when(fileGovernanceRepository.selectArrivalGroupFiles("t1", "grp")).thenReturn(List.of(fileMap(11L, Map.of())));
+        when(fileGovernanceRepository.updateArrivalGroupMetadataIfInStates(eq("t1"), eq(11L), any(), any()))
+                .thenReturn(1);
 
         String state = service.operateArrivalGroup(cmd);
 
@@ -1027,11 +1204,20 @@ class DefaultFileGovernanceServiceTest {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", id);
         map.putAll(extra);
+        String arrivalState =
+                map.containsKey("arrival_state") ? String.valueOf(map.get("arrival_state")) : "WAITING_ARRIVAL";
+        String manualAction =
+                map.containsKey("manual_arrival_action") ? String.valueOf(map.get("manual_arrival_action")) : null;
         return new FileGovernanceArrivalViews.ArrivalGroupFileView(
                 id,
+                null,
+                null,
                 (String) map.get("biz_date"),
+                arrivalState,
+                manualAction,
                 Boolean.parseBoolean(String.valueOf(map.get("allow_empty_run"))),
                 Boolean.parseBoolean(String.valueOf(map.get("allow_skip_biz_date"))),
-                (String) map.get("latest_tolerable_time"));
+                (String) map.get("latest_tolerable_time"),
+                null);
     }
 }

@@ -91,7 +91,15 @@ class ConsoleQueryProjectionMapperIntegrationTest {
           (11, 'tenant-a', 'PAYROLL', 'b.csv', 'RECEIVED', DATE '2026-11-01', 'trace-b', 2048,
            '{"fileGroupCode":"GROUP_A","arrivalState":"WAITING_ARRIVAL"}', now(), now()),
           (12, 'tenant-b', 'PAYROLL', 'other.csv', 'RECEIVED', DATE '2026-11-01', 'trace-c', 512,
-           '{"fileGroupCode":"GROUP_A","arrivalState":"WAITING_ARRIVAL"}', now(), now());
+           '{"fileGroupCode":"GROUP_A","arrivalState":"WAITING_ARRIVAL"}', now(), now()),
+          (13, 'tenant-a', 'PAYROLL', 'g-day1.csv', 'RECEIVED', DATE '2026-11-01', 'trace-d', 128,
+           '{"fileGroupCode":"GROUP_B","arrivalState":"WAITING_MANUAL_CONFIRM","allowEmptyRun":"true","allowSkipBizDate":"false"}', now(), now()),
+          (14, 'tenant-a', 'PAYROLL', 'g-day2.csv', 'RECEIVED', DATE '2026-11-02', 'trace-e', 128,
+           '{"fileGroupCode":"GROUP_B","arrivalState":"WAITING_MANUAL_CONFIRM","allowEmptyRun":"false","allowSkipBizDate":"true"}', now(), now()),
+          (15, 'tenant-a', 'PAYROLL', 'g-placeholder.csv', 'RECEIVED', DATE '2026-11-01', 'trace-f', 128,
+           '{"fileGroupCode":"GROUP_B","arrivalState":"WAITING_ARRIVAL","uploadMode":"APP_MANAGED"}', now(), now()),
+          (16, 'tenant-a', 'PAYROLL', 'g-reconciled.csv', 'RECEIVED', DATE '2026-11-01', 'trace-g', 128,
+           '{"fileGroupCode":"GROUP_B","arrivalState":"WAITING_ARRIVAL","reconciled":true}', now(), now());
         """;
         jdbc.execute(fixture);
         String insertOperation = """
@@ -181,8 +189,32 @@ class ConsoleQueryProjectionMapperIntegrationTest {
                     .pageRequest(new PageRequest(1, 10))
                     .build();
             var records = files.selectByQuery(fileQuery);
-            assertThat(records).extracting(row -> row.getFileName()).containsExactly("b.csv", "a.csv");
+            assertThat(records).extracting(row -> row.getFileName()).contains("b.csv", "a.csv");
             assertThat(records).extracting(row -> row.getTenantId()).containsOnly("tenant-a");
+        }
+    }
+
+    @Test
+    @DisplayName("文件到达组按业务日区分跨日同组，并排除未确认上传占位与未接纳对账行")
+    void shouldGroupArrivalGroupsByBizDateAndExcludePlaceholders() {
+        try (SqlSession session = sessionFactory.openSession()) {
+            FileArrivalGroupMapper groups = session.getMapper(FileArrivalGroupMapper.class);
+            var allDaysQuery = FileArrivalGroupQuery.ofState("tenant-a", "GROUP_B", null, new PageRequest(1, 10));
+            var rows = groups.selectByQuery(allDaysQuery);
+            assertThat(groups.countByQuery(allDaysQuery)).isEqualTo(2L);
+            assertThat(rows).hasSize(2);
+            assertThat(rows)
+                    .extracting(row -> row.getBizDate())
+                    .containsExactlyInAnyOrder(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2));
+            assertThat(rows).allSatisfy(row -> assertThat(row.getArrivedCount()).isEqualTo(1L));
+
+            var day1Query = FileArrivalGroupQuery.ofState(
+                    "tenant-a", "GROUP_B", LocalDate.of(2026, 11, 1), null, new PageRequest(1, 10));
+            var day1Rows = groups.selectByQuery(day1Query);
+            assertThat(day1Rows).hasSize(1);
+            assertThat(day1Rows.getFirst().getBizDate()).isEqualTo(LocalDate.of(2026, 11, 1));
+            assertThat(day1Rows.getFirst().getAllowEmptyRun()).isTrue();
+            assertThat(day1Rows.getFirst().getAllowSkipBizDate()).isFalse();
         }
     }
 

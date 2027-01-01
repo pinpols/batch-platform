@@ -522,8 +522,9 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
         String resolvedTenantId = resolveTenant(tenantGuard, request.getTenantId());
         String requiredTenantId = TenantScope.requireTenant(resolvedTenantId);
+        LocalDate bizDate = parseLocalDate(request.getBizDate(), "bizDate");
         FileArrivalGroupQuery query = FileArrivalGroupQuery.ofState(
-                requiredTenantId, request.getFileGroupCode(), request.getArrivalState(), pageRequest);
+                requiredTenantId, request.getFileGroupCode(), bizDate, request.getArrivalState(), pageRequest);
         List<FileArrivalGroupView> rows = fileMappers.fileArrivalGroupMapper.selectByQuery(query);
         long total = fileMappers.fileArrivalGroupMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toFileArrivalGroupResponse);
@@ -828,11 +829,14 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
 
     private ConsoleFileArrivalGroupResponse toFileArrivalGroupResponse(FileArrivalGroupView entity) {
         String tenantId = display(entity.getTenantId());
+        LocalDate bizDate = entity.getBizDate();
         String fileGroupCode = display(entity.getFileGroupCode());
         String waitFileGroupMode = display(entity.getWaitFileGroupMode());
         String requiredFileSet = display(entity.getRequiredFileSet());
         String arrivalTimeoutAction = display(entity.getArrivalTimeoutAction());
         String arrivalState = display(entity.getArrivalState());
+        Boolean allowEmptyRun = Boolean.TRUE.equals(entity.getAllowEmptyRun());
+        Boolean allowSkipBizDate = Boolean.TRUE.equals(entity.getAllowSkipBizDate());
         Instant expectedArrivalTime = entity.getExpectedArrivalTime();
         Instant latestTolerableTime = entity.getLatestTolerableTime();
         Long arrivedCount = entity.getArrivedCount();
@@ -842,11 +846,14 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
         Instant lastUpdatedAt = entity.getLastUpdatedAt();
         return ConsoleFileArrivalGroupResponse.builder()
                 .tenantId(tenantId)
+                .bizDate(bizDate)
                 .fileGroupCode(fileGroupCode)
                 .waitFileGroupMode(waitFileGroupMode)
                 .requiredFileSet(requiredFileSet)
                 .arrivalTimeoutAction(arrivalTimeoutAction)
                 .arrivalState(arrivalState)
+                .allowEmptyRun(allowEmptyRun)
+                .allowSkipBizDate(allowSkipBizDate)
                 .expectedArrivalTime(expectedArrivalTime)
                 .latestTolerableTime(latestTolerableTime)
                 .arrivedCount(arrivedCount)

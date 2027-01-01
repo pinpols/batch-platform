@@ -410,6 +410,16 @@ public class FileGovernanceRepository {
         return fileGovernanceMapper.updateArrivalGroupMetadataIfNonTerminal(tenantId, fileId, metadataJson);
     }
 
+    public int updateArrivalGroupMetadataIfInStates(
+            String tenantId, Long fileId, List<String> allowedStates, Object metadata) {
+        if (!EmptyValues.hasText(tenantId) || fileId == null || EmptyValues.isEmpty(allowedStates)) {
+            return 0;
+        }
+        String metadataJson = toJson(metadata);
+
+        return fileGovernanceMapper.updateArrivalGroupMetadataIfInStates(tenantId, fileId, allowedStates, metadataJson);
+    }
+
     public void markFileArrivalConfirmed(String tenantId, Long fileId, long fileSizeBytes, Object metadata) {
         if (!EmptyValues.hasText(tenantId) || fileId == null) {
             return;

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.RequiredArgsConstructor;
 
+import io.github.pinpols.batch.orchestrator.application.service.governance.ArrivalGroupActionReceipt;
 import io.github.pinpols.batch.orchestrator.application.service.governance.FileGovernanceLatencyResponse;
 import io.github.pinpols.batch.orchestrator.application.service.governance.FileGovernanceService;
 import io.github.pinpols.batch.orchestrator.application.service.governance.FileUploadSessionResponse;
@@ -87,11 +88,20 @@ public class FileGovernanceController {
     }
 
     @PostMapping("/arrival-groups/{fileGroupCode}/actions")
-    public FileOperationResponse operateArrivalGroup(
+    public ArrivalGroupOperationResponse operateArrivalGroup(
             @PathVariable String fileGroupCode, @RequestBody ArrivalGroupOperationRequest request) {
         ArrivalGroupGovernanceCommand command = toArrivalGroupCommand(fileGroupCode, request);
-        String result = fileGovernanceService.operateArrivalGroup(command);
-        return new FileOperationResponse(result);
+        ArrivalGroupActionReceipt receipt = fileGovernanceService.operateArrivalGroupWithReceipt(command);
+        return new ArrivalGroupOperationResponse(
+                receipt.status(),
+                receipt.action(),
+                receipt.fileGroupCode(),
+                receipt.bizDate(),
+                receipt.affectedFileCount(),
+                receipt.launchStatus(),
+                receipt.triggerRequestId(),
+                receipt.workflowRunId(),
+                receipt.reason());
     }
 
     @GetMapping("/governance/latency-metrics")
@@ -158,4 +168,15 @@ public class FileGovernanceController {
             String traceId,
             String reason,
             Long extendWaitSeconds) {}
+
+    public record ArrivalGroupOperationResponse(
+            String status,
+            String action,
+            String fileGroupCode,
+            String bizDate,
+            int affectedFileCount,
+            String launchStatus,
+            String triggerRequestId,
+            Long workflowRunId,
+            String reason) {}
 }
