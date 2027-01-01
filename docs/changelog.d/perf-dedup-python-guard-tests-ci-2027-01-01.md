@@ -1,0 +1,1 @@
+- 新增 `scripts/ci/run-python-guard-tests.py` 并行执行器并在 `full-ci-gate.yml` / `pr-gate.yml` 接入：Full CI 排除同 Job 已独立跑过的 28 个 Python 守卫单测文件消除重复执行，同时将全量 Python 守卫测试由单进程串行改为 4 并发执行（保留全部门禁 ID 与断言零删减）。

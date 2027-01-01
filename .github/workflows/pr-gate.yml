@@ -404,23 +404,12 @@ jobs:
           gate_run PR_GOVERNANCE_BASELINE_EXPANSION_TEST "治理基线扩张守卫测试" python3 -m unittest scripts/ci/tests/test_governance_baseline_expansion.py
           gate_run PR_FLAKY_QUARANTINE "flaky 测试隔离治理" python3 scripts/ci/check-flaky-test-governance.py
           gate_run PR_GATE_PARITY "PR 与 Full Gate 覆盖差异治理" python3 scripts/ci/check-pr-full-gate-parity.py
-          # 自动发现全部 scripts/ci/tests/test_*.py，避免手工清单遗漏；依赖 oasdiff 的 2 项在已安装 oasdiff 时自动纳入。
-          pr_ci_test_files=()
-          for f in scripts/ci/tests/test_*.py; do
-            case "$(basename "$f")" in
-              test_openapi_approved_request_constraints.py|test_openapi_skip_reason_cutover.py)
-                if ! command -v oasdiff >/dev/null 2>&1; then
-                  continue
-                fi
-                ;;
-            esac
-            pr_ci_test_files+=("$f")
-          done
-          pr_ci_test_files+=(
-            scripts/local/tests/test_business_acceptance.py
-            scripts/local/tests/test_report_runtime_state.py
-          )
-          gate_run PR_CI_QUALITY_GUARD_TESTS "CI 质量治理门禁测试（自动发现）" python3 -m unittest "${pr_ci_test_files[@]}"
+          # 自动发现全部 scripts/ci/tests/test_*.py 并行执行，避免手工清单遗漏；依赖 oasdiff 的 2 项在已安装 oasdiff 时自动纳入。
+          gate_run PR_CI_QUALITY_GUARD_TESTS "CI 质量治理门禁测试（自动发现）" python3 scripts/ci/run-python-guard-tests.py \
+            --jobs 4 \
+            --skip-oasdiff-if-missing \
+            --include scripts/local/tests/test_business_acceptance.py \
+            --include scripts/local/tests/test_report_runtime_state.py
 
       - name: Verify module dependency boundaries
         if: needs.changes.outputs.java == 'true' || needs.changes.outputs.ci == 'true'
