@@ -596,7 +596,7 @@ class ProcessPipelineE2eIT extends AbstractIntegrationTest {
           select payload_json::text
           from batch.outbox_event
           where tenant_id = ? and aggregate_type = 'JOB_TASK' and aggregate_id = ?
-          order by id desc
+          order by created_at desc, id desc
           limit 1
           """;
         final String selectCurrentInvocationIdSql3 = """

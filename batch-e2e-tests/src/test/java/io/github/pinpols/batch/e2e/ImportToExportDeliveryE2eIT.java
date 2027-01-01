@@ -450,7 +450,7 @@ class ImportToExportDeliveryE2eIT extends AbstractIntegrationTest {
                       select t.task_status from batch.job_task t
                       join batch.job_instance ji on ji.id = t.job_instance_id
                       where ji.tenant_id = ? and ji.dedup_key = ?
-                      order by t.id desc limit 1
+                      order by t.created_at desc, t.id desc limit 1
                       """;
 
         await().atMost(Duration.ofSeconds(120))
