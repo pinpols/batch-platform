@@ -1,4 +1,4 @@
-package io.github.pinpols.batch.orchestrator.mapper;
+package io.github.pinpols.batch.orchestrator.admin.mapper;
 
 import java.time.OffsetDateTime;
 import java.util.List;

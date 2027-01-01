@@ -8,6 +8,7 @@
 
 | 文档 | 用途 |
 |---|---|
+| [后端 1.0→2.0 架构收敛与基础设施减法路线图](backend-architecture-convergence-plan-2027-01-01.md) | 固化必要/偶然复杂度边界与 1.0→2.0 四阶段减法路线：1.0 P0 剥离 `AdminTestDataCleanupMapper` 对生产 `orchestrator` 角色 27 张表的 `DELETE` 授权污染并升级精确棘轮；1.1 文件齐套五步法强类型化与配置包去 Excel 耦合；1.2 四大引擎收敛 94 个后台循环与 Redis 正确性解耦；2.0 Worker 控制/数据面访问分离并评估独立 `Schedule` 边界（Quartz 作为正式生产调度引擎长期保留，移出 1.0–2.0 替换范围） |
 | [Staging 环境建设与 CD 闭环实施方案](staging-compose-cd-plan-2026-12-31.md) | STG-01–06，云主机或 Mac mini 接入、预迁移对齐、首发及回滚验收（联动前端 FE-REL-1231） |
 | [生产发布解耦、前置门禁与独立发版整改方案](release-decoupling-remediation-plan-2026-12-31.md) | 固化部署前双层硬门禁（同 Digest Staging 准入 + 现场备份/DB/配置 Pre-Flight 预检）与 9 类资产独立发版边界；分三批推进 Flyway 迁出应用启动（独立 owner Secret + Hook Job + `validate-only` 启动前 fail-fast 自检 + `console-api` 先于前端波次拆分）、Kafka/RustFS/`biz.*` 独立前置初始化及 `internal-secret`/JWT 双密钥平滑轮换 |
 | [Flyway 平台库基线重整、表结构瘦身与上线前拆雷方案](flyway-baseline-consolidation-plan-2026-12-31.md) | PR-1（`#1727`）将 406 历史脚本纯等价收口为 `V1`–`V12`；PR-2a（`#1732`）完成 4 项结构瘦身与外键 schema 限定；PR-2b 完成 4 类容量/运维拆雷（月分区闭环、全局幂等台账 `created_at` 索引与预览凭证定时清理、租约部分索引/热表 `fillfactor=80`/高频序列 `CACHE 50`、去重 GIN 与冷日志表二级索引）；PR-3 5 张大冷表分区按生产规模条件触发 |

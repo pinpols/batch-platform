@@ -61,7 +61,11 @@ def discover_module_integration_tests(root: Path, module: str) -> list[Path]:
     results: list[Path] = []
     for path in sorted(test_dir.rglob("*.java")):
         name = path.name
-        if name.startswith("Abstract") or name.endswith("E2eIT.java"):
+        if (
+            name.startswith("Abstract")
+            or name.endswith("E2eIT.java")
+            or name == "ArchiveDiagnosticCadenceProbeIT.java"
+        ):
             continue
         if name.endswith("IntegrationTest.java") or name.endswith("IT.java"):
             results.append(path)

@@ -1156,7 +1156,7 @@ Stage 5b 只启用具有专属名称 `[SIM:dispatch-stage5b]` 的 `tb/tb_api_fai
 
 ### 平台库独立凭据渲染
 
-`python3 -m unittest scripts/ci/tests/test_helm_worker_platform_db_credentials.py` 渲染真实 Chart：默认配置下四类 Pipeline Worker 不覆盖共享平台库账号；设置 `<worker>.platformDb.credentialsSecretName` 后，只有对应 Worker 从该 Secret 读取 `BATCH_PLATFORM_DB_USERNAME/PASSWORD`。`test_helm_control_plane_platform_db_credentials.py` 对 Console/Trigger/Orchestrator 做同样校验：设置 `<component>.platformDb.credentialsSecretName` 后运行时账号改读该 Secret，Console 的主库与只读副本账号一并覆盖，Trigger/Orchestrator 另注入指向共享 ConfigMap/Secret 的 `BATCH_PLATFORM_FLYWAY_USERNAME/PASSWORD`，迁移仍由 owner 执行。PR Gate 在 Helm 或 CI 变更时执行；需要本地 Helm，不操作真实集群，也不验证 Secret 内容或目标库授权。授权本身由 `scripts/db/generate-platform-worker-grants.py`（`PLATFORM_WORKER_GRANTS`）、`PlatformWorkerRolesSqlIntegrationTest` 与 `PlatformControlPlaneRolesSqlIntegrationTest` 覆盖。
+`python3 -m unittest scripts/ci/tests/test_helm_worker_platform_db_credentials.py` 渲染真实 Chart：默认配置下四类 Pipeline Worker 不覆盖共享平台库账号；设置 `<worker>.platformDb.credentialsSecretName` 后，只有对应 Worker 从该 Secret 读取 `BATCH_PLATFORM_DB_USERNAME/PASSWORD`。`test_helm_control_plane_platform_db_credentials.py` 对 Console/Trigger/Orchestrator 做同样校验：设置 `<component>.platformDb.credentialsSecretName` 后运行时账号改读该 Secret，Console 的主库与只读副本账号一并覆盖，Trigger/Orchestrator 另注入指向共享 ConfigMap/Secret 的 `BATCH_PLATFORM_FLYWAY_USERNAME/PASSWORD`，迁移仍由 owner 执行。PR Gate 在 Helm 或 CI 变更时执行；需要本地 Helm，不操作真实集群，也不验证 Secret 内容或目标库授权。授权本身由 `scripts/db/generate-platform-worker-grants.py`（`PLATFORM_WORKER_GRANTS`，含生产/非生产清理角色双轨清单与跨模块写权限精确棘轮；PR/Full Gate 同步执行 `test_generate_platform_worker_grants.py`）、`PlatformWorkerRolesSqlIntegrationTest`、`PlatformControlPlaneRolesSqlIntegrationTest` 与 `AdminTestDataCleanupRestrictedRoleIntegrationTest` 覆盖。
 
 ### Helm 双 Release 监控范围回归
 

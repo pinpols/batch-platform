@@ -6,19 +6,21 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Repository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.config.AdminTestDataCleanupCondition;
 import io.github.pinpols.batch.common.constants.CommonConstants;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.EmptyValues;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.CleanupTarget;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.OutboxEventIdentity;
-import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.PrefixCleanupScope;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.CleanupTarget;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.OutboxEventIdentity;
+import io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper.PrefixCleanupScope;
 
 /**
  * 测试数据级联清理 repository。
@@ -28,6 +30,7 @@ import io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper.Pr
  */
 @Slf4j
 @Repository
+@Conditional(AdminTestDataCleanupCondition.class)
 @RequiredArgsConstructor
 public class AdminTestDataCleanupRepository {
 

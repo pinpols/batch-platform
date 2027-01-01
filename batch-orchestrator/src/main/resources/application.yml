@@ -66,6 +66,9 @@ management:
         batch.trigger.launch.consume.duration: true
 
 batch:
+  admin:
+    test-data-cleanup:
+      enabled: ${BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED:false}
   replay-operation:
     # 预览与准入的同步处理范围上限；仅依据 R25 范围容量证据调整。
     max-range-days: ${BATCH_REPLAY_OPERATION_MAX_RANGE_DAYS:31}

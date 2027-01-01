@@ -16,12 +16,15 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.RegexPatternTypeFilter;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import io.github.pinpols.batch.common.config.AdminTestDataCleanupPolicy;
 
 /**
  * ARCH-20261113-01：守卫所有 Console 写接口（POST/PUT/PATCH/DELETE）的 {@link Idempotent} 声明覆盖率。
@@ -97,6 +100,10 @@ class ConsoleIdempotencyCoverageContractTest {
     @DisplayName("所有 Console 写接口必须声明 @Idempotent 或在已审计豁免清单中")
     void shouldRequireIdempotentAnnotationOnAllConsoleMutatingEndpoints() throws Exception {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+        MockEnvironment scanEnvironment = new MockEnvironment();
+        scanEnvironment.setActiveProfiles("test");
+        scanEnvironment.setProperty(AdminTestDataCleanupPolicy.ENABLED_PROPERTY, "true");
+        scanner.setEnvironment(scanEnvironment);
         scanner.addIncludeFilter(new RegexPatternTypeFilter(Pattern.compile(".*Controller$")));
 
         int coveredCount = 0;

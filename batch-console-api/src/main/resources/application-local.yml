@@ -37,6 +37,9 @@ management:
         include: health,info,prometheus
 
 batch:
+  admin:
+    test-data-cleanup:
+      enabled: ${BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED:true}
   security:
     bypass-mode: true
   console:

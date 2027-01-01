@@ -2,6 +2,7 @@ package io.github.pinpols.batch.console.domain.ops.web;
 
 import java.util.Map;
 
+import org.springframework.context.annotation.Conditional;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.RequiredArgsConstructor;
 
+import io.github.pinpols.batch.common.config.AdminTestDataCleanupCondition;
 import io.github.pinpols.batch.common.dto.CommonResponse;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
@@ -47,6 +49,7 @@ import jakarta.validation.constraints.Pattern;
 @Validated
 @RequestMapping("/api/console/admin/test-data")
 @PreAuthorize(ConsoleSecurityExpressions.ADMIN_ONLY)
+@Conditional(AdminTestDataCleanupCondition.class)
 @RequiredArgsConstructor
 public class ConsoleAdminTestDataController {
 

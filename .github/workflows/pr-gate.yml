@@ -479,6 +479,11 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh PR_PLATFORM_WORKER_GRANTS "平台库授权清单同步" -- python3 scripts/db/generate-platform-worker-grants.py
 
+      - name: Test platform DB grant generator and write-permission ratchet
+        if: needs.changes.outputs.java-main == 'true' || needs.changes.outputs.scripts == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.ci-policy == 'true'
+        shell: bash
+        run: bash scripts/ci/run-gate.sh PR_PLATFORM_WORKER_GRANTS_TEST "平台库授权生成器与写权限棘轮测试" -- python3 -m unittest scripts/ci/tests/test_generate_platform_worker_grants.py
+
       - name: Verify platform DB credentials rendering
         if: needs.changes.outputs.helm == 'true' || needs.changes.outputs.ci-policy == 'true'
         shell: bash

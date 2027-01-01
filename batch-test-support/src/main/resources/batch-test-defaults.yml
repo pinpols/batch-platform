@@ -4,6 +4,9 @@ spring:
     locations: classpath:db/migration
 
 batch:
+  admin:
+    test-data-cleanup:
+      enabled: true
   rls:
     startup-fail-fast: false
   sla:

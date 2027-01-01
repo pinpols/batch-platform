@@ -1707,7 +1707,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/LineageEvidenceMapper.xml",
@@ -1875,45 +1874,23 @@
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml"
           ]
         },
-        "batch.alert_routing_config": {
-          "privileges": [
-            "DELETE",
-            "SELECT"
-          ],
-          "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
-          ]
-        },
         "batch.api_key": {
           "privileges": [
-            "DELETE",
             "SELECT",
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/ApiKeyAuthMapper.xml"
           ]
         },
         "batch.approval_command": {
           "privileges": [
-            "DELETE",
             "INSERT",
             "SELECT",
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/ApprovalCommandMapper.xml"
-          ]
-        },
-        "batch.archive_policy": {
-          "privileges": [
-            "DELETE",
-            "SELECT"
-          ],
-          "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
           ]
         },
         "batch.asset_freshness_policy": {
@@ -2023,13 +2000,11 @@
         },
         "batch.batch_day_waiting_launch": {
           "privileges": [
-            "DELETE",
             "INSERT",
             "SELECT",
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayWaitingLaunchMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobMonitoringMapper.xml"
@@ -2099,7 +2074,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/CompensationCommandMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/SuccessInstanceArchiveMapper.xml"
           ]
@@ -2118,15 +2092,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java"
-          ]
-        },
-        "batch.console_user_account": {
-          "privileges": [
-            "DELETE",
-            "SELECT"
-          ],
-          "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
           ]
         },
         "batch.custom_task_type_registry": {
@@ -2201,7 +2166,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/EventDeliveryLogMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/OutboxEventMapper.xml"
           ]
@@ -2214,20 +2178,17 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/EventOutboxRetryMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/OutboxEventMapper.xml"
           ]
         },
         "batch.expected_work_occurrence": {
           "privileges": [
-            "DELETE",
             "INSERT",
             "SELECT",
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/ExpectedWorkOccurrenceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/WorkflowMonitoringMapper.xml"
@@ -2241,7 +2202,6 @@
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/ExternalEventExpectationDefinitionMapper.xml"
           ]
@@ -2257,11 +2217,9 @@
         },
         "batch.file_channel_config": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/DispatchChannelSnapshotMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/DispatchSecretBindingMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml"
@@ -2283,20 +2241,10 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayReplayEntryMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/LineageEvidenceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/SuccessInstanceArchiveMapper.xml"
-          ]
-        },
-        "batch.file_error_record": {
-          "privileges": [
-            "DELETE",
-            "SELECT"
-          ],
-          "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
           ]
         },
         "batch.file_governance_reconcile_cursor": {
@@ -2317,21 +2265,18 @@
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGroupExpectationDefinitionMapper.xml"
           ]
         },
         "batch.file_record": {
           "privileges": [
-            "DELETE",
             "INSERT",
             "SELECT",
             "UPDATE"
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/CapacityProfileMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileRecordLookupMapper.xml",
@@ -2344,11 +2289,9 @@
         },
         "batch.file_template_config": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileTemplateSnapshotMapper.xml"
           ]
@@ -2401,11 +2344,9 @@
         },
         "batch.job_definition": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobDefinitionMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobDependencyMapper.xml",
@@ -2417,23 +2358,19 @@
         },
         "batch.job_dependency": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobDependencyMapper.xml"
           ]
         },
         "batch.job_dependency_waiting_launch": {
           "privileges": [
-            "DELETE",
             "INSERT",
             "SELECT",
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobDependencyWaitingLaunchMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobMonitoringMapper.xml",
@@ -2449,7 +2386,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobExecutionLogMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/SuccessInstanceArchiveMapper.xml"
           ]
@@ -2463,7 +2399,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayReplayEntryMapper.xml",
@@ -2506,7 +2441,6 @@
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobMonitoringMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/SuccessInstanceArchiveMapper.xml"
           ]
@@ -2530,7 +2464,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/DeadLetterTaskMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobPartitionMapper.xml",
@@ -2549,7 +2482,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobStepInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/SuccessInstanceArchiveMapper.xml"
           ]
@@ -2563,7 +2495,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/CapacityProfileMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobPartitionMapper.xml",
@@ -2590,7 +2521,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/EventDeliveryLogMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/EventOutboxRetryMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobTaskMapper.xml",
@@ -2599,12 +2529,10 @@
         },
         "batch.outbox_event_dedup_key": {
           "privileges": [
-            "DELETE",
             "INSERT",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/OutboxEventMapper.xml"
           ]
         },
@@ -2616,7 +2544,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayReplayEntryMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/CapacityProfileMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml",
@@ -2647,7 +2574,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/PipelineProgressClaimMapper.xml",
@@ -2731,33 +2657,20 @@
         },
         "batch.scheduled_occurrence": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/TriggerRequestMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/WorkflowMonitoringMapper.xml"
           ]
         },
-        "batch.scheduled_occurrence_catch_up_audit": {
-          "privileges": [
-            "DELETE",
-            "SELECT"
-          ],
-          "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
-          ]
-        },
         "batch.scheduled_occurrence_coverage": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayInstanceMapper.xml"
           ]
         },
@@ -2808,11 +2721,9 @@
         },
         "batch.tenant": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/TenantDirectoryMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/TriggerRequestMapper.xml"
@@ -2828,11 +2739,9 @@
         },
         "batch.tenant_quota_policy": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/TenantQuotaPolicyMapper.xml"
           ]
@@ -2858,33 +2767,27 @@
         },
         "batch.trigger_misfire_pending": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/TriggerRequestMapper.xml"
           ]
         },
         "batch.trigger_outbox_event": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+            "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java"
           ]
         },
         "batch.trigger_request": {
           "privileges": [
-            "DELETE",
             "INSERT",
             "SELECT",
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayReplayEntryMapper.xml",
@@ -2929,11 +2832,9 @@
         },
         "batch.workflow_definition": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/ExternalEventExpectationDefinitionMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/FileGroupExpectationDefinitionMapper.xml",
@@ -2951,23 +2852,19 @@
         },
         "batch.workflow_edge": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/WorkflowEdgeMapper.xml"
           ]
         },
         "batch.workflow_launch_wait": {
           "privileges": [
-            "DELETE",
             "INSERT",
             "SELECT",
             "UPDATE"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/PersistentWaitReadMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/WaitRelationshipMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/WorkflowLaunchWaitMapper.xml"
@@ -2985,11 +2882,9 @@
         },
         "batch.workflow_node": {
           "privileges": [
-            "DELETE",
             "SELECT"
           ],
           "sources": [
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/WorkflowNodeMapper.xml"
           ]
         },
@@ -3002,7 +2897,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayReplayEntryMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/DeadLetterTaskMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/JobDependencyWaitingLaunchMapper.xml",
@@ -3026,7 +2920,6 @@
           ],
           "sources": [
             "batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/archive/ArchiveSchemaDriftCheck.java",
-            "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/AlertEventMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayInstanceMapper.xml",
             "batch-orchestrator/src/main/resources/mapper/BatchDayReplayEntryMapper.xml",

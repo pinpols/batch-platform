@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.env.Environment;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
@@ -76,11 +77,60 @@ class ConsoleAdminTestDataControllerTest {
     }
 
     @Test
-    @DisplayName("生产环境守卫:应用服务拒绝清理且不调用编排层")
+    @DisplayName("生产环境守卫:即使显式开启也拒绝清理且不调用编排层")
     void shouldRejectCleanupInProductionProfile() {
-        when(environment.getActiveProfiles()).thenReturn(new String[] {"prod"});
+        MockEnvironment prodEnvironment = new MockEnvironment();
+        prodEnvironment.setActiveProfiles("prod");
+        prodEnvironment.setProperty("batch.admin.test-data-cleanup.enabled", "true");
         ConsoleAdminTestDataApplicationService applicationService =
-                new ConsoleAdminTestDataApplicationService(orchestratorProxyService, environment);
+                new ConsoleAdminTestDataApplicationService(orchestratorProxyService, prodEnvironment);
+        assertThatThrownBy(() -> applicationService.cleanupByPrefix("e2e"))
+                .isInstanceOf(BizException.class)
+                .extracting(exception -> ((BizException) exception).getCode())
+                .isEqualTo(ResultCode.FORBIDDEN);
+        verify(orchestratorProxyService, never()).adminTestDataCleanupByPrefix("e2e");
+    }
+
+    @Test
+    @DisplayName("生产与白名单混合 profile 时生产一票否决")
+    void shouldRejectCleanupWhenProductionProfileMixedWithWhitelist() {
+        for (String[] profiles : new String[][] {{"prod", "staging"}, {"production", "local"}, {"uat", "e2e"}}) {
+            MockEnvironment mixedEnvironment = new MockEnvironment();
+            mixedEnvironment.setActiveProfiles(profiles);
+            mixedEnvironment.setProperty("batch.admin.test-data-cleanup.enabled", "true");
+            ConsoleAdminTestDataApplicationService applicationService =
+                    new ConsoleAdminTestDataApplicationService(orchestratorProxyService, mixedEnvironment);
+            assertThatThrownBy(() -> applicationService.cleanupByPrefix("e2e"))
+                    .isInstanceOf(BizException.class)
+                    .extracting(exception -> ((BizException) exception).getCode())
+                    .isEqualTo(ResultCode.FORBIDDEN);
+        }
+        verify(orchestratorProxyService, never()).adminTestDataCleanupByPrefix("e2e");
+    }
+
+    @Test
+    @DisplayName("非白名单未知 profile 即使显式开启也拒绝清理")
+    void shouldRejectCleanupInUnknownProfile() {
+        MockEnvironment unknownEnvironment = new MockEnvironment();
+        unknownEnvironment.setActiveProfiles("custom-review");
+        unknownEnvironment.setProperty("batch.admin.test-data-cleanup.enabled", "true");
+        ConsoleAdminTestDataApplicationService applicationService =
+                new ConsoleAdminTestDataApplicationService(orchestratorProxyService, unknownEnvironment);
+        assertThatThrownBy(() -> applicationService.cleanupByPrefix("e2e"))
+                .isInstanceOf(BizException.class)
+                .extracting(exception -> ((BizException) exception).getCode())
+                .isEqualTo(ResultCode.FORBIDDEN);
+        verify(orchestratorProxyService, never()).adminTestDataCleanupByPrefix("e2e");
+    }
+
+    @Test
+    @DisplayName("白名单 profile 未开启开关时拒绝清理")
+    void shouldRejectCleanupWhenWhitelistedProfileDisabled() {
+        MockEnvironment disabledEnvironment = new MockEnvironment();
+        disabledEnvironment.setActiveProfiles("staging");
+        disabledEnvironment.setProperty("batch.admin.test-data-cleanup.enabled", "false");
+        ConsoleAdminTestDataApplicationService applicationService =
+                new ConsoleAdminTestDataApplicationService(orchestratorProxyService, disabledEnvironment);
         assertThatThrownBy(() -> applicationService.cleanupByPrefix("e2e"))
                 .isInstanceOf(BizException.class)
                 .extracting(exception -> ((BizException) exception).getCode())
@@ -104,6 +154,8 @@ class ConsoleAdminTestDataControllerTest {
     @DisplayName("前缀清理:合法前缀按表计数回填成功响应, 并转发编排层")
     void shouldForwardValidPrefixCleanupToOrchestrator() throws Exception {
         when(environment.getActiveProfiles()).thenReturn(new String[] {"test"});
+        when(environment.getProperty("batch.admin.test-data-cleanup.enabled", "false"))
+                .thenReturn("true");
         when(orchestratorProxyService.adminTestDataCleanupByPrefix("e2e"))
                 .thenReturn(Map.of("job_definition", 1, "workflow_definition", 1));
         when(requestMetadataResolver.responseMeta())
@@ -120,6 +172,8 @@ class ConsoleAdminTestDataControllerTest {
     @DisplayName("精确清理:逗号分隔的标识列表解析后转发, 并回填清理计数")
     void shouldForwardExactIdsCleanupToOrchestrator() throws Exception {
         when(environment.getActiveProfiles()).thenReturn(new String[] {"test"});
+        when(environment.getProperty("batch.admin.test-data-cleanup.enabled", "false"))
+                .thenReturn("true");
         when(orchestratorProxyService.adminTestDataCleanupByExactTenantIds(List.of("td", "te")))
                 .thenReturn(Map.of("tenant", 2));
         when(requestMetadataResolver.responseMeta())

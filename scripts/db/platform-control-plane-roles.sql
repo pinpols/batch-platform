@@ -29,8 +29,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
 
 -- ===== console =====
 \if :{?console_role}
-  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'console_role' AND lower(rolname) <> 'public'
-     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'console_role' AND lower(rolname) <> 'public' AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
   \if :role_ok
   \else
     DO $$ BEGIN RAISE EXCEPTION 'console_role 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;
@@ -542,8 +541,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
 
 -- ===== trigger =====
 \if :{?trigger_role}
-  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'trigger_role' AND lower(rolname) <> 'public'
-     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'trigger_role' AND lower(rolname) <> 'public' AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
   \if :role_ok
   \else
     DO $$ BEGIN RAISE EXCEPTION 'trigger_role 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;
@@ -758,8 +756,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
 
 -- ===== orchestrator =====
 \if :{?orchestrator_role}
-  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'orchestrator_role' AND lower(rolname) <> 'public'
-     AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'orchestrator_role' AND lower(rolname) <> 'public' AND NOT rolsuper AND NOT rolbypassrls) AS role_ok \gset
   \if :role_ok
   \else
     DO $$ BEGIN RAISE EXCEPTION 'orchestrator_role 不存在、为 PUBLIC，或具备 SUPERUSER/BYPASSRLS'; END $$;
@@ -903,15 +900,13 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
              WHERE attrelid = 'batch.alert_event'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT SELECT ON batch.alert_notification_receipt TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.alert_routing_config TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT, UPDATE ON batch.api_key TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.approval_command TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT, UPDATE ON batch.api_key TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.approval_command TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.approval_command', attname) AS sequence_name
               FROM pg_attribute
              WHERE attrelid = 'batch.approval_command'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.archive_policy TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.asset_freshness_policy TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.asset_partition TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
@@ -967,7 +962,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.batch_day_replay_session'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.batch_day_waiting_launch TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.batch_day_waiting_launch TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.batch_day_waiting_launch', attname) AS sequence_name
               FROM pg_attribute
@@ -997,7 +992,6 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
      WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT SELECT ON batch.console_operation_audit TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.console_push_job_delivery TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.console_user_account TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.custom_task_type_registry TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.custom_task_type_registry', attname) AS sequence_name
@@ -1052,7 +1046,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.event_outbox_retry'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.expected_work_occurrence TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.expected_work_occurrence TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.expected_work_occurrence', attname) AS sequence_name
               FROM pg_attribute
@@ -1070,10 +1064,9 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.file_audit_log'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.file_channel_config TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.file_channel_config TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.file_channel_health TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT DELETE, SELECT, UPDATE ON batch.file_dispatch_record TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.file_error_record TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.file_governance_reconcile_cursor TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.file_governance_reconcile_cursor', attname) AS sequence_name
@@ -1086,13 +1079,13 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.file_group_expectation_definition'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.file_record TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.file_record TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.file_record', attname) AS sequence_name
               FROM pg_attribute
              WHERE attrelid = 'batch.file_record'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.file_template_config TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.file_template_config TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.flyway_schema_history TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.forensic_export_log TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
@@ -1108,9 +1101,9 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
      WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT SELECT ON batch.import_ingress_ownership TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.import_ingress_ownership_binding TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.job_definition TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.job_dependency TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.job_dependency_waiting_launch TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.job_definition TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.job_dependency TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.job_dependency_waiting_launch TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.job_dependency_waiting_launch', attname) AS sequence_name
               FROM pg_attribute
@@ -1178,7 +1171,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.outbox_event'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT ON batch.outbox_event_dedup_key TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT INSERT, SELECT ON batch.outbox_event_dedup_key TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.outbox_event_dedup_key', attname) AS sequence_name
               FROM pg_attribute
@@ -1230,9 +1223,8 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.retry_schedule'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.scheduled_occurrence TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.scheduled_occurrence_catch_up_audit TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.scheduled_occurrence_coverage TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.scheduled_occurrence TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.scheduled_occurrence_coverage TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.secret_version TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.shedlock TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
@@ -1253,9 +1245,9 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
              WHERE attrelid = 'batch.stateful_backend_cutover_history'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT SELECT ON batch.system_parameter TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.tenant TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.tenant TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.tenant_configuration_revision TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.tenant_quota_policy TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.tenant_quota_policy TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT INSERT, SELECT ON batch.tenant_scheduler_snapshot TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.tenant_scheduler_snapshot', attname) AS sequence_name
@@ -1268,9 +1260,9 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.trigger_launch_recovery'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.trigger_misfire_pending TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.trigger_outbox_event TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.trigger_request TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.trigger_misfire_pending TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.trigger_outbox_event TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.trigger_request TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.trigger_request', attname) AS sequence_name
               FROM pg_attribute
@@ -1284,9 +1276,9 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.worker_registry'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.workflow_definition TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.workflow_edge TO %I', :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.workflow_launch_wait TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.workflow_definition TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.workflow_edge TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.workflow_launch_wait TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.workflow_launch_wait', attname) AS sequence_name
               FROM pg_attribute
@@ -1299,7 +1291,7 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
         (SELECT a.attname FROM pg_index i JOIN pg_attribute a
             ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
           WHERE i.indrelid = 'batch.workflow_monitoring_policy'::regclass AND i.indisprimary)), :'orchestrator_role') \gexec
-    SELECT format('GRANT DELETE, SELECT ON batch.workflow_node TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT SELECT ON batch.workflow_node TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.workflow_node_run TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.workflow_node_run', attname) AS sequence_name

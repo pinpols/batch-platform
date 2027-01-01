@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper">
+<mapper namespace="io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper">
 
     <sql id="JobInstancesByPrefix">
         select id from batch.job_instance
@@ -18,7 +18,7 @@
     </sql>
 
     <resultMap id="OutboxEventIdentityMap"
-               type="io.github.pinpols.batch.orchestrator.mapper.AdminTestDataCleanupMapper$OutboxEventIdentity">
+               type="io.github.pinpols.batch.orchestrator.admin.mapper.AdminTestDataCleanupMapper$OutboxEventIdentity">
         <constructor>
             <arg column="tenant_id" javaType="java.lang.String"/>
             <arg column="id" javaType="java.lang.Long"/>

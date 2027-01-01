@@ -1,0 +1,440 @@
+{
+  "description": "由 scripts/db/generate-platform-worker-grants.py 生成，勿手改；仅限 Local/Test/E2E/Staging 显式开启的测试数据清理专用角色。",
+  "rls": {
+    "mode": "bypassrls",
+    "note": "跨租户清理遍历多个租户，ROLES 需为专用非超级用户并具备 BYPASSRLS；不得复用生产 orchestrator 运行时角色，生产不执行本脚本。",
+    "allowedProfiles": [
+      "local",
+      "dev",
+      "test",
+      "e2e",
+      "staging"
+    ]
+  },
+  "schemas": [
+    "archive",
+    "batch"
+  ],
+  "tables": {
+    "archive.job_instance_archive": {
+      "privileges": [
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.alert_routing_config": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.api_key": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.approval_command": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.archive_policy": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.batch_day_waiting_launch": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.compensation_command": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.console_user_account": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.data_quality_check": {
+      "privileges": [
+        "SELECT"
+      ],
+      "sources": [
+        "trigger on batch.job_instance"
+      ]
+    },
+    "batch.event_delivery_log": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.event_outbox_retry": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.expected_work_occurrence": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.external_event_expectation_definition": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.file_channel_config": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.file_dispatch_record": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.file_error_record": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.file_group_expectation_definition": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.file_record": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.file_template_config": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_definition": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_dependency": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_dependency_waiting_launch": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_execution_log": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_instance": {
+      "update_columns": [
+        "parent_instance_id"
+      ],
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_monitoring_alert_claim": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_partition": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_step_instance": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.job_task": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.outbox_event": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.outbox_event_dedup_key": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.pipeline_instance": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.pipeline_step_run": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.scheduled_occurrence": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.scheduled_occurrence_catch_up_audit": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.scheduled_occurrence_coverage": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.tenant": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.tenant_quota_policy": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.trigger_misfire_pending": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.trigger_outbox_event": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.trigger_request": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
+        "trigger on batch.job_instance"
+      ]
+    },
+    "batch.workflow_definition": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.workflow_edge": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.workflow_launch_wait": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.workflow_node": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml"
+      ]
+    },
+    "batch.workflow_node_run": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
+        "trigger on batch.job_instance"
+      ]
+    },
+    "batch.workflow_run": {
+      "privileges": [
+        "DELETE",
+        "SELECT"
+      ],
+      "sources": [
+        "batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml",
+        "trigger on batch.job_instance"
+      ]
+    }
+  },
+  "functions": [],
+  "excluded_non_platform": []
+}
