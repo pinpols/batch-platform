@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -235,7 +236,7 @@ class ConsoleWorkflowQueryServiceTopologyTest {
         when(definitionMapper.selectByQuery(any())).thenReturn(List.of(definition));
         when(nodeMapper.selectByQuery(any())).thenReturn(List.of());
         when(edgeMapper.selectByQuery(any())).thenReturn(List.of());
-        when(runMapper.selectByQuery(any())).thenReturn(List.of(run));
+        when(runMapper.selectById("t1", 9L)).thenReturn(run);
         when(nodeRunMapper.selectByQuery(any())).thenReturn(List.of());
 
         WorkflowTopologyQueryRequest request = new WorkflowTopologyQueryRequest();
@@ -255,7 +256,49 @@ class ConsoleWorkflowQueryServiceTopologyTest {
         assertThat(definitionQuery.getValue().enabled()).isTrue();
         verify(nodeMapper).selectByQuery(any(WorkflowNodeQuery.class));
         verify(edgeMapper).selectByQuery(any(WorkflowEdgeQuery.class));
-        verify(runMapper).selectByQuery(any(WorkflowRunQuery.class));
+        verify(runMapper).selectById("t1", 9L);
+        verify(runMapper, never()).selectByQuery(any(WorkflowRunQuery.class));
         verify(nodeRunMapper).selectByQuery(any(WorkflowNodeRunQuery.class));
+    }
+
+    @Test
+    @DisplayName("指定运行实例不属于当前工作流定义时按主键查后忽略，且不查询节点运行明细")
+    void shouldIgnoreWorkflowRunBelongingToDifferentDefinition() {
+        WorkflowDefinitionMapper definitionMapper = mock(WorkflowDefinitionMapper.class);
+        WorkflowNodeMapper nodeMapper = mock(WorkflowNodeMapper.class);
+        WorkflowEdgeMapper edgeMapper = mock(WorkflowEdgeMapper.class);
+        WorkflowRunMapper runMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper nodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        ConsoleWorkflowQueryMappers mappers =
+                new ConsoleWorkflowQueryMappers(definitionMapper, nodeMapper, edgeMapper, runMapper, nodeRunMapper);
+        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
+                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+
+        WorkflowDefinitionEntity definition = new WorkflowDefinitionEntity();
+        definition.setId(7L);
+        definition.setTenantId("t1");
+        definition.setWorkflowCode("flow-a");
+        definition.setEnabled(true);
+        WorkflowRunEntity otherDefinitionRun = new WorkflowRunEntity();
+        otherDefinitionRun.setId(9L);
+        otherDefinitionRun.setTenantId("t1");
+        otherDefinitionRun.setWorkflowDefinitionId(99L);
+        when(definitionMapper.selectByQuery(any())).thenReturn(List.of(definition));
+        when(nodeMapper.selectByQuery(any())).thenReturn(List.of());
+        when(edgeMapper.selectByQuery(any())).thenReturn(List.of());
+        when(runMapper.selectById("t1", 9L)).thenReturn(otherDefinitionRun);
+
+        WorkflowTopologyQueryRequest request = new WorkflowTopologyQueryRequest();
+        request.setTenantId("t1");
+        request.setWorkflowCode("flow-a");
+        request.setWorkflowRunId(9L);
+
+        ConsoleWorkflowTopologyResponse response = service.workflowTopology(request);
+
+        assertThat(response.workflowRuns()).isEmpty();
+        assertThat(response.nodeRuns()).isEmpty();
+        verify(runMapper).selectById("t1", 9L);
+        verify(runMapper, never()).selectByQuery(any(WorkflowRunQuery.class));
+        verifyNoInteractions(nodeRunMapper);
     }
 }

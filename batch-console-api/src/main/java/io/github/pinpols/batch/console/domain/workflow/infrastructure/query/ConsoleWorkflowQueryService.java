@@ -261,18 +261,17 @@ public class ConsoleWorkflowQueryService {
         List<WorkflowRunEntity> workflowRuns = List.of();
         List<WorkflowNodeRunEntity> nodeRuns = List.of();
         if (request.getWorkflowRunId() != null) {
-            String runTenantId = resolveTenant(tenantGuard, request.getTenantId());
-            WorkflowRunQuery workflowRunQuery = WorkflowRunQuery.ofDefinition(runTenantId, selectedDefinition.getId());
-            List<WorkflowRunEntity> definitionRuns = workflowMappers.workflowRunMapper.selectByQuery(workflowRunQuery);
-            WorkflowRunEntity run = definitionRuns.stream()
-                    .filter(item -> request.getWorkflowRunId().equals(item.getId()))
-                    .findFirst()
-                    .orElse(null);
+            String runTenantId = TenantScope.requireTenant(resolveTenant(tenantGuard, request.getTenantId()));
+            WorkflowRunEntity candidate =
+                    workflowMappers.workflowRunMapper.selectById(runTenantId, request.getWorkflowRunId());
+            WorkflowRunEntity run =
+                    candidate != null && selectedDefinition.getId().equals(candidate.getWorkflowDefinitionId())
+                            ? candidate
+                            : null;
             if (run != null) {
                 workflowRuns = List.of(run);
-                String nodeRunTenantId = resolveTenant(tenantGuard, request.getTenantId());
                 WorkflowNodeRunQuery nodeRunQuery =
-                        WorkflowNodeRunQuery.ofWorkflowRun(nodeRunTenantId, request.getWorkflowRunId());
+                        WorkflowNodeRunQuery.ofWorkflowRun(runTenantId, request.getWorkflowRunId());
                 nodeRuns = workflowMappers.workflowNodeRunMapper.selectByQuery(nodeRunQuery);
             }
         }

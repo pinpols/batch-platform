@@ -1,0 +1,1 @@
+- 优化 `ConsoleWorkflowQueryService.loadTopologyRun()`：按 `workflowRunId` 查询工作流拓扑运行实例时改调 `WorkflowRunMapper.selectById`（O(1) 主键+租户查询并校验 `workflowDefinitionId` 归属），避免无分页拉取定义下全量历史 `workflow_run`；同时将 `WorkflowRunMapper.xml` 的 `selectById` 从 `SELECT *` 收敛为显式 13 列投影（排除未映射的大 `execution_snapshot` JSONB）。
