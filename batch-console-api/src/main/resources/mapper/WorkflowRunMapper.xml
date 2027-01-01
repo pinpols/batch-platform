@@ -75,7 +75,19 @@
     </select>
 
     <select id="selectById" resultMap="WorkflowRunResultMap">
-        select *
+        select id,
+               tenant_id,
+               workflow_definition_id,
+               related_job_instance_id,
+               biz_date,
+               run_status,
+               current_node_code,
+               trace_id,
+               started_at,
+               finished_at,
+               created_at,
+               updated_at,
+               dry_run
         from batch.workflow_run
         where tenant_id = #{tenantId}
           and id = #{id}
