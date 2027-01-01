@@ -15,6 +15,7 @@ import io.github.pinpols.batch.common.dto.LaunchRequest;
 import io.github.pinpols.batch.common.dto.LaunchResponse;
 import io.github.pinpols.batch.common.enums.TriggerRequestStatus;
 import io.github.pinpols.batch.common.enums.TriggerType;
+import io.github.pinpols.batch.common.logging.LogSanitizer;
 import io.github.pinpols.batch.common.persistence.entity.TriggerRequestEntity;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.rls.RlsTenantContextHolder;
@@ -171,10 +172,10 @@ public class BundleArrivalLauncher {
             log.warn(
                     "reject late bundle arrival for terminal batch day: tenantId={}, calendarCode={},"
                             + " bizDate={}, fileGroupCode={}",
-                    tenantId,
-                    calendarCode,
+                    LogSanitizer.value(tenantId),
+                    LogSanitizer.value(calendarCode),
                     candidate.bizDate(),
-                    fileGroupCode);
+                    LogSanitizer.value(fileGroupCode));
             return new LaunchReceipt(LaunchOutcome.REJECTED, null, null, "TERMINAL_BATCH_DAY");
         }
         // 确定性 requestId:同组同 bizDate 只 launch 一次(trigger_request UNIQUE 回退)
@@ -231,12 +232,12 @@ public class BundleArrivalLauncher {
                 "bundle arrival outcome={}: tenantId={}, fileGroupCode={}, workflowCode={}, fileCount={},"
                         + " bizDate={}, requestId={}, workflowRunId={}",
                 receipt.outcome(),
-                tenantId,
-                fileGroupCode,
-                candidate.bundleWorkflowCode(),
+                LogSanitizer.value(tenantId),
+                LogSanitizer.value(fileGroupCode),
+                LogSanitizer.value(candidate.bundleWorkflowCode()),
                 candidate.bundleFiles().size(),
                 candidate.bizDate(),
-                requestId,
+                LogSanitizer.value(requestId),
                 receipt.workflowRunId());
         return receipt;
     }

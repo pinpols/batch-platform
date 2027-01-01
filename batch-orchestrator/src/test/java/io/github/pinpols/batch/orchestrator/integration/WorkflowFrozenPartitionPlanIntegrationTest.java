@@ -145,7 +145,7 @@ class WorkflowFrozenPartitionPlanIntegrationTest extends AbstractIntegrationTest
         assertCapacity(scenario.tenant(), 0, 0);
         String versionsSql = """
         select job_definition_version from batch.job_instance
-        where tenant_id = ? and job_code = ? order by id
+        where tenant_id = ? and job_code = ? order by created_at, id
         """;
         List<Integer> selectedJobDefinitionVersionValues =
                 jdbc.queryForList(versionsSql, Integer.class, scenario.tenant(), next.jobCode());
