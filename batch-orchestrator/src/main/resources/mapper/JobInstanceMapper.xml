@@ -162,6 +162,16 @@
           and id = #{id}
     </select>
 
+    <select id="selectByIds" resultMap="JobInstanceResultMap">
+        select *
+        from batch.job_instance
+        where tenant_id = #{tenantId}
+          and id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
     <select id="selectByIdAndBizDate" resultMap="JobInstanceResultMap">
         select *
         from batch.job_instance

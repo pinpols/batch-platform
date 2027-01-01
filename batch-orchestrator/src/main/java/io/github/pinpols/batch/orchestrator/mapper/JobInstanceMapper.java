@@ -33,6 +33,9 @@ public interface JobInstanceMapper {
 
     JobInstanceEntity selectById(@Param("tenantId") String tenantId, @Param("id") Long id);
 
+    /** 批量按 (tenantId, id) 查询作业实例，消除 WAITING 分片预览的 N+1 点查。 */
+    List<JobInstanceEntity> selectByIds(@Param("tenantId") String tenantId, @Param("ids") Collection<Long> ids);
+
     /** 带分区键 biz_date 按主键查询，直接命中单分区主键索引避免 37 分区 Append。 */
     JobInstanceEntity selectByIdAndBizDate(
             @Param("tenantId") String tenantId, @Param("id") Long id, @Param("bizDate") LocalDate bizDate);
