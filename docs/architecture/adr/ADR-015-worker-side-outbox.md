@@ -160,7 +160,7 @@ orch 周期 poll worker 的 `/internal/results` endpoint。
 | **平台库故障隔离** | 失败走 HTTP 重试→DLQ/人工或重派 | **不隔离平台库故障**（平台库不可达时写 outbox 同样失败），仅隔离 Orchestrator 短暂不可达/滚动重启 | 理论上隔离平台库写故障；但现实现 `WorkerReportOutboxBackendGuard` 启动仍强依赖平台 PG 校验 `stateful_backend_binding`，移除数据源前须另建校验承载 |
 | **PVC 卷持久性** | 无状态，无卷依赖 | 复用平台 PG HA/WAL/PITR，无额外卷管理 | **高风险**：当前 Helm 模板 `worker-*.yaml` 均为无状态 `Deployment`、无 `StatefulSet` 与 PVC；挂载 `emptyDir` Pod 重建即丢积压；多副本共享 RWX/NFS 卷存在 SQLite 锁损坏风险 |
 | **单写者并发** | 无 | PG `FOR UPDATE SKIP LOCKED` 原生支持多副本并发抢占与陈旧 `PUBLISHING` 回收 | SQLite 单文件写锁 + `DriverManagerDataSource`（无连接池）+ 双语句近似独占，并发下易触发 `SQLITE_BUSY` 且禁止多 Pod 共享文件 |
-| **Pod 重建与缩容恢复** | 无本地状态 | **任意存活副本秒级接管**，完整兼容 HPA / KEDA 弹性扩缩容 | 仅 `StatefulSet` 同序数原地挂原 RWO PVC 可恢复；**缩容时高序数 PVC 滞留成为孤儿积压**，与 HPA/KEDA 冲突 |
+| **Pod 重建与缩容恢复** | 无本地状态 | **任意存活副本可无状态接管**，完整兼容 HPA / KEDA 弹性扩缩容；按默认参数（轮询 `5s`、`PUBLISHING` 陈旧阈值 `120s`、陈旧回收扫描 `60s`、每批 `8` 条），刚领取即崩溃的记录约需 **120–180s+** 进入回收并重投 | 仅 `StatefulSet` 同序数原地挂原 RWO PVC 可恢复；**缩容时高序数 PVC 滞留成为孤儿积压**，与 HPA/KEDA 冲突 |
 | **离线补报去重** | 依赖 Orchestrator `invocation_id` 围栏 | 依赖 Orchestrator `invocation_id` 围栏（过期 REPORT 被拒，不复活终态） | 同左；且 `cutover-id` 仅校验配置身份切换，**不能证明旧后端积压已排空** |
 | **运维复杂度** | 最低 | 低（复用平台 PG 监控、备份、告警与归档治理） | **高**（需 StatefulSet 改造、RWO PVC 生命周期管理、缩容排空 SOP 与跨副本积压观测） |
 
