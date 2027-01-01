@@ -274,21 +274,39 @@ jobs:
           gate_run FULL_SOFT_GATES "软门禁治理" python3 scripts/ci/check-soft-gate-governance.py
           gate_run FULL_FLAKY_QUARANTINE "flaky 测试隔离治理" python3 scripts/ci/check-flaky-test-governance.py
           gate_run FULL_GATE_PARITY "PR 与 Full Gate 覆盖差异治理" python3 scripts/ci/check-pr-full-gate-parity.py
-          # 自动发现全部 scripts/ci/tests/test_*.py（消灭手工清单遗漏）；仅排除依赖 oasdiff 的 2 项（PR Gate api/ci-policy 分支执行）
-          ci_test_files=()
-          for f in scripts/ci/tests/test_*.py; do
-            case "$(basename "$f")" in
-              test_openapi_approved_request_constraints.py|test_openapi_skip_reason_cutover.py)
-                continue
-                ;;
-            esac
-            ci_test_files+=("$f")
-          done
-          ci_test_files+=(
-            scripts/local/tests/test_business_acceptance.py
-            scripts/local/tests/test_report_runtime_state.py
-          )
-          gate_run FULL_CI_QUALITY_GUARD_TESTS "CI 质量治理门禁测试（自动发现）" python3 -m unittest "${ci_test_files[@]}"
+          # 自动发现全部 scripts/ci/tests/test_*.py（消灭手工清单遗漏），并行执行并排除本 Job 已在独立门禁步执行过的 28 项测试文件（零漏检、零重复）。
+          gate_run FULL_CI_QUALITY_GUARD_TESTS "CI 质量治理门禁测试（自动发现）" python3 scripts/ci/run-python-guard-tests.py \
+            --jobs 4 \
+            --always-skip-oasdiff \
+            --exclude scripts/ci/tests/test_project_structure_report.py \
+            --exclude scripts/ci/tests/test_change_precheck_plan.py \
+            --exclude scripts/ci/tests/test_check_shard_test_execution.py \
+            --exclude scripts/ci/tests/test_check_guard_boundaries.py \
+            --exclude scripts/ci/tests/test_generated_contract_drift.py \
+            --exclude scripts/ci/tests/test_report_pr_closure.py \
+            --exclude scripts/ci/tests/test_check_api_field_naming.py \
+            --exclude scripts/ci/tests/test_check_key_literals.py \
+            --exclude scripts/ci/tests/test_check_utf8_encoding.py \
+            --exclude scripts/ci/tests/test_check_container_governance.py \
+            --exclude scripts/ci/tests/test_fix_fixture_xlsx.py \
+            --exclude scripts/ci/tests/test_sim_runtime_cleanup.py \
+            --exclude scripts/ci/tests/test_ops_capacity_and_dr_scripts.py \
+            --exclude scripts/ci/tests/test_check_shell_portability.py \
+            --exclude scripts/ci/tests/test_run_maven_with_resolution_retry.py \
+            --exclude scripts/ci/tests/test_sdk_orchestrator_e2e_scripts.py \
+            --exclude scripts/ci/tests/test_check_github_action_pinning.py \
+            --exclude scripts/ci/tests/test_check_terminology_doc_sync.py \
+            --exclude scripts/ci/tests/test_check_java_lombok_injection.py \
+            --exclude scripts/ci/tests/test_check_java_contract_governance.py \
+            --exclude scripts/ci/tests/test_check_java_logging_governance.py \
+            --exclude scripts/ci/tests/test_check_pipeline_summary_keys.py \
+            --exclude scripts/ci/tests/test_check_test_conventions.py \
+            --exclude scripts/ci/tests/test_check_java_structured_string_concat.py \
+            --exclude scripts/ci/tests/test_check_readiness_doc_sync.py \
+            --exclude scripts/ci/tests/test_check_new_table_doc_coverage.py \
+            --exclude scripts/ci/tests/test_e2e_shard_coverage.py \
+            --exclude scripts/ci/tests/test_e2e_method_completeness.py \
+            --exclude scripts/ci/tests/test_check_java_suppression_registry.py
 
       - name: Verify module dependency boundaries
         shell: bash

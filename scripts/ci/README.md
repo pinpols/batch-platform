@@ -18,6 +18,7 @@
 | [resolve-paired-frontend.sh](resolve-paired-frontend.sh) | 解析配对前端仓库提交 SHA，支持显式配对固定 SHA 与缺失 fail-closed 阻断（禁止静默回退 main）。 |
 | [balance-test-shards.py](balance-test-shards.py) | 解析 Surefire/Failsafe 历史耗时，评估 P95 预算并输出 LPT 动态分片重分配建议。 |
 | [select-high-risk-integration-tests.py](select-high-risk-integration-tests.py) | 按 PR 风险等级（L2/L3）与迁移/Mapper 变更动态选出受影响模块需追加的集成测试。 |
+| [run-python-guard-tests.py](run-python-guard-tests.py) | 并行执行自动发现的 Python CI 质量治理门禁单测，支持排除同 Job 已独立执行的文件以消除重复耗时。 |
 
 ## Java 固定契约与协议值守卫
 
