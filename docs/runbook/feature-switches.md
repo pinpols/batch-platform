@@ -68,7 +68,7 @@
 | 配置 key | 枚举值 | 默认 | 作用 | 重要度 | env | 测试 |
 |---|---|---|---|---|---|---|
 | `batch.security.bypass-mode` | `true` / `false` | **false** | 安全旁路（认证/脱敏/加解密/审批/渠道校验全放宽）；**仅本地/E2E**，生产 profile 拒绝 true | **P0** | `BATCH_SECURITY_BYPASS_MODE` | ✅ |
-| `batch.admin.test-data-cleanup.enabled` | `true` / `false` | **false** | 非生产测试数据清理开关；仅正向白名单 profile（`local`/`dev`/`test`/`e2e`/`staging`）+ 显式 `true` 才装配 Controller/Service/Repository/Mapper，生产及未知 profile 永不装配，HTTP 端点 404；仅 Staging CD 部署命令显式传入 true，部署 overlay 默认 false；生产 profile 及 prod 混合 profile 由白名单一票否决 | **P0** | `BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED`；可选独立清理连接：`BATCH_ADMIN_TEST_DATA_CLEANUP_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | ✅（PG19 角色隔离、独立清理数据源与条件装配集成测试） |
+| `batch.admin.test-data-cleanup.enabled` | `true` / `false` | **false** | 非生产测试数据清理开关；仅隔离的正向白名单 profile（`local`/`dev`/`test`/`e2e`）+ 显式 `true` 才装配 Controller/Service/Repository/Mapper，生产、共享 Staging、未知 profile 及含 `prod`/`staging` 的混合 profile 一票否决永不装配，HTTP 端点 404；部署 overlay 与 Staging CD 均默认禁用 | **P0** | `BATCH_ADMIN_TEST_DATA_CLEANUP_ENABLED`；可选独立清理连接：`BATCH_ADMIN_TEST_DATA_CLEANUP_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | ✅（PG19 角色隔离、独立清理数据源与条件装配集成测试） |
 | `batch.request-signing.enabled` | `true` / `false` | **false** | 内部写请求 HMAC 签名+ts+nonce 防重放；灰度先升 SDK 再开服务端 | P1 | `BATCH_REQUEST_SIGNING_ENABLED` | ✅ |
 | `batch.rate-limit.enabled` | `true` / `false` | **true** | 租户级分布式令牌桶限流总开关（高水位防盗刷） | P1 | `BATCH_RATE_LIMIT_ENABLED` | ✅ |
 | `batch.replay.dry-run.enabled` | `true` / `false` | **false** | 整批量日无副作用演练；开启前必须完成五类 Worker 隔离验收 | P1 | `BATCH_REPLAY_DRY_RUN_ENABLED` | ❌ |
