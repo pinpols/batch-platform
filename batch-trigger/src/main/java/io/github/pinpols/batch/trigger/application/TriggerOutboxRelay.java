@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -73,6 +74,9 @@ public class TriggerOutboxRelay {
     /** 退避上限,单条失败后最长 60s 后重试(2^6 = 64 → 60s 截断)。 */
     private static final long MAX_BACKOFF_SECONDS = 60L;
 
+    /** 积压指标采样与超时 PUBLISHING 回收的最小间隔（5s），避免 200ms 高频空转每轮重复执行 3 条辅助 SQL。 */
+    static final long MAINTENANCE_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5L);
+
     /**
      * 发布失败原因长度上限，对应 trigger_outbox_event.last_error VARCHAR(2048)（V80），留出余量；
      * TriggerEventPublisher.PublishResult 共用。
@@ -87,6 +91,7 @@ public class TriggerOutboxRelay {
     private final ThreadPoolTaskScheduler scheduler;
     private final TriggerOutboxReleaseBudget releaseBudget;
     private final TriggerOutboxReleaseGovernor releaseGovernor;
+    private final LongSupplier nanoTimeSupplier;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicLong pendingEvents = new AtomicLong();
@@ -94,6 +99,7 @@ public class TriggerOutboxRelay {
     private final AtomicBoolean started = new AtomicBoolean(false);
     private final AtomicBoolean stopping = new AtomicBoolean(false);
     private final AtomicReference<ScheduledFuture<?>> scheduledTask = new AtomicReference<>();
+    private final AtomicLong lastMaintenanceNanos = new AtomicLong(Long.MIN_VALUE);
     private Counter giveUpCounter;
     private Counter releaseBudgetExhaustedCounter;
     private Counter negativePublishLatencyCounter;
@@ -106,18 +112,39 @@ public class TriggerOutboxRelay {
             TriggerOutboxRelayProperties properties,
             TriggerLaunchLagMonitor lagMonitor,
             @Qualifier("triggerOutboxRelayScheduler") ThreadPoolTaskScheduler scheduler) {
+        this(
+                mapper,
+                publisher,
+                lockingTaskExecutor,
+                meterRegistry,
+                properties,
+                lagMonitor,
+                scheduler,
+                System::nanoTime);
+    }
+
+    TriggerOutboxRelay(
+            TriggerOutboxEventMapper mapper,
+            TriggerEventPublisher publisher,
+            LockingTaskExecutor lockingTaskExecutor,
+            MeterRegistry meterRegistry,
+            TriggerOutboxRelayProperties properties,
+            TriggerLaunchLagMonitor lagMonitor,
+            ThreadPoolTaskScheduler scheduler,
+            LongSupplier nanoTimeSupplier) {
         this.mapper = mapper;
         this.publisher = publisher;
         this.lockingTaskExecutor = lockingTaskExecutor;
         this.meterRegistry = meterRegistry;
         this.properties = properties;
         this.scheduler = scheduler;
+        this.nanoTimeSupplier = nanoTimeSupplier;
         this.releaseGovernor = new TriggerOutboxReleaseGovernor(properties, lagMonitor);
         this.releaseBudget = new TriggerOutboxReleaseBudget(
                 properties,
                 releaseGovernor::effectiveLimit,
                 () -> System.currentTimeMillis() / 1_000L,
-                System::nanoTime);
+                nanoTimeSupplier);
     }
 
     // R3-P1-3：单条 outbox 事件 NEW→PUBLISHED 端到端延迟分位，按 result tag (ok/fail) 拆分。
@@ -266,11 +293,15 @@ public class TriggerOutboxRelay {
         if (shouldStopPolling()) {
             return;
         }
-        resetStalePublishing();
-        if (shouldStopPolling()) {
-            return;
+        long nowNanos = nanoTimeSupplier.getAsLong();
+        if (isMaintenanceDue(nowNanos)) {
+            resetStalePublishing();
+            if (shouldStopPolling()) {
+                return;
+            }
+            sampleBacklog();
+            lastMaintenanceNanos.set(nowNanos);
         }
-        sampleBacklog();
         if (shouldStopPolling()) {
             return;
         }
@@ -516,6 +547,11 @@ public class TriggerOutboxRelay {
         long shift = Math.min(attempt, 6); // 2^6 = 64 → 截断到 60
         long backoff = 1L << shift;
         return Math.min(backoff, MAX_BACKOFF_SECONDS);
+    }
+
+    private boolean isMaintenanceDue(long nowNanos) {
+        long last = lastMaintenanceNanos.get();
+        return last == Long.MIN_VALUE || nowNanos - last >= MAINTENANCE_INTERVAL_NANOS;
     }
 
     private void resetStalePublishing() {
