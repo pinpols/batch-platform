@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.orchestrator.mapper;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -45,6 +46,9 @@ public interface WorkflowRunMapper {
 
     /** ADR-018 reconciler：跨租户扫 WAITING_DEPENDENCY 时按 id 直查（id 全局唯一 BIGSERIAL）。 */
     WorkflowRunEntity selectByIdAnyTenant(@Param("id") Long id);
+
+    /** ADR-028 S3：Sensor 批量解析到期 WAIT 节点所属工作流租户，仅投影 id 与 tenant_id（避免 N+1 及大 JSONB 回传）。 */
+    List<WorkflowRunEntity> selectTenantIdsByIdsAnyTenant(@Param("ids") Collection<Long> ids);
 
     WorkflowRunEntity selectByRelatedJobInstanceId(
             @Param("tenantId") String tenantId, @Param("relatedJobInstanceId") Long relatedJobInstanceId);
