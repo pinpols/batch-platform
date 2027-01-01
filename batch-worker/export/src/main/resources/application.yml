@@ -35,6 +35,9 @@ batch:
         enabled: true
     # Worker 类型（IMPORT/EXPORT/DISPATCH）
     type: EXPORT
+    # Phase 2.1 试点：Export Step 目录默认经控制面协调同步（可按需回退 JDBC，严禁双提交者并存）
+    step-registry:
+      publisher: ${BATCH_WORKER_STEP_REGISTRY_PUBLISHER:CONTROL_PLANE}
     execution:
       pool-size: ${BATCH_WORKER_EXECUTION_POOL_SIZE:16}
       capability-timeout-seconds: ${BATCH_WORKER_EXPORT_CAPABILITY_TIMEOUT_SECONDS:1800}

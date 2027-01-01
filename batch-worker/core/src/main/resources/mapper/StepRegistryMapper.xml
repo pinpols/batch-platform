@@ -3,6 +3,13 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.github.pinpols.batch.worker.core.mapper.StepRegistryMapper">
 
+    <select id="acquireModuleLock" resultType="java.lang.Integer">
+        select 1
+        from (
+            select pg_advisory_xact_lock(hashtext('step_registry:' || #{module}))
+        ) locked
+    </select>
+
     <delete id="deleteByModule">
         delete from batch.step_registry
         where module = #{module}

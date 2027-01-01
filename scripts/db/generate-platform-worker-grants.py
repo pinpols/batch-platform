@@ -95,6 +95,10 @@ SHARED_SOURCES = (
 # 入站归属配置仅由 Import scanner 与 Orchestrator 对账读取，不能授予所有 Worker/控制面。
 INGRESS_OWNERSHIP_SOURCE = "batch-common/src/main/resources/mapper/ImportIngressOwnershipMapper.xml"
 
+# Phase 2.1 试点：Export Step 目录已改为经 Orchestrator 控制面协调同步，不再授予 export 角色直写 batch.step_registry。
+STEP_REGISTRY_SOURCE = "batch-worker/core/src/main/resources/mapper/StepRegistryMapper.xml"
+STEP_REGISTRY_CONTROL_PLANE_WORKERS = {"export"}
+
 # 使用 @SchedulerLock 的模块在 BATCH_SHEDLOCK_PROVIDER=jdbc 时读写 ShedLock 表。
 SHEDLOCK_TABLE = "batch.shedlock"
 
@@ -432,6 +436,8 @@ def build_manifest() -> dict:
     for worker in WORKERS:
         access = Access()
         sources = module_sources(CORE_MODULE) + module_sources(worker)
+        if worker in STEP_REGISTRY_CONTROL_PLANE_WORKERS:
+            sources = [p for p in sources if p.relative_to(ROOT).as_posix() != STEP_REGISTRY_SOURCE]
         sources += [ROOT / relative for relative in SHARED_SOURCES]
         if worker == "import":
             sources.append(ROOT / INGRESS_OWNERSHIP_SOURCE)

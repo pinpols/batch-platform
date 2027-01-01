@@ -19,6 +19,7 @@ import io.github.pinpols.batch.worker.core.reportoutbox.WorkerReportOutboxProper
     WorkerWatchdogSchedulerProperties.class,
     WorkerCheckpointProperties.class,
     WorkerBatchClaimProperties.class,
-    WorkerIdentityProperties.class
+    WorkerIdentityProperties.class,
+    WorkerStepRegistryProperties.class
 })
 public class WorkerCoreConfiguration {}

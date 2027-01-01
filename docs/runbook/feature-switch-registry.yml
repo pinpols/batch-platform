@@ -516,6 +516,13 @@ switches:
     composeRequired: true
     helmRequired: true
 
+  - key: batch.worker.step-registry.publisher
+    module: worker-export
+    env:
+      - BATCH_WORKER_STEP_REGISTRY_PUBLISHER
+    composeRequired: false
+    helmRequired: false
+
 
   - key: batch.admin.test-data-cleanup.enabled
     module: console-api+orchestrator

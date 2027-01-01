@@ -1,45 +1,54 @@
 package io.github.pinpols.batch.worker.core.support;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.event.EventListener;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.dto.StepRegistryEntryDto;
+import io.github.pinpols.batch.common.dto.StepRegistrySnapshotDigest;
+import io.github.pinpols.batch.common.dto.StepRegistrySnapshotRequest;
+import io.github.pinpols.batch.common.dto.StepRegistrySyncReceiptDto;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.worker.core.mapper.StepRegistryMapper;
 
+import jakarta.annotation.PreDestroy;
+
 /**
- * 应用启动期把本模块注册到 Spring 上下文的 Step bean 集合写入 {@code batch.step_registry}。
+ * 应用启动期把本模块注册到 Spring 上下文的 Step bean 集合同步到 {@code batch.step_registry}。
  *
- * <p>采用"快照覆盖"策略：先按 module 清空，再一次性 INSERT 当前集合。这样已删除的类在下一次 启动后自动从表里消失；多实例并发启动也只会生成相同内容的覆盖，最终一致。
- *
- * <p>子类只需指定 module 名（{@code IMPORT / EXPORT / DISPATCH / PROCESS}）与 Step bean 类型。process 这类"既有
- * stage step 又有 compute plugin"的链路可走 {@link #AbstractStepBeanRegistrar(ApplicationContext,
- * StepRegistryMapper, String, List)} 多类型构造器，把多种 bean 类型 + 各自 implCode 提取器组合到同一 module 下登记。
- *
- * <p>console-api 的 Excel 上传校验会按 pipeline 的 worker_type 查本表，拦住 {@code impl_code} 指向未注册 Spring bean
- * 的坏配置 （以前 seed 里 {@code sftpReceiveStep} 之类的"残留 impl_code"只能等运行时抛 STEP_NOT_FOUND 才暴露）。
+ * <p>支持两种互斥提交路径：原 JDBC 直写（{@link JdbcStepRegistryPublisher}，保留为回退与非试点 Worker 默认路径）及控制面协调提交
+ * （{@link ControlPlaneStepRegistryPublisher}，Phase 2.1 Export 试点）。通过构造器强校验确保同一实例内仅有一个活跃提交者，禁止双写；
+ * 冷启动若因编排器晚就绪失败，按有界后台退避补同步。
  */
 @Slf4j
 public abstract class AbstractStepBeanRegistrar<T> {
 
-    private final ApplicationContext applicationContext;
-    private final StepRegistryMapper stepRegistryMapper;
-    private final PlatformTransactionManager transactionManager;
-    private final String module;
-    private final List<BeanTypeBinding<?>> bindings;
+    private static final int MAX_BACKGROUND_RESYNC_ATTEMPTS = 5;
+    private static final long INITIAL_BACKGROUND_RESYNC_DELAY_SECONDS = 3L;
 
-    /** 单 bean 类型构造器：保持原有契约，向后兼容。 */
+    private final ApplicationContext applicationContext;
+    private final StepRegistryPublisher publisher;
+    private final String module;
+    private final String workerCode;
+    private final List<BeanTypeBinding<?>> bindings;
+    private volatile ScheduledExecutorService resyncScheduler;
+
+    /** 单 bean 类型构造器（JDBC 兼容路径）。 */
     protected AbstractStepBeanRegistrar(
             ApplicationContext applicationContext,
             StepRegistryMapper stepRegistryMapper,
@@ -49,75 +58,165 @@ public abstract class AbstractStepBeanRegistrar<T> {
             Function<T, String> implCodeExtractor) {
         this(
                 applicationContext,
-                stepRegistryMapper,
-                transactionManager,
+                List.of(new JdbcStepRegistryPublisher(stepRegistryMapper, transactionManager)),
                 module,
+                null,
                 List.of(new BeanTypeBinding<>(stepBeanType, implCodeExtractor)));
     }
 
-    /**
-     * 多 bean 类型构造器：同一 module 下登记多种 bean 类型（例如 process 模块同时登记 ProcessStageStep 与
-     * ProcessComputePlugin）。各 binding 按列表顺序遍历，所有类型共享同一去重集合；同 impl_code 多实现直接失败，避免运行时选择不确定。
-     */
+    /** 多 bean 类型构造器（JDBC 兼容路径）。 */
     protected AbstractStepBeanRegistrar(
             ApplicationContext applicationContext,
             StepRegistryMapper stepRegistryMapper,
             PlatformTransactionManager transactionManager,
             String module,
             List<BeanTypeBinding<?>> bindings) {
+        this(
+                applicationContext,
+                List.of(new JdbcStepRegistryPublisher(stepRegistryMapper, transactionManager)),
+                module,
+                null,
+                bindings);
+    }
+
+    /** 单 bean 类型构造器（支持互斥 StepRegistryPublisher 策略切换，Phase 2.1 试点入口）。 */
+    protected AbstractStepBeanRegistrar(
+            ApplicationContext applicationContext,
+            List<StepRegistryPublisher> publishers,
+            Class<T> stepBeanType,
+            String module,
+            String workerCode,
+            Function<T, String> implCodeExtractor) {
+        this(
+                applicationContext,
+                publishers,
+                module,
+                workerCode,
+                List.of(new BeanTypeBinding<>(stepBeanType, implCodeExtractor)));
+    }
+
+    protected AbstractStepBeanRegistrar(
+            ApplicationContext applicationContext,
+            List<StepRegistryPublisher> publishers,
+            String module,
+            String workerCode,
+            List<BeanTypeBinding<?>> bindings) {
+        if (publishers == null || publishers.size() != 1) {
+            int count = publishers == null ? 0 : publishers.size();
+            throw new IllegalStateException(
+                    "Expected exactly one active StepRegistryPublisher for module " + module + ", found: " + count);
+        }
         this.applicationContext = applicationContext;
-        this.stepRegistryMapper = stepRegistryMapper;
-        this.transactionManager = transactionManager;
+        this.publisher = publishers.getFirst();
         this.module = module;
+        this.workerCode = workerCode;
         this.bindings = List.copyOf(bindings);
     }
 
-    /**
-     * 事务边界：@EventListener 上原本挂的 {@code @Transactional(REQUIRES_NEW)} 违反 docs/agent-baseline.md 规则 #4
-     * （{@code @Transactional} 只放 Service 公共方法）且 REQUIRES_NEW 在 EventListener 调用方无外层事务时 等同
-     * REQUIRED，纯属误用。改为在 listener 内显式构造 {@link TransactionTemplate} 包裹 deleteByModule + N 条
-     * insertEntry 的原子写入。登记失败时 console-api 的 Excel 校验会退化为不校验 impl_code 白名单 （与修复前一致，保持兼容），运维收到 ERROR
-     * 日志即可定位。 (P0 backport from refactor/arch-audit-p0 f4e6be53)
-     */
     @EventListener(ApplicationReadyEvent.class)
     public void registerStepBeansOnStartup() {
+        LinkedHashSet<String> registeredCodes = new LinkedHashSet<>();
+        StepRegistrySnapshotRequest request;
         try {
-            LinkedHashSet<String> registeredCodes = new LinkedHashSet<>();
-            Map<String, String> registeredOwners = new LinkedHashMap<>();
-            List<Object> collected = new ArrayList<>();
-            TransactionTemplate tx = new TransactionTemplate(transactionManager);
-            tx.executeWithoutResult(status -> {
-                stepRegistryMapper.deleteByModule(module);
-                for (BeanTypeBinding<?> binding : bindings) {
-                    registerOne(binding, registeredCodes, registeredOwners, collected);
-                }
-            });
-            if (collected.isEmpty()) {
-                log.info("step registry snapshot refreshed: module={}, count=0 (no beans found)", module);
-                return;
-            }
-            log.info(
-                    "step registry snapshot refreshed: module={}, count={}, implCodes={}",
-                    module,
-                    registeredCodes.size(),
-                    registeredCodes);
+            request = buildSnapshot(registeredCodes);
         } catch (Exception ex) {
-            log.error("step registry snapshot failed: module={}", module, ex);
+            log.error("step registry snapshot collection failed: module={}, mode={}", module, publisher.mode(), ex);
+            return;
+        }
+        if (!tryPublishSnapshot(request, registeredCodes)) {
+            scheduleBoundedResync(request, registeredCodes);
         }
     }
 
-    private <B> void registerOne(
+    @PreDestroy
+    public void shutdownResyncScheduler() {
+        ScheduledExecutorService scheduler = this.resyncScheduler;
+        if (scheduler != null) {
+            scheduler.shutdownNow();
+        }
+    }
+
+    private StepRegistrySnapshotRequest buildSnapshot(LinkedHashSet<String> registeredCodes) {
+        Map<String, String> registeredOwners = new LinkedHashMap<>();
+        List<StepRegistryEntryDto> entries = new ArrayList<>();
+        for (BeanTypeBinding<?> binding : bindings) {
+            collectOne(binding, registeredCodes, registeredOwners, entries);
+        }
+        entries.sort(Comparator.comparing(StepRegistryEntryDto::implCode));
+        String snapshotSha256 = StepRegistrySnapshotDigest.compute(module, entries);
+        return new StepRegistrySnapshotRequest(module, workerCode, snapshotSha256, List.copyOf(entries));
+    }
+
+    private boolean tryPublishSnapshot(StepRegistrySnapshotRequest request, LinkedHashSet<String> registeredCodes) {
+        try {
+            StepRegistrySyncReceiptDto receipt = publisher.publish(request);
+            if (request.entries().isEmpty()) {
+                log.info(
+                        "step registry snapshot refreshed: module={}, mode={}, count=0 (no beans found)",
+                        module,
+                        publisher.mode());
+                return true;
+            }
+            log.info(
+                    "step registry snapshot refreshed: module={}, mode={}, count={}, sha256={}, implCodes={}",
+                    module,
+                    publisher.mode(),
+                    receipt == null ? request.entries().size() : receipt.acceptedCount(),
+                    receipt == null ? request.snapshotSha256() : receipt.snapshotSha256(),
+                    registeredCodes);
+            return true;
+        } catch (Exception ex) {
+            log.error("step registry snapshot failed: module={}, mode={}", module, publisher.mode(), ex);
+            return false;
+        }
+    }
+
+    private void scheduleBoundedResync(StepRegistrySnapshotRequest request, LinkedHashSet<String> registeredCodes) {
+        shutdownResyncScheduler();
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "step-registry-resync-" + module.toLowerCase());
+            t.setDaemon(true);
+            return t;
+        });
+        this.resyncScheduler = scheduler;
+        AtomicInteger attempt = new AtomicInteger(0);
+        scheduleNextResync(scheduler, request, registeredCodes, attempt);
+    }
+
+    private void scheduleNextResync(
+            ScheduledExecutorService scheduler,
+            StepRegistrySnapshotRequest request,
+            LinkedHashSet<String> registeredCodes,
+            AtomicInteger attempt) {
+        int nextAttempt = attempt.incrementAndGet();
+        if (nextAttempt > MAX_BACKGROUND_RESYNC_ATTEMPTS) {
+            log.warn(
+                    "step registry background resync exhausted after {} attempts: module={}",
+                    MAX_BACKGROUND_RESYNC_ATTEMPTS,
+                    module);
+            scheduler.shutdown();
+            return;
+        }
+        long delaySeconds = INITIAL_BACKGROUND_RESYNC_DELAY_SECONDS * nextAttempt;
+        scheduler.schedule(
+                () -> {
+                    if (tryPublishSnapshot(request, registeredCodes)) {
+                        scheduler.shutdown();
+                    } else {
+                        scheduleNextResync(scheduler, request, registeredCodes, attempt);
+                    }
+                },
+                delaySeconds,
+                TimeUnit.SECONDS);
+    }
+
+    private <B> void collectOne(
             BeanTypeBinding<B> binding,
             LinkedHashSet<String> registeredCodes,
             Map<String, String> registeredOwners,
-            List<Object> collected) {
+            List<StepRegistryEntryDto> entries) {
         Map<String, B> beans = applicationContext.getBeansOfType(binding.beanType());
         for (B bean : beans.values()) {
-            // 关键：用业务侧的 step.implCode() 做登记键而非 Spring bean name。运行时
-            // DefaultImportStageExecutor / DefaultDispatchStageExecutor 用的就是 step.implCode()
-            // 做 Map key（默认返回 "MODULE_STAGENAME" 比如 DISPATCH_PREPARE），而不是 Spring
-            // camelCase 的 bean name（prepareDispatchStep）。登记必须对齐，否则 Excel 校验 /
-            // 下拉的 impl_code 跟运行时脱节。
             String code = binding.implCodeExtractor().apply(bean);
             if (EmptyValues.isBlank(code)) {
                 continue;
@@ -135,8 +234,7 @@ public abstract class AbstractStepBeanRegistrar<T> {
                         + owner);
             }
             registeredCodes.add(code);
-            stepRegistryMapper.insertEntry(module, code, owner);
-            collected.add(bean);
+            entries.add(new StepRegistryEntryDto(code, owner));
         }
     }
 

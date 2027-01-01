@@ -1,0 +1,4 @@
+- **Phase 2.1：Export Worker `step_registry` 启动同步迁至 Orchestrator 控制面试点**：
+  - 新增 Orchestrator 内部协调接口 `PUT/GET /internal/workers/step-registry/{module}`（仅限 `X-Internal-Secret` 鉴权）与 `StepRegistrySyncService`，通过同源 advisory lock 保护 `batch.step_registry` 并发写入；
+  - 新增 `ControlPlaneStepRegistryPublisher`（支持多 `baseUrls` 故障转移、对 `408`/`429`/网络超时先 `GET` 对账防盲目重发、冷启动有界后台补同步与线程池安全回收）及 `JdbcStepRegistryPublisher` 回退实现，通过 `BATCH_WORKER_STEP_REGISTRY_PUBLISHER` 实现严格单提交者互斥（已登记至 `docs/runbook/feature-switch-registry.yml`）；
+  - 收缩 `export` 数据库角色对 `batch.step_registry` 的全部权限并重生成 `platform-worker-grants.json`、`platform-worker-roles.sql` 与写权限棘轮基线，补齐真 PG 19 受限 `export` 角色权限矩阵与控制面同步集成测试。

@@ -99,6 +99,14 @@ class GeneratePlatformWorkerGrantsTest(unittest.TestCase):
         self.assertEqual(cleanup_manifest["rls"]["allowedProfiles"],
                          ["local", "dev", "test", "e2e", "staging"])
 
+    def test_phase21_export_worker_revokes_step_registry_and_orchestrator_owns_it(self):
+        export_tables = self.workers["workers"]["export"]["tables"]
+        self.assertNotIn("batch.step_registry", export_tables)
+        for worker in ("import", "process", "dispatch", "atomic"):
+            self.assertIn("batch.step_registry", self.workers["workers"][worker]["tables"])
+        orchestrator_step_registry = self.control_plane["modules"]["orchestrator"]["tables"]["batch.step_registry"]
+        self.assertEqual(orchestrator_step_registry["privileges"], ["DELETE", "INSERT", "SELECT"])
+
 
 if __name__ == "__main__":
     unittest.main()

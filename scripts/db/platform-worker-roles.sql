@@ -218,12 +218,6 @@ SELECT (:{?import_role} OR :{?export_role} OR :{?process_role} OR :{?dispatch_ro
               FROM pg_attribute
              WHERE attrelid = 'batch.stateful_backend_cutover_history'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT ON batch.step_registry TO %I', :'export_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'export_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.step_registry', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.step_registry'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.worker_report_outbox TO %I', :'export_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'export_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.worker_report_outbox', attname) AS sequence_name

@@ -1244,6 +1244,12 @@ SELECT (:{?console_role} OR :{?trigger_role} OR :{?orchestrator_role}) AS has_an
               FROM pg_attribute
              WHERE attrelid = 'batch.stateful_backend_cutover_history'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
+    SELECT format('GRANT DELETE, INSERT, SELECT ON batch.step_registry TO %I', :'orchestrator_role') \gexec
+    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'orchestrator_role')
+      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.step_registry', attname) AS sequence_name
+              FROM pg_attribute
+             WHERE attrelid = 'batch.step_registry'::regclass AND attnum > 0 AND NOT attisdropped) sequences
+     WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT SELECT ON batch.system_parameter TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.tenant TO %I', :'orchestrator_role') \gexec
     SELECT format('GRANT SELECT ON batch.tenant_configuration_revision TO %I', :'orchestrator_role') \gexec

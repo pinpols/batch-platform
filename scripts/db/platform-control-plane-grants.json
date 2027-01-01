@@ -2711,6 +2711,16 @@
             "batch-common/src/main/java/io/github/pinpols/batch/common/stateful/StatefulBackendGuard.java"
           ]
         },
+        "batch.step_registry": {
+          "privileges": [
+            "DELETE",
+            "INSERT",
+            "SELECT"
+          ],
+          "sources": [
+            "batch-orchestrator/src/main/resources/mapper/OrchestratorStepRegistryMapper.xml"
+          ]
+        },
         "batch.system_parameter": {
           "privileges": [
             "SELECT"

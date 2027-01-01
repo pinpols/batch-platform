@@ -1820,22 +1820,6 @@
     },
     {
       "role": "export",
-      "table": "batch.step_registry",
-      "operation": "DELETE",
-      "columns": [
-        "*"
-      ]
-    },
-    {
-      "role": "export",
-      "table": "batch.step_registry",
-      "operation": "INSERT",
-      "columns": [
-        "*"
-      ]
-    },
-    {
-      "role": "export",
       "table": "batch.worker_report_outbox",
       "operation": "DELETE",
       "columns": [
@@ -3165,6 +3149,22 @@
     {
       "role": "orchestrator",
       "table": "batch.stateful_backend_cutover_history",
+      "operation": "INSERT",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.step_registry",
+      "operation": "DELETE",
+      "columns": [
+        "*"
+      ]
+    },
+    {
+      "role": "orchestrator",
+      "table": "batch.step_registry",
       "operation": "INSERT",
       "columns": [
         "*"

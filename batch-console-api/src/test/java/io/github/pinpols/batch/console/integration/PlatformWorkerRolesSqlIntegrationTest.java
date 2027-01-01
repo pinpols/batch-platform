@@ -178,6 +178,20 @@ class PlatformWorkerRolesSqlIntegrationTest {
         assertDenied(
                 roles.get("import"),
                 "UPDATE batch.job_task SET process_staging_batch_key = process_staging_batch_key WHERE false");
+        // Phase 2.1 试点：export 角色已收缩 batch.step_registry 全部直写/读权限，由 Orchestrator 控制面协调同步；
+        // 同时验证撤权后的 export 角色仍具备生命周期所需核心读写、更新与行锁权限。
+        assertDenied(roles.get("export"), "SELECT 1 FROM batch.step_registry WHERE false");
+        assertDenied(
+                roles.get("export"),
+                "INSERT INTO batch.step_registry (module, impl_code, impl_class) VALUES ('EXPORT', 'x', 'y')");
+        assertDenied(roles.get("export"), "DELETE FROM batch.step_registry WHERE false");
+        assertAllowed(roles.get("export"), "SELECT 1 FROM batch.job_instance WHERE false FOR KEY SHARE");
+        assertAllowed(roles.get("export"), "UPDATE batch.pipeline_instance SET updated_at = updated_at WHERE false");
+        assertAllowed(roles.get("export"), "UPDATE batch.pipeline_step_run SET step_status = step_status WHERE false");
+        assertAllowed(roles.get("export"), "DELETE FROM batch.pipeline_progress WHERE false");
+        assertAllowed(roles.get("export"), "UPDATE batch.file_record SET updated_at = updated_at WHERE false");
+        assertAllowed(roles.get("export"), "SELECT 1 FROM batch.file_audit_log WHERE false");
+        assertAllowed(roles.get("export"), "DELETE FROM batch.worker_report_outbox WHERE false");
     }
 
     @Test

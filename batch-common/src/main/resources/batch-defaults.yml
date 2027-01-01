@@ -474,6 +474,11 @@ batch:
       # Kafka 批量 listener 的容量须同时满足并发 × poll 条数不超过执行准入。
       enabled: ${BATCH_WORKER_BATCH_CLAIM_ENABLED:false}
       max-batch-size: ${BATCH_WORKER_BATCH_CLAIM_MAX_BATCH_SIZE:32}
+    # Phase 2.1：Step 目录快照发布器互斥开关（JDBC | CONTROL_PLANE）；非试点 Worker 默认 JDBC，Export 试点覆写为 CONTROL_PLANE。
+    step-registry:
+      publisher: ${BATCH_WORKER_STEP_REGISTRY_PUBLISHER:JDBC}
+      max-attempts: ${BATCH_WORKER_STEP_REGISTRY_MAX_ATTEMPTS:3}
+      retry-backoff-millis: ${BATCH_WORKER_STEP_REGISTRY_RETRY_BACKOFF_MS:200}
     # ADR-015：REPORT 失败后写入 outbox、后台重投 orchestrator（默认关）。
     # storage=PLATFORM_PG（默认）→ 平台库 batch.worker_report_outbox（Flyway V96，由 orchestrator 迁移）； SQLITE → sqlite-path 本地文件。
     report-outbox:
