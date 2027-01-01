@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -247,6 +248,121 @@ class ArrivalGroupManualActionIntegrationTest extends AbstractIntegrationTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    @DisplayName("已触发到达组拒绝旧页面 CONTINUE_WAITING/SKIP_BATCH 回退，超时终态拒绝再触发")
+    void shouldRejectTerminalRegressionsAndKeepStateConsistentUnderConcurrentOperators() {
+        WorkflowLaunchSeed seed =
+                LaunchIntegrationFixture.prepareBundleLaunchWithWorker(jdbcTemplate, TENANT, "BUNDLE_IMPORT", "IMPORT");
+        String workflowCode = "WF-" + seed.jobCode();
+        LocalDate bizDate1 = LocalDate.of(2026, 7, 1);
+        LocalDate bizDate2 = LocalDate.of(2026, 7, 2);
+        String triggeredGroup = "manual-no-regress-" + Long.toUnsignedString(System.nanoTime());
+        String skippedGroup = "manual-skipped-" + Long.toUnsignedString(System.nanoTime());
+        final String countWorkflowRunsSql = """
+                select count(1) from batch.workflow_run
+                where tenant_id = ? and workflow_definition_id = ? and biz_date = ?
+                """;
+        final String enablePolicyFlagsSql = """
+                update batch.file_record
+                set metadata_json = metadata_json || '{"allowEmptyRun":true,"allowSkipBizDate":true}'::jsonb
+                where id = ?
+                """;
+        long triggeredFileId =
+                insertArrivalFile(triggeredGroup, bizDate1, "r1.csv", workflowCode, "TPL_REG", false, false);
+        jdbcTemplate.update(enablePolicyFlagsSql, triggeredFileId);
+
+        ArrivalGroupActionReceipt launched = RlsTenantContextHolder.runWithTenant(
+                TENANT,
+                () -> fileGovernanceService.operateArrivalGroupWithReceipt(ArrivalGroupGovernanceCommand.builder()
+                        .tenantId(TENANT)
+                        .fileGroupCode(triggeredGroup)
+                        .bizDate(bizDate1.toString())
+                        .action("TRIGGER_NOW")
+                        .operatorId("op-a")
+                        .traceId("trace-no-regress-1")
+                        .reason("首次人工触发")
+                        .build()));
+        assertThat(launched.status()).isEqualTo("TRIGGERED");
+        assertThat(arrivalStateOf(triggeredFileId)).isEqualTo("TRIGGERED");
+
+        // 模拟旧页面提交 CONTINUE_WAITING / SKIP_BATCH / EMPTY_RUN，必须返回 STATE_CONFLICT 且不得回退状态
+        for (String staleAction : List.of("CONTINUE_WAITING", "SKIP_BATCH", "EMPTY_RUN")) {
+            assertThatThrownBy(() -> RlsTenantContextHolder.runWithTenant(
+                            TENANT,
+                            () -> fileGovernanceService.operateArrivalGroupWithReceipt(
+                                    ArrivalGroupGovernanceCommand.builder()
+                                            .tenantId(TENANT)
+                                            .fileGroupCode(triggeredGroup)
+                                            .bizDate(bizDate1.toString())
+                                            .action(staleAction)
+                                            .operatorId("op-stale")
+                                            .traceId("trace-stale-" + staleAction)
+                                            .reason("旧页面误提交")
+                                            .build())))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.STATE_CONFLICT);
+        }
+        assertThat(arrivalStateOf(triggeredFileId)).isEqualTo("TRIGGERED");
+        Long launchedRuns = jdbcTemplate.queryForObject(
+                countWorkflowRunsSql, Long.class, TENANT, seed.workflowDefinitionId(), bizDate1);
+        assertThat(launchedRuns).isEqualTo(1L);
+
+        // 重复 TRIGGER_NOW 仍保留幂等回执且不修改文件记录
+        ArrivalGroupActionReceipt idempotent = RlsTenantContextHolder.runWithTenant(
+                TENANT,
+                () -> fileGovernanceService.operateArrivalGroupWithReceipt(ArrivalGroupGovernanceCommand.builder()
+                        .tenantId(TENANT)
+                        .fileGroupCode(triggeredGroup)
+                        .bizDate(bizDate1.toString())
+                        .action("TRIGGER_NOW")
+                        .operatorId("op-b")
+                        .traceId("trace-no-regress-retry")
+                        .reason("幂等重试")
+                        .build()));
+        assertThat(idempotent.status()).isEqualTo("TRIGGERED");
+        assertThat(idempotent.affectedFileCount()).isZero();
+        assertThat(idempotent.workflowRunId()).isEqualTo(launched.workflowRunId());
+
+        // 跳过批次进入 TIMEOUT 终态后，禁止 CONTINUE_WAITING 或 TRIGGER_NOW
+        long skippedFileId = insertArrivalFile(skippedGroup, bizDate2, "s1.csv", workflowCode, "TPL_REG", false, false);
+        jdbcTemplate.update(enablePolicyFlagsSql, skippedFileId);
+        ArrivalGroupActionReceipt skipped = RlsTenantContextHolder.runWithTenant(
+                TENANT,
+                () -> fileGovernanceService.operateArrivalGroupWithReceipt(ArrivalGroupGovernanceCommand.builder()
+                        .tenantId(TENANT)
+                        .fileGroupCode(skippedGroup)
+                        .bizDate(bizDate2.toString())
+                        .action("SKIP_BATCH")
+                        .operatorId("op-skip")
+                        .traceId("trace-skip-1")
+                        .reason("跳过当日批次")
+                        .build()));
+        assertThat(skipped.status()).isEqualTo("TIMEOUT");
+        assertThat(arrivalStateOf(skippedFileId)).isEqualTo("TIMEOUT");
+        for (String blockedAction : List.of("CONTINUE_WAITING", "TRIGGER_NOW")) {
+            assertThatThrownBy(() -> RlsTenantContextHolder.runWithTenant(
+                            TENANT,
+                            () -> fileGovernanceService.operateArrivalGroupWithReceipt(
+                                    ArrivalGroupGovernanceCommand.builder()
+                                            .tenantId(TENANT)
+                                            .fileGroupCode(skippedGroup)
+                                            .bizDate(bizDate2.toString())
+                                            .action(blockedAction)
+                                            .operatorId("op-after-skip")
+                                            .traceId("trace-after-skip-" + blockedAction)
+                                            .reason("终态后误操作")
+                                            .build())))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.STATE_CONFLICT);
+        }
+        assertThat(arrivalStateOf(skippedFileId)).isEqualTo("TIMEOUT");
+        Long skippedRuns = jdbcTemplate.queryForObject(
+                countWorkflowRunsSql, Long.class, TENANT, seed.workflowDefinitionId(), bizDate2);
+        assertThat(skippedRuns).isZero();
     }
 
     private String arrivalStateOf(long fileId) {

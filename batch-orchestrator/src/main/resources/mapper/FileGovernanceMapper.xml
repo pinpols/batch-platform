@@ -594,6 +594,18 @@
                 not in ('TRIGGERED', 'TIMEOUT', 'WAITING_MANUAL_CONFIRM')
     </update>
 
+    <update id="updateArrivalGroupMetadataIfInStates">
+        update batch.file_record
+        set metadata_json = coalesce(metadata_json, '{}'::jsonb) || coalesce(#{metadataJson,jdbcType=VARCHAR}::jsonb, '{}'::jsonb),
+            updated_at = current_timestamp
+        where tenant_id = #{tenantId}
+          and id = #{fileId}
+          and coalesce(nullif(metadata_json -&gt;&gt; 'arrivalState', ''), 'WAITING_ARRIVAL') in
+        <foreach collection="allowedStates" item="state" open="(" separator="," close=")">
+            #{state}
+        </foreach>
+    </update>
+
     <update id="markFileArrivalConfirmed">
         update batch.file_record
         set file_size_bytes = #{fileSizeBytes},

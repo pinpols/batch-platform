@@ -9,22 +9,30 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
  *
  * <p>仅允许这四个显式动作；禁止把模糊的 {@code CONFIRM} 静默映射成强制触发。
  */
-public enum ArrivalGroupAction {
-    CONTINUE_WAITING("CONTINUE_WAITING"),
-    SKIP_BATCH("SKIP_BATCH"),
-    EMPTY_RUN("EMPTY_RUN"),
-    TRIGGER_NOW("TRIGGER_NOW");
+public enum ArrivalGroupAction implements DictEnum {
+    CONTINUE_WAITING("CONTINUE_WAITING", "继续等待"),
+    SKIP_BATCH("SKIP_BATCH", "跳过本批"),
+    EMPTY_RUN("EMPTY_RUN", "空跑执行"),
+    TRIGGER_NOW("TRIGGER_NOW", "立即触发");
 
     public static final String REGEX = "^(CONTINUE_WAITING|SKIP_BATCH|EMPTY_RUN|TRIGGER_NOW)$";
 
     private final String code;
+    private final String label;
 
-    ArrivalGroupAction(String code) {
+    ArrivalGroupAction(String code, String label) {
         this.code = code;
+        this.label = label;
     }
 
+    @Override
     public String code() {
         return code;
+    }
+
+    @Override
+    public String label() {
+        return label;
     }
 
     public static ArrivalGroupAction fromCodeOrNull(String raw) {

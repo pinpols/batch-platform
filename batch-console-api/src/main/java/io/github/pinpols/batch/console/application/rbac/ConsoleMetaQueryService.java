@@ -20,6 +20,7 @@ import io.github.pinpols.batch.common.enums.AlertSeverity;
 import io.github.pinpols.batch.common.enums.AlertStatus;
 import io.github.pinpols.batch.common.enums.ApprovalCommandStatus;
 import io.github.pinpols.batch.common.enums.ApprovalType;
+import io.github.pinpols.batch.common.enums.ArrivalGroupAction;
 import io.github.pinpols.batch.common.enums.BatchDayReplayCandidateSource;
 import io.github.pinpols.batch.common.enums.BatchDayReplayExecutionMode;
 import io.github.pinpols.batch.common.enums.BatchDayReplayScope;
@@ -342,6 +343,7 @@ public class ConsoleMetaQueryService {
         list.add(new EnumReg<>("tenantConfigInitAction", TenantConfigInitAction.class));
         list.add(new EnumReg<>("triggerResourceType", TriggerResourceType.class));
         list.add(new EnumReg<>("failureClass", FailureClass.class));
+        list.add(new EnumReg<>("arrivalGroupAction", ArrivalGroupAction.class));
         REGISTRATIONS = List.copyOf(list);
     }
 }
