@@ -33,7 +33,6 @@ s2583_tenant_config_package_excel_value_support	java:S2583	**/io/github/pinpols/
 s2583_config_package_excel_validator	java:S2583	**/io/github/pinpols/batch/console/infrastructure/excel/ConfigPackageExcelValidator.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
 s2583_cursor_codec	java:S2583	**/io/github/pinpols/batch/console/shared/query/CursorCodec.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
 s2583_console_query_cache_service	java:S2583	**/io/github/pinpols/batch/console/support/cache/ConsoleQueryCacheService.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
-s2259_console_single_sheet_excel_import_support	java:S2259	**/io/github/pinpols/batch/console/support/excel/ConsoleSingleSheetExcelImportSupport.java	Spring/Lombok/@NullMarked 场景下 Sonar 空值数据流误报
 s6218_dropdown_validation_spec	java:S6218	**/io/github/pinpols/batch/console/support/excel/DropdownValidationSpec.java	Java record 包含数组字段，按传输/配置载荷契约保留
 s2583_result_version_writer	java:S2583	**/io/github/pinpols/batch/orchestrator/application/service/version/ResultVersionWriter.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
 s2583_workflow_graph_validator	java:S2583	**/io/github/pinpols/batch/orchestrator/application/service/workflow/WorkflowGraphValidator.java	Spring/Lombok/@NullMarked 场景下 Sonar 条件恒真/恒假误报
