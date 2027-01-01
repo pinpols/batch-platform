@@ -1,0 +1,4 @@
+- **Phase 2.3：Import / Export 进度展示与 ADR-038 恢复位点解耦**：
+  - 新增 `StageProgressObserver`（`onMilestone` 使用装箱 `Long` 兼容 Process Worker `rows=null` 场景）解耦运行态进度展示与持久化恢复位点，并在 `LoadStep` / `GenerateStep` / `StageProgress` 全路径隔离进度上报与清理异常，确保进度展示异常绝不阻塞或污染业务恢复；
+  - 严格保留 ADR-038 恢复语义（Import 跨库先业务提交后推进位点、依赖插件幂等与 `PipelineCompensationHook` 补偿先作废位点再反向删行；Export 保留临时文件落盘、字节位点、cursor 与截断恢复）；
+  - 补齐真实 PG 19 `DefaultProcessingPositionStore` + `PipelineCompensationHook` 补偿重跑集成测试、`GenerateStepCheckpointPostgresIntegrationTest` 与 `StageProgressObserverTest`。

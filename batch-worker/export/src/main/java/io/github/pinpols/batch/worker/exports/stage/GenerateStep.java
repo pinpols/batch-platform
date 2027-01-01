@@ -36,6 +36,7 @@ import io.github.pinpols.batch.worker.core.config.WorkerCheckpointProperties;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineRunFence;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineRuntimeKeys;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineStageProgressRegistry;
+import io.github.pinpols.batch.worker.core.infrastructure.StageProgressObserver;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.CheckpointPartitionGuard;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.ProcessingPosition;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.ProcessingPositionStore;
@@ -84,6 +85,7 @@ public class GenerateStep implements ExportStageStep {
     private final ProcessingPositionStore positionStore;
     private final GenerateCursorCodec cursorCodec;
     private final PipelineStageProgressRegistry progressRegistry;
+    private final StageProgressObserver progressObserver;
 
     public GenerateStep(
             ExportDataPluginRegistry exportDataPluginRegistry,
@@ -99,6 +101,7 @@ public class GenerateStep implements ExportStageStep {
         this.positionStore = runtimeSupport.positionStore();
         this.cursorCodec = runtimeSupport.cursorCodec();
         this.progressRegistry = runtimeSupport.progressRegistry();
+        this.progressObserver = StageProgressObserver.from(progressRegistry);
     }
 
     @Override
@@ -315,8 +318,8 @@ public class GenerateStep implements ExportStageStep {
             Path generatedFile,
             boolean keepPartialFileOnFailure,
             Exception ex) {
-        // 失败也清,同理
-        progressRegistry.clear(context, stage().name());
+        // 失败也清，观察者隔离异常
+        progressObserver.onCleared(context, stage().name());
         logFailureThrottled(context, exportPayload, ex);
 
         // 续跑激活时故意保留残文件:下次重派 truncate 到 fsync 位点后续写。否则按今天行为删临时文件。
@@ -633,7 +636,7 @@ public class GenerateStep implements ExportStageStep {
         attrs.put("totalAmount", batch.getOrDefault("total_amount", BigDecimal.ZERO));
         long fileSizeBytes = Files.size(generatedFile);
         attrs.put(PipelineRuntimeKeys.FILE_SIZE_BYTES, fileSizeBytes);
-        progressRegistry.clear(context, stage().name());
+        progressObserver.onCleared(context, stage().name());
         return ExportStageResult.success(stage());
     }
 
