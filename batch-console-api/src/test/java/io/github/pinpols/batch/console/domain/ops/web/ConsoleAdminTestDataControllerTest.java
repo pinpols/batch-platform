@@ -127,7 +127,7 @@ class ConsoleAdminTestDataControllerTest {
     @DisplayName("白名单 profile 未开启开关时拒绝清理")
     void shouldRejectCleanupWhenWhitelistedProfileDisabled() {
         MockEnvironment disabledEnvironment = new MockEnvironment();
-        disabledEnvironment.setActiveProfiles("staging");
+        disabledEnvironment.setActiveProfiles("test");
         disabledEnvironment.setProperty("batch.admin.test-data-cleanup.enabled", "false");
         ConsoleAdminTestDataApplicationService applicationService =
                 new ConsoleAdminTestDataApplicationService(orchestratorProxyService, disabledEnvironment);

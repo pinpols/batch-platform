@@ -39,9 +39,15 @@ class AdminTestDataCleanupProfileIsolationTest {
     }
 
     @Test
+    @DisplayName("共享 staging profile 即使显式开启也不注册清理 Bean 且端点 404")
+    void shouldNotRegisterCleanupBeansInStaging() throws Exception {
+        assertCleanupAbsent("staging", "true");
+    }
+
+    @Test
     @DisplayName("白名单 profile 但开关默认关闭时不注册清理 Bean 且端点 404")
     void shouldNotRegisterCleanupBeansWhenSwitchDisabled() throws Exception {
-        assertCleanupAbsent("staging", "false");
+        assertCleanupAbsent("test", "false");
     }
 
     @Test

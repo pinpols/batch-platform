@@ -1,24 +1,39 @@
-# 后端 1.0→2.0 架构收敛与基础设施减法路线图
+# 平台架构缺陷整改与持续演进方案
 
-2027-01-01 · BE-ARCH-0101 · **已定稿封存（路线图冻结归档，按阶段独立立项实施）**。核查基线为后端 `7d7503083`（`main`）及配对前端 `batch-console`。关联权威入口：[`docs/architecture/runtime-module-communication.md`](../architecture/runtime-module-communication.md)、[`docs/design/database-schema-guide.md`](../design/database-schema-guide.md)、[`scripts/db/platform-control-plane-grants.json`](../../scripts/db/platform-control-plane-grants.json)、[`scripts/db/platform-worker-grants.json`](../../scripts/db/platform-worker-grants.json)、[`docs/plans/release-decoupling-remediation-plan-2026-12-31.md`](release-decoupling-remediation-plan-2026-12-31.md)。
+2027-01-01 · BE-ARCH-0101 · **1.0 权限与调度检查已合入主干，现场验收待核，文件到达组待修**。原复核基线为后端 `7d7503083`、前端 `c86b8d75`。复核证据见第五节。
 
-> **核心工程原则**：**业务能力可以继续做加法，基础设施复杂度必须开始做减法。** 严格区分「必要领域复杂度」（租约代际围栏、幂等、分片重试与断点续跑、业务日、结果版本、补偿重放、多租户 RLS、事务 Outbox）与「可消除的偶然复杂度」（生产与测试权限混装、JSONB 承载核心调度状态机、散落重复的轮询器/等待表、核心服务对 Excel 二进制格式的直接耦合）。
+**主干进展（2027-01-01）**　复核期间本地 origin/main 已前进至 aa0eb970d（#1747）。第一节 1.1–1.3 及第五节原始证据按原基线阅读。#1747 已拆分清理授权、收紧角色脚本并替换调度数量下限。随附验证记录 docs/verifications/be-arch-0101-p0-2027-01-01.md 报告 PG 19 受限角色验证通过，实际目标库换权和 Staging 端到端尚未核实。主干策略允许 staging 显式开启，本文建议共享 Staging 保持禁用，须核对部署开关和数据源。此次提交未变更 §1.4 所涉链路。
 
----
+**先整改已确认的缺陷，再按实际收益推进演进。** 保留 Quartz、五层运行模型和现有事务边界。各项工作独立验收，原阶段编号用于追溯，不代表发版承诺。
 
-## 一、全仓源码实证核查结论（修正三处绝对化假设）
+- **投产前整改（1.0）**　先隔离测试清理，再收紧常驻角色权限。独立核对授权和后台任务覆盖。
+- **持续治理（1.1、1.2）**　先验证文件齐套身份和迁移回退，再按实测成本优化后台扫描。配置包继续支持 XLSX 模板、导入与导出，内部转换逻辑可单独改造。
+- **条件立项（2.0）**　暂不启动整体升级。只有在现有机制无法满足明确需求、试点证明有净收益且需要协同迁移时，才评估大版本切换。正式启动前核对[五项准入条件](#43-20-正式启动前的五项准入条件)。
 
-在三轮架构复评基础上，对当前 `main` 分支源码、机器授权清单与跨仓 E2E 调用链完成精确复算，固化以下事实基线：
+| 决策问题 | 推荐选择 | 停止条件 |
+|---|---|---|
+| 测试清理放在哪里 | 独立测试库、短期凭据，生产与共享 Staging 无清理入口 | 无法证明目标数据归属，或新角色影响正常运行 |
+| 怎么减少后台扫描 | 先按职责测成本，优先优化一个热点 | 只减少类或注解数量，积压、尾延迟或故障恢复变差 |
+| Worker 应撤哪些权限 | 按实际操作逐条替换，保留保证正确性所需的访问 | 新协议无法拒绝过期写入、确认外部结果或保持续跑边界 |
+| 是否拆日程、合并步骤表 | 先验证独立业务需求与查询收益，默认保留现状 | 需要改变运行身份、补跑范围或历史查询语义而尚无决策 |
 
-### 1.1 `AdminTestDataCleanupMapper` 对生产数据库角色的授权污染（实测精确口径）
+关联 [模块通信](../architecture/runtime-module-communication.md)、[数据库模型](../design/database-schema-guide.md)、[控制面授权](../../scripts/db/platform-control-plane-grants.json)、[Worker 授权](../../scripts/db/platform-worker-grants.json)、[发布解耦方案](release-decoupling-remediation-plan-2026-12-31.md)与[统一待办](todo-master.md)。
+
+## 一、源码与授权基线
+
+### 1.1 `AdminTestDataCleanupMapper` 对生产数据库角色的授权影响（静态复算）
 
 ```mermaid
-%%{init: {"flowchart":{"curve":"linear","nodeSpacing":28,"rankSpacing":40},"sequence":{"mirrorActors":false}}}%%
-flowchart LR
-  E2E(["Playwright / 后端 E2E<br/>global-teardown.cjs"]):::entry --> C["ConsoleAdminTestDataController<br/>ConsoleAdminTestDataApplicationService<br/>(prod profile 抛 403)"]:::control
-  C -->|"HTTP /internal/admin/test-data"| O["AdminTestDataCleanupController<br/>AdminTestDataCleanupService<br/>(prod profile 抛 403)"]:::control
-  O --> M["AdminTestDataCleanupRepository<br/>AdminTestDataCleanupMapper.xml<br/>(位于生产 src/main)"]:::control
-  M -->|"触发授权生成器赋予生产角色 DELETE"| DB[("平台 PostgreSQL<br/>45 张涉及表 / 27 张唯一 DELETE 来源表")]:::store
+%%{init: {"flowchart":{"curve":"linear","nodeSpacing":32,"rankSpacing":48},"sequence":{"mirrorActors":false}}}%%
+flowchart TB
+  E(["Playwright 前缀清理 / 本地演示按 ID 清理"]):::entry --> C["Console API 控制器与应用服务<br/>生产类环境拒绝"]:::control
+  C -->|"内部 HTTP"| O["Orchestrator 控制器"]:::control
+  O --> S["清理服务<br/>生产类环境拒绝"]:::control
+  T(["后端 SDK 恢复集成测试"]):::entry --> S
+  S --> M["清理 Repository 与 Mapper"]:::control
+  M --> DB[("平台 PostgreSQL")]:::store
+  M -.->|"扫描 SQL"| G["运行角色授权生成器"]:::control
+  G -.->|"执行生成的授权脚本后生效"| DB
 
   classDef entry fill:#6366f11f,stroke:#6366f1,stroke-width:1.5px
   classDef control fill:#0284c71f,stroke:#0284c7,stroke-width:1.5px
@@ -26,14 +41,14 @@ flowchart LR
 ```
 
 - **代码防护现状**：[`ConsoleAdminTestDataApplicationService.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/ops/application/ConsoleAdminTestDataApplicationService.java) 与 [`AdminTestDataCleanupService.java`](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/governance/AdminTestDataCleanupService.java) 均已在方法入口通过 `BatchProfileSupport.isProductionProfile(environment)` 拦截生产调用（返回 `403 FORBIDDEN`），但 Controller/Service/Mapper Bean 在生产 Profile 下仍被注册且打包在 `src/main` 中。
-- **数据库授权精确计算结果**（基于 [`scripts/db/platform-control-plane-grants.json`](../../scripts/db/platform-control-plane-grants.json) 实算）：
+- **授权清单复算结果**（基于 [`scripts/db/platform-control-plane-grants.json`](../../scripts/db/platform-control-plane-grants.json) 实算）：
   1. `orchestrator` 角色共有 **45 张表** 的授权来源引用了 [`AdminTestDataCleanupMapper.xml`](../../batch-orchestrator/src/main/resources/mapper/AdminTestDataCleanupMapper.xml)；
   2. 其中 **5 张表** 在 `orchestrator` 角色上的**全部权限（`DELETE, SELECT`）** 仅由该清理 Mapper 引入：`batch.alert_routing_config`、`batch.archive_policy`、`batch.console_user_account`、`batch.file_error_record`、`batch.scheduled_occurrence_catch_up_audit`；
-  3. 更关键的是：`orchestrator` 角色共有 **27 张表的 `DELETE` 物理删除权限 100% 仅来源于 `AdminTestDataCleanupMapper.xml`**（`batch-orchestrator` 其他生产 Mapper 对这 27 张表均无 `DELETE` 语句），涵盖 `batch.tenant`、`batch.console_user_account`、`batch.api_key`、`batch.job_definition`、`batch.workflow_definition`、`batch.workflow_node`、`batch.workflow_edge`、`batch.file_template_config`、`batch.file_channel_config`、`batch.tenant_quota_policy`、`batch.alert_routing_config`、`batch.archive_policy`、`batch.approval_command`、`batch.file_record`、`batch.file_error_record`、`batch.trigger_request`、`batch.trigger_outbox_event`、`batch.trigger_misfire_pending`、`batch.scheduled_occurrence*`、`batch.expected_work_occurrence`、`batch.outbox_event_dedup_key` 及 3 张 `*_waiting_launch` / `*_launch_wait` 表。
-- **为什么不能当作“零回归风险”只从授权生成器一删了之**：
-  - 配对前端 E2E 拆卸脚本（`batch-console/e2e/global-teardown.cjs` 调用 `DELETE /api/console/admin/test-data?prefix=...`）以及后端 `SdkOrdinaryLeaseRecoveryE2eIT` 在 Local / CI / **Staging 联合 E2E 验收**中真实依赖该运行态清理链路；若无区分地剥离数据库权限而不做环境分层角色隔离，受限角色下的 Staging / E2E 拆卸会直接触发 PostgreSQL `42501 insufficient_privilege`（以及跨租户 RLS 可见性阻断）。
+  3. 更关键的是：`orchestrator` 角色共有 **27 张表的 `DELETE` 物理删除权限 100% 仅来源于 `AdminTestDataCleanupMapper.xml`**（`batch-orchestrator` 其他生产 Mapper 对这 27 张表均无 `DELETE` 语句），涵盖 `batch.tenant`、`batch.console_user_account`、`batch.api_key`、`batch.job_definition`、`batch.job_dependency`、`batch.workflow_definition`、`batch.workflow_node`、`batch.workflow_edge`、`batch.file_template_config`、`batch.file_channel_config`、`batch.tenant_quota_policy`、`batch.alert_routing_config`、`batch.archive_policy`、`batch.approval_command`、`batch.file_record`、`batch.file_error_record`、`batch.trigger_request`、`batch.trigger_outbox_event`、`batch.trigger_misfire_pending`、`batch.scheduled_occurrence*`、`batch.expected_work_occurrence`、`batch.outbox_event_dedup_key` 及 3 张 `*_waiting_launch` / `*_launch_wait` 表。
+- **授权差异**　重建清单并在内存中排除清理 Mapper。45 张来源表中，27 张减少 DELETE，其中 5 张还减少 SELECT，另 18 张仍有其他来源。表和列权限合计减少 32 项，未发现其他控制面角色增权。目标环境是否执行过授权脚本、是否继承额外权限仍需实测。
+- **环境与消费者**　生产类 Profile 包括 staging。前端拆卸按前缀调用，失败只告警。后端 SDK 恢复测试直接注入服务。[本地演示清理](../../scripts/local/console-demo.py#L586)还用精确 ID 接口。三条路径分别验证。环境名、前端目标变量和测试通过状态均不能证明清理真正发生。
 
-### 1.2 复杂度棘轮不能简化为“注解计数只减不增”
+### 1.2 用任务身份和写权限检查替代数量下限
 
 - 核查 [`OrchestratorSchedulerLockContractTest.java`](../../batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/config/OrchestratorSchedulerLockContractTest.java) 第 72–74 行确认：当前断言 `assertThat(lockedCount).isGreaterThanOrEqualTo(45)` 是**数量下限**——未来合并轮询器后若总数低于 45 会反向阻碍减法重构；同时 `OutboxPollScheduler` 等组件使用独立线程池 + 编程式 `LockingTaskExecutor`，不带 `@Scheduled` 注解。
 - 工程棘轮必须从“粗粒度数量限制”升级为**精确身份与成本契约棘轮**：
@@ -42,88 +57,204 @@ flowchart LR
 
 ### 1.3 Valkey / Redis 退出正确性路径的准确故障语义
 
-- 当 Valkey/Redis 从业务正确性依赖中收敛后，Redis 不可达时的验收标准是**“绝不破坏幂等、互斥、配额安全边界与租约一致性”**，而非“所有路径仅表现为延迟变慢”。
+- 目标是在 Redis 不可达时保持幂等、互斥、配额与租约约束。允许受控等待和明确拒绝。以下为设计目标，故障演练尚未执行。
 - 按具体组件区分明确的故障处置契约：
-  - **分布式定时锁（ShedLock Redis Provider）**：故障时 `fail-safe` 跳过本轮后台触发（见 [`ShedLockProviderFactory.java`](../../batch-common/src/main/java/io/github/pinpols/batch/common/config/ShedLockProviderFactory.java)）；**严禁在运行期无屏障地由单副本自动热切换至 PG 锁域**（防旧锁域尚有持有者时形成 Redis/PG 双锁域脑裂，跨锁域切换须经最长锁 TTL 排空屏障或由数据库代际围栏兜底）；
+  - **分布式定时锁（ShedLock Redis Provider）**：故障时 `fail-safe` 跳过本轮后台触发（见 [`ShedLockProviderFactory.java`](../../batch-common/src/main/java/io/github/pinpols/batch/common/config/ShedLockProviderFactory.java)）；**严禁在运行期无屏障地由单副本自动热切换至 PG 锁域**（防旧锁域尚有持有者时形成 Redis/PG 双锁域脑裂，跨锁域须先停止旧领取并确认在途退出，或让共享写入端强制拒绝旧代际，单等 TTL 不足以隔离暂停后恢复的旧持有者）；
   - **缓存与广播**：退化为直查 PostgreSQL 或版本号轮询对账（性能下降、功能保持）；
-  - **高频配额 / 限流 / 协调**：明确按策略执行受控等待、回退 PG 准入或显式拒绝（`429`/`503`），严禁静默放行突破配额或跨租户隔离。
+  - **高频配额 / 限流 / 协调**：明确按策略执行受控等待、完成整组切换后由 PG 准入或显式拒绝（`429`/`503`），严禁静默放行突破配额或跨租户隔离。
+
+### 1.4 文件到达组人工确认链路（BE-FILE-0101，P1）
+
+2027-01-01 源码复核，基线同上。限定在文件列表的到达组抽屉，与单文件上传完成确认分开。以下为当前契约及实现差异，建议先修现有操作，再按收益决定是否建组表。未在运行环境提交操作。
+
+| 环节 | 当前证据 | 用户影响与验收要求 |
+|---|---|---|
+| 动作契约 | 前端 ArrivalGroupList.vue:345–358 调用 src/api/file.ts:135–140 发送 CONFIRM。[外部契约](../api/console-api.openapi.yaml#L17581)允许任意字符串，[Console 转发](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/file/infrastructure/DefaultConsoleFileApplicationService.java#L192)保留原值。[调度服务](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/governance/DefaultFileGovernanceService.java#L597)仅支持 CONTINUE_WAITING、SKIP_BATCH、EMPTY_RUN、TRIGGER_NOW。 | 即使单日有可操作记录，进入动作校验也会拒绝 CONFIRM。先明确确认事实和授权启动的区别，再统一枚举、生成类型和可用动作。禁止把确认直接映射成强制启动。 |
+| 对象身份 | [Console 列表](../../batch-console-api/src/main/resources/mapper/FileArrivalGroupMapper.xml#L51)按状态和时限等分组，缺业务日。查询和操作 DTO 均缺 bizDate。调度端[选择成员](../../batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml#L452)会过滤扫描未接纳和上传未确认记录，并在[未传日期且跨日](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/governance/DefaultFileGovernanceService.java#L616)时拒绝操作。 | 同组不同日可能合并展示，用户无法指定目标日。统一两端成员范围和身份，按租户、组、业务日核对。验证同名两日仅更新所选日，待上传占位记录不计入已到达。 |
+| 状态与执行结果 | [自动流程](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/infrastructure/file/FileGovernanceScheduler.java#L352)核对文件束启动结果。[人工流程](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/governance/DefaultFileGovernanceService.java#L523)逐文件改元数据并记审计。[普通更新与条件更新](../../batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml#L578)保护不同，自动扫描还排除 TRIGGERED。 | 对绑定工作流的到达组，若人工动作要求启动，仅写 TRIGGERED 不能证明已受理。复用幂等启动与状态校验，验证人工和自动并发、双击、超时及重试后至多一个有效请求，已启动可查运行，等待或拒绝可查原因。未证实现场已漏跑。 |
 
 ---
 
-## 二、坚决保留的核心架构资产（红线不动项）
+## 二、长期保留的架构边界
 
-以下设计承载平台核心可靠性与领域不变量，在 1.0–2.0 演进中**坚决保留，不推倒、不合并、不换栈**：
+1.0–2.0 保留以下运行语义和技术边界。
 
 | 资产维度 | 保留决策与边界 |
 |---|---|
-| **技术底座** | PostgreSQL 19 + Kafka 4.4 + **Quartz JDBC JobStore（正式生产定时调度引擎长期保留）** + JDK 25 LTS + Spring Boot 4.2 + MyBatis 4.1 原子 SQL（不换语言、不换重型 ORM、不搞全量内存态教条 DDD） |
+| **技术底座** | PostgreSQL 19 + Kafka 4.4 + **Quartz JDBC JobStore（正式生产定时调度引擎长期保留）** + JDK 25 LTS + Spring Boot 4.2 + MyBatis Spring Boot Starter 4.1 与数据库原子 SQL |
 | **执行拓扑与多语言生态** | 控制面（`console-api` / `trigger` / `orchestrator` 逻辑边界）+ 五类平台 Worker + 五语言自托管 SDK |
 | **五层核心运行模型** | `WorkflowRun` → `WorkflowNodeRun` → `JobInstance` → `JobPartition`（稳定逻辑分片与 `ADR-038` 断点续跑锚点）→ `JobTask`（单次执行尝试与 `invocation_id` 租约围栏），**绝不合并 `Partition` 与 `Task`** |
 | **分布式一致性原语** | `invocation_id` / `claim_token` 代际围栏、状态变更与事务 Outbox 原子同提交、多租户强制 RLS、业务日与结果版本（`result_version`）、补偿/重放/断点续跑语义 |
-| **不同故障域的 Outbox 物理隔离** | 控制面事务 `outbox_event`（平台 PG）与 Worker 本地可靠回报 `worker_report_outbox`（支持本地 `SQLITE` 隔离控制面网络/PG 故障）保持物理存储分离，仅复用引擎代码骨架 |
+| **控制面事件与 Worker 回报** | 保持两套事件的提交责任、重试、积压监控和恢复流程独立。物理隔离取决于回报开关、存储和卷配置，见阶段 2.0。 |
 
----
+## 三、整改优先级与实施条件
 
-## 三、1.0 → 2.0 四阶段架构收敛路线图
+### 阶段 1.0：测试清理隔离与权限收口
 
-### 阶段 1.0：安全投产与生产权限/棘轮收口（当前投产前唯一允许的结构动作）
+**依赖顺序**　A 先交付可用的隔离清理路径，B 再缩减常驻权限。C 独立推进，不把调度框架重构绑定到安全修复。A/B 属于投产前 P0，C 的权限与任务覆盖检查同属投产前范围。
 
-> **实施状态（2027-01-01）**：阶段 1.0 P0 已在本机完成实现与验证（分支 `feat/be-arch-0101-p0-prod-privilege-and-ratchet`，未提交/未建 PR）；1.1–2.0 仍按原计划冻结。证据见 [`docs/verifications/be-arch-0101-p0-2027-01-01.md`](../verifications/be-arch-0101-p0-2027-01-01.md)。
-
-**目标**：冻结核心运行模型与外部协议，彻底剥离生产环境非必要 `DELETE` 权限并建立精确防膨胀棘轮。
-
-1. **P0 · 测试数据清理能力与生产运行环境彻底隔离**：
-   - **环境分层正向白名单装配（Fail-Closed）**：为 `ConsoleAdminTestDataController`、`ConsoleAdminTestDataApplicationService`、`AdminTestDataCleanupController`、`AdminTestDataCleanupService`、`AdminTestDataCleanupRepository`（含对应 Mapper 暴露边界）采用**正向环境白名单**（仅显式允许 `local` / `test` / `e2e` / `staging` Profile，禁止使用易在未知环境名下 fail-open 的负向 `!prod` 排除）结合显式默认关闭开关 `batch.admin.test-data-cleanup.enabled=false`，确保 **Production 及任何未显式授权环境根本不注册清理 Bean、不暴露 HTTP 路由**，并同步验证数据库角色无隐式权限继承及独立清理数据源隔离。
-   - **数据库权限双轨拆分**：升级 [`scripts/db/generate-platform-worker-grants.py`](../../scripts/db/generate-platform-worker-grants.py) 与角色授权脚本——**生产 `platform-control-plane-roles.sql` 完全排除 `AdminTestDataCleanupMapper.xml`**（一次性撤销生产 `orchestrator_role` 在 5 张配置/审计表上的全部访问权及 27 张表上的 `DELETE` 权限）；单独生成仅限 Local / E2E / Staging 显式开启时授予独立受限清理角色（或测试环境 overlay）的 `test-data-cleanup-role.sql`。
-   - **回归验证**：分别在 Production Profile（验证 Bean 不存在、路由 404、`orchestrator_role` 执行 `DELETE FROM batch.job_definition` 被 PG `42501` 拒绝）与 Staging/E2E 受限角色环境（验证 Playwright `global-teardown.cjs` 与 `SdkOrdinaryLeaseRecoveryE2eIT` 清理全绿）双轨留证。
-2. **P0 · 升级精确架构棘轮守卫**：
-   - 修改 [`OrchestratorSchedulerLockContractTest.java`](../../batch-orchestrator/src/test/java/io/github/pinpols/batch/orchestrator/config/OrchestratorSchedulerLockContractTest.java)：移除 `.isGreaterThanOrEqualTo(45)` 下限锁死，升级为基于显式注册清单（涵盖 `@Scheduled` 与编程式后台循环）的精确契约守卫；
-   - 在 `generate-platform-worker-grants.py` 增加跨模块写权限精确快照守卫，禁止新增未经审查的跨领域表/列写权限。
-
-### 阶段 1.1：领域模型局部减法（投产稳定后首波高收益治理）
-
-1. **文件到达与齐套状态强类型化 + 单一写权威切换（五步安全迁移）**：
-   - 将散落在 `batch.file_record.metadata_json` 中的核心调度字段拆分为：`file_record` 单文件强类型列（`upload_mode`、`arrival_confirmed_at`、`scanner_accepted`、`reconciled`）+ 独立的 **`batch.file_group_arrival` 文件组齐套状态表**（由 `Orchestrator` 独占写权限，`Import Worker` 仅上报单文件到达事实，`Console API` 只读强类型表）。
-   - 严格按 **五步法** 推进，杜绝混跑期双写撕裂：
-     1. **Expand**：新增 `file_group_arrival` 表与 `file_record` 强类型列，保持旧 `metadata_json` 为当前权威；
-     2. **Backfill**：分批幂等回填存量热表与 `archive.file_record_archive` 冷表，清洗缺失值与时间格式，并建立对在途新写入行的**增量追平水位机制**；
-     3. **Shadow**：影子双算比对新旧模型在齐套判定、到达确认、超时排序与 Sensor 触发上的一致性（零差异达成前不切流）；
-     4. **Cutover**：确认旧版 Worker 已全部退出旧 JSON 状态写入路径且增量水位追平后，通过显式权威版本开关切换至 `Orchestrator` + 强类型表/列（保留切换异常一键回退旧权威模型的回滚路径）；
-     5. **Contract**：Console、Sensor、归档链路全量稳定运行后，清理旧 JSON 状态键与冗余表达式/GIN 索引。
-2. **`ConfigPackage` 内核契约与 Excel 格式解耦**：
-   - 确立版本化 JSON/YAML 结构为控制面唯一权威配置包契约（原生支持 GitOps Diff 审查）；将 4,000+ 行 Apache POI 多 Sheet 解析/渲染收敛为边缘导入导出转换器。
-3. **超长事务脚本局部提纯**：
-   - 对 `DefaultCompensationService`、`BatchDayReplayService`、`DefaultWorkflowNodeDispatchService` 等千行服务，将状态转移判定提纯为无 I/O 的 Java 纯函数（`TransitionResult transition(state, event, context)`），数据库侧继续保留 CAS、租约校验与 Outbox 原子 SQL。
-
-### 阶段 1.2：基础设施原语减法（压降空载轮询底噪与协调复杂度）
-
-1. **后台扫描器收敛为四大标准引擎骨架**（共享领取/退避/可观测协议，保留跨故障域物理表隔离）：
-   - **Timer Engine**：统一承载延迟重试、超时检查与到期推进；
-   - **Outbox Engine**：统一封装批量 CAS 领取、`claim_token`、并发投递、退避与死信治理骨架（物理上保留平台 PG `outbox_event` 与 Worker 本地 `SQLITE/PG` `worker_report_outbox` 故障域隔离）；
-   - **LaunchGate Engine**：统一收口文件齐套、上游作业依赖、日历依赖、时间窗口、配额与业务日开日等待状态机；
-   - **Reconciliation Engine**：收口低频租约回收、孤儿修复与跨存储对账兜底。
-2. **Valkey / Redis 正确性依赖收敛**：
-   - 逐项梳理 ShedLock、配额计数、动态分片成员与缓存广播在 Redis 故障时的确定性行为（`fail-safe` 跳过/等待、PG 回退或显式拒绝），配套 Chaos / Toxiproxy 故障注入回归。
-
-### 阶段 2.0：深水区架构减法（需完整等价性回归与生产基准护航）
-
-1. **Worker 控制面与数据面访问彻底分离**：
-   - 高频/大数据量路径先行改造：`file_error_record` 大批量坏行明细卸载至对象存储 sidecar；chunk `pipeline_progress` 节流/批量上报须严格与业务事务提交边界、幂等 `ON CONFLICT` / 代际围栏对齐（确保扩大故障重跑窗口时不降低 `ADR-038` 断点续跑的数据可靠性）；对象扫描协调状态独立隔离；
-   - 低频控制面状态（文件登记、阶段终态）收口至控制面批量幂等协议，最终切断业务 Worker 对平台核心控制面表的 JDBC 耦合。
-2. **评估独立 `Schedule` 领域边界与内部步骤观测表收敛（Quartz 长期保留，移出 1.0–2.0 替换范围）**：
-   - **Quartz 长期保留原则**：Quartz 作为当前正式生产调度引擎长期保留，**不纳入 1.0–2.0 强制替换范围**。[`ADR-033`](../architecture/adr/ADR-033-quartz-to-wheel-scheduler.md) 仅作为历史提案与撤销经验参考（证明内存时间轮方案能力不对等且双引擎维护成本过高），其原有的实施阶段与数值阈值均已失效、不再具有约束力。未来仅当实际生产集中峰值窗口（如日切、日终、月末风暴）出现持续性调度瓶颈，且现有配置、数据库与批量触发调优仍无法满足 SLO 时，才独立立项重新制定新 ADR 评估成熟持久化开源调度组件（不再次采用裸内存时间轮，亦不从零自研调度内核），并完成完整业务语义等价、故障恢复与灰度回滚验证。
-   - **审慎评估独立 `Schedule` 模型**：独立 `Schedule` 领域模型与底层调度引擎选型解耦，不以替换 Quartz 为前提；但鉴于方案 B 与 `ADR-048` 已将 `TriggerRequest`、`scheduled_occurrence`、`expected_work_occurrence`、批日补跑/重放及归档统一收敛到 `Workflow` 顶层运行根，拆分独立 `Schedule` 属于跨全链路的顶层模型重划（高复杂度），在 2.0 阶段仅做收益与跨链路改造成本评估，不预设激进工期。同步评估内部步骤观测表（`job_step_instance` vs `pipeline_step_run`）收敛。
-
----
-
-## 四、量化衡量指标（替代单纯数表/数代码行）
-
-每阶段改造前后必须在同等业务负载与数据集下采集可比基线，以真实运行指标衡量减法成效：
-
-| 维度 | 核心观测指标 | 验收方向与红线 |
+| 工作项与主责 | 变更范围 | 放行与回退 |
 |---|---|---|
-| **资源底噪** | 空载 PostgreSQL QPS、空载 Valkey/Redis QPS、控制面常驻 CPU / JVM RSS | **显著下降**（随轮询器收敛阶梯压降） |
-| **执行写放大** | 单次标准单作业 / DAG 作业全生命周期总 SQL 执行次数与 WAL 产生量 | **下降**（不增加长事务锁持有时间） |
-| **连接与扩展性** | 控制面 PG 总连接数随 Worker 副本扩容的增长斜率 | **趋近解耦**（Worker 横向扩容不再线性消耗平台库连接） |
-| **安全最小权限** | 生产运行时角色跨模块非必要写权限（尤其配置/定义表 `DELETE`） | **1.0 P0 直接归零** |
-| **SLO 与可靠性红线** | 调度触发延迟 P95/P99、租约故障恢复时间（RTO）、幂等与多租户隔离测试集、对外 API / 五语言 SDK 契约 | **零退化、零缩水** |
+| A · 控制面与测试 | 生产、共享 Staging、未知环境、混入生产类 Profile 或未显式开启时禁用。仅隔离的 local/test/e2e 可显式开启，建议默认关闭。独立清理连接、事务管理器与受限短期凭据，禁止常驻服务继承。 | 分别验证两条 HTTP 路径、服务直调与独立清理任务。失败先停清理，保留证据。不得降低全局生产判定。 |
+| B · 数据库与发布 | 调整[授权生成器](../../scripts/db/generate-platform-worker-grants.py)的生产输入，重生成清单与角色 SQL。先在隔离库验证全新安装、旧授权升级和重复执行，再随迁移后授权步骤生效。 | 核对实际连接身份、owner、角色继承、PUBLIC、列权限和 RLS。逐表验证 27 项 DELETE、5 项 SELECT 已移除，并跑正常调度、归档、补跑和启动校验。误撤时只补已证明必需的权限，禁止恢复整份旧宽授权。 |
+| C · 平台工程 | 分离生成结果同步检查和独立批准的权限上限。新增或扩大的角色、表、操作、列及锁用授权需显式审查。任务清单覆盖集群互斥、分片、逐副本和编程式循环。 | 用未登记循环、缺锁、过期登记和列级扩权验证守卫。先通过新旧检查并行比对，再移除数量下限。守卫失效时保留旧覆盖检查。 |
+
+**A 的验收细节**
+
+- [Orchestrator 启动类](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/BatchOrchestratorApplication.java#L40)扫描 mapper 包，[公共配置](../../batch-common/src/main/resources/batch-defaults.yml#L152)扫描 XML。关闭 Controller 后仍需独立检查两端路由、Bean、Mapper 接口及 mapped statement，避免 SQL 仍由默认数据源装载。生产和共享 Staging 不挂清理凭据。网关返回 403 或 404 均不能替代装配检查。
+- 验证前缀与精确 ID 两类目标。隔离库预置本次目标、同前缀其他批次、非目标租户与受保护租户。当前前缀 SQL 按业务编码匹配，不能将前缀当隔离边界。无法限定范围时拒绝清理或使用一次性独占库。记录清理前后数量、目标残留及第二次执行结果。缺凭据、非成功响应、空回执、RLS 导致误报零行时，专门的清理验收必须失败。
+- [OpenAPI](../api/console-api.openapi.yaml#L5211)已声明两条外部路径。保留测试接口时明确可用环境，若移除或改变协议，同步更新调用方、生成类型与契约测试。共享 Staging 只验证禁用，联合清理验收在隔离环境完成。
+
+**B 的发布约束**　[角色脚本](../../scripts/db/platform-control-plane-roles.sql#L4)对每个传入角色先撤后授。禁止用同一数据库角色承担多套清单。上线前比较有效授权和附加策略，回滚应用版本时保留收紧后的角色，验证旧版本正常业务能启动。拒绝测试在隔离库使用已知可见的测试行与回滚事务，区分权限拒绝、RLS 无可见行和目标不存在。
+
+### 阶段 1.1：先验证文件齐套，再决定是否迁移
+
+**先确定对象和写入责任。** 若问题只是 JSON 查询成本，先比较现有索引、局部类型列与独立组表。仅当确需持久化跨文件的齐套、超时或恢复状态时引入 `batch.file_group_arrival`。先定义三种身份，沿用 [ADR-048](../architecture/adr/ADR-048-workflow-fresh-database-cutover.md#align-3机会投递与执行身份) 的运行边界。
+
+| 对象 | 写入责任与约束 | 必测反例 |
+|---|---|---|
+| 单文件与成员事实 | Import 上报来源、文件身份和代次，控制面幂等接收。逐项映射 upload_mode、arrival_confirmed_at、scanner_accepted、reconciled 的来源、空值、类型和覆盖顺序。保留历史原值用于核对。 | 重扫、乱序、同名替换、缺字段与旧格式时间。旧代次不能覆盖新事实。 |
+| 到达组 | Orchestrator 独占推进，固定租户、业务日、组身份及适用规则版本。成员变化和超时竞争须由条件更新裁决。Console 只读。 | 迟到与超时并发、跨日同组、重新开批。可变状态和展示分组不得作为唯一键。 |
+| 目标投递 | 一个来源可关联多个目标。保留现有 tenant + workflowDefinitionId + fileGroupCode + bizDate 的请求映射、已持久化结果与原等待状态。扫描、通知和 Sensor 复用同一投递。 | 同组两目标各启动一次，同目标重扫不重复。若需同日同组多批独立启动，先裁定批次身份和旧请求迁移，禁止仅加新主键重发。 |
+
+**五步切换与回退**　以租户和完整业务日为灰度单位，处理跨日依赖时须核对关联范围。每一步只有一个有权触发业务效果的写方。
+
+1. **Expand**　扩展热表、归档表、RLS、授权和归档列映射，旧 JSON 继续生效。验证新旧版本均可正常读写。记录所有修改来源，包含原地更新、归档迁移和清理。
+2. **Backfill**　先捕获增量，再按批幂等回填。用可重放变更记录或锁定后重读追平并校验旧行更新，避免旧快照覆盖新值。无法解析的历史数据单独登记，不能据此判齐或启动。冷记录只供查证。
+3. **Shadow**　新模型仅比较成员、超时顺序、等待原因、目标请求和启动结果，不发消息、不发告警、不启动。至少覆盖完整日切、最晚到达和恢复窗口。未解释差异、缺失关联或漏捕获更新均阻断切换。
+4. **Cutover**　停止旧领取、排空在途、追平增量，持久化切换代次并拒绝旧写。兼容期由新权威在同一事务维护旧投影，或用可核对的增量重建。**回退先停新写、追平旧投影、核对切后新增和更新、复用已生效请求，再切回。** 无法重建则暂停放量并前向修复。
+5. **Contract**　业务与数据库负责人完成切后新增再回退演练，核实 Console、Sensor、归档和重放都不再读取旧键，结束兼容期后另批删除。删除后禁止直接回拨旧版。
+
+**可独立排期**　配置包先复用一个版本化模型，将 Excel 留在导入导出层。对照预览、修订号、一次性应用、空值与缺省、引用顺序和权限校验做往返测试，YAML 按实际消费需求引入。补偿、批日重放和节点分发仅提取无 I/O 的状态判定，保留事务内重读、CAS、租约和 Outbox 原子提交，先用同输入验证新旧决定相同。
+
+### 阶段 1.2：按实测成本优化后台任务
+
+**四类职责用于盘点，不预建四套引擎。** 先按模块、调度入口、实例范围、锁或分片键、周期、批量上限、访问表、空转成本和最老积压年龄登记。选一个已证实的热点，优先比较索引、批量查询、降频和有界退避。相同语义经验证后再复用代码，不跨模块共享事务、线程池或故障恢复队列。
+
+| 职责 | 允许复用 | 不能合并的语义与反例 |
+|---|---|---|
+| Timer 到期推进 | 批量扫描、延迟指标 | 原计划时刻、超时与重试期限独立。验证暂停恢复、错过触发、日切和夏令时。 |
+| Outbox 投递 | 退避、观测、批量上限 | 控制面事务事件、Trigger 投递和 Worker 回报分别保留领取与确认规则。旧领取者晚回报不得删除新领取结果。 |
+| LaunchGate 准入 | 等待原因展示、唤醒调度 | 文件齐套、跨日依赖、资源窗口、租户配额与开日分别裁决。唤醒后重验条件，保留等待记录和冻结日期。 |
+| Reconciliation 对账 | 分页、限速、恢复指标 | 租约回收、孤儿修复和外部结果核实各自保留证据。不得通过重试复活终态或重放未知副作用。 |
+
+**Redis 故障与切换**　沿用 QuotaRuntimeBackendGuard 的存储身份与切换标识。快照可能滞后，不能在失联时让某一副本用旧快照独立放行。停止旧准入、核实占用、统一切换并校验新旧代次后恢复。ShedLock 失联跳过本轮时还要验证恢复后补扫和积压告警。缓存回源需有限流与并发上限。验证断联、重启丢锁、旧持有者恢复、重连风暴及跨租户公平性。异常时停试点并排空领取，再恢复原扫描器。
+
+### 候选方向（2.0）按操作拆分 Worker 访问，保留必要的同步保证
+
+**立项判断（2027-01-01）**　目前建议保留 2.0 作为候选方向，暂不整体立项。权限收缩、分区裁剪、查询降频、可重建的读模型和保留兼容契约的渐进改造均可在 1.x 交付。单项问题先独立处理，只有多项改动需要共同调整执行协议、数据所有权或兼容边界时，才值得组织一次大版本迁移。
+
+- [10 万请求测试](../verifications/load-test-10w-benchmark-2026-12-04.md)中 25 rps 轮次全部受理，测量窗口结束时仅 22,876 个根运行完成。Kafka 稳定性未通过，说明需要验证积压风险，无法据此确定生产上限或认定 Worker 直连是主因。
+- [1,500 请求局部优化对照](../verifications/launch-capacity-p0-p1-p2-2026-12-18.md)中，分区裁剪和扫描降频后完成速率由 12.66/s 提至 17.21/s。预热有差异，宿主 JAR 样本不能和上述容器长压直接比较。先按统一待办 BF-20261120-01 在同拓扑、同预热条件下复测，再验证目标环境日切能否按期排空。
+- **重新评估时机**　目标峰值持续错过批次截止时间且定位到当前架构边界，或明确要求 Worker 无平台库凭据、独立部署升级且现有隔离方式无法满足。先选一个真实场景验证小范围替代方案，比较收益、双版本运维成本、失败恢复与回迁代价。达到目标且能兼容发布就继续 1.x，只有必须协同切换时再决定 2.0 范围。
+
+**访问基线**　按 [Worker 清单](../../scripts/db/platform-worker-grants.json)逐角色去重，包含 INSERT、UPDATE、DELETE、受控更新列与锁用列授权。静态可访问范围不代表真实调用次数，先用实际运行验证热点与连接占用。
+
+| 角色 | 涉及表 | 含一般写或受控更新的表 | 再计入锁用授权 |
+|---|---:|---:|---:|
+| Import | 19 | 14 | 15 |
+| Export | 14 | 11 | 12 |
+| Process | 19 | 13 | 14 |
+| Dispatch | 22 | 15 | 16 |
+| Atomic | 14 | 11 | 12 |
+
+五类合并去重后共 18 张含一般写或受控更新，再计入 `job_instance` 锁用列共 19 张。[授权 SQL](../../scripts/db/platform-worker-roles.sql#L92)对 `lock_only` 也授予列级 UPDATE。不可仅凭 SELECT 标签判为纯只读，也不能将共同 Mapper 授权等同于每类 Worker 均需写入。
+
+**替换顺序与停止条件**
+
+1. 先拆可重建的查询和可丢弃的进度展示。对确需迁移的文件登记、阶段终态和扫描协调，逐项明确幂等身份、提交回执、查询与重试边界。未确认结果先对账，禁止直接重发。每次只迁一类操作，核对冷启动、领取前准入、续租、取消、终态上报、重启与归档后再撤对应权限。保留当前实现作为回退路径，切换时禁止两个提交者并行生效。
+2. 坏行先复用现有可选错误文件输出，评估仅迁出大字段。ImportRecordGovernanceService.java:179–208、353–391 同时涉及明细持久化、文件输出和脱敏。[控制台查询](../../batch-console-api/src/main/resources/mapper/FileErrorRecordMapper.xml#L23)仍按租户、关键词、文件、阶段、错误码和跳过状态筛选、计数及倒序分页。保留可查询索引，核对脱敏、校验摘要、持久化回执和租户授权。模拟对象已写但索引未提交、索引存在但对象不可读、重试及孤儿清理。不得返回假空结果，未验收前保留原明细。
+3. **位点与进度分开。** [ADR-038](../architecture/adr/ADR-038-platform-worker-checkpoint-resume.md#决策二chunk-写与位点提交顺序实施修正) 规定 Import 跨库先提交业务，位点最多落后一个 chunk，依赖插件幂等能力。同库可同事务时保持原子提交。不得跨多个已提交 chunk 合并恢复位点。Export 保留临时文件落盘、字节位点、cursor 与截断恢复。验证业务提交前后崩溃、重复上报、补偿删除后重派均不漏数。
+4. **提交围栏与外部结果核实最后处理。** Process 的旧代际写入必须被目标存储拒绝或由独占发布方控制。Dispatch 的[授权消费与投递启动](../../batch-worker/dispatch/src/main/resources/mapper/FileDispatchMapper.xml#L165)在同一 SQL 中关联。拆成先查授权再发送会引入重复消费窗口。验证并发领取、远端已接收但回执丢失、旧执行者恢复和人工核实重放，遵循 [ADR-049](../architecture/adr/ADR-049-replay-operation-scopes.md)。缺少等价保证时保留必要 JDBC。
+
+**回报存储单独决策**　[应用默认值](../../batch-common/src/main/resources/batch-defaults.yml#L479)和 [Helm 默认值](../../helm/batch-platform/values.yaml#L555)均为关闭，默认存储 PLATFORM_PG。启用 PG 仍共享平台库故障，使用 SQLite 也要证明卷持久性、单写归属和换机恢复。WorkerReportOutboxBackendGuard.java:25–49 在存在平台数据源时通过该数据源验证绑定，移除数据源前需承接这一校验。按禁用、PG、SQLite 分别验证回报失败、积压恢复、切换与回退。切换标识不能证明旧积压已排空。
+
+**独立评估项**
+
+- **Quartz 长期保留。** [ADR-033](../architecture/adr/ADR-033-quartz-to-wheel-scheduler.md) 已撤销，旧阈值失效。只有日切或月末等持续峰值在配置、数据库和批量调优后仍不能达标，才另立 ADR 评估成熟持久化组件。1.0–2.0 不替换引擎、不自研时间轮。
+- **日程继续归 Workflow。** 先证明多日程或独立生命周期的业务需求。评估独立 Schedule 时逐项承接 TriggerRequest、scheduled_occurrence、expected_work_occurrence、补跑、重放和归档。不得新增第二个运行根。
+- **步骤表优先统一查询。** [归档映射](../../batch-orchestrator/src/main/resources/mapper/SuccessInstanceArchiveMapper.xml#L437)分别保留作业实例、分片和尝试，以及 Pipeline 实例、阶段和 run_seq。先证明重试、并行、跳过和归档后能双向还原，再谈物理合表。
+
+## 四、放行标准与停止条件
+
+### 4.1 业务语义验收
+
+下表均为**要求保留，未做新方案运行验收**。由各阶段主责提供原始输入、源记录和结果关联。任何错租户、漏数、重复效果、错误放行、无法解释的差异都停止扩大范围。只有汇总行数或最终成功状态不足以放行。
+
+| 范围 | 对照场景 | 核对结果 |
+|---|---|---|
+| 计划、日期与版本 | 同日两次计划、DST、跨日延期、编辑后恢复、暂停期间错过触发 | 不同计划保持独立，同一投递只接纳一次。保留原时间、业务日、区间、日历、图和执行版本，运行时停机策略仍有效。 |
+| 依赖与 DAG | 同一作业在并行分支被引用两次、跨日依赖、Join、跳过和等待恢复 | 节点独立，控制节点不误建 JobInstance。依赖消费原结果版本，等待解除后重验，冻结执行参数不漂移。 |
+| 分片与恢复 | 动态 fan-out、重派、过期租约、取消、补偿后续跑 | 分片身份稳定，尝试独立，重试预算不重置。恢复点与业务提交一致，终态不复活。 |
+| 人工处置与可追溯性 | 已结算日迟到、补跑、失败节点重放、告警恢复和通知重投 | 关联原请求、运行、操作人、授权和新尝试。拒绝无授权的迟到启动，告警去重且可追溯，重投不重做业务。 |
+| 契约与运维 | 滚动混跑、控制面失联、权限收缩、五类平台 Worker 和五语言 SDK | 对照原 API 和 SDK，覆盖领取、续租、上报、取消和失败定位。分别记录静态、数据库集成、真实传输和目标环境证据。 |
+
+### 4.2 性能与收益
+
+沿用 [SLO / SLI 目录](../runbook/slo-sli-catalog.md) 的指标定义。平台与值班负责人在试点前登记目标环境阈值、最大允许退化、采样窗口、停止操作和回退人。未定阈值只允许采基线。安全修复按授权与正常业务回归放行，无需证明吞吐提升。
+
+| 场景 | 同条件比较 | 判定 |
+|---|---|---|
+| 空载与定时扫描 | PG / Redis 每秒操作数、扫描空转比例、CPU、RSS、连接占用 | 目标成本的降幅超过基线波动，并检查有工作时的唤醒延迟 |
+| 日切、文件集中到达与多租户峰值 | 准点率、P95/P99、最老等待年龄、每次完成运行的 SQL 数及 WAL、锁等待 | 满足环境目标，完成量和异常率同时核对，不能靠少处理业务降低成本 |
+| 故障恢复和扩容 | 恢复至稳态耗时、重复投递、最老积压、PG 连接增量 / Worker 副本增量、RPC 与存储成本 | 不突破恢复预算，核对转移到控制面的连接和压力，端到端成本有净收益 |
+
+记录两个 revision、拓扑、数据集、租户分布、注入速率、热身和重复窗口。先测同版本重复波动，再用相同负载交替运行基线与候选。触发正确性红线立即停止新领取、保留现场并按第三节对应步骤恢复。仅性能未达标时不扩大试点，复核瓶颈后决定保留或撤回。
+
+### 4.3 2.0 正式启动前的五项准入条件
+
+**当前结论（2027-01-01）为暂不启动。** BE-FILE-0101 仍待修复，目标环境授权与性能基线也待核实。可以继续开展 1.x 整改、测量和小范围验证。
+
+先按第三节判断是否确实需要大版本迁移。若 1.x 能兼容交付，继续在 1.x 推进。确需协同迁移时，按同一候选版本和目标环境逐项核对下表。五项均通过才具备正式启动条件，缺少证据的项目记为待验证。
+
+| 准入条件 | 通过标准及证据 | 当前判断 |
+|---|---|---|
+| 1. P0 缺陷清零 | 核对统一待办和缺陷记录，未关闭的 P0 缺陷为 0。涉及部署、授权或数据恢复的修复须有目标环境验收记录。 | 待验证。#1747 已合入，仍需核对目标库有效权限、共享 Staging 开关及隔离清理结果。 |
+| 2. 影响业务正确性的 P1 缺陷清零 | 逐项核对错租户、错误业务日、漏跑、重复执行、状态与实际结果不符等问题。未关闭数为 0，每项有原失败场景的回归证据。 | 未通过。BE-FILE-0101 的确认动作与跨日目标识别仍待修复。 |
+| 3. 核心业务操作闭环完整 | 按 §4.1 验证触发、文件到达、调度执行、失败处置、补跑和重放。每次操作可查目标、受理结果、运行或等待原因，失败后可定位并安全恢复。 | 未通过。到达组人工确认尚未形成可追踪的完整流程。 |
+| 4. 性能与容量基线明确 | 按 §4.2 固定版本、拓扑、负载和采样窗口，记录完成速率、尾延迟、积压排空时间与恢复预算，给出日切能否按期完成的结论。 | 待验证。BF-20261120-01 还需同拓扑复测，历史单机样本仅供诊断。 |
+| 5. 回归测试与回退机制可用 | 关键链路回归通过。以代表性变更演练停止新写、排空在途、恢复旧路径和结果对账，记录负责人、耗时及恢复后校验结果。 | 待验证。已有分项方案，尚缺本次准入所需的完整演练记录。 |
+
+**技术债无需全部清零。** 服务拆分、Excel 转换层整理、非关键扫描降频等可在 1.x 持续治理。为延后项保留负责人、影响范围、复评时机和验收依据。若其中某项影响业务正确性、阻断回退或导致容量不达标，按相应条件重新评估，不能仅凭“技术债”分类放行。
+
+复核时在统一待办 BE-ARCH-0101 下关联候选版本、环境、核查日期、逐项结果和证据。准入通过后仍须对具体迁移执行第三节的切换和回退验证。
+
+## 五、独立复核附录（2027-01-01）
+
+下列为首轮意见与当时证据。二次复核已将处理建议写入前四节，执行时以修订正文为准。设计缺口已在方案中回应，实际实施与验收仍待完成。
+
+### 5.1 实施前必须解决的设计缺口
+
+**P1 · 1.0 清理角色与 Staging 验收矛盾。** 原稿第 1.1 节的 Staging 成功调用假设没有成立。BatchProfileSupport.java:22,49 将 staging 归入生产类环境，ConsoleAdminTestDataApplicationService.java:41 和 AdminTestDataCleanupService.java:49 都会拒绝请求。前端 E2E_TARGET_ENV 控制测试目标，不决定后端 Spring Profile。batch-console/e2e/global-teardown.cjs:30–78 在缺凭据、HTTP 失败或响应缺数据时仅告警，后端 SdkOrdinaryLeaseRecoveryE2eIT.java:129,146 直接注入清理服务。两者都不能单独证明受限角色 HTTP 清理成功。
+
+- 建议生产和共享 Staging 继续禁用清理路由，联合验收使用独立测试库和短生命周期清理任务。若必须在专用 Staging 通过 HTTP 清理，先单独裁定隔离边界。生产与测试混合 Profile、未知环境、开关缺失一律拒绝，不放宽全局生产判定。
+- 先为清理任务绑定独立连接、事务管理器与受限角色，再撤销常驻角色权限。按升级前已有授权和全新安装分别验证。检查实际连接角色、继承和 RLS，验证目标数据删除、重试零残留、其他租户与非测试数据不变。独立断言路由是否注册，避免网关状态码掩盖实际装配。失败时暂停清理，禁止把宽权限补回生产角色。
+
+**P1 · 1.1 切换后未定义如何安全回退。** ImportIngressScanner.java:1027,1274 写入元数据，FileGovernanceMapper.xml:570–600 还会原地更新旧记录，单按新增 ID 回填会漏更新。FileArrivalGroupMapper.xml:51–56 的展示分组包含状态，BundleArrivalLauncher.java:451–462 的启动身份包含租户、工作流定义、文件组和业务日。应分别设计组状态、成员事实和启动去重键，沿用原 requestId 与持久化结果，禁止影子计算发起第二次启动。
+
+- 切换前盘点所有写方及旧版本读方，增量覆盖存量行更新、迟到、重放和归档。切换后由唯一写方在同一事务维护旧格式兼容投影，或暂停写入、反向追平并核对后再切回。旧投影不可用时禁止直接翻转开关。删除旧键后只能前向修复或经过恢复演练再回迁。
+- 验收至少覆盖跨业务日同组、超时后晚到、切换后首次新到达再回退、重复上报、冷记录查询。按请求、运行和事件逐笔核对，不以总行数相等代替。
+
+**P1 · 2.0 迁移前要证明失效执行者不能提交。** PlatformProcessInvocationFence.java:34–78 在事务中取得实例锁、校验 invocation 并执行阶段。ProcessInvocationFenceMapper.xml:35–89 读分片当前代际并条件更新任务暂存代际。若改为执行前远程校验一次，旧执行者可能在校验后丢失租约，晚于新执行者发布。ADR-038 的检查点不能替代 ADR-049 的外部效果确认。
+
+- 先区分需要提交时校验的权威写入、可异步传递的事实与可丢弃的观测数据。保留当前围栏，直至目标存储能原子拒绝过期代际，或由受控发布方独占提交。跨库效果未知时先核实，不能用一次 RPC 成功推定后续提交有效。
+- 在旧执行者通过校验后挂起，换代并由新执行者提交，再恢复旧执行者。验证旧写入被拒、正式结果仅一份、检查点不前移、重放不重复发布。回退前停止新领取并排空旧代际，禁止两个提交方同时生效。
+
+### 5.2 分期取舍与验收
+
+| 阶段 | 主责与建议 | 放行证据 |
+|---|---|---|
+| 1.0 | 平台权限与测试团队先做清理隔离。调度团队先列任务身份清单，再替换数量断言 | 生成授权差异与真实角色拒绝测试相符。保留锁覆盖检查，编程式调度独立登记 |
+| 1.1 | 文件领域按业务日灰度。配置包与事务函数提取单独排期 | 兼容期回退演练通过。配置包沿用一个版本化模型，Excel 往返不改语义，YAML 按需求引入 |
+| 1.2 | 四类任务先作为分类，按热点试点一个。Trigger、Orchestrator、Worker 各自保留事务和故障边界 | 同负载比较空载查询、队列年龄、恢复时间与吞吐。Redis 丢锁后旧持有者仍可能执行，跨锁域先停止旧领取并确认在途退出，不能仅等待 TTL |
+| 2.0 | 优先评估只读依赖和坏行明细。保留 Quartz 和五层运行模型。Schedule 与步骤表分别立项 | 权限清单覆盖五类 Worker 的读写、启动校验、清理和恢复。坏行对象验证持久化回执、租户隔离、查询与清理。围栏未通过前保留必要 JDBC |
+
+第 4 节的方向需在试点前补齐负载、样本窗口、波动范围、允许退化上限、停止条件与回退负责人。分别测空载、日切峰值和积压恢复。仅在瓶颈得到证实且试点有净收益时扩大范围。
+
+**证据范围**　后端 7d7503083、前端 c86b8d75。对比本地 origin/main 8af5f750b 的八个提交，#1741 已调整 Trigger 维护扫描频率，#1743 已批量查询 Sensor 租户，性能试点需重新取基线。内存调用 generate-platform-worker-grants.py 的 build_control_plane_manifest，原结果与清单一致，排除清理 Mapper 后复算涉及 45 张、失去全部授权 5 张、失去 DELETE 27 张。此为静态授权差异。原索引所述 94 个循环尚无逐项清单支撑，已撤下该数字。未执行实际授权变更、Staging 清理、切换演练、故障注入或生产压测。
+
+### 5.3 二次复核记录（2027-01-01）
+
+- 在相同源码基线上复核。通过 Python 在内存中调用 `build_control_plane_manifest()`，与仓内 JSON 比对后仅过滤清理 XML 的 SQL 片段，按模块、表、操作与更新列取差集。结果仅 Orchestrator 少 27 项 DELETE、5 项 SELECT。Worker 表格按五类清单的 `privileges`、`update_columns` 和 `lock_only` 分别计数。
+- 新增查证范围包括精确 ID 演示清理、Mapper 装配、Dispatch 授权消费、回报存储默认值、坏行查询和位点落后上限。本地 origin/main 另含 #1742 配置导入与重放校验修订，实施前须在选定基线上重新核对。
+- 当前只修订方案与索引，未切换运行角色、执行数据库迁移或进行环境演练。下一步先验收 1.0 A 的禁用矩阵与隔离清理结果，再决定 B 的授权变更上线时间。

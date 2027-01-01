@@ -124,7 +124,7 @@ class AdminTestDataCleanupRestrictedRoleIntegrationTest {
             AdminTestDataCleanupMapper mapper = session.getMapper(AdminTestDataCleanupMapper.class);
             AdminTestDataCleanupRepository repository = new AdminTestDataCleanupRepository(mapper);
             MockEnvironment environment = new MockEnvironment();
-            environment.setActiveProfiles("staging");
+            environment.setActiveProfiles("test");
             environment.setProperty("batch.admin.test-data-cleanup.enabled", "true");
             AdminTestDataCleanupService cleanupService = new AdminTestDataCleanupService(
                     repository, environment, AdminTestDataCleanupTransactionExecutor.forDataSource(cleanupDataSource));
