@@ -583,7 +583,7 @@ jobs:
           bash scripts/ci/run-gate.sh FULL_JAVA_SUPPRESSION_REGISTRY "Java 抑制项注册表" -- python3 scripts/ci/check-java-suppression-registry.py
           bash scripts/ci/run-gate.sh FULL_JAVA_SUPPRESSION_REGISTRY_TEST "Java 抑制项注册表门禁测试" -- python3 -m unittest scripts/ci/tests/test_check_java_suppression_registry.py
           # test-compile 必要(PMD 与 SpotBugs 均需要 class 文件分析),不跑 surefire
-          bash scripts/ci/run-gate.sh FULL_JAVA_STATIC_ANALYSIS "PMD、SpotBugs、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -P spotbugs -DskipTests test-compile pmd:check spotbugs:check spotless:check -fae -B
+          bash scripts/ci/run-gate.sh FULL_JAVA_STATIC_ANALYSIS "PMD、SpotBugs、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -T 1C -P spotbugs -DskipTests test-compile pmd:check spotbugs:check spotless:check -fae -B
 
       - name: Build TIA bytecode reverse index (main)
         if: github.ref == 'refs/heads/main'
@@ -779,6 +779,8 @@ jobs:
           persist-credentials: false
       - name: Setup build environment
         uses: ./.github/actions/setup-build-env
+        with:
+          cache-testcontainers: 'false'
       - name: Build orchestrator classes for coverage
         run: bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl batch-orchestrator -am -DskipTests -Dspotless.check.skip=true -Dpmd.skip=true -B
       - name: Download main coverage data
