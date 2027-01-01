@@ -1007,7 +1007,7 @@ jobs:
       - name: PMD + SpotBugs + Spotless + compile
         shell: bash
         # test-compile 必要(PMD 与 SpotBugs 均需要 class 文件分析),不跑 surefire。
-        run: bash scripts/ci/run-gate.sh PR_JAVA_STATIC_ANALYSIS "PMD、SpotBugs、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -P spotbugs -DskipTests test-compile pmd:check spotbugs:check spotless:check -fae -B
+        run: bash scripts/ci/run-gate.sh PR_JAVA_STATIC_ANALYSIS "PMD、SpotBugs、Spotless 与编译检查" -- bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw -T 1C -P spotbugs -DskipTests test-compile pmd:check spotbugs:check spotless:check -fae -B
 
       - name: Verify control-flow readability
         shell: bash
@@ -1157,7 +1157,7 @@ jobs:
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl "$MODULES" -am -DskipTests \
             -Dspotless.check.skip=true -Dpmd.skip=true -B
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl "$MODULES" \
-            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false \
+            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false \
             -DskipITs=true -Dspotless.check.skip=true -Dpmd.skip=true \
             -fae -B
 
@@ -1442,7 +1442,7 @@ jobs:
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl "$MODULES" -am -DskipTests \
             -Dspotless.check.skip=true -Dpmd.skip=true -B
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl "$MODULES" \
-            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false \
+            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false \
             -DskipITs=true -Dspotless.check.skip=true -Dpmd.skip=true \
             -fae -B
 
@@ -1745,7 +1745,7 @@ jobs:
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl "$MODULES" -am -DskipTests \
             -Dspotless.check.skip=true -Dpmd.skip=true -B
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl "$MODULES" \
-            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false \
+            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false \
             -DskipITs=true -Dspotless.check.skip=true -Dpmd.skip=true \
             -fae -B
 
@@ -1899,7 +1899,7 @@ jobs:
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw install -pl "$MODULES" -am -DskipTests \
             -Dspotless.check.skip=true -Dpmd.skip=true -B
           bash scripts/ci/run-maven-with-resolution-retry.sh -- ./mvnw test -pl "$MODULES" \
-            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false \
+            -Dtest="$TIA_TEST_FILTER" -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false \
             -DskipITs=true -Dspotless.check.skip=true -Dpmd.skip=true \
             -fae -B
 

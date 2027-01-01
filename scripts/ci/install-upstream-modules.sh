@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export MAVEN_RESOLUTION_RETRY_ATTEMPTS="${MAVEN_RESOLUTION_RETRY_ATTEMPTS:-4}"
 export MAVEN_RESOLUTION_RETRY_BACKOFF_SECONDS="${MAVEN_RESOLUTION_RETRY_BACKOFF_SECONDS:-15}"
 
-bash "$SCRIPT_DIR/run-maven-with-resolution-retry.sh" -- ./mvnw -B -ntp install \
+bash "$SCRIPT_DIR/run-maven-with-resolution-retry.sh" -- ./mvnw -T 1C -B -ntp install \
   -DskipTests -Dspring-boot.repackage.skip=true -pl '!batch-e2e-tests'
 
 # 恢复用例后续离线打包 worker，需要 Spring Boot 插件及其传递依赖。
