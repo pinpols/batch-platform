@@ -11,7 +11,6 @@ batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/c
 batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/config/TenantConfigReferenceResolver.java	unchecked	1
 batch-console-api/src/main/java/io/github/pinpols/batch/console/shared/query/CursorCodec.java	unchecked	1
 batch-console-api/src/main/java/io/github/pinpols/batch/console/shared/web/ConsoleResponseFactory.java	unchecked	1
-batch-console-api/src/main/java/io/github/pinpols/batch/console/support/web/ConsoleResponseFieldReader.java	unchecked	2
 batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/engine/TaskDispatchOutboxService.java	unchecked	2
 batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/plan/BundlePlanParams.java	unchecked	1
 batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/dataquality/DataQualityCheckExecutor.java	unchecked	1
