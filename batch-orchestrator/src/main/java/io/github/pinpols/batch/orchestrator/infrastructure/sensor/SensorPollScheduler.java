@@ -1,7 +1,11 @@
 package io.github.pinpols.batch.orchestrator.infrastructure.sensor;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -66,34 +70,52 @@ public class SensorPollScheduler {
             return;
         }
         log.debug("Sensor scheduler tick: {} due WAIT nodes (interval={})", due.size(), props.getScanInterval());
+        Map<Long, String> tenantByWorkflowRunId = resolveTenantIds(due);
         for (WorkflowNodeRunEntity nodeRun : due) {
             try {
-                // 先解 tenantId（workflow_run.selectByIdAnyTenant 走 RLS-bypass，安全）。
-                String tenantId = resolveTenantId(nodeRun);
+                // 先解 tenantId（workflow_run.selectTenantIdsByIdsAnyTenant 走 RLS-bypass，安全且避免 N+1）。
+                String tenantId = nodeRun == null || nodeRun.getWorkflowRunId() == null
+                        ? null
+                        : tenantByWorkflowRunId.get(nodeRun.getWorkflowRunId());
                 if (EmptyValues.isBlank(tenantId)) {
                     // 所属工作流缺失或租户不可解析时不能在无租户上下文下执行状态变更。
                     log.warn(
                             "Skipping WAIT sensor probe because owning tenant could not be resolved:"
                                     + " nodeRunId={}, workflowRunId={}",
-                            nodeRun.getId(),
-                            nodeRun.getWorkflowRunId());
+                            nodeRun == null ? null : nodeRun.getId(),
+                            nodeRun == null ? null : nodeRun.getWorkflowRunId());
                     continue;
                 }
                 RlsTenantContextHolder.runWithTenant(tenantId, () -> transactionExecutor.probeOne(nodeRun, scannedAt));
             } catch (Exception e) {
                 // R2-P2-6：e.toString() 只给类名 + message 不带 stack；sensor policy 内部 NPE 等代码缺陷
                 // 会留下数千行无 actionable 信息的 warn。带 stack 让运维能直接定位根因。
-                log.warn("Sensor probe tick failed nodeRunId={}", nodeRun.getId(), e);
+                log.warn("Sensor probe tick failed nodeRunId={}", nodeRun == null ? null : nodeRun.getId(), e);
             }
         }
     }
 
-    /** 通过 selectByIdAnyTenant 解出 nodeRun 所属 workflow_run 的 tenantId；找不到返回 null。 */
-    private String resolveTenantId(WorkflowNodeRunEntity nodeRun) {
-        if (nodeRun == null || nodeRun.getWorkflowRunId() == null) {
-            return null;
+    /** 批量通过 selectTenantIdsByIdsAnyTenant 解出各 workflowRunId 对应的 tenantId，避免 N+1 及大快照回传。 */
+    private Map<Long, String> resolveTenantIds(List<WorkflowNodeRunEntity> due) {
+        Set<Long> workflowRunIds = new LinkedHashSet<>();
+        for (WorkflowNodeRunEntity nodeRun : due) {
+            if (nodeRun != null && nodeRun.getWorkflowRunId() != null) {
+                workflowRunIds.add(nodeRun.getWorkflowRunId());
+            }
         }
-        WorkflowRunEntity wfRun = workflowRunMapper.selectByIdAnyTenant(nodeRun.getWorkflowRunId());
-        return wfRun == null ? null : wfRun.getTenantId();
+        if (EmptyValues.isEmpty(workflowRunIds)) {
+            return Map.of();
+        }
+        List<WorkflowRunEntity> runs = workflowRunMapper.selectTenantIdsByIdsAnyTenant(workflowRunIds);
+        if (EmptyValues.isEmpty(runs)) {
+            return Map.of();
+        }
+        Map<Long, String> tenantByRunId = new HashMap<>(runs.size());
+        for (WorkflowRunEntity run : runs) {
+            if (run != null && run.getId() != null && EmptyValues.isNotBlank(run.getTenantId())) {
+                tenantByRunId.put(run.getId(), run.getTenantId());
+            }
+        }
+        return tenantByRunId;
     }
 }
