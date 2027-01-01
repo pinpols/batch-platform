@@ -23,5 +23,9 @@ public class FileErrorRecordEntity extends AbstractLocalizedErrorEntity {
     private Boolean skipped;
     private String skipAction;
     private String rawRecord;
+    private String payloadStorageMode;
+    private String rawRecordObjectKey;
+    private Long rawRecordByteLength;
+    private String rawRecordSha256;
     private Instant createdAt;
 }

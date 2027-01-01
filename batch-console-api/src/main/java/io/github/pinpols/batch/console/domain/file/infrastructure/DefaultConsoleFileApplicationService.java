@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.config.S3StorageProperties;
 import io.github.pinpols.batch.common.constants.CommonConstants;
@@ -65,6 +67,7 @@ import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolve
  *       截断并过滤控制字符再落到下游。
  * </ul>
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DefaultConsoleFileApplicationService implements ConsoleFileApplicationService {
@@ -104,6 +107,7 @@ public class DefaultConsoleFileApplicationService implements ConsoleFileApplicat
     private final FileTemplateConfigMapper fileTemplateConfigMapper;
     private final BatchObjectStore objectStore;
     private final S3StorageProperties s3StorageProperties;
+    private final FileErrorPayloadOrphanCleanupService errorPayloadOrphanCleanupService;
 
     @Override
     public ConsoleFileOperationResponse archive(ArchiveFileRequest request, String idempotencyKey) {
@@ -115,7 +119,9 @@ public class DefaultConsoleFileApplicationService implements ConsoleFileApplicat
                 .idempotencyKey(idempotencyKey)
                 .operation("archive")
                 .build();
-        return executeFileOperation(ctx);
+        ConsoleFileOperationResponse response = executeFileOperation(ctx);
+        cleanupErrorPayloadOrphansBestEffort(tenantId, request.getFileId());
+        return response;
     }
 
     @Override
@@ -128,7 +134,20 @@ public class DefaultConsoleFileApplicationService implements ConsoleFileApplicat
                 .idempotencyKey(idempotencyKey)
                 .operation("delete")
                 .build();
-        return executeFileOperation(ctx);
+        ConsoleFileOperationResponse response = executeFileOperation(ctx);
+        cleanupErrorPayloadOrphansBestEffort(tenantId, request.getFileId());
+        return response;
+    }
+
+    private void cleanupErrorPayloadOrphansBestEffort(String tenantId, Long fileId) {
+        if (errorPayloadOrphanCleanupService == null || fileId == null) {
+            return;
+        }
+        try {
+            errorPayloadOrphanCleanupService.cleanupOrphans(tenantId, fileId, Set.of());
+        } catch (RuntimeException ex) {
+            log.warn("Best-effort error payload orphan cleanup failed: tenantId={}, fileId={}", tenantId, fileId, ex);
+        }
     }
 
     @Override

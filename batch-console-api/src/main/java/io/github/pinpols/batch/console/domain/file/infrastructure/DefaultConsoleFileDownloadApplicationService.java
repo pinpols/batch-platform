@@ -13,10 +13,15 @@ import io.github.pinpols.batch.common.config.BatchSecurityProperties;
 import io.github.pinpols.batch.common.config.S3StorageProperties;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
+import io.github.pinpols.batch.common.model.PageRequest;
 import io.github.pinpols.batch.common.service.BatchObjectCryptoService;
 import io.github.pinpols.batch.common.storage.BatchObjectStore;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadRef;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadStore;
 import io.github.pinpols.batch.common.storage.ObjectNotFoundException;
+import io.github.pinpols.batch.common.utils.ContentMaskingUtils;
 import io.github.pinpols.batch.common.utils.EmptyValues;
+import io.github.pinpols.batch.common.utils.SensitiveEvidenceMasking;
 import io.github.pinpols.batch.console.domain.file.application.ConsoleFileDownloadApplicationService;
 import io.github.pinpols.batch.console.domain.file.application.FileDownloadArtifact;
 import io.github.pinpols.batch.console.domain.file.entity.FileErrorRecordEntity;
@@ -118,34 +123,76 @@ public class DefaultConsoleFileDownloadApplicationService implements ConsoleFile
         }
     }
 
+    private static final int MAX_EXPORT_ERROR_RECORDS = 10_000;
+
     @Override
     public FileDownloadArtifact exportFileErrors(String tenantId, Long fileId, String errorStage) {
         String effectiveTenant = tenantGuard.resolveTenant(tenantId);
-        FileErrorRecordQuery query = FileErrorRecordQuery.ofFileAndStage(effectiveTenant, fileId, errorStage);
-        List<FileErrorRecordEntity> errors = fileErrorRecordMapper.selectByQuery(query);
+        ErrorRecordPayloadStore payloadStore =
+                new ErrorRecordPayloadStore(objectStore, s3StorageProperties.getBucket());
+        String templateCode = fileRecordMapper.selectTemplateCodeByFileId(effectiveTenant, fileId);
+        FileTemplateSecurityFlagsView security = EmptyValues.hasText(templateCode)
+                ? fileTemplateConfigMapper.selectSecurityFlagsByTemplateCode(effectiveTenant, templateCode)
+                : null;
+        boolean maskErrors = security != null && Boolean.TRUE.equals(security.errorLineMaskingEnabled());
+        boolean maskRaw = maskErrors || (security != null && Boolean.TRUE.equals(security.previewMaskingEnabled()));
+        String maskingRuleSet = security == null ? null : security.maskingRuleSet();
+
         StringBuilder csv = new StringBuilder();
         csv.append("id,fileId,recordNo,errorStage,errorCode,errorMessage,skipped,skipAction,rawRecord,createdAt\n");
-        for (FileErrorRecordEntity e : errors) {
-            csv.append(e.getId())
-                    .append(',')
-                    .append(e.getFileId())
-                    .append(',')
-                    .append(e.getRecordNo() == null ? "" : e.getRecordNo())
-                    .append(',')
-                    .append(escape(e.getErrorStage()))
-                    .append(',')
-                    .append(escape(e.getErrorCode()))
-                    .append(',')
-                    .append(escape(e.getErrorMessage()))
-                    .append(',')
-                    .append(e.getSkipped() == null ? "" : e.getSkipped())
-                    .append(',')
-                    .append(escape(e.getSkipAction()))
-                    .append(',')
-                    .append(escape(e.getRawRecord()))
-                    .append(',')
-                    .append(e.getCreatedAt())
-                    .append('\n');
+        int exported = 0;
+        for (int pageNo = 1; exported < MAX_EXPORT_ERROR_RECORDS; pageNo++) {
+            FileErrorRecordQuery query = FileErrorRecordQuery.ofFileAndStage(
+                    effectiveTenant, fileId, errorStage, new PageRequest(pageNo, PageRequest.MAX_PAGE_SIZE));
+            List<FileErrorRecordEntity> errors = fileErrorRecordMapper.selectByQuery(query);
+            if (EmptyValues.isEmpty(errors)) {
+                break;
+            }
+            for (FileErrorRecordEntity e : errors) {
+                if (exported >= MAX_EXPORT_ERROR_RECORDS) {
+                    break;
+                }
+                ErrorRecordPayloadRef externalRef = ErrorRecordPayloadRef.fromColumns(
+                        e.getPayloadStorageMode(),
+                        e.getRawRecordObjectKey(),
+                        e.getRawRecordByteLength(),
+                        e.getRawRecordSha256());
+                String resolvedRawRecord = externalRef == null
+                        ? e.getRawRecord()
+                        : payloadStore.resolve(effectiveTenant, e.getFileId(), externalRef);
+                String renderedErrorMessage = maskErrors && e.getErrorMessage() != null
+                        ? SensitiveEvidenceMasking.maskText(
+                                ContentMaskingUtils.maskPlainText(e.getErrorMessage(), maskingRuleSet))
+                        : e.getErrorMessage();
+                String renderedRawRecord = maskRaw && resolvedRawRecord != null
+                        ? SensitiveEvidenceMasking.maskJsonOrText(
+                                ContentMaskingUtils.maskPlainText(resolvedRawRecord, maskingRuleSet))
+                        : resolvedRawRecord;
+                csv.append(e.getId())
+                        .append(',')
+                        .append(e.getFileId())
+                        .append(',')
+                        .append(e.getRecordNo() == null ? "" : e.getRecordNo())
+                        .append(',')
+                        .append(escape(e.getErrorStage()))
+                        .append(',')
+                        .append(escape(e.getErrorCode()))
+                        .append(',')
+                        .append(escape(renderedErrorMessage))
+                        .append(',')
+                        .append(e.getSkipped() == null ? "" : e.getSkipped())
+                        .append(',')
+                        .append(escape(e.getSkipAction()))
+                        .append(',')
+                        .append(escape(renderedRawRecord))
+                        .append(',')
+                        .append(e.getCreatedAt())
+                        .append('\n');
+                exported++;
+            }
+            if (errors.size() < PageRequest.MAX_PAGE_SIZE) {
+                break;
+            }
         }
         String csvText = csv.toString();
         byte[] bytes = csvText.getBytes(StandardCharsets.UTF_8);

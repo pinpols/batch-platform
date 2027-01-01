@@ -97,7 +97,8 @@ class DefaultConsoleFileApplicationServiceTest {
                 fileRecordMapper,
                 fileTemplateConfigMapper,
                 objectStore,
-                s3Properties);
+                s3Properties,
+                mock(FileErrorPayloadOrphanCleanupService.class));
     }
 
     @Test

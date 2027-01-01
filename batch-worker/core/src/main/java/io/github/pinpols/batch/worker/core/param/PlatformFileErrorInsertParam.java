@@ -26,4 +26,8 @@ public class PlatformFileErrorInsertParam {
     private final String sourceColumn;
     private final String errorKey;
     private final String errorArgs;
+    private final String payloadStorageMode;
+    private final String rawRecordObjectKey;
+    private final Long rawRecordByteLength;
+    private final String rawRecordSha256;
 }

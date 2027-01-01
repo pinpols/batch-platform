@@ -13,14 +13,15 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import lombok.RequiredArgsConstructor;
-
 import io.github.pinpols.batch.common.config.BatchSecurityProperties;
+import io.github.pinpols.batch.common.config.S3StorageProperties;
 import io.github.pinpols.batch.common.enums.PipelineRunStatus;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.SystemPipelineCatalog;
@@ -29,6 +30,10 @@ import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.i18n.LocalizedErrorRenderer;
 import io.github.pinpols.batch.common.model.PageRequest;
 import io.github.pinpols.batch.common.model.PageResponse;
+import io.github.pinpols.batch.common.storage.BatchObjectStore;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadRef;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadStore;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadUnavailableException;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.ConsoleTextSanitizer;
 import io.github.pinpols.batch.common.utils.ContentMaskingUtils;
@@ -91,7 +96,6 @@ import io.github.pinpols.batch.console.shared.view.ConsolePipelineProgressItemRe
 
 /** 文件相关查询子服务。 */
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ConsoleFileQueryService implements FilePipelineProgressSnapshotService {
 
@@ -110,6 +114,73 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     private final LocalizedErrorRenderer localizedErrorRenderer;
     private final ConsoleOrchestratorPort orchestratorProxy;
     private final BatchDateTimeSupport dateTimeSupport;
+    private final ErrorRecordPayloadStore errorRecordPayloadStore;
+
+    public ConsoleFileQueryService(
+            TenantIdResolver tenantGuard,
+            ConsoleFileQueryMappers fileMappers,
+            BatchSecurityProperties batchSecurityProperties,
+            LocalizedErrorRenderer localizedErrorRenderer,
+            ConsoleOrchestratorPort orchestratorProxy,
+            BatchDateTimeSupport dateTimeSupport) {
+        this(
+                tenantGuard,
+                fileMappers,
+                batchSecurityProperties,
+                localizedErrorRenderer,
+                orchestratorProxy,
+                dateTimeSupport,
+                null);
+    }
+
+    @Autowired
+    public ConsoleFileQueryService(
+            TenantIdResolver tenantGuard,
+            ConsoleFileQueryMappers fileMappers,
+            BatchSecurityProperties batchSecurityProperties,
+            LocalizedErrorRenderer localizedErrorRenderer,
+            ConsoleOrchestratorPort orchestratorProxy,
+            BatchDateTimeSupport dateTimeSupport,
+            ObjectProvider<BatchObjectStore> objectStoreProvider,
+            ObjectProvider<S3StorageProperties> s3StoragePropertiesProvider) {
+        this(
+                tenantGuard,
+                fileMappers,
+                batchSecurityProperties,
+                localizedErrorRenderer,
+                orchestratorProxy,
+                dateTimeSupport,
+                buildPayloadStore(objectStoreProvider, s3StoragePropertiesProvider));
+    }
+
+    public ConsoleFileQueryService(
+            TenantIdResolver tenantGuard,
+            ConsoleFileQueryMappers fileMappers,
+            BatchSecurityProperties batchSecurityProperties,
+            LocalizedErrorRenderer localizedErrorRenderer,
+            ConsoleOrchestratorPort orchestratorProxy,
+            BatchDateTimeSupport dateTimeSupport,
+            ErrorRecordPayloadStore errorRecordPayloadStore) {
+        this.tenantGuard = tenantGuard;
+        this.fileMappers = fileMappers;
+        this.batchSecurityProperties = batchSecurityProperties;
+        this.localizedErrorRenderer = localizedErrorRenderer;
+        this.orchestratorProxy = orchestratorProxy;
+        this.dateTimeSupport = dateTimeSupport;
+        this.errorRecordPayloadStore = errorRecordPayloadStore;
+    }
+
+    private static ErrorRecordPayloadStore buildPayloadStore(
+            ObjectProvider<BatchObjectStore> objectStoreProvider,
+            ObjectProvider<S3StorageProperties> s3StoragePropertiesProvider) {
+        BatchObjectStore store = objectStoreProvider == null ? null : objectStoreProvider.getIfAvailable();
+        S3StorageProperties props =
+                s3StoragePropertiesProvider == null ? null : s3StoragePropertiesProvider.getIfAvailable();
+        if (store == null || props == null) {
+            return null;
+        }
+        return new ErrorRecordPayloadStore(store, props.getBucket());
+    }
 
     public PageResponse<ConsoleFileRecordResponse> fileChains(FileChainQueryRequest request) {
         boolean cursorMode = request.getCursor() != null;
@@ -530,6 +601,8 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
         return page(pageRequest, total, rows, this::toFileArrivalGroupResponse);
     }
 
+    /** 读侧可能触发对象存储回读；退出只读数据库事务，避免 S3 网络抖动长时间占用 HikariCP 连接。 */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PageResponse<ConsoleFileErrorRecordResponse> fileErrorRecords(FileErrorRecordQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
         String resolvedTenantId = resolveTenant(tenantGuard, request.getTenantId());
@@ -867,7 +940,7 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     private ConsoleFileErrorRecordResponse toFileErrorRecordResponse(
             FileErrorRecordEntity entity, FileTemplateSecurityFlagsView policy) {
         String errorMessage = localizedErrorRenderer.render(entity);
-        String rawContent = entity.getRawRecord();
+        String rawContent = resolveRawRecordContent(entity);
         if (policy != null) {
             boolean maskErrors = truthy(policy.errorLineMaskingEnabled());
             if (maskErrors && errorMessage != null) {
@@ -905,5 +978,21 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
                 .rawRecord(rawRecord)
                 .createdAt(createdAt)
                 .build();
+    }
+
+    private String resolveRawRecordContent(FileErrorRecordEntity entity) {
+        ErrorRecordPayloadRef externalRef = ErrorRecordPayloadRef.fromColumns(
+                entity.getPayloadStorageMode(),
+                entity.getRawRecordObjectKey(),
+                entity.getRawRecordByteLength(),
+                entity.getRawRecordSha256());
+        if (externalRef == null) {
+            return entity.getRawRecord();
+        }
+        if (errorRecordPayloadStore == null) {
+            throw new ErrorRecordPayloadUnavailableException(
+                    "Externalized error record payload store is unavailable for tenant " + entity.getTenantId());
+        }
+        return errorRecordPayloadStore.resolve(entity.getTenantId(), entity.getFileId(), externalRef);
     }
 }

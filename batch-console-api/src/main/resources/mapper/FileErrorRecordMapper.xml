@@ -16,6 +16,10 @@
         <result column="is_skipped" property="skipped"/>
         <result column="skip_action" property="skipAction"/>
         <result column="raw_record" property="rawRecord"/>
+        <result column="payload_storage_mode" property="payloadStorageMode"/>
+        <result column="raw_record_object_key" property="rawRecordObjectKey"/>
+        <result column="raw_record_byte_length" property="rawRecordByteLength"/>
+        <result column="raw_record_sha256" property="rawRecordSha256"/>
         <result column="created_at" property="createdAt"/>
     </resultMap>
 
@@ -65,5 +69,14 @@
         <if test="skipped != null">
             and is_skipped = #{skipped}
         </if>
+    </select>
+
+    <select id="selectExternalPayloadObjectKeys" resultType="string">
+        select raw_record_object_key
+        from batch.file_error_record
+        where tenant_id = #{tenantId}
+          and file_id = #{fileId}
+          and payload_storage_mode = 'OBJECT_STORE'
+          and raw_record_object_key is not null
     </select>
 </mapper>

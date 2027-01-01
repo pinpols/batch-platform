@@ -24,6 +24,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import io.github.pinpols.batch.common.config.BatchSecurityProperties;
 import io.github.pinpols.batch.common.config.S3StorageProperties;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadRef;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadStore;
 import io.github.pinpols.batch.common.storage.FilesystemObjectStore;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.testing.TestPostgresContainers;
@@ -60,8 +62,10 @@ class ImportDryRunBadRecordIntegrationTest {
           CREATE TABLE batch.file_error_record (id bigserial primary key, tenant_id text, file_id bigint,
               pipeline_instance_id bigint, pipeline_step_run_id bigint, record_no bigint,
               error_code text, error_message text, error_key text, error_args jsonb, error_stage text,
-              is_skipped boolean, skip_action text, raw_record jsonb, source_row_num bigint,
-              source_column text, created_at timestamptz);
+              is_skipped boolean, skip_action text, raw_record jsonb,
+              payload_storage_mode text not null default 'INLINE', raw_record_object_key text,
+              raw_record_byte_length bigint, raw_record_sha256 text,
+              source_row_num bigint, source_column text, created_at timestamptz);
           CREATE TABLE batch.file_audit_log (tenant_id text, file_id bigint, operation_type text,
               operation_result text, operator_type text, operator_id text, trace_id text,
               evidence_ref text, detail_summary jsonb, created_at timestamptz);
@@ -153,6 +157,41 @@ class ImportDryRunBadRecordIntegrationTest {
                 assertThat(String.valueOf(masked.get("content")))
                         .doesNotContain("Alice")
                         .contains("count");
+
+                // Phase 2.2 写侧真 PG 19 + 对象存储外移验证：先写脱敏对象，再落显式列且 raw_record=NULL
+                var externalizingService = new ImportRecordGovernanceService(
+                        new ImportSkipProperties(true, "ABSOLUTE", 5, 0.0, "", "CONTINUE", "BOTH", 7),
+                        new PlatformFileRecordRepository(mapper),
+                        new PlatformFileAuditRepository(mapper),
+                        new ImportErrorOutputStorage(storageProperties, store),
+                        new BatchSecurityProperties(),
+                        true);
+                externalizingService.recordFailedRecord(
+                        formal,
+                        BadRecordCommand.builder()
+                                .stage(ImportStage.VALIDATE)
+                                .recordNo(3L)
+                                .errorCode("EXT_MASKED_ERROR")
+                                .errorMessage("invalid name=Bob")
+                                .rawRecord(Map.of("name", "Bob", "detail", "large-externalized-payload-content"))
+                                .build());
+                String selectExternalSql = """
+                        select raw_record, payload_storage_mode, raw_record_object_key,
+                               raw_record_byte_length, raw_record_sha256
+                        from batch.file_error_record where tenant_id = ? and file_id = ? and record_no = ?
+                        """;
+                var extRow = jdbc.queryForMap(selectExternalSql, "tenant-a", 102L, 3L);
+                assertThat(extRow.get("raw_record")).isNull();
+                assertThat(extRow.get("payload_storage_mode"))
+                        .isEqualTo(ErrorRecordPayloadRef.STORAGE_MODE_OBJECT_STORE);
+                ErrorRecordPayloadRef ref = ErrorRecordPayloadRef.fromColumns(
+                        (String) extRow.get("payload_storage_mode"),
+                        (String) extRow.get("raw_record_object_key"),
+                        ((Number) extRow.get("raw_record_byte_length")).longValue(),
+                        (String) extRow.get("raw_record_sha256"));
+                assertThat(ref).isNotNull();
+                String resolved = new ErrorRecordPayloadStore(store, "test-bucket").resolve("tenant-a", 102L, ref);
+                assertThat(resolved).doesNotContain("Bob").contains("large-externalized-payload-content");
             }
         }
     }

@@ -18,4 +18,9 @@ public record FileErrorRecordQuery(
     public static FileErrorRecordQuery ofFileAndStage(String tenantId, Long fileId, String errorStage) {
         return new FileErrorRecordQuery(tenantId, null, fileId, errorStage, null, null, null);
     }
+
+    public static FileErrorRecordQuery ofFileAndStage(
+            String tenantId, Long fileId, String errorStage, PageRequest pageRequest) {
+        return new FileErrorRecordQuery(tenantId, null, fileId, errorStage, null, null, pageRequest);
+    }
 }

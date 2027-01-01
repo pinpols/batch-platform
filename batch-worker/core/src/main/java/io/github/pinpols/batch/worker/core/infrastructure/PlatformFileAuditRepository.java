@@ -46,6 +46,8 @@ public class PlatformFileAuditRepository {
         String rawRecordJson = toJson(param.getRawRecord());
         Long sourceRowNum = param.getSourceRowNum();
         String sourceColumn = truncate(param.getSourceColumn(), SOURCE_COLUMN_MAX_LENGTH);
+        String payloadStorageMode =
+                EmptyValues.hasText(param.getPayloadStorageMode()) ? param.getPayloadStorageMode() : "INLINE";
         return PlatformFileErrorInsertParam.builder()
                 .tenantId(tenantId)
                 .fileId(fileId)
@@ -60,6 +62,10 @@ public class PlatformFileAuditRepository {
                 .rawRecordJson(rawRecordJson)
                 .sourceRowNum(sourceRowNum)
                 .sourceColumn(sourceColumn)
+                .payloadStorageMode(payloadStorageMode)
+                .rawRecordObjectKey(param.getRawRecordObjectKey())
+                .rawRecordByteLength(param.getRawRecordByteLength())
+                .rawRecordSha256(param.getRawRecordSha256())
                 .build();
     }
 

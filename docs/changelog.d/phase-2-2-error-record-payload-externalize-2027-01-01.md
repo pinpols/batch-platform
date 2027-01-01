@@ -1,0 +1,5 @@
+- **Phase 2.2：`file_error_record.raw_record` 可选对象存储外移与全链路治理**：
+  - 新增 Flyway 迁移 `V13__file_error_record_payload_ref.sql`（`payload_storage_mode`、`raw_record_object_key`、`raw_record_byte_length`、`raw_record_sha256`）并刷新 `fresh-platform-schema-manifest.sha256`，以显式列驱动外移回读、彻底隔离带内 JSON 伪造攻击；
+  - 新增 `ErrorRecordPayloadStore` 与 `ImportErrorPayloadProperties`（`batch.worker.import.error-payload.externalize-raw-record` 默认 `false` 保留原内联路径），写前脱敏与统一 JSON 序列化、先获对象存储回执再写 DB 索引、写库失败补偿删对象且 `addSuppressed` 保留原始 DB 异常；
+  - 回读强绑定 `(tenantId, fileId)` 前缀与字节长度/SHA-256 校验，对象缺失或篡改显式抛 `ErrorRecordPayloadUnavailableException` 并映射 503 安全本地化文案（严禁返回假空结果或泄露内部路径）；
+  - 新增生产 `FileErrorPayloadOrphanCleanupService`（静默期 + 活跃实例保护 + 二次 PG 引用复核）并接入 `DefaultConsoleFileApplicationService` 文件归档/删除链路；`DefaultConsoleFileDownloadApplicationService.exportFileErrors` 补齐分页上限（200/页、硬上限 10,000）与 `SensitiveEvidenceMasking.maskJsonOrText` 脱敏。

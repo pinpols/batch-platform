@@ -21,4 +21,8 @@ public class FileErrorRecordParam {
     // source_column = 出错列的表头名(无法定位到列时为空)。两者向后兼容,默认 null。
     private final Long sourceRowNum;
     private final String sourceColumn;
+    private final String payloadStorageMode;
+    private final String rawRecordObjectKey;
+    private final Long rawRecordByteLength;
+    private final String rawRecordSha256;
 }

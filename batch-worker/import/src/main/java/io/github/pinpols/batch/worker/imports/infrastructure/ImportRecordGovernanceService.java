@@ -8,10 +8,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import lombok.Builder;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.config.BatchSecurityProperties;
 import io.github.pinpols.batch.common.enums.DictEnum;
@@ -22,6 +24,8 @@ import io.github.pinpols.batch.common.enums.SkipAction;
 import io.github.pinpols.batch.common.enums.SkipThresholdMode;
 import io.github.pinpols.batch.common.logging.AuditLogConstants;
 import io.github.pinpols.batch.common.service.DryRunGuard;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadRef;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadWriteCommand;
 import io.github.pinpols.batch.common.utils.ContentMaskingUtils;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
@@ -33,6 +37,7 @@ import io.github.pinpols.batch.worker.core.infrastructure.PipelineRuntimeKeys;
 import io.github.pinpols.batch.worker.core.infrastructure.PlatformFileAuditRepository;
 import io.github.pinpols.batch.worker.core.infrastructure.PlatformFileRecordRepository;
 import io.github.pinpols.batch.worker.core.infrastructure.PlatformRuntimeValues;
+import io.github.pinpols.batch.worker.imports.config.ImportErrorPayloadProperties;
 import io.github.pinpols.batch.worker.imports.config.ImportSkipProperties;
 import io.github.pinpols.batch.worker.imports.domain.ImportBadRecord;
 import io.github.pinpols.batch.worker.imports.domain.ImportJobContext;
@@ -53,8 +58,8 @@ import io.github.pinpols.batch.worker.imports.stage.ImportRuntimeKeys;
  *
  * <p>{@link #finalizeErrorOutput} 在 pipeline 结束时汇总统计并更新 {@code file_record} 元数据 + 审计。
  */
+@Slf4j
 @Service
-@RequiredArgsConstructor
 public class ImportRecordGovernanceService {
 
     private static final String BAD_RECORDS_KEY = "badRecords";
@@ -73,6 +78,50 @@ public class ImportRecordGovernanceService {
     private final PlatformFileAuditRepository fileAudits;
     private final ImportErrorOutputStorage errorOutputStorage;
     private final BatchSecurityProperties batchSecurityProperties;
+    private final boolean externalizeRawRecord;
+
+    public ImportRecordGovernanceService(
+            ImportSkipProperties skipProperties,
+            PlatformFileRecordRepository fileRecords,
+            PlatformFileAuditRepository fileAudits,
+            ImportErrorOutputStorage errorOutputStorage,
+            BatchSecurityProperties batchSecurityProperties) {
+        this(skipProperties, fileRecords, fileAudits, errorOutputStorage, batchSecurityProperties, false);
+    }
+
+    @Autowired
+    public ImportRecordGovernanceService(
+            ImportSkipProperties skipProperties,
+            PlatformFileRecordRepository fileRecords,
+            PlatformFileAuditRepository fileAudits,
+            ImportErrorOutputStorage errorOutputStorage,
+            BatchSecurityProperties batchSecurityProperties,
+            ObjectProvider<ImportErrorPayloadProperties> errorPayloadPropertiesProvider) {
+        this(
+                skipProperties,
+                fileRecords,
+                fileAudits,
+                errorOutputStorage,
+                batchSecurityProperties,
+                errorPayloadPropertiesProvider != null
+                        && errorPayloadPropertiesProvider.getIfAvailable() != null
+                        && errorPayloadPropertiesProvider.getIfAvailable().isExternalizeRawRecord());
+    }
+
+    public ImportRecordGovernanceService(
+            ImportSkipProperties skipProperties,
+            PlatformFileRecordRepository fileRecords,
+            PlatformFileAuditRepository fileAudits,
+            ImportErrorOutputStorage errorOutputStorage,
+            BatchSecurityProperties batchSecurityProperties,
+            boolean externalizeRawRecord) {
+        this.skipProperties = skipProperties;
+        this.fileRecords = fileRecords;
+        this.fileAudits = fileAudits;
+        this.errorOutputStorage = errorOutputStorage;
+        this.batchSecurityProperties = batchSecurityProperties;
+        this.externalizeRawRecord = externalizeRawRecord;
+    }
 
     public boolean isSkipEnabled() {
         return skipProperties.enabled();
@@ -375,6 +424,16 @@ public class ImportRecordGovernanceService {
                 errorLineMask ? ContentMaskingUtils.maskPlainText(errorMessage, maskingRuleSet) : errorMessage;
         Object payloadForStore = rawRecord == null ? JsonUtils.toJson(badRecord) : rawRecord;
         Object safePayload = errorLineMask ? maskErrorPayload(payloadForStore, maskingRuleSet) : payloadForStore;
+        ErrorRecordPayloadRef externalRef = null;
+        Object storedRawRecord = safePayload;
+        if (externalizeRawRecord && fileId != null && EmptyValues.hasText(context.getTenantId())) {
+            // 与内联路径 PlatformRuntimeValues.toJson 保持严格一致的 JSON 序列化契约
+            String serializedPayload = JsonUtils.toJson(safePayload);
+            ErrorRecordPayloadWriteCommand writeCommand = new ErrorRecordPayloadWriteCommand(
+                    context.getTenantId(), fileId, pipelineInstanceId, recordNo, serializedPayload, errorLineMask);
+            externalRef = errorOutputStorage.writeExternalizedRawRecord(writeCommand);
+            storedRawRecord = null;
+        }
         FileErrorRecordParamBuilder errorRecordBuilder = FileErrorRecordParam.builder()
                 .tenantId(context.getTenantId())
                 .fileId(fileId)
@@ -385,14 +444,44 @@ public class ImportRecordGovernanceService {
                 .errorMessage(safeMessage)
                 .errorStage(stage == null ? null : stage.name())
                 .skipped(skipped);
+        if (externalRef != null) {
+            errorRecordBuilder
+                    .payloadStorageMode(externalRef.storageMode())
+                    .rawRecordObjectKey(externalRef.objectKey())
+                    .rawRecordByteLength(externalRef.byteLength())
+                    .rawRecordSha256(externalRef.sha256());
+        } else {
+            errorRecordBuilder.payloadStorageMode(ErrorRecordPayloadRef.STORAGE_MODE_INLINE);
+        }
         String errorRecordSkipActionCode = resolveSkipAction().code();
         FileErrorRecordParam errorRecord = errorRecordBuilder
                 .skipAction(errorRecordSkipActionCode)
-                .rawRecord(safePayload)
+                .rawRecord(storedRawRecord)
                 .sourceRowNum(sourceRowNum)
                 .sourceColumn(sourceColumn)
                 .build();
-        fileAudits.insertFileErrorRecord(errorRecord);
+        try {
+            Long insertedId = fileAudits.insertFileErrorRecord(errorRecord);
+            if (externalRef != null && insertedId == null) {
+                deleteExternalizedQuietly(externalRef.objectKey(), null);
+            }
+        } catch (RuntimeException ex) {
+            if (externalRef != null) {
+                deleteExternalizedQuietly(externalRef.objectKey(), ex);
+            }
+            throw ex;
+        }
+    }
+
+    private void deleteExternalizedQuietly(String objectKey, RuntimeException primaryException) {
+        try {
+            errorOutputStorage.deleteExternalizedRawRecord(objectKey);
+        } catch (RuntimeException cleanupEx) {
+            if (primaryException != null) {
+                primaryException.addSuppressed(cleanupEx);
+            }
+            log.warn("compensating delete of externalized error payload failed: key={}", objectKey, cleanupEx);
+        }
     }
 
     private record ErrorMaskingPolicy(boolean enabled, String ruleSet) {}

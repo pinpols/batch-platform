@@ -1139,6 +1139,14 @@
       "sensitivity": "PUBLIC"
     },
     {
+      "id": "batch-worker/import/src/main/java/io/github/pinpols/batch/worker/imports/config/ImportErrorPayloadProperties.java#ImportErrorPayloadProperties",
+      "className": "ImportErrorPayloadProperties",
+      "prefix": "batch.worker.import.error-payload",
+      "source": "STATIC",
+      "activation": "RESTART_REQUIRED",
+      "sensitivity": "PUBLIC"
+    },
+    {
       "id": "batch-worker/import/src/main/java/io/github/pinpols/batch/worker/imports/config/ImportScannerProperties.java#ImportScannerProperties",
       "className": "ImportScannerProperties",
       "prefix": "batch.worker.import.scanner",

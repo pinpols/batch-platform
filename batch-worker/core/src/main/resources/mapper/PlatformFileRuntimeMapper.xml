@@ -475,12 +475,17 @@
             tenant_id, file_id, pipeline_instance_id, pipeline_step_run_id, record_no,
             error_code, error_message, error_key, error_args,
             error_stage, is_skipped, skip_action, raw_record,
+            payload_storage_mode, raw_record_object_key, raw_record_byte_length, raw_record_sha256,
             source_row_num, source_column, created_at
         ) select
             #{tenantId}, #{fileId}, #{pipelineInstanceId}, #{pipelineStepRunId}, #{recordNo},
             #{errorCode}, #{errorMessage}, #{errorKey}, #{errorArgs,jdbcType=VARCHAR}::jsonb,
             #{errorStage}, #{isSkipped}, #{skipAction},
             #{rawRecordJson,jdbcType=VARCHAR}::jsonb,
+            coalesce(#{payloadStorageMode,jdbcType=VARCHAR}, 'INLINE'),
+            #{rawRecordObjectKey,jdbcType=VARCHAR},
+            #{rawRecordByteLength,jdbcType=BIGINT},
+            #{rawRecordSha256,jdbcType=VARCHAR},
             #{sourceRowNum,jdbcType=BIGINT}, #{sourceColumn,jdbcType=VARCHAR}, current_timestamp
         where (CAST(#{fileId,jdbcType=BIGINT} AS bigint) is null or exists (
             select 1 from batch.file_record file_record

@@ -17,6 +17,9 @@ import io.github.pinpols.batch.common.config.S3StorageProperties;
 import io.github.pinpols.batch.common.constants.BatchFileConstants;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.common.storage.BatchObjectStore;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadRef;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadStore;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadWriteCommand;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.common.utils.PrivateTempFiles;
@@ -40,6 +43,16 @@ public class ImportErrorOutputStorage {
 
     private final S3StorageProperties s3StorageProperties;
     private final BatchObjectStore objectStore;
+
+    public ErrorRecordPayloadRef writeExternalizedRawRecord(ErrorRecordPayloadWriteCommand command) {
+        ErrorRecordPayloadStore store = new ErrorRecordPayloadStore(objectStore, s3StorageProperties.getBucket());
+        return store.write(command);
+    }
+
+    public void deleteExternalizedRawRecord(String objectKey) {
+        ErrorRecordPayloadStore store = new ErrorRecordPayloadStore(objectStore, s3StorageProperties.getBucket());
+        store.deleteCompensating(objectKey);
+    }
 
     public String writeErrorOutput(String tenantId, String fileId, List<ImportBadRecord> badRecords) {
         boolean errorOutputInputIsIncomplete =

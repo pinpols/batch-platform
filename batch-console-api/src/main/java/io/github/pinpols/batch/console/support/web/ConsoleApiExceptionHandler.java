@@ -39,6 +39,7 @@ import io.github.pinpols.batch.common.exception.SystemException;
 import io.github.pinpols.batch.common.i18n.BizMessageResolver;
 import io.github.pinpols.batch.common.logging.LogSanitizer;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
+import io.github.pinpols.batch.common.storage.ErrorRecordPayloadUnavailableException;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
@@ -92,6 +93,16 @@ public class ConsoleApiExceptionHandler {
      */
     public static ConsoleApiExceptionHandler forStandaloneTest(ConsoleResponseFactory responseFactory) {
         return new ConsoleApiExceptionHandler(responseFactory, null);
+    }
+
+    @ExceptionHandler(ErrorRecordPayloadUnavailableException.class)
+    public ResponseEntity<CommonResponse<Object>> handleErrorRecordPayloadUnavailable(
+            ErrorRecordPayloadUnavailableException exception) {
+        log.warn("externalized error record payload unavailable: {}", SwallowedExceptionLogger.summary(exception));
+        String message = resolveCommonCode(ResultCode.SERVICE_UNAVAILABLE);
+        CommonResponse<Object> body = responseFactory.failure(ResultCode.SERVICE_UNAVAILABLE, message);
+        return ResponseEntity.status(ResultCode.SERVICE_UNAVAILABLE.httpStatus())
+                .body(body);
     }
 
     @ExceptionHandler(BizException.class)

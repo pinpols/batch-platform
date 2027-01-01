@@ -51,6 +51,9 @@ batch:
       subscribe-mode: ${BATCH_WORKER_KAFKA_SUBSCRIBE_MODE:PATTERN}
       tenant-allowlist: ${BATCH_WORKER_KAFKA_TENANT_ALLOWLIST:}
     import:
+      # Phase 2.2：坏行 raw_record 外移到对象存储开关（默认关闭，未验收前保留原内联路径）
+      error-payload:
+        externalize-raw-record: ${BATCH_WORKER_IMPORT_ERROR_PAYLOAD_EXTERNALIZE:false}
       # Worker 唯一标识（用于注册、审计、告警定位）
       worker-code: ${BATCH_WORKER_IMPORT_CODE:import-node-1}
       # Worker 业务类型（与 batch.worker.type 一致，保留用于兼容/显式表达）
