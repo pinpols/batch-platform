@@ -1,0 +1,3 @@
+- **Phase 2.4 & 第 6 段：Process/Dispatch 提交围栏等价性评估与 Worker 回报存储决策落盘**：
+  - 在 `docs/architecture/adr/ADR-015-worker-side-outbox.md` 补齐 2027-01-01 独立决策评估：维持生产默认关闭（`enabled=false`），确需试点优先 `PLATFORM_PG`，`SQLITE` 标记为非生产 K8s 受限模式 / 逐步废弃候选；
+  - 在 `docs/plans/backend-architecture-convergence-plan-2027-01-01.md` 落盘 Phase 2.4 等价性结论（保留 `PlatformProcessInvocationFence` JDBC 围栏与 `FileDispatchMapper.beginVerifiedExternalOutcomeAttempt` 单 SQL 原子 CTE，严禁无等价保证拆散事务）及 Phase 2.1–2.3 设计取舍、开关开启前置条件与验证分层边界。

@@ -148,3 +148,31 @@ orch 周期 poll worker 的 `/internal/results` endpoint。
 领取生成独立claim_token，并和载荷一同返回。确认删除、重试、损坏载荷和重试耗尽放弃必须匹配行ID、PUBLISHING状态及凭据；再次入队、陈旧恢复和离开领取状态时旧凭据失效。迟到的HTTP成功不能删除新载荷，旧失败不能消耗新领取者预算或置为GIVE_UP。give_up.total仅在实际领取转为GIVE_UP后增加，同时包含损坏与耗尽，CAS未生效只记调试信息。
 
 真实PG/SQLite及同版本重开、旧存储拒绝等证据见[当日验证](../../review/frontend-backend-bug-review-2026-10-27.md#backend-validation-回报队列的领取cas与执行身份验证)。本地393项Worker Core通过不代表业务库与发件箱分布式原子提交，也不替代真实集群故障验收。
+
+## 2027-01-01 独立架构决策评估：PLATFORM_PG vs 独立本地存储（SQLite）
+
+本节基于 `batch-common/src/main/resources/batch-defaults.yml`、`helm/batch-platform/values.yaml`、`helm/batch-platform/templates/worker-*.yaml`、`WorkerReportOutboxConfiguration.java` 与 `WorkerReportOutboxBackendGuard.java` 源码基线完成独立架构决策评估（与 2.1–2.4 解耦，**不修改生产默认开关**，维持 `enabled=false`、`storage=PLATFORM_PG`）。
+
+### 六维对比
+
+| 评估维度 | 维持关闭（`enabled=false`） | `PLATFORM_PG`（`batch.worker_report_outbox`） | 独立本地存储（`SQLITE` + 本地卷） |
+|---|---|---|---|
+| **平台库故障隔离** | 失败走 HTTP 重试→DLQ/人工或重派 | **不隔离平台库故障**（平台库不可达时写 outbox 同样失败），仅隔离 Orchestrator 短暂不可达/滚动重启 | 理论上隔离平台库写故障；但现实现 `WorkerReportOutboxBackendGuard` 启动仍强依赖平台 PG 校验 `stateful_backend_binding`，移除数据源前须另建校验承载 |
+| **PVC 卷持久性** | 无状态，无卷依赖 | 复用平台 PG HA/WAL/PITR，无额外卷管理 | **高风险**：当前 Helm 模板 `worker-*.yaml` 均为无状态 `Deployment`、无 `StatefulSet` 与 PVC；挂载 `emptyDir` Pod 重建即丢积压；多副本共享 RWX/NFS 卷存在 SQLite 锁损坏风险 |
+| **单写者并发** | 无 | PG `FOR UPDATE SKIP LOCKED` 原生支持多副本并发抢占与陈旧 `PUBLISHING` 回收 | SQLite 单文件写锁 + `DriverManagerDataSource`（无连接池）+ 双语句近似独占，并发下易触发 `SQLITE_BUSY` 且禁止多 Pod 共享文件 |
+| **Pod 重建与缩容恢复** | 无本地状态 | **任意存活副本秒级接管**，完整兼容 HPA / KEDA 弹性扩缩容 | 仅 `StatefulSet` 同序数原地挂原 RWO PVC 可恢复；**缩容时高序数 PVC 滞留成为孤儿积压**，与 HPA/KEDA 冲突 |
+| **离线补报去重** | 依赖 Orchestrator `invocation_id` 围栏 | 依赖 Orchestrator `invocation_id` 围栏（过期 REPORT 被拒，不复活终态） | 同左；且 `cutover-id` 仅校验配置身份切换，**不能证明旧后端积压已排空** |
+| **运维复杂度** | 最低 | 低（复用平台 PG 监控、备份、告警与归档治理） | **高**（需 StatefulSet 改造、RWO PVC 生命周期管理、缩容排空 SOP 与跨副本积压观测） |
+
+### 故障演练方案（三态对照）
+
+按「禁用 / `PLATFORM_PG` / `SQLITE`」三态分别验证：
+1. **REPORT 瞬断恢复**：模拟 Orchestrator 不可达 30s 后恢复，验证已成功任务不重做业务、最终终态一致，且过期 `invocation_id` 补报被服务端拒绝。
+2. **续租熔断与积压排空**：触发 `WorkerTaskLeaseRenewer` 熔断 OPEN → 验证 `pause-poll-when-renew-circuit-open=true` 暂停无效轮询 → 恢复后按退避排空、`PUBLISHING` 陈旧回收生效。
+3. **存储切换与回退**：在存在未投递行时模拟后端切换，验证 `WorkerReportOutboxBackendGuard` 阻断未声明切换，且切换前必须执行「停新写 → 确认旧库积压=0 → 变更配置与 `cutover-id`」SOP。
+
+### 推荐结论
+
+- **生产默认：保留关闭（`enabled=false`）**，不改变当前生产默认开关。
+- **条件试点：优先 `PLATFORM_PG`**——仅当生产观测证实 Orchestrator 短暂不可达/滚动发布导致已成功任务频繁丢 REPORT 并引发重派时，按租户或单类 Worker 条件试点 `PLATFORM_PG`（兼容无状态 `Deployment` 与弹性扩缩容）。
+- **独立本地存储（`SQLITE`）：不推荐生产 K8s 使用，定位为受限模式 / 逐步废弃候选**——在未完成 `StatefulSet` + RWO PVC + 缩容排空治理及 `WorkerReportOutboxBackendGuard` 去平台库解耦前，严禁在生产环境启用。
