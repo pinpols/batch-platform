@@ -312,6 +312,17 @@
           and task_seq = #{taskSeq}
     </select>
 
+    <select id="selectByPartitionsAndSeq" resultMap="JobTaskResultMap">
+        select *
+        from batch.job_task
+        where tenant_id = #{tenantId}
+          and task_seq = #{taskSeq}
+          and job_partition_id in
+        <foreach collection="jobPartitionIds" item="partitionId" open="(" separator="," close=")">
+            #{partitionId}
+        </foreach>
+    </select>
+
     <select id="selectByQuery" resultMap="JobTaskResultMap">
         select *
         from batch.job_task
