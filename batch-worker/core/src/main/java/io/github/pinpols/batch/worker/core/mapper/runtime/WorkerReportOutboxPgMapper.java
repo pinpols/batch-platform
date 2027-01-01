@@ -1,4 +1,4 @@
-package io.github.pinpols.batch.worker.core.mapper;
+package io.github.pinpols.batch.worker.core.mapper.runtime;
 
 import java.util.List;
 

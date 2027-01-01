@@ -35,7 +35,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.github.pinpols.batch.testing.TestPostgresContainers;
 import io.github.pinpols.batch.worker.core.domain.TaskExecutionReport;
-import io.github.pinpols.batch.worker.core.mapper.WorkerReportOutboxPgMapper;
+import io.github.pinpols.batch.worker.core.mapper.runtime.WorkerReportOutboxPgMapper;
 import io.github.pinpols.batch.worker.core.reportoutbox.sqlite.SqliteSessionFactorySupport;
 import io.github.pinpols.batch.worker.core.reportoutbox.sqlite.WorkerReportOutboxSqliteMapper;
 

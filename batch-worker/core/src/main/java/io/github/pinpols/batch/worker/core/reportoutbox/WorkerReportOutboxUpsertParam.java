@@ -1,7 +1,7 @@
 package io.github.pinpols.batch.worker.core.reportoutbox;
 
 /**
- * MyBatis UPSERT 参数（{@link io.github.pinpols.batch.worker.core.mapper.WorkerReportOutboxPgMapper}）。
+ * MyBatis UPSERT 参数（{@link io.github.pinpols.batch.worker.core.mapper.runtime.WorkerReportOutboxPgMapper}）。
  */
 public record WorkerReportOutboxUpsertParam(
         String tenantId,

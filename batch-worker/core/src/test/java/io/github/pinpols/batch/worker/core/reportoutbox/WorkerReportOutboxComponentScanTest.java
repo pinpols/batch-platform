@@ -17,7 +17,7 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import io.github.pinpols.batch.worker.core.infrastructure.OrchestratorReportHttpSubmitter;
-import io.github.pinpols.batch.worker.core.mapper.WorkerReportOutboxPgMapper;
+import io.github.pinpols.batch.worker.core.mapper.runtime.WorkerReportOutboxPgMapper;
 
 @DisplayName("回报发件箱组件扫描遵循启用开关")
 class WorkerReportOutboxComponentScanTest {
