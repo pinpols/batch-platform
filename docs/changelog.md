@@ -1,5 +1,10 @@
 # 工程基线规范条款变化日志
 
+## 2027-01-01 Phase 2.1–2.4 架构收口事实对齐与 ADR-015 接管窗口修正
+
+- 修正 [后端架构收敛规划](plans/backend-architecture-convergence-plan-2027-01-01.md) 中 `#1756` 超前写入的 Phase 2.1–2.3 状态表述：明确 Phase 2.1 终止试点并关闭 PR `#1758`（维持 JDBC）、Phase 2.2 暂缓实施转为容量瓶颈条件触发（纠正真实前缀常量为 `errors/`）、Phase 2.3 处于 PR `#1757` 候选推进状态，并登记 `batch-worker-atomic` 最小权限收缩专项（目标 14 → 4 张表，以受限角色全生命周期实测为准）与 JDBC 注册并发保护独立验证项。
+- 修正 [ADR-015 Worker 侧汇报 Outbox](architecture/adr/ADR-015-worker-side-outbox.md) 中 `PLATFORM_PG` 崩溃接管耗时口径为默认配置对应的约 `120–180s+` 回收窗口（轮询 `5s`、`PUBLISHING` 陈旧阈值 `120s`、回收扫描 `60s`、每批 `8` 条）。
+
 ## 2027-01-01 Phase 2.1–2.4 架构收敛试点与 ADR-015 回报存储决策
 
 - 更新 [ADR-015 Worker 侧汇报 Outbox](architecture/adr/ADR-015-worker-side-outbox.md) 独立决策评估：维持生产默认关闭（`enabled=false`），确需试点优先 `PLATFORM_PG`，`SQLITE` 标记为非生产 K8s 受限模式 / 逐步废弃候选。

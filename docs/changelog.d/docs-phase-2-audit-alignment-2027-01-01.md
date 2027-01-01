@@ -1,0 +1,3 @@
+- **Phase 2.1–2.4 主干文档事实对齐与 ADR-015 恢复窗口修正**：
+  - 修正 `docs/plans/backend-architecture-convergence-plan-2027-01-01.md`：记录 Phase 2.1 终止试点（关闭 PR `#1758`，维持 JDBC）、Phase 2.2 暂缓实施并纠正真实前缀常量 `errors/`、Phase 2.3 保持 PR `#1757` 候选推进状态，并登记 `batch-worker-atomic` 最小权限收缩专项（目标 14 → 4 张表）与 JDBC 注册并发保护独立评估项；
+  - 修正 `docs/architecture/adr/ADR-015-worker-side-outbox.md` 中 `PLATFORM_PG` 崩溃接管耗时为默认参数口径（约 `120–180s+` 回收窗口）并同步 `docs/changelog.md`。
