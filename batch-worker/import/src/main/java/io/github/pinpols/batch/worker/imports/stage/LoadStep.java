@@ -40,6 +40,7 @@ import io.github.pinpols.batch.worker.core.infrastructure.PipelineRuntimeKeys;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineStageProgressRegistry;
 import io.github.pinpols.batch.worker.core.infrastructure.PlatformFileRecordRepository;
 import io.github.pinpols.batch.worker.core.infrastructure.PlatformRuntimeValues;
+import io.github.pinpols.batch.worker.core.infrastructure.StageProgressObserver;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.CheckpointPartitionGuard;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.ProcessingPosition;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.ProcessingPositionStore;
@@ -81,7 +82,7 @@ public class LoadStep implements ImportStageStep {
     // ADR-038 P2:续跑位点(默认启用,开关 batch.worker.checkpoint.enabled=false 可关闭)
     private final WorkerCheckpointProperties checkpointProperties;
     private final ProcessingPositionStore positionStore;
-    private final PipelineStageProgressRegistry progressRegistry;
+    private final StageProgressObserver progressObserver;
     private final TaskExecutionClient taskExecutionClient;
 
     @Autowired
@@ -100,7 +101,7 @@ public class LoadStep implements ImportStageStep {
         this.objectMapper = objectMapper;
         this.checkpointProperties = checkpointProperties;
         this.positionStore = positionStore;
-        this.progressRegistry = progressRegistry;
+        this.progressObserver = StageProgressObserver.from(progressRegistry);
         this.taskExecutionClient = taskExecutionClient;
     }
 
@@ -190,7 +191,7 @@ public class LoadStep implements ImportStageStep {
             }
             completeCheckpoint(ckpt);
             commit(context, loadedCount);
-            progressRegistry.clear(context, stage().name());
+            progressObserver.onCleared(context, stage().name());
             ImportStageSupport.deleteQuietly(validatedRecordsPath);
             Object parsedRecordsPathValue = attrs.get(PipelineRuntimeKeys.PARSED_RECORDS_PATH);
             Path parsedRecordsPath = resolvePath(parsedRecordsPathValue);
@@ -221,8 +222,8 @@ public class LoadStep implements ImportStageStep {
 
     /** 失败只清心跳进度，保留暂存文件和既有位点，随后按原错误契约归类与记录诊断。 */
     private ImportStageResult streamingFailure(ImportJobContext context, Map<String, Object> attrs, Exception ex) {
-        // 失败也清掉当前 task/stage 的进度，避免下一次心跳继续展示已失败任务。
-        progressRegistry.clear(context, stage().name());
+        // 失败也清掉当前 task/stage 的进度，避免下一次心跳继续展示已失败任务；异常由观察者隔离，绝不遮蔽主错误。
+        progressObserver.onCleared(context, stage().name());
         // M-5: 失败时故意不删除暂存文件（validatedRecordsPath / PARSED_RECORDS_PATH），
         // 便于运维检查或重放记录，无需重跑之前的 pipeline 阶段。
         // 加载失败多为模板/数据问题(坏 SQL、缺表、配置非法),message 已表达根因;ERROR 留一行,堆栈降 DEBUG,
@@ -295,20 +296,28 @@ public class LoadStep implements ImportStageStep {
         if (expected != null && (loadedCount > expected || chunk.size() > expected - loadedCount)) {
             throw new IllegalStateException("Import LOAD chunk exceeds validated record count");
         }
+        // ADR-038 & Phase 2.3：持久化路径（业务提交 → 单 chunk 位点推进，禁止跨多 chunk 合并）与可丢弃展示进度严格分离。
+        long updatedLoadedCount = commitChunkAndAdvanceCheckpoint(loadExecution, chunk, currentLineNo, loadedCount);
+        publishDiscardableProgress(loadExecution.context(), updatedLoadedCount, expected);
+        chunk.clear();
+        return updatedLoadedCount;
+    }
+
+    private long commitChunkAndAdvanceCheckpoint(
+            LoadExecution loadExecution, List<Map<String, Object>> chunk, long currentLineNo, long loadedCount)
+            throws Exception {
         int written = flushChunk(loadExecution, chunk);
         long updatedLoadedCount = loadedCount + written;
         advanceCheckpoint(loadExecution.checkpoint(), currentLineNo, written);
-        // 仅使用上游已有且同口径的计数。分片执行的快照只覆盖当前有样本的任务。
-        progressRegistry.publish(
-                loadExecution.context(),
-                stage().name(),
-                updatedLoadedCount,
-                CheckpointPartitionGuard.shouldDegrade(
-                                loadExecution.context().getAttributes().get(PipelineRuntimeKeys.PARTITION_COUNT))
-                        ? null
-                        : expected);
-        chunk.clear();
         return updatedLoadedCount;
+    }
+
+    private void publishDiscardableProgress(ImportJobContext context, long updatedLoadedCount, Long expected) {
+        Long totalHint =
+                CheckpointPartitionGuard.shouldDegrade(context.getAttributes().get(PipelineRuntimeKeys.PARTITION_COUNT))
+                        ? null
+                        : expected;
+        progressObserver.onProgress(context, stage().name(), updatedLoadedCount, totalHint);
     }
 
     private void requireValidatedRecordCount(Map<String, Object> attributes, long loadedCount) {

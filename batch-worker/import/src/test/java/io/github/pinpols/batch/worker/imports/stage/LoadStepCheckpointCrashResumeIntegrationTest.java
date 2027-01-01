@@ -8,12 +8,14 @@ import static org.mockito.Mockito.mock;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.io.Resources;
@@ -44,14 +46,21 @@ import io.github.pinpols.batch.common.plugin.WorkerPluginIds;
 import io.github.pinpols.batch.common.rls.RlsTenantContextHolder;
 import io.github.pinpols.batch.testing.TestPostgresContainers;
 import io.github.pinpols.batch.worker.core.config.WorkerCheckpointProperties;
+import io.github.pinpols.batch.worker.core.infrastructure.PipelineRunFence;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineRuntimeKeys;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineStageProgressRegistry;
+import io.github.pinpols.batch.worker.core.infrastructure.PlatformFileAuditRepository;
 import io.github.pinpols.batch.worker.core.infrastructure.PlatformFileRecordRepository;
+import io.github.pinpols.batch.worker.core.infrastructure.PlatformPipelineRunRepository;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.DefaultProcessingPositionStore;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.ProcessingPosition;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.ProcessingPositionStore;
 import io.github.pinpols.batch.worker.core.infrastructure.checkpoint.ProcessingStage;
 import io.github.pinpols.batch.worker.core.mapper.PipelineProgressMapper;
+import io.github.pinpols.batch.worker.core.support.CompensationResult;
+import io.github.pinpols.batch.worker.core.support.ExecutionContext;
+import io.github.pinpols.batch.worker.core.support.PipelineCompensationHook;
+import io.github.pinpols.batch.worker.core.support.PipelineCompensator;
 import io.github.pinpols.batch.worker.core.support.TaskExecutionClient;
 import io.github.pinpols.batch.worker.imports.config.ImportWorkerConfiguration;
 import io.github.pinpols.batch.worker.imports.config.ImportWorkerConfiguration.FileProcessing;
@@ -440,6 +449,171 @@ class LoadStepCheckpointCrashResumeIntegrationTest {
             assertThat(recovered.getAttributes().get(ImportRuntimeKeys.SUCCESS_COUNT))
                     .isEqualTo(2L);
             assertThat(Files.exists(validated)).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("Phase 2.3：真实 PG 19 位点表下进度 publish/clear 异常隔离、提交前崩溃不前移、重复上报与补偿清位点重派均不漏数不重算")
+    void shouldIsolateDiscardableProgressFailureFromCheckpointAndResume_onRealPostgres19() throws Exception {
+        final String createSchemaSql = "create schema if not exists batch";
+        final String createInstanceSql = """
+                create table if not exists batch.pipeline_instance (
+                    id bigint primary key, tenant_id varchar(64) not null)
+                """;
+        final String createProgressSql = """
+                create table if not exists batch.pipeline_progress (
+                    id bigserial primary key, tenant_id varchar(64) not null,
+                    pipeline_instance_id bigint not null, stage varchar(32) not null,
+                    position_marker varchar(512), processed_count bigint not null default 0,
+                    completed boolean not null default false, completed_at timestamptz,
+                    created_at timestamptz not null default current_timestamp,
+                    updated_at timestamptz not null default current_timestamp,
+                    unique (tenant_id, pipeline_instance_id, stage))
+                """;
+        final String upsertInstanceSql =
+                "insert into batch.pipeline_instance (id, tenant_id) values (?, ?) on conflict (id) do nothing";
+        final String clearProgressSql =
+                "delete from batch.pipeline_progress where tenant_id = ? and pipeline_instance_id = ?";
+        jdbcTemplate.execute(createSchemaSql);
+        jdbcTemplate.execute(createInstanceSql);
+        jdbcTemplate.execute(createProgressSql);
+        jdbcTemplate.update(upsertInstanceSql, PIPELINE_INSTANCE_ID, TENANT);
+        jdbcTemplate.update(clearProgressSql, TENANT, PIPELINE_INSTANCE_ID);
+
+        Configuration configuration =
+                new Configuration(new Environment("phase23-pg-it", new JdbcTransactionFactory(), dataSource));
+        String resource = "mapper/PipelineProgressMapper.xml";
+        try (InputStream input = Resources.getResourceAsStream(resource)) {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        SqlSessionFactory factory = new SqlSessionFactoryBuilder().build(configuration);
+
+        WorkerCheckpointProperties checkpointProps = new WorkerCheckpointProperties();
+        checkpointProps.setEnabled(true);
+
+        // 模拟 publish 与 clear 均抛出异常（验证收尾 clear 不会把已提交阶段打成失败）
+        PipelineStageProgressRegistry failingProgress = new PipelineStageProgressRegistry() {
+            @Override
+            public void publish(ExecutionContext context, String stageCode, long rowsProcessed, Long totalRowsHint) {
+                throw new IllegalStateException("simulated progress publish failure");
+            }
+
+            @Override
+            public void clear(ExecutionContext context, String stageCode) {
+                throw new IllegalStateException("simulated progress clear failure");
+            }
+        };
+
+        Path validated = writeNdjson(List.of(row("P1"), row("P2"), row("P3"), row("P4")));
+        // 1. 业务提交前崩溃（第 2 个 chunk 业务写前抛错回滚）：验证真实 PG 19 位点停在第 1 个 chunk（2 行）不超前
+        AtomicInteger chunkCalls = new AtomicInteger(0);
+        ImportLoadPlugin crashBeforeSecondChunkCommit = new ImportLoadPlugin() {
+            @Override
+            public String id() {
+                return plugin.id();
+            }
+
+            @Override
+            public IdempotencyCapability idempotencyCapability() {
+                return IdempotencyCapability.IDEMPOTENT_BY_UNIQUE_CONSTRAINT;
+            }
+
+            @Override
+            public int loadChunk(ImportLoadContext ctx, List<Map<String, Object>> records) throws Exception {
+                if (chunkCalls.incrementAndGet() == 2) {
+                    throw new IllegalStateException("crash before second chunk business commit");
+                }
+                return plugin.loadChunk(ctx, records);
+            }
+        };
+
+        try (SqlSession session = factory.openSession(true)) {
+            ProcessingPositionStore realPgStore = new DefaultProcessingPositionStore(
+                    session.getMapper(PipelineProgressMapper.class),
+                    new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));
+            LoadStep failingStep = new LoadStep(
+                    new ImportLoadPluginRegistry(List.of(crashBeforeSecondChunkCommit)),
+                    runtimeRepository,
+                    workerConfig,
+                    objectMapper,
+                    checkpointProps,
+                    realPgStore,
+                    failingProgress,
+                    mock(TaskExecutionClient.class));
+            assertThat(failingStep.execute(newContext(validated)).success()).isFalse();
+            ProcessingPosition afterCrash = realPgStore.load(TENANT, PIPELINE_INSTANCE_ID, ProcessingStage.LOAD);
+            assertThat(afterCrash.processedCount()).isEqualTo(2L);
+            assertThat(afterCrash.completed()).isFalse();
+            assertThat(customerNos()).containsExactly("P1", "P2");
+
+            // 2. 重派恢复（同时进度 publish/clear 均抛错）：从真实 PG 19 位点续跑完成剩余 2 行
+            LoadStep healthyStep = new LoadStep(
+                    new ImportLoadPluginRegistry(List.of(plugin)),
+                    runtimeRepository,
+                    workerConfig,
+                    objectMapper,
+                    checkpointProps,
+                    realPgStore,
+                    failingProgress,
+                    mock(TaskExecutionClient.class));
+            assertThat(healthyStep.execute(newContext(validated)).success()).isTrue();
+            assertThat(customerNos()).containsExactly("P1", "P2", "P3", "P4");
+            assertThat(realPgStore
+                            .load(TENANT, PIPELINE_INSTANCE_ID, ProcessingStage.LOAD)
+                            .completed())
+                    .isTrue();
+
+            // 3. 重复上报/重派：已完成位点幂等跳过，不重算不双写
+            Path validatedDup = writeNdjson(List.of(row("P1"), row("P2"), row("P3"), row("P4")));
+            assertThat(healthyStep.execute(newContext(validatedDup)).success()).isTrue();
+            assertThat(customerNos()).containsExactly("P1", "P2", "P3", "P4");
+
+            // 4. 经真实 PipelineCompensationHook 先作废真实 PG 19 位点再反向清理业务行，重派后全量重跑不漏数不重算
+            StaticListableBeanFactory compensationBeans = new StaticListableBeanFactory();
+            compensationBeans.addBean("positionStore", realPgStore);
+            compensationBeans.addBean("importCompensator", new PipelineCompensator() {
+                @Override
+                public String pipelineType() {
+                    return "IMPORT";
+                }
+
+                @Override
+                public CompensationResult compensate(
+                        String tenantId, Long pipelineInstanceId, Long fileId, Map<String, Object> attributes) {
+                    assertThat(realPgStore
+                                    .load(tenantId, pipelineInstanceId, ProcessingStage.LOAD)
+                                    .processedCount())
+                            .isZero();
+                    int deleted = jdbcTemplate.update("DELETE FROM biz.ckpt_customer WHERE tenant_id = ?", tenantId);
+                    return CompensationResult.reversed(deleted, "biz.ckpt_customer");
+                }
+            });
+            PipelineCompensationHook compensationHook = new PipelineCompensationHook(
+                    mock(PlatformPipelineRunRepository.class),
+                    mock(PlatformFileAuditRepository.class),
+                    compensationBeans.getBeanProvider(PipelineCompensator.class),
+                    compensationBeans.getBeanProvider(ProcessingPositionStore.class));
+            Map<String, Object> compensationAttrs = Map.of(
+                    PipelineRuntimeKeys.TEMPLATE_CONFIG,
+                    Map.of("compensate_on_failure", true),
+                    PipelineRuntimeKeys.FILE_ID,
+                    100L);
+            boolean compensated = compensationHook.runCompensation(
+                    TENANT,
+                    "IMPORT",
+                    new PipelineRunFence(PIPELINE_INSTANCE_ID, OffsetDateTime.now()),
+                    compensationAttrs);
+            assertThat(compensated).isTrue();
+            assertThat(realPgStore
+                            .load(TENANT, PIPELINE_INSTANCE_ID, ProcessingStage.LOAD)
+                            .processedCount())
+                    .isZero();
+            assertThat(customerNos()).isEmpty();
+
+            Path validatedReload = writeNdjson(List.of(row("P1"), row("P2"), row("P3"), row("P4")));
+            assertThat(healthyStep.execute(newContext(validatedReload)).success())
+                    .isTrue();
+            assertThat(customerNos()).containsExactly("P1", "P2", "P3", "P4");
         }
     }
 
