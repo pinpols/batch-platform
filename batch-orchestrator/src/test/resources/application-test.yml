@@ -28,6 +28,12 @@ batch:
   workflow:
     archive:
       enabled: false
+    # 避免同 JVM 内其他缓存 Spring 上下文的后台等待对账定时任务跨测试抢先修改共享 PG 中的 WAITING 记录
+    launch-wait:
+      poll-interval-millis: 3600000
+  job-dependency-wait:
+    # 与 launch-wait 同理：防止缓存上下文中的 JobDependencyWaitingLaunchReconciler 每 30s 干扰其他集成测试
+    reconcile-interval-millis: 3600000
   job-instance:
     archive:
       enabled: false
