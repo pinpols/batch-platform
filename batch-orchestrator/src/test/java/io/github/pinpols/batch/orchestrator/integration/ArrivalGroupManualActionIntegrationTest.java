@@ -273,34 +273,33 @@ class ArrivalGroupManualActionIntegrationTest extends AbstractIntegrationTest {
                 insertArrivalFile(triggeredGroup, bizDate1, "r1.csv", workflowCode, "TPL_REG", false, false);
         jdbcTemplate.update(enablePolicyFlagsSql, triggeredFileId);
 
+        ArrivalGroupGovernanceCommand triggerCmd = ArrivalGroupGovernanceCommand.builder()
+                .tenantId(TENANT)
+                .fileGroupCode(triggeredGroup)
+                .bizDate(bizDate1.toString())
+                .action("TRIGGER_NOW")
+                .operatorId("op-a")
+                .traceId("trace-no-regress-1")
+                .reason("首次人工触发")
+                .build();
         ArrivalGroupActionReceipt launched = RlsTenantContextHolder.runWithTenant(
-                TENANT,
-                () -> fileGovernanceService.operateArrivalGroupWithReceipt(ArrivalGroupGovernanceCommand.builder()
-                        .tenantId(TENANT)
-                        .fileGroupCode(triggeredGroup)
-                        .bizDate(bizDate1.toString())
-                        .action("TRIGGER_NOW")
-                        .operatorId("op-a")
-                        .traceId("trace-no-regress-1")
-                        .reason("首次人工触发")
-                        .build()));
+                TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(triggerCmd));
         assertThat(launched.status()).isEqualTo("TRIGGERED");
         assertThat(arrivalStateOf(triggeredFileId)).isEqualTo("TRIGGERED");
 
         // 模拟旧页面提交 CONTINUE_WAITING / SKIP_BATCH / EMPTY_RUN，必须返回 STATE_CONFLICT 且不得回退状态
         for (String staleAction : List.of("CONTINUE_WAITING", "SKIP_BATCH", "EMPTY_RUN")) {
+            ArrivalGroupGovernanceCommand staleCmd = ArrivalGroupGovernanceCommand.builder()
+                    .tenantId(TENANT)
+                    .fileGroupCode(triggeredGroup)
+                    .bizDate(bizDate1.toString())
+                    .action(staleAction)
+                    .operatorId("op-stale")
+                    .traceId("trace-stale-" + staleAction)
+                    .reason("旧页面误提交")
+                    .build();
             assertThatThrownBy(() -> RlsTenantContextHolder.runWithTenant(
-                            TENANT,
-                            () -> fileGovernanceService.operateArrivalGroupWithReceipt(
-                                    ArrivalGroupGovernanceCommand.builder()
-                                            .tenantId(TENANT)
-                                            .fileGroupCode(triggeredGroup)
-                                            .bizDate(bizDate1.toString())
-                                            .action(staleAction)
-                                            .operatorId("op-stale")
-                                            .traceId("trace-stale-" + staleAction)
-                                            .reason("旧页面误提交")
-                                            .build())))
+                            TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(staleCmd)))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).getCode())
                     .isEqualTo(ResultCode.STATE_CONFLICT);
@@ -311,17 +310,17 @@ class ArrivalGroupManualActionIntegrationTest extends AbstractIntegrationTest {
         assertThat(launchedRuns).isEqualTo(1L);
 
         // 重复 TRIGGER_NOW 仍保留幂等回执且不修改文件记录
+        ArrivalGroupGovernanceCommand retryCmd = ArrivalGroupGovernanceCommand.builder()
+                .tenantId(TENANT)
+                .fileGroupCode(triggeredGroup)
+                .bizDate(bizDate1.toString())
+                .action("TRIGGER_NOW")
+                .operatorId("op-b")
+                .traceId("trace-no-regress-retry")
+                .reason("幂等重试")
+                .build();
         ArrivalGroupActionReceipt idempotent = RlsTenantContextHolder.runWithTenant(
-                TENANT,
-                () -> fileGovernanceService.operateArrivalGroupWithReceipt(ArrivalGroupGovernanceCommand.builder()
-                        .tenantId(TENANT)
-                        .fileGroupCode(triggeredGroup)
-                        .bizDate(bizDate1.toString())
-                        .action("TRIGGER_NOW")
-                        .operatorId("op-b")
-                        .traceId("trace-no-regress-retry")
-                        .reason("幂等重试")
-                        .build()));
+                TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(retryCmd));
         assertThat(idempotent.status()).isEqualTo("TRIGGERED");
         assertThat(idempotent.affectedFileCount()).isZero();
         assertThat(idempotent.workflowRunId()).isEqualTo(launched.workflowRunId());
@@ -329,32 +328,31 @@ class ArrivalGroupManualActionIntegrationTest extends AbstractIntegrationTest {
         // 跳过批次进入 TIMEOUT 终态后，禁止 CONTINUE_WAITING 或 TRIGGER_NOW
         long skippedFileId = insertArrivalFile(skippedGroup, bizDate2, "s1.csv", workflowCode, "TPL_REG", false, false);
         jdbcTemplate.update(enablePolicyFlagsSql, skippedFileId);
+        ArrivalGroupGovernanceCommand skipCmd = ArrivalGroupGovernanceCommand.builder()
+                .tenantId(TENANT)
+                .fileGroupCode(skippedGroup)
+                .bizDate(bizDate2.toString())
+                .action("SKIP_BATCH")
+                .operatorId("op-skip")
+                .traceId("trace-skip-1")
+                .reason("跳过当日批次")
+                .build();
         ArrivalGroupActionReceipt skipped = RlsTenantContextHolder.runWithTenant(
-                TENANT,
-                () -> fileGovernanceService.operateArrivalGroupWithReceipt(ArrivalGroupGovernanceCommand.builder()
-                        .tenantId(TENANT)
-                        .fileGroupCode(skippedGroup)
-                        .bizDate(bizDate2.toString())
-                        .action("SKIP_BATCH")
-                        .operatorId("op-skip")
-                        .traceId("trace-skip-1")
-                        .reason("跳过当日批次")
-                        .build()));
+                TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(skipCmd));
         assertThat(skipped.status()).isEqualTo("TIMEOUT");
         assertThat(arrivalStateOf(skippedFileId)).isEqualTo("TIMEOUT");
         for (String blockedAction : List.of("CONTINUE_WAITING", "TRIGGER_NOW")) {
+            ArrivalGroupGovernanceCommand blockedCmd = ArrivalGroupGovernanceCommand.builder()
+                    .tenantId(TENANT)
+                    .fileGroupCode(skippedGroup)
+                    .bizDate(bizDate2.toString())
+                    .action(blockedAction)
+                    .operatorId("op-after-skip")
+                    .traceId("trace-after-skip-" + blockedAction)
+                    .reason("终态后误操作")
+                    .build();
             assertThatThrownBy(() -> RlsTenantContextHolder.runWithTenant(
-                            TENANT,
-                            () -> fileGovernanceService.operateArrivalGroupWithReceipt(
-                                    ArrivalGroupGovernanceCommand.builder()
-                                            .tenantId(TENANT)
-                                            .fileGroupCode(skippedGroup)
-                                            .bizDate(bizDate2.toString())
-                                            .action(blockedAction)
-                                            .operatorId("op-after-skip")
-                                            .traceId("trace-after-skip-" + blockedAction)
-                                            .reason("终态后误操作")
-                                            .build())))
+                            TENANT, () -> fileGovernanceService.operateArrivalGroupWithReceipt(blockedCmd)))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).getCode())
                     .isEqualTo(ResultCode.STATE_CONFLICT);
