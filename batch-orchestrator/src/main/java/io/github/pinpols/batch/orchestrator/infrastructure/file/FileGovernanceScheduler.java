@@ -3,29 +3,24 @@ package io.github.pinpols.batch.orchestrator.infrastructure.file;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-
 import lombok.extern.slf4j.Slf4j;
 
-import io.github.pinpols.batch.common.enums.FileIntegrityState;
 import io.github.pinpols.batch.common.logging.AuditLogConstants;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.common.rls.RlsTenantContextHolder;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.EmptyValues;
-import io.github.pinpols.batch.common.utils.JsonUtils;
-import io.github.pinpols.batch.common.utils.PostgresqlJsonbTexts;
 import io.github.pinpols.batch.orchestrator.config.FileGovernanceProperties;
+import io.github.pinpols.batch.orchestrator.infrastructure.file.FileArrivalGroupDecisionPolicy.ArrivalGroupEvaluation;
+import io.github.pinpols.batch.orchestrator.infrastructure.file.FileArrivalGroupDecisionPolicy.ArrivalGroupKey;
+import io.github.pinpols.batch.orchestrator.infrastructure.file.FileArrivalGroupDecisionPolicy.BundleLaunchTransition;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.FileGovernanceMetricsCacheService;
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -37,11 +32,12 @@ import jakarta.annotation.PostConstruct;
 public class FileGovernanceScheduler {
 
     // ── duplicate literal constants ─────────────────────────────────────────
-    private static final String STATUS_TIMEOUT = "TIMEOUT";
     private static final String SCHEDULER_NAME = "file-governance-scheduler";
-    private static final String STATUS_TRIGGERED = "TRIGGERED";
-    private static final String STATUS_WAITING_ARRIVAL = "WAITING_ARRIVAL";
-    private static final String STATUS_WAITING_MANUAL_CONFIRM = "WAITING_MANUAL_CONFIRM";
+    private static final String STATUS_TIMEOUT = FileArrivalGroupDecisionPolicy.STATUS_TIMEOUT;
+    private static final String STATUS_TRIGGERED = FileArrivalGroupDecisionPolicy.STATUS_TRIGGERED;
+    private static final String STATUS_WAITING_ARRIVAL = FileArrivalGroupDecisionPolicy.STATUS_WAITING_ARRIVAL;
+    private static final String STATUS_WAITING_MANUAL_CONFIRM =
+            FileArrivalGroupDecisionPolicy.STATUS_WAITING_MANUAL_CONFIRM;
 
     private record ArrivalGroupUpdateState(String arrivalState, String reason, Instant now) {}
 
@@ -263,82 +259,30 @@ public class FileGovernanceScheduler {
 
     private ArrivalGroupDecision evaluateArrivalGroup(
             ArrivalGroupKey key, List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles, Instant now) {
-        if (EmptyValues.isEmpty(groupFiles)) {
-            return new ArrivalGroupDecision(null);
-        }
-        FileGovernanceArrivalViews.ArrivalCandidateView firstFile = groupFiles.get(0);
-        Set<String> requiredFiles = parseRequiredFileSet(firstFile.requiredFileSet());
-        Set<String> arrivedFiles = collectArrivedFiles(groupFiles);
-        Set<String> missingFiles = new HashSet<>(requiredFiles);
-        missingFiles.removeAll(arrivedFiles);
-        ArrivalGroupUpdateFiles files = new ArrivalGroupUpdateFiles(groupFiles, requiredFiles, missingFiles);
-        // 文件已齐且请求已交给批次日等待队列后,到达超时不再覆盖该请求的真实恢复结果。
-        if ("BUNDLE_LAUNCH_WAITING".equals(firstFile.arrivalReason())) {
-            return triggerArrivalGroup(key, files, "ALL_FILES_ARRIVED", now);
-        }
-        Instant latestTolerableTime = parseInstant(firstFile.latestTolerableTime());
-        boolean triggerOnComplete = parseBoolean(
-                firstFile.triggerOnComplete(), properties.getArrival().isTriggerOnComplete());
-        String timeoutAction = defaultText(
-                firstFile.arrivalTimeoutAction(), properties.getArrival().getDefaultTimeoutAction());
-        boolean timedOut = latestTolerableTime != null && now.isAfter(latestTolerableTime);
-        if (timedOut) {
-            return applyArrivalTimeout(key, files, timeoutAction, now);
-        }
-        boolean allRequiredFilesArrived = EmptyValues.isNotEmpty(requiredFiles) && EmptyValues.isEmpty(missingFiles);
-        if (allRequiredFilesArrived) {
-            return applyCompleteArrival(key, files, triggerOnComplete, now);
-        }
-        // 配置不全守卫:有 fileGroupCode 但 requiredFileSet 为空 → 既不能判定"完成"也不能判定"等"。
-        // 此时若仍写 WAITING_ARRIVAL,scheduler 会在每个 30s tick 重复评估同一行,造成日志 +
-        // updated_at 抖动(2026-05-01 5207.fw 类噪声根因)。改为静默跳过,等业务方补全 metadata 或
-        // 数据治理手工置终态。
-        if (EmptyValues.isEmpty(requiredFiles)) {
-            log.warn(
-                    "skip arrival group with empty requiredFileSet: tenantId={}, fileGroupCode={},"
-                            + " arrivedCount={} - metadata is incomplete, so the trigger condition cannot be determined; add requiredFileSet or set a terminal state",
-                    key.tenantId(),
-                    key.fileGroupCode(),
-                    arrivedFiles.size());
-            return new ArrivalGroupDecision(null);
-        }
-        return transitionArrivalGroup(key, files, STATUS_WAITING_ARRIVAL, "WAITING_REQUIRED_FILES", now);
-    }
-
-    private Set<String> collectArrivedFiles(List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
-        Set<String> arrivedFiles = new HashSet<>();
-        for (FileGovernanceArrivalViews.ArrivalCandidateView file : groupFiles) {
-            String fileName = file.fileName();
-            if (fileName != null) {
-                arrivedFiles.add(fileName);
+        ArrivalGroupEvaluation evaluation = FileArrivalGroupDecisionPolicy.evaluate(
+                groupFiles,
+                now,
+                properties.getArrival().isTriggerOnComplete(),
+                properties.getArrival().getDefaultTimeoutAction(),
+                properties.getArrival().isRequireVerified());
+        ArrivalGroupUpdateFiles files =
+                new ArrivalGroupUpdateFiles(groupFiles, evaluation.requiredFiles(), evaluation.missingFiles());
+        return switch (evaluation.kind()) {
+            case SKIP -> new ArrivalGroupDecision(null);
+            case SKIP_EMPTY_REQUIRED_SET -> {
+                // 配置不全守卫:有 fileGroupCode 但 requiredFileSet 为空 → 既不能判定"完成"也不能判定"等"。
+                // 改为静默跳过，等业务方补全 metadata 或数据治理手工置终态，避免每轮 tick 抖动 updated_at 与日志。
+                log.warn(
+                        "skip arrival group with empty requiredFileSet: tenantId={}, fileGroupCode={},"
+                                + " arrivedCount={} - metadata is incomplete, so the trigger condition cannot be determined; add requiredFileSet or set a terminal state",
+                        key.tenantId(),
+                        key.fileGroupCode(),
+                        evaluation.arrivedFileCount());
+                yield new ArrivalGroupDecision(null);
             }
-        }
-        return arrivedFiles;
-    }
-
-    private ArrivalGroupDecision applyArrivalTimeout(
-            ArrivalGroupKey key, ArrivalGroupUpdateFiles files, String timeoutAction, Instant now) {
-        if ("MANUAL_CONFIRM".equalsIgnoreCase(timeoutAction)) {
-            return transitionArrivalGroup(
-                    key, files, STATUS_WAITING_MANUAL_CONFIRM, "TIMEOUT_WAITING_MANUAL_CONFIRM", now);
-        }
-        if ("BLOCK_DOWNSTREAM".equalsIgnoreCase(timeoutAction) || "BLOCK".equalsIgnoreCase(timeoutAction)) {
-            return transitionArrivalGroup(key, files, STATUS_TIMEOUT, "LATEST_TOLERABLE_TIME_EXCEEDED", now);
-        }
-        return triggerArrivalGroup(key, files, "TIMEOUT_OVERRIDE_" + timeoutAction, now);
-    }
-
-    private ArrivalGroupDecision applyCompleteArrival(
-            ArrivalGroupKey key, ArrivalGroupUpdateFiles files, boolean triggerOnComplete, Instant now) {
-        if (properties.getArrival().isRequireVerified() && !allMembersVerified(files.groupFiles())) {
-            // 文件名虽齐，但没有完整的实际字节校验证据，超时仍走 timeoutAction。
-            return transitionArrivalGroup(key, files, STATUS_WAITING_ARRIVAL, "ARRIVED_PENDING_VERIFY", now);
-        }
-        if (triggerOnComplete) {
-            return triggerArrivalGroup(key, files, "ALL_FILES_ARRIVED", now);
-        }
-        return transitionArrivalGroup(
-                key, files, STATUS_WAITING_MANUAL_CONFIRM, "COMPLETE_WAITING_MANUAL_CONFIRM", now);
+            case TRANSITION -> transitionArrivalGroup(key, files, evaluation.targetState(), evaluation.reason(), now);
+            case TRIGGER_BUNDLE -> triggerArrivalGroup(key, files, evaluation.reason(), now);
+        };
     }
 
     private ArrivalGroupDecision transitionArrivalGroup(
@@ -368,15 +312,9 @@ public class FileGovernanceScheduler {
                     exception);
             return new ArrivalGroupDecision(STATUS_WAITING_ARRIVAL);
         }
-        String state = STATUS_TRIGGERED;
-        if (outcome == BundleArrivalLauncher.LaunchOutcome.WAITING) {
-            state = STATUS_WAITING_ARRIVAL;
-            reason = "BUNDLE_LAUNCH_WAITING";
-        } else if (outcome == BundleArrivalLauncher.LaunchOutcome.REJECTED) {
-            state = STATUS_WAITING_MANUAL_CONFIRM;
-            reason = "BUNDLE_LAUNCH_REJECTED";
-        }
-        return transitionArrivalGroup(key, files, state, reason, now);
+        BundleLaunchTransition transition =
+                FileArrivalGroupDecisionPolicy.resolveBundleLaunchTransition(outcome, reason);
+        return transitionArrivalGroup(key, files, transition.arrivalState(), transition.arrivalReason(), now);
     }
 
     private void updateGroupState(ArrivalGroupUpdateContext context) {
@@ -384,39 +322,19 @@ public class FileGovernanceScheduler {
         // (避免 schedule tick 在稳态下反复写 updated_at 和重复 INFO 日志,2026-05-01 噪声治理)。
         String targetState = context.state().arrivalState();
         String targetReason = context.state().reason();
-        boolean allInSync = true;
-        for (FileGovernanceArrivalViews.ArrivalCandidateView file :
-                context.files().groupFiles()) {
-            String currentState = file.arrivalState();
-            String currentReason = file.arrivalReason();
-            if (!targetState.equals(currentState) || !Objects.equals(targetReason, currentReason)) {
-                allInSync = false;
-                break;
-            }
-        }
-        if (allInSync) {
+        if (FileArrivalGroupDecisionPolicy.isGroupStateInSync(
+                context.files().groupFiles(), targetState, targetReason)) {
             return;
         }
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("fileGroupCode", context.key().fileGroupCode());
-        metadata.put("waitFileGroupMode", context.key().waitFileGroupMode());
-        metadata.put("requiredFileSet", context.key().requiredFileSet());
-        metadata.put("arrivalTimeoutAction", context.key().arrivalTimeoutAction());
-        metadata.put("arrivalState", targetState);
-        metadata.put("arrivalReason", targetReason);
-        String arrivalCheckedAt = context.state().now().toString();
-        metadata.put("arrivalCheckedAt", arrivalCheckedAt);
-        metadata.put("groupArrivedCount", context.files().groupFiles().size());
-        metadata.put("groupRequiredCount", context.files().requiredFiles().size());
-        Set<String> missingFileNames = context.files().missingFiles();
-        String missingFileSet = String.join(",", missingFileNames);
-        metadata.put("groupMissingFileSet", missingFileSet);
-        if (STATUS_TRIGGERED.equals(targetState)) {
-            metadata.put("arrivalTriggeredAt", arrivalCheckedAt);
-        }
-        if (STATUS_TIMEOUT.equals(targetState)) {
-            metadata.put("arrivalTimedOutAt", arrivalCheckedAt);
-        }
+        Map<String, Object> metadata = FileArrivalGroupDecisionPolicy.buildGroupMetadataUpdate(
+                context.key(),
+                new FileArrivalGroupDecisionPolicy.GroupStateSnapshot(
+                        targetState,
+                        targetReason,
+                        context.state().now(),
+                        context.files().groupFiles().size(),
+                        context.files().requiredFiles(),
+                        context.files().missingFiles()));
         int updatedFiles = 0;
         for (FileGovernanceArrivalViews.ArrivalCandidateView file :
                 context.files().groupFiles()) {
@@ -453,125 +371,6 @@ public class FileGovernanceScheduler {
                 context.files().groupFiles().size(),
                 context.files().requiredFiles().size(),
                 context.files().missingFiles().size());
-    }
-
-    private Instant parseInstant(String value) {
-        if (EmptyValues.isBlank(value)) {
-            return null;
-        }
-        try {
-            return Instant.parse(value);
-        } catch (Exception exception) {
-            SwallowedExceptionLogger.warn(FileGovernanceScheduler.class, "catch:Exception", exception);
-
-            return null;
-        }
-    }
-
-    /** 组内每个成员都已完成原始对象字节校验，不能仅凭记录上有期望 checksum 判定通过。 */
-    private boolean allMembersVerified(List<FileGovernanceArrivalViews.ArrivalCandidateView> groupFiles) {
-        for (FileGovernanceArrivalViews.ArrivalCandidateView file : groupFiles) {
-            if (!hasVerifiedIntegrityState(file.metadataJson())) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean hasVerifiedIntegrityState(Object metadataJson) {
-        if (metadataJson instanceof Map<?, ?> metadata) {
-            return FileIntegrityState.VERIFIED.code().equals(metadata.get("integrityState"));
-        }
-        String json = metadataJson instanceof String text ? text : PostgresqlJsonbTexts.tryExtract(metadataJson);
-        if (EmptyValues.isBlank(json)) {
-            return false;
-        }
-        try {
-            Map<String, Object> metadata = JsonUtils.fromJson(json, new TypeReference<Map<String, Object>>() {});
-            return metadata != null && FileIntegrityState.VERIFIED.code().equals(metadata.get("integrityState"));
-        } catch (RuntimeException exception) {
-            return false;
-        }
-    }
-
-    private Set<String> parseRequiredFileSet(String value) {
-        Set<String> files = new HashSet<>();
-        if (EmptyValues.isBlank(value)) {
-            return files;
-        }
-        for (String item : value.split(",")) {
-            String trimmed = item.trim();
-            if (EmptyValues.isNotBlank(trimmed)) {
-                files.add(trimmed);
-            }
-        }
-        return files;
-    }
-
-    private boolean parseBoolean(String value, boolean fallback) {
-        if (EmptyValues.isBlank(value)) {
-            return fallback;
-        }
-        return Boolean.parseBoolean(value);
-    }
-
-    private String defaultText(String value, String fallback) {
-        return EmptyValues.isBlank(value) ? fallback : value;
-    }
-
-    private record ArrivalGroupKey(
-            String tenantId,
-            String bizDate,
-            String fileGroupCode,
-            String waitFileGroupMode,
-            String requiredFileSet,
-            String arrivalTimeoutAction) {
-
-        private static final String MISSING_BIZ_DATE = "__MISSING_BIZ_DATE__";
-
-        static ArrivalGroupKey from(FileGovernanceArrivalViews.ArrivalCandidateView candidate) {
-            if (candidate == null) {
-                return null;
-            }
-            String tenantId = candidate.tenantId();
-            String fileGroupCode = candidate.fileGroupCode();
-            if (EmptyValues.isBlank(tenantId) || EmptyValues.isBlank(fileGroupCode)) {
-                return null;
-            }
-            String bizDate = defaultString(candidate.bizDate(), MISSING_BIZ_DATE);
-            String waitFileGroupMode = defaultString(candidate.waitFileGroupMode(), "ALL_OF");
-            String requiredFileSet = defaultString(candidate.requiredFileSet(), "");
-            String arrivalTimeoutAction = defaultString(candidate.arrivalTimeoutAction(), "MANUAL_CONFIRM");
-            return new ArrivalGroupKey(
-                    tenantId, bizDate, fileGroupCode, waitFileGroupMode, requiredFileSet, arrivalTimeoutAction);
-        }
-
-        private static String defaultString(String value, String fallback) {
-            return EmptyValues.isBlank(value) ? fallback : value;
-        }
-
-        // 显式覆写与 record 默认生成逻辑一致，仅为绕过 Alibaba 插件对 record 的识别盲区。
-        @Override
-        public boolean equals(Object obj) {
-            if (this == obj) {
-                return true;
-            }
-            if (!(obj instanceof ArrivalGroupKey that)) {
-                return false;
-            }
-            return Objects.equals(tenantId, that.tenantId)
-                    && Objects.equals(bizDate, that.bizDate)
-                    && Objects.equals(fileGroupCode, that.fileGroupCode)
-                    && Objects.equals(waitFileGroupMode, that.waitFileGroupMode)
-                    && Objects.equals(requiredFileSet, that.requiredFileSet)
-                    && Objects.equals(arrivalTimeoutAction, that.arrivalTimeoutAction);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(
-                    tenantId, bizDate, fileGroupCode, waitFileGroupMode, requiredFileSet, arrivalTimeoutAction);
-        }
     }
 
     private record ArrivalGroupDecision(String state) {}

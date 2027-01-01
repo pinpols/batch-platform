@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.orchestrator.mapper;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -47,6 +48,12 @@ public interface JobTaskMapper {
     JobTaskEntity selectByPartitionAndSeq(
             @Param("tenantId") String tenantId,
             @Param("jobPartitionId") Long jobPartitionId,
+            @Param("taskSeq") Integer taskSeq);
+
+    /** 批量按 (tenantId, jobPartitionId, taskSeq) 查询任务，消除 WAITING 分片预览的 N+1 点查。 */
+    List<JobTaskEntity> selectByPartitionsAndSeq(
+            @Param("tenantId") String tenantId,
+            @Param("jobPartitionIds") Collection<Long> jobPartitionIds,
             @Param("taskSeq") Integer taskSeq);
 
     List<JobTaskEntity> selectByQuery(JobTaskQuery query);

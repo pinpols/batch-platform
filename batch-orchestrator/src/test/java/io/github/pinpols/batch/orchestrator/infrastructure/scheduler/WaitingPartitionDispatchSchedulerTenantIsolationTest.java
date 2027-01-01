@@ -3,10 +3,14 @@ package io.github.pinpols.batch.orchestrator.infrastructure.scheduler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -115,10 +119,24 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
         when(jobPartitionMapper.selectWaitingPartitionsGlobalInCycle(
                         new WaitingPartitionScanQuery(100, PartitionStatus.WAITING.code(), 0, 102, false)))
                 .thenReturn(List.of(tenantAPartition, tenantBPartition));
-        when(jobTaskMapper.selectByPartitionAndSeq("tenant-a", 101L, 1)).thenReturn(tenantATask);
-        when(jobTaskMapper.selectByPartitionAndSeq("tenant-b", 102L, 1)).thenReturn(tenantBTask);
-        when(jobInstanceMapper.selectById("tenant-a", 201L)).thenReturn(tenantAInstance);
-        when(jobInstanceMapper.selectById("tenant-b", 202L)).thenReturn(tenantBInstance);
+        when(jobTaskMapper.selectByPartitionsAndSeq("tenant-a", List.of(101L), 1))
+                .thenAnswer(invocation -> {
+                    assertThat(RlsTenantContextHolder.get()).isEqualTo("tenant-a");
+                    return List.of(tenantATask);
+                });
+        when(jobTaskMapper.selectByPartitionsAndSeq("tenant-b", List.of(102L), 1))
+                .thenAnswer(invocation -> {
+                    assertThat(RlsTenantContextHolder.get()).isEqualTo("tenant-b");
+                    return List.of(tenantBTask);
+                });
+        when(jobInstanceMapper.selectByIds("tenant-a", List.of(201L))).thenAnswer(invocation -> {
+            assertThat(RlsTenantContextHolder.get()).isEqualTo("tenant-a");
+            return List.of(tenantAInstance);
+        });
+        when(jobInstanceMapper.selectByIds("tenant-b", List.of(202L))).thenAnswer(invocation -> {
+            assertThat(RlsTenantContextHolder.get()).isEqualTo("tenant-b");
+            return List.of(tenantBInstance);
+        });
         doAnswer(invocation -> {
                     ResourceSchedulingRequest request = invocation.getArgument(0);
                     assertThat(RlsTenantContextHolder.get()).isEqualTo(request.getTenantId());
@@ -144,8 +162,10 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
         assertThat(evaluatedTenants).containsExactlyInAnyOrder("tenant-a", "tenant-b");
         assertThat(dispatchedTenants).containsExactlyInAnyOrder("tenant-a", "tenant-b");
         assertThat(RlsTenantContextHolder.get()).isNull();
-        verify(jobTaskMapper).selectByPartitionAndSeq("tenant-a", 101L, 1);
-        verify(jobTaskMapper).selectByPartitionAndSeq("tenant-b", 102L, 1);
+        verify(jobTaskMapper).selectByPartitionsAndSeq("tenant-a", List.of(101L), 1);
+        verify(jobTaskMapper).selectByPartitionsAndSeq("tenant-b", List.of(102L), 1);
+        verify(jobTaskMapper, never()).selectByPartitionAndSeq(any(), any(), anyInt());
+        verify(jobInstanceMapper, never()).selectById(any(), any());
     }
 
     @Test
@@ -168,8 +188,8 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
         scheduler.dispatchWaitingPartitions();
         scheduler.dispatchWaitingPartitions();
 
-        verify(jobTaskMapper, Mockito.times(2)).selectByPartitionAndSeq("tenant-a", 101L, 1);
-        verify(jobTaskMapper).selectByPartitionAndSeq("tenant-b", 102L, 1);
+        verify(jobTaskMapper, times(2)).selectByPartitionsAndSeq("tenant-a", List.of(101L), 1);
+        verify(jobTaskMapper).selectByPartitionsAndSeq("tenant-b", List.of(102L), 1);
     }
 
     @Test
@@ -184,7 +204,8 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
 
         newScheduler().dispatchWaitingPartitions();
 
-        verify(jobTaskMapper, never()).selectByPartitionAndSeq(any(), any(), Mockito.anyInt());
+        verify(jobTaskMapper, never()).selectByPartitionsAndSeq(any(), anyCollection(), anyInt());
+        verify(jobTaskMapper, never()).selectByPartitionAndSeq(any(), any(), anyInt());
         verify(dispatcher, never()).executeDispatch(any(), any(), any(), any());
     }
 
@@ -215,7 +236,7 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
         queue.add(partition("tenant-d", 104L, 204L));
         scheduler.dispatchWaitingPartitions();
 
-        verify(jobTaskMapper, Mockito.times(2)).selectByPartitionAndSeq("tenant-a", 101L, 1);
+        verify(jobTaskMapper, times(2)).selectByPartitionsAndSeq("tenant-a", List.of(101L), 1);
     }
 
     @Test
@@ -244,13 +265,17 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
                             .toList();
                 });
         lenient()
-                .when(jobTaskMapper.selectByPartitionAndSeq("dry-tenant", 101L, 1))
-                .thenReturn(task("dry-tenant", 201L, 101L));
+                .when(jobTaskMapper.selectByPartitionsAndSeq("dry-tenant", List.of(101L), 1))
+                .thenReturn(List.of(task("dry-tenant", 201L, 101L)));
         lenient()
-                .when(jobTaskMapper.selectByPartitionAndSeq("formal-tenant", 102L, 1))
-                .thenReturn(task("formal-tenant", 202L, 102L));
-        lenient().when(jobInstanceMapper.selectById("dry-tenant", 201L)).thenReturn(dryInstance);
-        lenient().when(jobInstanceMapper.selectById("formal-tenant", 202L)).thenReturn(formalInstance);
+                .when(jobTaskMapper.selectByPartitionsAndSeq("formal-tenant", List.of(102L), 1))
+                .thenReturn(List.of(task("formal-tenant", 202L, 102L)));
+        lenient()
+                .when(jobInstanceMapper.selectByIds("dry-tenant", List.of(201L)))
+                .thenReturn(List.of(dryInstance));
+        lenient()
+                .when(jobInstanceMapper.selectByIds("formal-tenant", List.of(202L)))
+                .thenReturn(List.of(formalInstance));
         when(resourceScheduler.preview(any())).thenAnswer(invocation -> {
             ResourceSchedulingDecision decision = new ResourceSchedulingDecision();
             decision.setDispatchable(true);
@@ -291,11 +316,12 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
                     .limit(1)
                     .toList();
         });
-        when(jobTaskMapper.selectByPartitionAndSeq("dry-tenant", 101L, 1)).thenReturn(task("dry-tenant", 201L, 101L));
-        when(jobTaskMapper.selectByPartitionAndSeq("formal-tenant", 102L, 1))
-                .thenReturn(task("formal-tenant", 202L, 102L));
-        when(jobInstanceMapper.selectById("dry-tenant", 201L)).thenReturn(dryInstance);
-        when(jobInstanceMapper.selectById("formal-tenant", 202L)).thenReturn(formalInstance);
+        when(jobTaskMapper.selectByPartitionsAndSeq("dry-tenant", List.of(101L), 1))
+                .thenReturn(List.of(task("dry-tenant", 201L, 101L)));
+        when(jobTaskMapper.selectByPartitionsAndSeq("formal-tenant", List.of(102L), 1))
+                .thenReturn(List.of(task("formal-tenant", 202L, 102L)));
+        when(jobInstanceMapper.selectByIds("dry-tenant", List.of(201L))).thenReturn(List.of(dryInstance));
+        when(jobInstanceMapper.selectByIds("formal-tenant", List.of(202L))).thenReturn(List.of(formalInstance));
         when(resourceScheduler.preview(any())).thenAnswer(invocation -> {
             ResourceSchedulingRequest request = invocation.getArgument(0);
             ResourceSchedulingDecision decision = new ResourceSchedulingDecision();
@@ -316,6 +342,92 @@ class WaitingPartitionDispatchSchedulerTenantIsolationTest {
         scheduler.dispatchWaitingPartitions();
 
         assertThat(dispatched).containsExactly("dry-tenant");
+    }
+
+    @Test
+    @DisplayName("多租户多等待分片按租户批量查询任务与去重实例，消除 2N 点查")
+    void shouldBatchLoadTasksAndDeduplicatedInstancesPerTenant() {
+        List<JobPartitionEntity> batch = List.of(
+                partition("tenant-a", 101L, 201L),
+                partition("tenant-b", 102L, 202L),
+                partition("tenant-a", 103L, 201L),
+                partition("tenant-a", 104L, 203L),
+                partition("tenant-b", 105L, 202L),
+                partition("tenant-a", 106L, 203L));
+        when(jobPartitionMapper.selectLatestPartitionId()).thenReturn(106L);
+        when(governance.resourceScheduler()).thenReturn(new ResourceSchedulerProperties());
+        when(jobPartitionMapper.selectWaitingPartitionsGlobalInCycle(
+                        new WaitingPartitionScanQuery(100, PartitionStatus.WAITING.code(), 0, 106L, false)))
+                .thenReturn(batch);
+        when(jobTaskMapper.selectByPartitionsAndSeq("tenant-a", List.of(101L, 103L, 104L, 106L), 1))
+                .thenReturn(List.of(
+                        task("tenant-a", 201L, 101L),
+                        task("tenant-a", 201L, 103L),
+                        task("tenant-a", 203L, 104L),
+                        task("tenant-a", 203L, 106L)));
+        when(jobTaskMapper.selectByPartitionsAndSeq("tenant-b", List.of(102L, 105L), 1))
+                .thenReturn(List.of(task("tenant-b", 202L, 102L), task("tenant-b", 202L, 105L)));
+        when(jobInstanceMapper.selectByIds("tenant-a", List.of(201L, 203L)))
+                .thenReturn(List.of(instance("tenant-a", 201L), instance("tenant-a", 203L)));
+        when(jobInstanceMapper.selectByIds("tenant-b", List.of(202L))).thenReturn(List.of(instance("tenant-b", 202L)));
+        when(resourceScheduler.preview(any())).thenAnswer(invocation -> {
+            ResourceSchedulingDecision decision = new ResourceSchedulingDecision();
+            decision.setDispatchable(true);
+            return decision;
+        });
+
+        newScheduler().dispatchWaitingPartitions();
+
+        // 6 个分片（原 2N = 12 次点查）压缩为每租户 1 次任务批量查 + 1 次去重实例批量查 = 4 次查询。
+        verify(jobTaskMapper, times(1))
+                .selectByPartitionsAndSeq(eq("tenant-a"), eq(List.of(101L, 103L, 104L, 106L)), eq(1));
+        verify(jobTaskMapper, times(1)).selectByPartitionsAndSeq(eq("tenant-b"), eq(List.of(102L, 105L)), eq(1));
+        verify(jobInstanceMapper, times(1)).selectByIds("tenant-a", List.of(201L, 203L));
+        verify(jobInstanceMapper, times(1)).selectByIds("tenant-b", List.of(202L));
+        verify(jobTaskMapper, never()).selectByPartitionAndSeq(any(), any(), anyInt());
+        verify(jobInstanceMapper, never()).selectById(any(), any());
+        verify(dispatcher, times(6)).executeDispatch(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("分片表为空时跳过空范围查询与游标推进")
+    void shouldShortCircuitIdleScanWhenNoPartitionsExist() {
+        when(jobPartitionMapper.selectLatestPartitionId()).thenReturn(0L);
+        when(governance.resourceScheduler()).thenReturn(new ResourceSchedulerProperties());
+
+        newScheduler().dispatchWaitingPartitions();
+
+        verify(jobPartitionMapper, never()).selectWaitingPartitionsGlobalInCycle(any());
+        verify(jobPartitionMapper, never())
+                .advanceWaitingPartitionScanCursor(anyLong(), anyLong(), anyBoolean(), anyLong());
+        verify(jobTaskMapper, never()).selectByPartitionsAndSeq(any(), anyCollection(), anyInt());
+        verify(jobInstanceMapper, never()).selectByIds(any(), anyCollection());
+    }
+
+    @Test
+    @DisplayName("单租户批量预加载失败时不影响同轮其他租户分片派发")
+    void shouldIsolateTenantBatchLoadFailureFromOtherTenants() {
+        JobPartitionEntity tenantAPartition = partition("tenant-a", 101L, 201L);
+        JobPartitionEntity tenantBPartition = partition("tenant-b", 102L, 202L);
+        when(governance.resourceScheduler()).thenReturn(new ResourceSchedulerProperties());
+        when(jobPartitionMapper.selectWaitingPartitionsGlobalInCycle(
+                        new WaitingPartitionScanQuery(100, PartitionStatus.WAITING.code(), 0, 102L, false)))
+                .thenReturn(List.of(tenantAPartition, tenantBPartition));
+        when(jobTaskMapper.selectByPartitionsAndSeq("tenant-a", List.of(101L), 1))
+                .thenThrow(new IllegalStateException("transient db error"));
+        when(jobTaskMapper.selectByPartitionsAndSeq("tenant-b", List.of(102L), 1))
+                .thenReturn(List.of(task("tenant-b", 202L, 102L)));
+        when(jobInstanceMapper.selectByIds("tenant-b", List.of(202L))).thenReturn(List.of(instance("tenant-b", 202L)));
+        when(resourceScheduler.preview(any())).thenAnswer(invocation -> {
+            ResourceSchedulingDecision decision = new ResourceSchedulingDecision();
+            decision.setDispatchable(true);
+            return decision;
+        });
+
+        newScheduler().dispatchWaitingPartitions();
+
+        verify(dispatcher, times(1)).executeDispatch(eq(tenantBPartition), any(), any(), any());
+        assertThat(RlsTenantContextHolder.get()).isNull();
     }
 
     private WaitingPartitionDispatchScheduler newScheduler() {
