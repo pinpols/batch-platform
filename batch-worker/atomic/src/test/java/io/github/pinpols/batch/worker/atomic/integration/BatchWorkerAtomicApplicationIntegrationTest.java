@@ -14,11 +14,17 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import io.github.pinpols.batch.common.mapper.BusinessTenantPlacementMapper;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.testing.OrchestratorWireMockSupport;
 import io.github.pinpols.batch.worker.atomic.BatchWorkerAtomicApplication;
 import io.github.pinpols.batch.worker.atomic.config.AtomicPlatformDataSourceConfiguration;
 import io.github.pinpols.batch.worker.atomic.runtime.AtomicExecutorProductionGuard;
+import io.github.pinpols.batch.worker.core.mapper.BizTableSchemaMapper;
+import io.github.pinpols.batch.worker.core.mapper.PipelineProgressMapper;
+import io.github.pinpols.batch.worker.core.mapper.PlatformFileRuntimeMapper;
+import io.github.pinpols.batch.worker.core.mapper.StepRegistryMapper;
+import io.github.pinpols.batch.worker.core.mapper.runtime.WorkerReportOutboxPgMapper;
 import io.github.pinpols.batch.worker.core.support.AbstractWorkerLoop;
 
 /**
@@ -66,5 +72,25 @@ class BatchWorkerAtomicApplicationIntegrationTest extends AbstractIntegrationTes
         }
         assertThat(applicationContext.getBean(AtomicExecutorProductionGuard.class))
                 .isNotNull();
+    }
+
+    @Test
+    @DisplayName("最小权限边界：仅装配通用运行时 Mapper，不注册任何文件流水线 Mapper")
+    void shouldRegisterOnlyRuntimeMappers_andExcludeFilePipelineMappers() {
+        assertThat(applicationContext
+                        .getBeanProvider(WorkerReportOutboxPgMapper.class)
+                        .getIfAvailable())
+                .isNotNull();
+        assertThat(applicationContext
+                        .getBeanProvider(BusinessTenantPlacementMapper.class)
+                        .getIfAvailable())
+                .isNotNull();
+        assertThat(applicationContext.getBeansOfType(PlatformFileRuntimeMapper.class))
+                .isEmpty();
+        assertThat(applicationContext.getBeansOfType(PipelineProgressMapper.class))
+                .isEmpty();
+        assertThat(applicationContext.getBeansOfType(StepRegistryMapper.class)).isEmpty();
+        assertThat(applicationContext.getBeansOfType(BizTableSchemaMapper.class))
+                .isEmpty();
     }
 }

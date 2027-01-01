@@ -470,57 +470,7 @@ SELECT (:{?import_role} OR :{?export_role} OR :{?process_role} OR :{?dispatch_ro
   SELECT format('REVOKE USAGE ON SCHEMA archive FROM %I', :'atomic_role') WHERE EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'archive') \gexec
   \if :is_grant
     SELECT format('GRANT USAGE ON SCHEMA batch TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.biz_table_schema TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.biz_table_schema', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.biz_table_schema'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT SELECT ON batch.business_tenant_placement TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT INSERT, SELECT ON batch.file_audit_log TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.file_audit_log', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.file_audit_log'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT INSERT, SELECT ON batch.file_error_record TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.file_error_record', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.file_error_record'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.file_record TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.file_record', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.file_record'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT SELECT ON batch.file_template_config TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT SELECT ON batch.job_instance TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT UPDATE (%I) ON batch.job_instance TO %I', COALESCE(
-        (SELECT attname FROM pg_attribute WHERE attrelid = 'batch.job_instance'::regclass
-            AND attname = 'updated_at' AND NOT attisdropped),
-        (SELECT a.attname FROM pg_index i JOIN pg_attribute a
-            ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
-          WHERE i.indrelid = 'batch.job_instance'::regclass AND i.indisprimary)), :'atomic_role') \gexec
-    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.pipeline_instance TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.pipeline_instance', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.pipeline_instance'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.pipeline_progress TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.pipeline_progress', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.pipeline_progress'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.pipeline_step_run TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.pipeline_step_run', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.pipeline_step_run'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT INSERT, SELECT, UPDATE ON batch.stateful_backend_binding TO %I', :'atomic_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.stateful_backend_binding', attname) AS sequence_name
@@ -532,12 +482,6 @@ SELECT (:{?import_role} OR :{?export_role} OR :{?process_role} OR :{?dispatch_ro
       FROM (SELECT DISTINCT pg_get_serial_sequence('batch.stateful_backend_cutover_history', attname) AS sequence_name
               FROM pg_attribute
              WHERE attrelid = 'batch.stateful_backend_cutover_history'::regclass AND attnum > 0 AND NOT attisdropped) sequences
-     WHERE sequence_name IS NOT NULL \gexec
-    SELECT format('GRANT DELETE, INSERT, SELECT ON batch.step_registry TO %I', :'atomic_role') \gexec
-    SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')
-      FROM (SELECT DISTINCT pg_get_serial_sequence('batch.step_registry', attname) AS sequence_name
-              FROM pg_attribute
-             WHERE attrelid = 'batch.step_registry'::regclass AND attnum > 0 AND NOT attisdropped) sequences
      WHERE sequence_name IS NOT NULL \gexec
     SELECT format('GRANT DELETE, INSERT, SELECT, UPDATE ON batch.worker_report_outbox TO %I', :'atomic_role') \gexec
     SELECT format('GRANT USAGE ON SEQUENCE %s TO %I', sequence_name, :'atomic_role')

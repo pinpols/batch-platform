@@ -1,0 +1,4 @@
+- **Atomic Worker 平台库最小权限收缩（14 → 4 张表）**：
+  - 将 `WorkerReportOutboxPgMapper` 迁入 `io.github.pinpols.batch.worker.core.mapper.runtime`，`BatchWorkerAtomicApplication` 将 `@MapperScan` 收窄至 `worker.core.mapper.runtime` + `common.mapper` 并显式排除 7 个文件流水线专属仓储/钩子 Bean（其余 4 类文件流水线 Worker 零改动）；
+  - 更新 `scripts/db/generate-platform-worker-grants.py`，为 `atomic` 排除 4 个文件流水线 Mapper（`BizTableSchemaMapper.xml`、`PipelineProgressMapper.xml`、`PlatformFileRuntimeMapper.xml`、`StepRegistryMapper.xml`），重生成 `platform-worker-grants.json`、`platform-worker-roles.sql` 与写权限棘轮基线，将高危 RCE 隔离进程 `atomic_role` 的平台库授权从 14 张表压降至 4 张表（`business_tenant_placement`、`stateful_backend_binding`、`stateful_backend_cutover_history`、`worker_report_outbox`）；
+  - 补齐 `BatchWorkerAtomicApplicationIntegrationTest` Mapper 隔离断言、`PlatformWorkerRolesSqlIntegrationTest` 真 PG 19 受限 `atomic` 角色 10 表拒绝/4 表放行断言，以及生成器 Python 单测。

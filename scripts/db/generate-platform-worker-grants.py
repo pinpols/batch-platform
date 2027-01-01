@@ -424,6 +424,16 @@ def any_scheduler_lock(paths: list[Path]) -> bool:
                for path in paths if path.suffix == ".java")
 
 
+# 文件流水线专属的 worker-core Mapper：batch-worker-atomic 不运行文件流水线且 @MapperScan 仅扫描 mapper.runtime，
+# 严禁向高危 RCE 隔离进程 atomic_role 授予这 4 个文件流水线 Mapper 涉及的 10 张平台表权限。
+ATOMIC_EXCLUDED_CORE_MAPPERS = frozenset({
+    "BizTableSchemaMapper.xml",
+    "PipelineProgressMapper.xml",
+    "PlatformFileRuntimeMapper.xml",
+    "StepRegistryMapper.xml",
+})
+
+
 def build_manifest() -> dict:
     existing = platform_tables()
     triggers = table_triggers()
@@ -431,7 +441,10 @@ def build_manifest() -> dict:
     workers = {}
     for worker in WORKERS:
         access = Access()
-        sources = module_sources(CORE_MODULE) + module_sources(worker)
+        core_sources = module_sources(CORE_MODULE)
+        if worker == "atomic":
+            core_sources = [p for p in core_sources if p.name not in ATOMIC_EXCLUDED_CORE_MAPPERS]
+        sources = core_sources + module_sources(worker)
         sources += [ROOT / relative for relative in SHARED_SOURCES]
         if worker == "import":
             sources.append(ROOT / INGRESS_OWNERSHIP_SOURCE)

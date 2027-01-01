@@ -757,100 +757,12 @@
         "batch"
       ],
       "tables": {
-        "batch.biz_table_schema": {
-          "privileges": [
-            "DELETE",
-            "INSERT",
-            "SELECT",
-            "UPDATE"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/BizTableSchemaMapper.xml"
-          ]
-        },
         "batch.business_tenant_placement": {
           "privileges": [
             "SELECT"
           ],
           "sources": [
             "batch-common/src/main/resources/mapper/BusinessTenantPlacementMapper.xml"
-          ]
-        },
-        "batch.file_audit_log": {
-          "privileges": [
-            "INSERT",
-            "SELECT"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/PlatformFileRuntimeMapper.xml"
-          ]
-        },
-        "batch.file_error_record": {
-          "privileges": [
-            "INSERT",
-            "SELECT"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/PlatformFileRuntimeMapper.xml"
-          ]
-        },
-        "batch.file_record": {
-          "privileges": [
-            "INSERT",
-            "SELECT",
-            "UPDATE"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/PlatformFileRuntimeMapper.xml"
-          ]
-        },
-        "batch.file_template_config": {
-          "privileges": [
-            "SELECT"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/PlatformFileRuntimeMapper.xml"
-          ]
-        },
-        "batch.job_instance": {
-          "lock_only": true,
-          "privileges": [
-            "SELECT"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/PlatformFileRuntimeMapper.xml"
-          ]
-        },
-        "batch.pipeline_instance": {
-          "privileges": [
-            "INSERT",
-            "SELECT",
-            "UPDATE"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/PipelineProgressMapper.xml",
-            "batch-worker/core/src/main/resources/mapper/PlatformFileRuntimeMapper.xml"
-          ]
-        },
-        "batch.pipeline_progress": {
-          "privileges": [
-            "DELETE",
-            "INSERT",
-            "SELECT",
-            "UPDATE"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/PipelineProgressMapper.xml"
-          ]
-        },
-        "batch.pipeline_step_run": {
-          "privileges": [
-            "INSERT",
-            "SELECT",
-            "UPDATE"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/PlatformFileRuntimeMapper.xml"
           ]
         },
         "batch.stateful_backend_binding": {
@@ -870,16 +782,6 @@
           ],
           "sources": [
             "batch-common/src/main/java/io/github/pinpols/batch/common/stateful/StatefulBackendGuard.java"
-          ]
-        },
-        "batch.step_registry": {
-          "privileges": [
-            "DELETE",
-            "INSERT",
-            "SELECT"
-          ],
-          "sources": [
-            "batch-worker/core/src/main/resources/mapper/StepRegistryMapper.xml"
           ]
         },
         "batch.worker_report_outbox": {

@@ -15,7 +15,7 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.IdGenerator;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.worker.core.domain.TaskExecutionReport;
-import io.github.pinpols.batch.worker.core.mapper.WorkerReportOutboxPgMapper;
+import io.github.pinpols.batch.worker.core.mapper.runtime.WorkerReportOutboxPgMapper;
 import io.github.pinpols.batch.worker.core.param.WorkerReportOutboxPgGiveUpRowParam;
 import io.github.pinpols.batch.worker.core.param.WorkerReportOutboxPgUpdateGiveUpParam;
 import io.github.pinpols.batch.worker.core.param.WorkerReportOutboxPgUpdateRetryParam;

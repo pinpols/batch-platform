@@ -20,7 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.github.pinpols.batch.common.enums.OutboxPublishStatus;
-import io.github.pinpols.batch.worker.core.mapper.WorkerReportOutboxPgMapper;
+import io.github.pinpols.batch.worker.core.mapper.runtime.WorkerReportOutboxPgMapper;
 import io.github.pinpols.batch.worker.core.param.WorkerReportOutboxPgGiveUpRowParam;
 import io.github.pinpols.batch.worker.core.param.WorkerReportOutboxPgUpdateGiveUpParam;
 import io.github.pinpols.batch.worker.core.param.WorkerReportOutboxPgUpdateRetryParam;

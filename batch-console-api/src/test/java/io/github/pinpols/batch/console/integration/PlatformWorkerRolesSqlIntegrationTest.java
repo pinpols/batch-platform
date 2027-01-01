@@ -157,7 +157,9 @@ class PlatformWorkerRolesSqlIntegrationTest {
         ExecResult granted = runScript(roles, "grant");
         assertThat(granted.getExitCode()).as(granted.getStderr()).isZero();
 
-        for (String role : roles.values()) {
+        for (Map.Entry<String, String> entry : roles.entrySet()) {
+            String worker = entry.getKey();
+            String role = entry.getValue();
             assertDenied(role, "UPDATE batch.job_instance SET tenant_id = tenant_id WHERE false");
             assertDenied(role, "UPDATE batch.job_partition SET tenant_id = tenant_id WHERE false");
             assertDenied(role, "UPDATE batch.workflow_run SET tenant_id = tenant_id WHERE false");
@@ -165,8 +167,27 @@ class PlatformWorkerRolesSqlIntegrationTest {
             assertDenied(role, "DELETE FROM batch.job_task WHERE false");
             assertDenied(role, "DELETE FROM batch.outbox_event WHERE false");
             assertDenied(role, "DELETE FROM batch.tenant WHERE false");
-            // Pipeline 创建对父实例持 FOR KEY SHARE 引用锁，只需“仅锁”列权限。
-            assertAllowed(role, "SELECT 1 FROM batch.job_instance WHERE false FOR KEY SHARE");
+            if ("atomic".equals(worker)) {
+                // Atomic Worker 不运行文件流水线，10 张文件/流水线/注册表全部拒绝访问。
+                assertDenied(role, "SELECT 1 FROM batch.job_instance WHERE false FOR KEY SHARE");
+                assertDenied(role, "SELECT 1 FROM batch.biz_table_schema WHERE false");
+                assertDenied(role, "SELECT 1 FROM batch.file_audit_log WHERE false");
+                assertDenied(role, "SELECT 1 FROM batch.file_error_record WHERE false");
+                assertDenied(role, "SELECT 1 FROM batch.file_record WHERE false");
+                assertDenied(role, "SELECT 1 FROM batch.file_template_config WHERE false");
+                assertDenied(role, "SELECT 1 FROM batch.pipeline_instance WHERE false");
+                assertDenied(role, "SELECT 1 FROM batch.pipeline_progress WHERE false");
+                assertDenied(role, "SELECT 1 FROM batch.pipeline_step_run WHERE false");
+                assertDenied(role, "SELECT 1 FROM batch.step_registry WHERE false");
+                // Atomic 仅保留 4 张运行时核心表的最小权限（业务分片路由、有状态后端守卫、回报 Outbox）。
+                assertAllowed(role, "SELECT 1 FROM batch.business_tenant_placement WHERE false");
+                assertAllowed(role, "SELECT 1 FROM batch.stateful_backend_binding WHERE false");
+                assertAllowed(role, "SELECT 1 FROM batch.stateful_backend_cutover_history WHERE false");
+                assertAllowed(role, "DELETE FROM batch.worker_report_outbox WHERE false");
+            } else {
+                // Pipeline 创建对父实例持 FOR KEY SHARE 引用锁，只需“仅锁”列权限。
+                assertAllowed(role, "SELECT 1 FROM batch.job_instance WHERE false FOR KEY SHARE");
+            }
         }
         assertAllowed(
                 roles.get("process"),

@@ -42,7 +42,7 @@ import io.github.pinpols.batch.worker.core.infrastructure.ActiveTaskLeaseRegistr
 import io.github.pinpols.batch.worker.core.infrastructure.HttpTaskExecutionClient;
 import io.github.pinpols.batch.worker.core.infrastructure.OrchestratorReportHttpSubmitter;
 import io.github.pinpols.batch.worker.core.infrastructure.WorkerTaskLeaseRenewer;
-import io.github.pinpols.batch.worker.core.mapper.WorkerReportOutboxPgMapper;
+import io.github.pinpols.batch.worker.core.mapper.runtime.WorkerReportOutboxPgMapper;
 import io.github.pinpols.batch.worker.core.reportoutbox.sqlite.SqliteSessionFactorySupport;
 import io.github.pinpols.batch.worker.core.reportoutbox.sqlite.WorkerReportOutboxSqliteMapper;
 import io.github.pinpols.batch.worker.core.support.TaskExecutionClient;

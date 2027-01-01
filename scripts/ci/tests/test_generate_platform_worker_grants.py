@@ -85,6 +85,24 @@ class GeneratePlatformWorkerGrantsTest(unittest.TestCase):
             )
         self.assertTrue(any("缺少写权限棘轮基线" in error for error in errors), errors)
 
+    def test_atomic_worker_excludes_file_pipeline_mappers_and_keeps_only_runtime_tables(self):
+        atomic_tables = self.workers["workers"]["atomic"]["tables"]
+        self.assertEqual(
+            sorted(atomic_tables.keys()),
+            [
+                "batch.business_tenant_placement",
+                "batch.stateful_backend_binding",
+                "batch.stateful_backend_cutover_history",
+                "batch.worker_report_outbox",
+            ],
+        )
+        for table, entry in atomic_tables.items():
+            for excluded in self.module.ATOMIC_EXCLUDED_CORE_MAPPERS:
+                self.assertFalse(
+                    any(excluded in source for source in entry["sources"]),
+                    f"atomic 表 {table} 不应引用已剥离的文件流水线 Mapper {excluded}",
+                )
+
     def test_cli_check_passes_with_generated_outputs(self):
         result = subprocess.run(
             [sys.executable, str(GENERATOR)],
