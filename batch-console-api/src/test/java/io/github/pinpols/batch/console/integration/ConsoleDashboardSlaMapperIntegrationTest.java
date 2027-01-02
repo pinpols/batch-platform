@@ -114,27 +114,38 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
         ) values (?, ?, 'Dashboard C1-C3 mapper test', 'GENERAL', 'MANUAL', 'Asia/Shanghai') returning id
         """;
         Long definitionId = jdbcTemplate.queryForObject(insertDefinitionSql, Long.class, tenantId, jobCode);
+        LocalDate today = businessToday();
+        ZoneId zoneId = dateTimeSupport.defaultBusinessZone();
+        String zone = zoneId.getId();
         Instant now = Instant.now();
+        Instant todayStart = today.atStartOfDay(zoneId).toInstant();
+        // 午夜跨日边界保护（00:00–00:05）：确保当日样本同时落在 [todayStart, tomorrowStart) 与近 6 小时分桶窗口内。
+        Instant currentSample1 =
+                now.minusSeconds(300).isBefore(todayStart) ? todayStart.plusSeconds(1) : now.minusSeconds(300);
+        Instant currentSample2 =
+                now.minusSeconds(240).isBefore(todayStart) ? todayStart.plusSeconds(2) : now.minusSeconds(240);
+        Instant currentAlertAt =
+                now.minusSeconds(120).isBefore(todayStart) ? todayStart.plusSeconds(3) : now.minusSeconds(120);
         insertInstanceAt(
                 tenantId,
                 definitionId,
                 jobCode,
                 "SUCCESS",
-                now.minusSeconds(300),
-                now.minusSeconds(60),
-                now.minusSeconds(120),
-                now.minusSeconds(300));
+                currentSample1,
+                currentSample1.plusSeconds(240),
+                currentSample1.plusSeconds(180),
+                currentSample1);
         insertInstanceAt(
                 tenantId,
                 definitionId,
                 jobCode,
                 "FAILED",
-                now.minusSeconds(240),
-                now.minusSeconds(180),
-                now.minusSeconds(60),
-                now.minusSeconds(240));
-        // 昨日样本用于周期对比（days=1）
-        Instant yesterday = now.minusSeconds(86400);
+                currentSample2,
+                currentSample2.plusSeconds(60),
+                currentSample2.plusSeconds(180),
+                currentSample2);
+        // 昨日样本严格落在 previousStartDay = today - 1 内，避免跨日/夏令时漂移。
+        Instant yesterday = todayStart.minusSeconds(3600);
         insertInstanceAt(
                 tenantId,
                 definitionId,
@@ -151,11 +162,7 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
         ) values (?, 'batch-orchestrator', 'JOB_FAILED', ?, 'Alert title', ?, ?)
         """;
         jdbcTemplate.update(
-                insertAlertSql,
-                tenantId,
-                "CRITICAL",
-                "fp-cur-" + UUID.randomUUID(),
-                Timestamp.from(now.minusSeconds(120)));
+                insertAlertSql, tenantId, "CRITICAL", "fp-cur-" + UUID.randomUUID(), Timestamp.from(currentAlertAt));
         jdbcTemplate.update(
                 insertAlertSql, tenantId, "WARN", "fp-prev-" + UUID.randomUUID(), Timestamp.from(yesterday));
 
@@ -170,8 +177,6 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
         List<BucketStatusCountView> jobBuckets = mapper.jobBucketTrend(tenantId, 6, 15);
         List<BucketSeverityCountView> alertBuckets = mapper.alertBucketTrend(tenantId, 6, 15);
         List<SlaBucketView> slaBuckets = mapper.slaBucketTrend(tenantId, 6, 15);
-        LocalDate today = businessToday();
-        String zone = businessZone();
         ConsoleDashboardPeriodQuery periodQuery = ConsoleDashboardPeriodQuery.builder()
                 .tenantId(tenantId)
                 .currentStartDay(today)

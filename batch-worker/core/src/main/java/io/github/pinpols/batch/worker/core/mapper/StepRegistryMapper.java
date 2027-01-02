@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Param;
  */
 public interface StepRegistryMapper {
 
+    /** 事务级 advisory lock，串行化同 module 多副本并发启动刷新，避免 DELETE+INSERT 唯一键冲突或死锁。 */
+    void acquireModuleLock(@Param("module") String module);
+
     int deleteByModule(@Param("module") String module);
 
     int insertEntry(
