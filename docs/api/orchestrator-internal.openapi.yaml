@@ -2484,9 +2484,9 @@ components:
       properties:
         id: {type: integer, format: int64}
         jobInstanceId: {type: integer, format: int64}
-        jobPartitionId: {type: integer, format: int64}
+        jobPartitionId: {type: integer, format: int64, nullable: true}
         taskType: {type: string}
-        taskSeq: {type: integer}
+        taskSeq: {type: integer, format: int32}
         taskStatus: {type: string}
         assignedWorkerCode: {type: string, nullable: true}
         errorCode: {type: string, nullable: true}

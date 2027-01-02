@@ -3,7 +3,7 @@
 - **方案编号**：`SIMP-1X-0102`
 - **基线提交**：`batch-platform` `origin/main@ee9796327`（初扫 `bdc28f01a`，已对齐 `#1768`～`#1775`），配对前端 `../batch-console` `3772a770`
 - **当前状态**：**只读审查与方案已落盘（未修改任何业务、测试、脚本或 SQL 代码）**；按用户后续明确授权分批次实施
-- **权威审查依据**：[前后端全面深度审查报告：设计模式、数据结构、冗余逻辑与过度设计](../review/full-stack-simplification-deep-review-2027-01-02.md)
+- **权威审查依据**：[前后端全面深度审查报告：设计模式、数据结构、冗余逻辑与过度设计](../review/full-stack-simplification-deep-review-2027-01-02.md) · [前后端代码易读性与控制流深度审查报告](../review/code-readability-control-flow-review-2027-01-02.md)
 - **协同关系（严禁重复立项）**：
   - 并发时序、缓存一致性与集合热点修复统一按 [`patterns-collections-2027-01-02.md`](../review/patterns-collections-2027-01-02.md)（`DS-0102-A`～`J`）执行；
   - 审批冗余字段、入站扫描三态就绪复用与补偿局部清理已由 [`design-boundaries-2027-01-02.md`](../review/design-boundaries-2027-01-02.md)（`DESIGN-0102` A/B/C，PR `#629`/`#1769`/`#1768`）承接；
@@ -22,7 +22,7 @@
 
 ---
 
-## 二、分阶段实施路线（Phase A ～ Phase F）
+## 二、分阶段实施路线（Phase A ～ Phase G）
 
 ### Phase 0（前置并行线，已立项不重复建卡）：`DS-0102` 并发与缓存正确性收口
 
@@ -37,10 +37,9 @@
 
 - **改动清单**：
   1. 删除 `batch-orchestrator` 中零注入的 `WorkerRouter.java`、`DefaultWorkerRouter.java`、`WorkerRoutingPolicy.java`、`DefaultWorkerRoutingPolicy.java` 及 `DefaultWorkerRoutingPolicyTest.java`（保留真实在用的 `WorkerSelector` / `DefaultWorkerSelector` 体系，并清理 `WorkerSelector.java` Javadoc 中对比已删接口的过时注释）；
-  2. 删除 `batch-worker/core` 的 `WorkerRouteAdapter.java` 及 `import`/`export`/`process`/`dispatch`/`atomic` 5 个子模块的 `*WorkerRouteAdapter.java` 与 `AtomicWorkerRouteAdapterTest.java`；
-  3. 删除 `batch-common` 仅被上述死类引用的 `WorkerRouteModel.java`；
-  4. 删除 `batch-common` 零生产引用的 `context/AuditContext.java`、`context/ExecutionContext.java`、`context/TraceContext.java` 与 `validation/PathSanitizer.java`（含 `PathSanitizerTest.java`）；
-  5. 删除 `batch-common` 零标注且已 `@Deprecated` 的 `DistributedLock.java`、`DistributedLockAspect.java`、`DistributedLockAcquireException.java`、`BatchDistributedLockAutoConfiguration.java`，并从 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 及引用该自动配置的测试排除列表中同步移除。
+  2. 删除 `batch-worker/core` 的 `WorkerRouteAdapter.java` 及 `import`/`export`/`process`/`dispatch`/`atomic` 5 个子模块的 `*WorkerRouteAdapter.java` 与 `AtomicWorkerRouteAdapterTest.java`（核实 `batch-common` 的 `WorkerRouteModel.java` 仍被 6 个生产类引用，予以保留，不列入删除清单）；
+  3. 删除 `batch-common` 零生产引用的 `context/AuditContext.java`、`context/ExecutionContext.java`、`context/TraceContext.java` 与 `validation/PathSanitizer.java`（含 `PathSanitizerTest.java`）；
+  4. 删除 `batch-common` 零标注且已 `@Deprecated` 的 `DistributedLock.java`、`DistributedLockAspect.java`、`DistributedLockAcquireException.java`、`BatchDistributedLockAutoConfiguration.java`，并从 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 及引用该自动配置的测试排除列表中同步移除。
 - **回滚与风险边界**：纯删除零消费类，无 DB、HTTP、Kafka、Redis 协议变化。
 - **验收命令与标准**：
   - `./mvnw -ntp test-compile` 全仓 17 模块编译 0 错误；
@@ -122,6 +121,32 @@
 
 1. **规约白名单自洁（`GOV-0102-02`）**：在各减法 PR 中同步清理测试硬编码路径白名单，确保规约测试对不存在的路径直接报错而非静默跳过；
 2. **前端跨文件死导出报告评估（`GOV-0102-03`）**：在 Phase B 存量孤儿组件清理完毕后，在 `batch-console` 试点评估 `knip`（仅作为本地/周期巡检 `report` 工具，确认对动态路由、`components.d.ts` 与测试工具误报可控，不贸然加入 PR 硬阻断门禁）。
+
+---
+
+### Phase G：控制流、长条件、方法套方法与重复属性读取精修（排在 Phase A/B 删完死代码后执行）
+
+逐处源码行号、改前/改后写法及**严禁误改的四类重读边界**见 [`../review/code-readability-control-flow-review-2027-01-02.md`](../review/code-readability-control-flow-review-2027-01-02.md)。本阶段全部为方法内纯等价结构优化，不新增机械次数型 CI 门禁。
+
+#### PR-G1：后端控制流、复合条件拍平与不可变属性单次获取（涉及 19 个生产文件，对应 `#1779`）
+
+- **改动清单**：
+  1. **分支与嵌套三元（`READ-BR-01..05`）**：`DefaultDiagnosisRuleEvaluator.java:76` 7 分支枚举 `if-else` 改为无 `default` 的编译器穷举 `switch`；`ConsoleAiConversationService.java:209` 与 `WorkflowTerminalOutboxService.java:112` 多层嵌套三元拆为平铺具名辅助方法；`EmailNotificationSender.java:92` 消除冗余 `else` 缩进；`ImportIngressScanner.java:811` 绑定类型分支改为 `switch` + 私有转换方法；
+  2. **长复合 `if` 提取（`READ-IF-01..04`）**：将 `TenantConfigPackageExcelApplyService.java:1184` 与 `TenantWorkflowDefinitionApplySupport.java:165` 两处逐字重复的 5 项单作业壳调度归属判断提为同域共享纯谓词；将 `BatchDayCatchUpReconciliation.java:234`、`TriggerCatchUpIdentity.java:26`、`ImportIngressScanner.java:803` 混合多层含义的长 `if` 拆为分层命名 `boolean`（**严格保持 `seen.add(...)` 等有副作用表达式在最后的原短路求值顺序**）；
+  3. **嵌套调用拍平（`READ-FLAT-01..04`）**：拍平 `TriggerCatchUpIdentity.java:25`（先 `toJson` 再 `fromJsonStrict`）、`WorkflowExecutionGraphAssembler.java:117`、`ConsoleUserBatchWorkbookParser.java:66` 与 `DefaultWorkflowRunLaunchService.java:649`（保留第 4 参数 `Supplier` 惰性求值不提前触发）；
+  4. **纯不可变 Record / 只读配置单次提取（`READ-PROP-01..06`）**：在非空守卫通过后提取一次局部变量，收敛 `DefaultCompensationService#launchCompensation`（`request.target()` 15 次）、`DefaultTriggerService#validateRequest`（`command.request()` 13 次）、`DefaultConsoleAiApplicationService#buildAuditCommand`（`context.result()` 14 次）、`SftpDispatchChannelAdapter#openSftpConnection`（`ctx.connConfig()` 12 次，显式区分 `originalHost` 与防 DNS rebinding 的 `connectHost`）、`RegisterStep#reuseExistingFileRecord`（同方法重复读 `TRACE_ID` / `KEY_OBJECT_NAME`）与 `WorkflowRunReplaySnapshotResolver#freezeSelectedDefinitions`（`entry.getKey()` 9 次绑定为 `jobCode`）。**严禁合并任何 `insert/CAS` 后的数据库胜出行重读与时钟/单号采样（`READ-KEEP-PROP-02/03/04`）**。
+- **验收命令与标准**：
+  - `make spotless`、`python3 scripts/ci/check-java-control-flow.py --base origin/main`、`python3 scripts/ci/check-java-readability.py` 通过；
+  - 受影响模块单测、`PositionalArgsConventionTest` 与 `pmd:check` 全绿。
+
+#### PR-G2：前端分支表驱动、复合守卫收敛与导航路径拍平（涉及 8 个文件，对应 `#632`）
+
+- **改动清单**：
+  1. **分支与重复尾块（`READ-BR-06..07`）**：`oidcBatchCsv.ts:58-114` 抽出有引号字段读取并合并两分支重复的分隔符推进尾块（清零 4 处冗余 `else`）；`useKeyboardShortcuts.ts:53-73` 9 分支按键文案映射改为静态字典查表（**保留 `interceptors.ts` 异构优先级 `if-else-if` 链不动**）；
+  2. **复合守卫提取（`READ-IF-05..06`）**：`useJobBundleRecovery.ts` 提取共性的 6 项权限/租户/会话校验谓词；`BatchDayWindow.vue` 提取 `anyCatchUpActionBusy` 收敛 4 个并发按钮互斥判断；
+  3. **嵌套集合转换与静态回调解构（`READ-FLAT-05`、`READ-PROP-07`）**：统一 `LayoutSidebar.vue`、`MobileTabBar.vue`、`MOpsSummary.vue`、`CommandPalette.vue` 4 处重复的 4 层 `new Set(visibleGroups.flatMap(...split(...)))` 为单一路径归一函数（统一剥离 `?` 与 `#`）；在 `useWorkflowRunActions.ts` 与 `useJobInstanceActions.ts` 顶层仅解构静态 `t`/`router` 函数引用，**100% 保留所有跨 `await` / 弹窗确认前后的 `opts.tenantId()`、`readActiveTenantIdOrNull()`、`isCurrent()` 与 `Ref.value` 重读断言（`READ-KEEP-PROP-01`）**。
+- **验收命令与标准**：
+  - `npm run lint`、`npm run type-check`、`npm run test:unit`、`npm run preflight:changed:all` 全绿。
 
 ---
 

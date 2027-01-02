@@ -5,6 +5,8 @@ import lombok.EqualsAndHashCode;
 
 import io.github.pinpols.batch.console.application.contract.query.PageQueryRequest;
 
+import jakarta.validation.constraints.Size;
+
 @EqualsAndHashCode(callSuper = false)
 @Data
 public class JobInstanceQueryRequest extends PageQueryRequest {
@@ -12,6 +14,7 @@ public class JobInstanceQueryRequest extends PageQueryRequest {
     private String tenantId;
     private String jobCode;
     /** 精确作业编码；有值时优先于 jobCode 模糊筛选。 */
+    @Size(max = 128, message = "exactJobCode too long (max 128)")
     private String exactJobCode;
 
     private String instanceNo;
