@@ -26,6 +26,7 @@
 | [Console 登录认证历次复核](../plans/console-auth-development-design-2026-12-26.md#history) | 双仓与 OttoK | 2026-12-26 阶段 A 与三轮因子复核原始证据，当前进度见设计正文 |
 | [SIM 批次隔离二次复核](sim-batch-recheck-2026-12-26.md) | 6c/6d | 上轮三项定向通过，6c 等待仍会混批 |
 | [Trigger Outbox 与 SIM 修复复核](backend-quality-recheck-2026-12-26.md) | BUG-1226-01 至 04 | Java 两项通过，SIM 仍有三条失败路径 |
+| [设计模式与数据结构专项审查](patterns-collections-2027-01-02.md) | SSE、Quartz、进度缓存、导入与扩展点 | 两轮取证，涵盖并发时序、缓存生命周期与批量访问计数 |
 | [后端代码与工程质量复核](backend-quality-2026-12-26.md) | Trigger Outbox、SIM 6c/6d | 领取退避、异常载荷、批次隔离与重跑证据 |
 | [本地钩子与 CI 按需触发代码复核](ci-on-demand-gates-code-review-2026-12-09.md) | 暂存索引、待推提交、Mapper 与 PR 路由 | 记录快照错读、已有回归失败和选测漏项 |
 | [工程流程 Harness 增量代码复核](harness-governance-increment-code-review-2026-12-09.md) | 预检、测试报告对账与四边界守卫 | 记录真实制品路径复现、计划与执行差异及守卫漏检 |
