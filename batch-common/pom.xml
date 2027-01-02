@@ -229,6 +229,16 @@
 
         <!-- ── 分布式追踪与 OTLP 导出── -->
         <!--
+          ConsecutiveFailureCircuitBreakerConfigs（纯静态配置辅助类，不装配任何 bean）复用 Resilience4j
+          CircuitBreakerConfig；optional=true 避免传递进不使用熔断器的模块，使用方（orchestrator / console-api /
+          worker-dispatch）已显式声明 resilience4j-spring-boot4。
+        -->
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-circuitbreaker</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!--
           micrometer-core：MeteredLockProvider / MeteredObjectStore / BatchStartupSelfCheck 等用 MeterRegistry 暴露指标。
           通过 optional=true 避免污染使用方依赖图——使用方模块都已通过 actuator starter 引入 micrometer-core。
         -->

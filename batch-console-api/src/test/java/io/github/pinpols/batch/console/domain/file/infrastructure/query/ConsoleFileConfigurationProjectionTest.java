@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -20,6 +22,7 @@ import io.github.pinpols.batch.console.application.ops.ConsoleOrchestratorPort;
 import io.github.pinpols.batch.console.domain.file.application.contract.query.FileChannelQueryRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.query.FilePipelineStepQueryRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.query.FileTemplateQueryRequest;
+import io.github.pinpols.batch.console.domain.file.infrastructure.DefaultConsoleFileChannelApplicationService;
 import io.github.pinpols.batch.console.domain.file.mapper.FileChannelConfigMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.FilePipelineStepRunMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.FileTemplateConfigMapper;
@@ -29,6 +32,7 @@ import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryVi
 import io.github.pinpols.batch.console.domain.file.view.FilePipelineStepRunQueryView;
 import io.github.pinpols.batch.console.domain.file.view.FileTemplateConfigQueryView;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
+import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
 
 @DisplayName("文件配置查询: Mapper 结果投影为稳定响应类型")
 class ConsoleFileConfigurationProjectionTest {
@@ -36,6 +40,7 @@ class ConsoleFileConfigurationProjectionTest {
     private FileChannelConfigMapper channelMapper;
     private FileTemplateConfigMapper templateMapper;
     private FilePipelineStepRunMapper stepRunMapper;
+    private TenantIdResolver tenantResolver;
     private ConsoleFileQueryService service;
 
     @BeforeEach
@@ -45,7 +50,8 @@ class ConsoleFileConfigurationProjectionTest {
         stepRunMapper = mock(FilePipelineStepRunMapper.class);
         ConsoleFileQueryMappers mappers =
                 new ConsoleFileQueryMappers(null, null, null, null, stepRunMapper, null, channelMapper, templateMapper);
-        TenantIdResolver tenantResolver = ignored -> "tenant-a";
+        tenantResolver = mock(TenantIdResolver.class);
+        when(tenantResolver.resolveTenant(any())).thenReturn("tenant-a");
         service = new ConsoleFileQueryService(
                 tenantResolver,
                 mappers,
@@ -79,6 +85,42 @@ class ConsoleFileConfigurationProjectionTest {
 
         assertThat(channels.items()).singleElement().extracting("channelCode").isEqualTo("SFTP");
         assertThat(templates.items()).singleElement().extracting("templateCode").isEqualTo("IMPORT_CSV");
+    }
+
+    @Test
+    @DisplayName("fileChannels 单次请求仅解析一次租户，且与 DefaultConsoleFileChannelApplicationService#list 投影一致")
+    void shouldResolveTenantOnceAndShareProjectionWithFileChannelApplicationService() {
+        FileChannelConfigQueryView row = FileChannelConfigQueryView.builder()
+                .id(11L)
+                .tenantId("tenant-a")
+                .channelCode("SFTP_OUT")
+                .channelName("外发 SFTP")
+                .channelType("SFTP")
+                .targetEndpoint("sftp://example.com/out")
+                .authType("SSH_KEY")
+                .receiptPolicy("NONE")
+                .timeoutSeconds(30)
+                .enabled(Boolean.TRUE)
+                .build();
+        when(channelMapper.selectByQuery(any())).thenReturn(List.of(row));
+        when(channelMapper.countByQuery("tenant-a", "SFTP_OUT", "SFTP", Boolean.TRUE))
+                .thenReturn(1L);
+
+        FileChannelQueryRequest request = new FileChannelQueryRequest();
+        request.setTenantId("tenant-a");
+        request.setChannelCode("SFTP_OUT");
+        request.setChannelType("SFTP");
+        request.setEnabled(Boolean.TRUE);
+
+        var queryPage = service.fileChannels(request);
+        verify(tenantResolver, times(1)).resolveTenant("tenant-a");
+
+        DefaultConsoleFileChannelApplicationService appService = new DefaultConsoleFileChannelApplicationService(
+                channelMapper, tenantResolver, mock(ConsoleRequestMetadataResolver.class));
+        var crudPage = appService.list(request);
+        verify(tenantResolver, times(2)).resolveTenant("tenant-a");
+
+        assertThat(crudPage).isEqualTo(queryPage);
     }
 
     @Test

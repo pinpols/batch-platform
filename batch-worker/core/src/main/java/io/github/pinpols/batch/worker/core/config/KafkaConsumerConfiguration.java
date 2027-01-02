@@ -20,6 +20,7 @@ import io.github.pinpols.batch.common.config.BatchKafkaClientSupport;
 import io.github.pinpols.batch.common.config.BatchKafkaProducerProperties;
 import io.github.pinpols.batch.common.config.BatchKafkaProducerSupport;
 import io.github.pinpols.batch.common.config.KafkaConnectionProperties;
+import io.github.pinpols.batch.common.kafka.SpringKafkaMqMessagePublisher;
 import io.micrometer.observation.ObservationRegistry;
 
 @Configuration(proxyBeanMethods = false)
@@ -53,6 +54,11 @@ public class KafkaConsumerConfiguration {
         template.setObservationEnabled(true);
         template.setObservationRegistry(observationRegistry);
         return template;
+    }
+
+    @Bean("workerMqMessagePublisher")
+    public SpringKafkaMqMessagePublisher workerMqMessagePublisher(KafkaTemplate<String, String> kafkaTemplate) {
+        return new SpringKafkaMqMessagePublisher(kafkaTemplate);
     }
 
     @Bean

@@ -11,6 +11,7 @@ import org.springframework.kafka.annotation.EnableKafka;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import io.github.pinpols.batch.common.config.BatchKafkaClientSupport;
 import io.github.pinpols.batch.common.config.KafkaConnectionProperties;
 import io.github.pinpols.batch.common.exception.BizException;
+import io.github.pinpols.batch.common.kafka.SpringKafkaMqMessagePublisher;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.orchestrator.application.error.OperationFailure;
 import io.github.pinpols.batch.orchestrator.application.trigger.TriggerLaunchRecoveryService;
@@ -70,6 +72,11 @@ public class OrchestratorKafkaConsumerConfiguration {
     private final TriggerConsumerProperties consumerProperties;
     private final MeterRegistry meterRegistry;
     private final ObjectProvider<TriggerLaunchRecoveryService> launchRecoveryServiceProvider;
+
+    @Bean("orchestratorMqMessagePublisher")
+    public SpringKafkaMqMessagePublisher orchestratorMqMessagePublisher(KafkaTemplate<String, String> kafkaTemplate) {
+        return new SpringKafkaMqMessagePublisher(kafkaTemplate);
+    }
 
     @Bean
     public ConsumerFactory<String, String> triggerLaunchConsumerFactory(

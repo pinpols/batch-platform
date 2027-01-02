@@ -1,0 +1,6 @@
+- **SIMP-SYS-01/02 与 SIMP-BE-MRG-01..03（有界缓存、文件通道查询去重与后端同构样板收敛）**：
+  - `SharedWorkerFallbackPolicy`（上限 4,096）与 `ConsoleSystemStatusService.workerCache`（上限由 64 提至 1,024）由 `ConcurrentHashMap.clear()` 改为 Caffeine 有界 TTL 缓存（`expireAfterWrite(10s)` + `maximumSize`），消除满容整表清空抖动；
+  - 消除 `ConsoleFileQueryService#fileChannels` 内重复的二次 `resolveTenant`，让 `/api/console/file-channels` 与 `/api/console/queries/file-channels` 共享同一内部查询投影并严格保留各自 Controller 的 `@PreAuthorize` 角色边界；
+  - 移除全仓零调用方的 `ScheduleForwarder` 假接口（保留 `DefaultScheduleForwarder` 的 CGLIB `@Retryable` 代理语义）；
+  - 移除 `orchestrator`/`trigger`/`worker-core` 三个仅含 `super(kafkaTemplate)` 的 `KafkaMqMessagePublisher` 空壳子类，在各自 Kafka `@Configuration` 中以原 Bean 名直接装配 `SpringKafkaMqMessagePublisher`；
+  - 在 `batch-common` 提炼纯 Resilience4j 连续失败滑动窗口配置辅助类 `ConsecutiveFailureCircuitBreakerConfigs`（不注册全局 Spring Bean），供 `orchestrator` 与 `console-api` 两处 `RedisRateLimitCircuitBreaker` 复用并保持各自 Prometheus 指标名与标签不变。

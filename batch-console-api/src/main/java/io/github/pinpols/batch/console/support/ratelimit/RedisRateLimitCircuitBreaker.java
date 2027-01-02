@@ -7,10 +7,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import io.github.pinpols.batch.common.resilience.ConsecutiveFailureCircuitBreakerConfigs;
 import io.github.pinpols.batch.console.config.ConsoleRateLimitProperties;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.SlidingWindowType;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -126,18 +126,8 @@ public class RedisRateLimitCircuitBreaker {
     }
 
     private static CircuitBreakerConfig buildConfig(ConsoleRateLimitProperties properties) {
-        int threshold = Math.max(1, properties.getRedisFailureThreshold());
-        long openSeconds = Math.max(1L, properties.getRedisCircuitOpenSeconds());
-        return CircuitBreakerConfig.custom()
-                // COUNT_BASED + size=minCalls=threshold + 100% 阈值 = 「连续 threshold 次全失败才打开」。
-                .slidingWindowType(SlidingWindowType.COUNT_BASED)
-                .slidingWindowSize(threshold)
-                .minimumNumberOfCalls(threshold)
-                .failureRateThreshold(100.0f)
-                .waitDurationInOpenState(Duration.ofSeconds(openSeconds))
-                .permittedNumberOfCallsInHalfOpenState(1)
-                // 不后台自动转 HALF_OPEN：冷却到期后由下一个真实请求承载探测。
-                .automaticTransitionFromOpenToHalfOpenEnabled(false)
-                .build();
+        Duration openWindow = Duration.ofSeconds(Math.max(1L, properties.getRedisCircuitOpenSeconds()));
+        return ConsecutiveFailureCircuitBreakerConfigs.consecutiveFailure(
+                properties.getRedisFailureThreshold(), openWindow, 1);
     }
 }
