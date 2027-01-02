@@ -627,31 +627,34 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
         WorkflowLaunchWaitSnapshot capacitySnapshot = preparation.capacitySnapshot();
         WorkflowDefinitionView definitionForSnapshot = admission.definition();
         List<DagNodeResolution> nodesForSnapshot = admission.initialNodes();
-        WorkflowRunEntity created = new WorkflowRunEntity();
-        created.setTenantId(request.tenantId());
-        created.setWorkflowDefinitionId(request.workflowDefinitionId());
-        created.setSingleJobDefinitionId(preferLaunchSnapshot(
+        Long singleJobDefId = preferLaunchSnapshot(
                 capacitySnapshot,
                 replaySnapshot,
                 () -> capacitySnapshot.singleJobDefinitionId(),
                 () -> replaySnapshot.singleJobDefinitionId(),
-                () -> definitionForSnapshot.singleJobDefinitionId()));
-        created.setTriggerRequestId(preparation.triggerRequest().getId());
-        created.setWorkflowVersionSnapshot(preferLaunchSnapshot(
+                () -> definitionForSnapshot.singleJobDefinitionId());
+        Integer workflowVersion = preferLaunchSnapshot(
                 capacitySnapshot,
                 replaySnapshot,
                 () -> capacitySnapshot.workflowVersion(),
                 () -> replaySnapshot.workflowVersion(),
-                () -> definitionForSnapshot.version()));
-        created.setBizDate(request.bizDate());
-        created.setDataIntervalStart(request.dataIntervalStart());
-        created.setDataIntervalEnd(request.dataIntervalEnd());
-        created.setExecutionSnapshot(preferLaunchSnapshot(
+                () -> definitionForSnapshot.version());
+        String executionSnapshotJson = preferLaunchSnapshot(
                 capacitySnapshot,
                 replaySnapshot,
                 () -> capacitySnapshot.executionSnapshotJson(),
                 () -> replaySnapshot.executionSnapshotJson(),
-                () -> buildExecutionSnapshot(request, definitionForSnapshot, nodesForSnapshot, admission.liveGraph())));
+                () -> buildExecutionSnapshot(request, definitionForSnapshot, nodesForSnapshot, admission.liveGraph()));
+        WorkflowRunEntity created = new WorkflowRunEntity();
+        created.setTenantId(request.tenantId());
+        created.setWorkflowDefinitionId(request.workflowDefinitionId());
+        created.setSingleJobDefinitionId(singleJobDefId);
+        created.setTriggerRequestId(preparation.triggerRequest().getId());
+        created.setWorkflowVersionSnapshot(workflowVersion);
+        created.setBizDate(request.bizDate());
+        created.setDataIntervalStart(request.dataIntervalStart());
+        created.setDataIntervalEnd(request.dataIntervalEnd());
+        created.setExecutionSnapshot(executionSnapshotJson);
         created.setRunStatus(WorkflowRunStatus.CREATED.code());
         created.setCurrentNodeCode(currentNodeCode(nodesForSnapshot));
         created.setTraceId(preparation.traceId());

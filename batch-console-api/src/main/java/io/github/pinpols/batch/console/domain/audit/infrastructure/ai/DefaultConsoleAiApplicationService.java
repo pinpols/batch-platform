@@ -1009,32 +1009,29 @@ public class DefaultConsoleAiApplicationService implements ConsoleAiApplicationS
     }
 
     private AiAuditCommand buildAuditCommand(AuditContext context) {
-        String promptDigest = hash(context.result().prompt());
-        String promptPreview = aiProperties.isAuditPreviewEnabled()
-                ? preview(context.result().prompt(), AUDIT_PREVIEW_MAX_LENGTH)
-                : null;
-        String responseDigest = hash(context.result().response());
-        String responsePreview = aiProperties.isAuditPreviewEnabled()
-                ? preview(context.result().response(), AUDIT_PREVIEW_MAX_LENGTH)
-                : null;
-        String tenantId = context.request().tenantId();
-        String requestId = context.request().requestId();
-        String traceId = context.request().traceId();
-        String sessionId = context.request().sessionId();
-        String operatorId = context.request().operatorId();
-        AiPromptCategory promptCategory = context.result().promptCategory();
-        String promptCategoryCode = promptCategory == null
-                ? AiPromptCategory.OUT_OF_SCOPE.code()
-                : context.result().promptCategory().code();
-        String decisionCode = context.result().decision().code();
-        String modelName = context.result().modelName();
-        String refusalReason = context.result().refusalReason();
-        Integer promptTokens = context.result().promptTokens();
-        Integer completionTokens = context.result().completionTokens();
-        BigDecimal estimatedCostUsd = context.result().estimatedCostUsd();
-        String costStatus = context.result().costStatus() == null
-                ? "UNPRICED"
-                : context.result().costStatus();
+        AuditRequest request = context.request();
+        AuditResult result = context.result();
+        String promptDigest = hash(result.prompt());
+        String promptPreview =
+                aiProperties.isAuditPreviewEnabled() ? preview(result.prompt(), AUDIT_PREVIEW_MAX_LENGTH) : null;
+        String responseDigest = hash(result.response());
+        String responsePreview =
+                aiProperties.isAuditPreviewEnabled() ? preview(result.response(), AUDIT_PREVIEW_MAX_LENGTH) : null;
+        String tenantId = request.tenantId();
+        String requestId = request.requestId();
+        String traceId = request.traceId();
+        String sessionId = request.sessionId();
+        String operatorId = request.operatorId();
+        AiPromptCategory promptCategory = result.promptCategory();
+        String promptCategoryCode =
+                promptCategory == null ? AiPromptCategory.OUT_OF_SCOPE.code() : promptCategory.code();
+        String decisionCode = result.decision().code();
+        String modelName = result.modelName();
+        String refusalReason = result.refusalReason();
+        Integer promptTokens = result.promptTokens();
+        Integer completionTokens = result.completionTokens();
+        BigDecimal estimatedCostUsd = result.estimatedCostUsd();
+        String costStatus = result.costStatus() == null ? "UNPRICED" : result.costStatus();
         Instant auditedAt = BatchDateTimeSupport.utcNow();
         return AiAuditCommand.builder()
                 .tenantId(tenantId)

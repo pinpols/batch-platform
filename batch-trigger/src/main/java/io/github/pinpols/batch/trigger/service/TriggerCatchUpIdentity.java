@@ -22,14 +22,17 @@ final class TriggerCatchUpIdentity {
                 && !TriggerType.CATCH_UP.code().equals(existing.getTriggerType())) return;
         try {
             JsonNode stored = JsonUtils.fromJsonStrict(existing.getLaunchPayload(), JsonNode.class);
-            JsonNode candidate = JsonUtils.fromJsonStrict(JsonUtils.toJson(incoming), JsonNode.class);
-            if (!(stored instanceof ObjectNode storedObject)
-                    || !(candidate instanceof ObjectNode candidateObject)
-                    || !Objects.equals(existing.getTenantId(), incoming.tenantId())
-                    || !Objects.equals(existing.getWorkflowDefinitionId(), incoming.workflowDefinitionId())
-                    || !Objects.equals(existing.getBizDate(), incoming.bizDate())
-                    || !Objects.equals(
-                            existing.getTriggerType(), incoming.triggerType().code())) {
+            String incomingJson = JsonUtils.toJson(incoming);
+            JsonNode candidate = JsonUtils.fromJsonStrict(incomingJson, JsonNode.class);
+            if (!(stored instanceof ObjectNode storedObject) || !(candidate instanceof ObjectNode candidateObject)) {
+                throw conflict();
+            }
+            boolean sameCatchUpTarget = Objects.equals(existing.getTenantId(), incoming.tenantId())
+                    && Objects.equals(existing.getWorkflowDefinitionId(), incoming.workflowDefinitionId())
+                    && Objects.equals(existing.getBizDate(), incoming.bizDate())
+                    && Objects.equals(
+                            existing.getTriggerType(), incoming.triggerType().code());
+            if (!sameCatchUpTarget) {
                 throw conflict();
             }
             storedObject.remove(List.of("requestId", "traceId"));

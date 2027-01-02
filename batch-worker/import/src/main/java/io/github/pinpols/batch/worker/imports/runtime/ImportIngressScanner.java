@@ -798,43 +798,52 @@ public class ImportIngressScanner {
         List<ImportScannerProperties.ChannelBinding> channels = new ArrayList<>();
         Set<List<String>> seen = new HashSet<>();
         for (ImportIngressOwnershipRepository.Binding binding : scope.bindings()) {
+            String bindingType = binding.type();
             String tenant = binding.tenantId();
             String directory = binding.objectPrefix();
-            if (!binding.enabled()
+            boolean invalidScopeDirectory = !binding.enabled()
                     || !EmptyValues.hasText(tenant)
                     || !EmptyValues.hasText(directory)
                     || !directory.matches(".+/")
-                    || !directory.startsWith(prefix)
-                    || !seen.add(List.of(binding.type(), tenant, directory))) {
+                    || !directory.startsWith(prefix);
+            if (invalidScopeDirectory || !seen.add(List.of(bindingType, tenant, directory))) {
                 throw new IllegalStateException("入站归属声明中的租户、目录或绑定重复无效");
             }
-            if ("MANIFEST".equals(binding.type())) {
-                ImportScannerProperties.ManifestBinding value = new ImportScannerProperties.ManifestBinding();
-                value.setTenantId(tenant);
-                value.setObjectPrefix(directory);
-                value.setFileGroupCode(binding.fileGroupCode());
-                value.setManifestKeyTemplate(binding.manifestKeyTemplate());
-                if (!validResourceCode(value.getFileGroupCode())
-                        || !value.isManifestKeyTemplateValid()
-                        || !EmptyValues.hasText(scannerProperties.getBatchManifestSuffix())
-                        || !value.getManifestKeyTemplate().endsWith(scannerProperties.getBatchManifestSuffix())) {
-                    throw new IllegalStateException("入站归属声明中的权威清单绑定无效");
-                }
-                manifests.add(value);
-            } else if ("CHANNEL".equals(binding.type())) {
-                if (!validResourceCode(binding.channelCode())) {
-                    throw new IllegalStateException("入站归属声明中的渠道编码无效");
-                }
-                ImportScannerProperties.ChannelBinding value = new ImportScannerProperties.ChannelBinding();
-                value.setTenantId(tenant);
-                value.setObjectPrefix(directory);
-                value.setChannelCode(binding.channelCode());
-                channels.add(value);
-            } else {
-                throw new IllegalStateException("入站归属声明中的绑定类型无效");
+            switch (bindingType) {
+                case "MANIFEST" -> manifests.add(toManifestBinding(binding, tenant, directory));
+                case "CHANNEL" -> channels.add(toChannelBinding(binding, tenant, directory));
+                default -> throw new IllegalStateException("入站归属声明中的绑定类型无效");
             }
         }
         return new EffectiveBindings(List.copyOf(manifests), List.copyOf(channels));
+    }
+
+    private ImportScannerProperties.ManifestBinding toManifestBinding(
+            ImportIngressOwnershipRepository.Binding binding, String tenant, String directory) {
+        ImportScannerProperties.ManifestBinding value = new ImportScannerProperties.ManifestBinding();
+        value.setTenantId(tenant);
+        value.setObjectPrefix(directory);
+        value.setFileGroupCode(binding.fileGroupCode());
+        value.setManifestKeyTemplate(binding.manifestKeyTemplate());
+        if (!validResourceCode(value.getFileGroupCode())
+                || !value.isManifestKeyTemplateValid()
+                || !EmptyValues.hasText(scannerProperties.getBatchManifestSuffix())
+                || !value.getManifestKeyTemplate().endsWith(scannerProperties.getBatchManifestSuffix())) {
+            throw new IllegalStateException("入站归属声明中的权威清单绑定无效");
+        }
+        return value;
+    }
+
+    private ImportScannerProperties.ChannelBinding toChannelBinding(
+            ImportIngressOwnershipRepository.Binding binding, String tenant, String directory) {
+        if (!validResourceCode(binding.channelCode())) {
+            throw new IllegalStateException("入站归属声明中的渠道编码无效");
+        }
+        ImportScannerProperties.ChannelBinding value = new ImportScannerProperties.ChannelBinding();
+        value.setTenantId(tenant);
+        value.setObjectPrefix(directory);
+        value.setChannelCode(binding.channelCode());
+        return value;
     }
 
     private boolean validResourceCode(String value) {

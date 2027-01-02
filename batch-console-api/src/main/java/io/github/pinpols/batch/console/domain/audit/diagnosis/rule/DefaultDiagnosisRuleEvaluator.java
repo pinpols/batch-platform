@@ -73,20 +73,14 @@ public final class DefaultDiagnosisRuleEvaluator implements DiagnosisRuleEvaluat
             return ctx.toOutcome();
         }
 
-        if (scenario == DiagnosisScenario.WORKFLOW_RUN) {
-            evaluateWorkflowRun(ctx);
-        } else if (scenario == DiagnosisScenario.DEAD_LETTER) {
-            evaluateDeadLetter(ctx);
-        } else if (scenario == DiagnosisScenario.FILE_PIPELINE) {
-            evaluateFilePipeline(ctx);
-        } else if (scenario == DiagnosisScenario.CONFIG_RELEASE_DIFF) {
-            evaluateConfigReleaseDiff(ctx);
-        } else if (scenario == DiagnosisScenario.DAILY_HANDOVER) {
-            evaluateDailyHandover(ctx);
-        } else if (scenario == DiagnosisScenario.JOB_FAILED) {
-            evaluateJobFailed(ctx);
-        } else {
-            evaluateJobStuck(ctx);
+        switch (scenario) {
+            case WORKFLOW_RUN -> evaluateWorkflowRun(ctx);
+            case DEAD_LETTER -> evaluateDeadLetter(ctx);
+            case FILE_PIPELINE -> evaluateFilePipeline(ctx);
+            case CONFIG_RELEASE_DIFF -> evaluateConfigReleaseDiff(ctx);
+            case DAILY_HANDOVER -> evaluateDailyHandover(ctx);
+            case JOB_FAILED -> evaluateJobFailed(ctx);
+            case JOB_STUCK -> evaluateJobStuck(ctx);
         }
 
         if (EmptyValues.isEmpty(ctx.findings)) {
