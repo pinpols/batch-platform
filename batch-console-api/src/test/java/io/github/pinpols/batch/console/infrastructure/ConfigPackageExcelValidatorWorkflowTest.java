@@ -136,7 +136,7 @@ class ConfigPackageExcelValidatorWorkflowTest {
     }
 
     @Test
-    @DisplayName("缺少结束节点时报错并提示至少需要一个结束节点")
+    @DisplayName("缺少结束节点时报错并提示缺少结束节点")
     void shouldFail_whenEndNodeMissing() {
         PackageExcelSession session = wfSession(
                 List.of(wfDef()),
@@ -146,7 +146,7 @@ class ConfigPackageExcelValidatorWorkflowTest {
         var result = validator().validate(session);
 
         assertThat(result.crossRefIssues())
-                .anySatisfy(i -> assertThat(i.message()).contains("at least 1 END node"));
+                .anySatisfy(i -> assertThat(i.message()).contains("missing END node"));
     }
 
     @Test
@@ -207,7 +207,7 @@ class ConfigPackageExcelValidatorWorkflowTest {
     }
 
     @Test
-    @DisplayName("存在无法到达任一结束节点的节点时报错并点名该节点")
+    @DisplayName("存在无法到达结束节点的节点时报错并点名该节点")
     void shouldFail_whenNodeCannotReachAnyEnd() {
         PackageExcelSession session = wfSession(
                 List.of(wfDef()),
@@ -221,7 +221,7 @@ class ConfigPackageExcelValidatorWorkflowTest {
 
         assertThat(result.crossRefIssues())
                 .anySatisfy(i ->
-                        assertThat(i.message()).contains("cannot reach any END").contains("DEADEND"));
+                        assertThat(i.message()).contains("cannot reach END").contains("DEADEND"));
     }
 
     @Test

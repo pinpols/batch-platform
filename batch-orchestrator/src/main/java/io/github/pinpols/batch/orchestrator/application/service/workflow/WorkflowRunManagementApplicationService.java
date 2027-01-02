@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionStatus;
@@ -16,13 +17,12 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.enums.AlertSeverity;
 import io.github.pinpols.batch.common.enums.ResultCode;
-import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeRunStatus;
+import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.logging.AuditLogConstants;
@@ -61,7 +61,6 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
  * TERMINATED 终态切换的同事务内向 outbox 写一条 {@code WORKFLOW_TERMINAL} 事件，给 SLA / 监控 / webhook 留事务一致信号。
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class WorkflowRunManagementApplicationService {
 
@@ -87,6 +86,63 @@ public class WorkflowRunManagementApplicationService {
     private final ObjectProvider<JobExecutionLogMapper> jobExecutionLogMapperProvider;
     private final ObjectProvider<AlertEventService> alertEventServiceProvider;
     private final WorkflowNodeTerminalFinalizer workflowNodeTerminalFinalizer;
+    private final WorkflowGraphValidator workflowGraphValidator;
+
+    @Autowired
+    public WorkflowRunManagementApplicationService(
+            WorkflowRunMapper workflowRunMapper,
+            WorkflowDefinitionMapper workflowDefinitionMapper,
+            WorkflowNodeRunMapper workflowNodeRunMapper,
+            WorkflowTerminalOutboxService workflowTerminalOutboxService,
+            WorkflowDagService workflowDagService,
+            ObjectProvider<WorkflowNodeDispatchService> workflowNodeDispatchServiceProvider,
+            ObjectProvider<WorkflowRunResumeProgressor> resumeProgressorProvider,
+            OrchestratorJobMappers jobMappers,
+            ObjectProvider<JobExecutionLogMapper> jobExecutionLogMapperProvider,
+            ObjectProvider<AlertEventService> alertEventServiceProvider,
+            WorkflowNodeTerminalFinalizer workflowNodeTerminalFinalizer,
+            WorkflowGraphValidator workflowGraphValidator) {
+        this.workflowRunMapper = workflowRunMapper;
+        this.workflowDefinitionMapper = workflowDefinitionMapper;
+        this.workflowNodeRunMapper = workflowNodeRunMapper;
+        this.workflowTerminalOutboxService = workflowTerminalOutboxService;
+        this.workflowDagService = workflowDagService;
+        this.workflowNodeDispatchServiceProvider = workflowNodeDispatchServiceProvider;
+        this.resumeProgressorProvider = resumeProgressorProvider;
+        this.jobMappers = jobMappers;
+        this.jobExecutionLogMapperProvider = jobExecutionLogMapperProvider;
+        this.alertEventServiceProvider = alertEventServiceProvider;
+        this.workflowNodeTerminalFinalizer = workflowNodeTerminalFinalizer;
+        this.workflowGraphValidator = workflowGraphValidator;
+    }
+
+    /** 单测兼容构造重载（不传入拓扑校验器）。 */
+    public WorkflowRunManagementApplicationService(
+            WorkflowRunMapper workflowRunMapper,
+            WorkflowDefinitionMapper workflowDefinitionMapper,
+            WorkflowNodeRunMapper workflowNodeRunMapper,
+            WorkflowTerminalOutboxService workflowTerminalOutboxService,
+            WorkflowDagService workflowDagService,
+            ObjectProvider<WorkflowNodeDispatchService> workflowNodeDispatchServiceProvider,
+            ObjectProvider<WorkflowRunResumeProgressor> resumeProgressorProvider,
+            OrchestratorJobMappers jobMappers,
+            ObjectProvider<JobExecutionLogMapper> jobExecutionLogMapperProvider,
+            ObjectProvider<AlertEventService> alertEventServiceProvider,
+            WorkflowNodeTerminalFinalizer workflowNodeTerminalFinalizer) {
+        this(
+                workflowRunMapper,
+                workflowDefinitionMapper,
+                workflowNodeRunMapper,
+                workflowTerminalOutboxService,
+                workflowDagService,
+                workflowNodeDispatchServiceProvider,
+                resumeProgressorProvider,
+                jobMappers,
+                jobExecutionLogMapperProvider,
+                alertEventServiceProvider,
+                workflowNodeTerminalFinalizer,
+                null);
+    }
 
     @Transactional
     public RunAction cancel(String tenantId, Long id) {
@@ -124,6 +180,9 @@ public class WorkflowRunManagementApplicationService {
                     ResultCode.STATE_CONFLICT,
                     ResultCode.STATE_CONFLICT.detailKey(),
                     "cannot transition from " + run.getRunStatus() + " to " + WorkflowRunStatus.RUNNING.code());
+        }
+        if (workflowGraphValidator != null) {
+            workflowGraphValidator.requireValidRunTopology(run);
         }
         if (!resumeIntoFreeSlot(run)) {
             WorkflowRunEntity current = workflowRunMapper.selectById(tenantId, id);
@@ -251,6 +310,9 @@ public class WorkflowRunManagementApplicationService {
                     ResultCode.STATE_CONFLICT,
                     ResultCode.STATE_CONFLICT.detailKey(),
                     "can only skip FAILED nodes, current: " + nodeRun.getNodeStatus());
+        }
+        if (workflowGraphValidator != null) {
+            workflowGraphValidator.requireValidRunTopology(run);
         }
         int updated = workflowNodeRunMapper.updateStatus(UpdateNodeRunStatusParam.builder()
                 .id(nodeRun.getId())
@@ -446,7 +508,7 @@ public class WorkflowRunManagementApplicationService {
                 if (next == null) {
                     continue;
                 }
-                if (WorkflowNodeCode.END.code().equals(next.nodeCode())) {
+                if (WorkflowNodeType.END.code().equalsIgnoreCase(next.nodeType())) {
                     log.debug(
                             "manual skipNode {} reached END on workflow_run {}",
                             LogSanitizer.value(nodeCode),

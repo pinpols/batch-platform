@@ -10,8 +10,10 @@ import com.fasterxml.jackson.core.type.TypeReference;
 
 import io.github.pinpols.batch.common.dto.LaunchRequest;
 import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.exception.BizException;
+import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowDagService.DagNodeResolution;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowEdgeEntity;
@@ -49,7 +51,9 @@ final class WorkflowLaunchSnapshotSupport {
             BiConsumer<WorkflowNodeEntity, JobDefinitionView> bundleValidator) {
         Map<String, Object> jobVersions = new LinkedHashMap<>();
         for (WorkflowNodeEntity node : graph.nodes()) {
-            if (!WorkflowNodeType.JOB.code().equals(node.getNodeType()) || node.getRelatedJobCode() == null) {
+            if (Boolean.FALSE.equals(node.getEnabled())
+                    || !WorkflowNodeType.JOB.code().equals(node.getNodeType())
+                    || node.getRelatedJobCode() == null) {
                 continue;
             }
             JobDefinitionView job =
@@ -99,5 +103,44 @@ final class WorkflowLaunchSnapshotSupport {
             }
         }
         return List.copyOf(nodes);
+    }
+
+    static String startNodeCodeFromSnapshot(String executionSnapshot) {
+        if (EmptyValues.isBlank(executionSnapshot)) {
+            return WorkflowNodeCode.START.code();
+        }
+        Map<String, Object> snapshot =
+                JsonUtils.fromJson(executionSnapshot, new TypeReference<Map<String, Object>>() {});
+        Object rawNodes = snapshot.get("nodes");
+        if (!(rawNodes instanceof List<?> items)) {
+            return WorkflowNodeCode.START.code();
+        }
+        for (Object item : items) {
+            if (!(item instanceof Map<?, ?> node)) {
+                continue;
+            }
+            if (Boolean.FALSE.equals(node.get("enabled"))) {
+                continue;
+            }
+            Object code = node.get("nodeCode");
+            Object type = node.get("nodeType");
+            boolean isStartNode = code instanceof String nodeCode
+                    && EmptyValues.isNotBlank(nodeCode)
+                    && type instanceof String nodeType
+                    && WorkflowNodeType.START.code().equalsIgnoreCase(nodeType);
+            if (isStartNode) {
+                return (String) code;
+            }
+        }
+        return WorkflowNodeCode.START.code();
+    }
+
+    static boolean snapshotHasFrozenGraph(String executionSnapshot) {
+        if (EmptyValues.isBlank(executionSnapshot)) {
+            return false;
+        }
+        Map<String, Object> snapshot =
+                JsonUtils.fromJson(executionSnapshot, new TypeReference<Map<String, Object>>() {});
+        return snapshot.get("schemaVersion") instanceof Number number && number.intValue() == 2;
     }
 }

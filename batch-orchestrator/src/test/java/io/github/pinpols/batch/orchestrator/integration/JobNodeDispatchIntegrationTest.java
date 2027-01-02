@@ -246,10 +246,21 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     void shouldPreserveCompletedReplay_whenConcurrentReadIsStale() throws Exception {
         String fixtureDeleteWorkflowEdgesSql =
                 "delete from batch.workflow_edge where tenant_id=? and workflow_definition_id=?";
-        String fixtureDeleteWorkflowNodeSql =
-                "delete from batch.workflow_node where tenant_id=? and workflow_definition_id=? and node_code='JOB_NODE_1'";
-        String fixtureInsertWorkflowEdgeSql =
-                "insert into batch.workflow_edge (tenant_id,workflow_definition_id,from_node_code,to_node_code,edge_type,enabled) values (?,?,'START','END','ALWAYS',true)";
+        String fixtureInsertGatewayNodesSql = """
+                insert into batch.workflow_node (tenant_id,workflow_definition_id,node_code,node_name,node_type,related_job_code,node_params,node_order,enabled)
+                values (?,?,'FORK','Fork','GATEWAY',null,null,1,true),
+                       (?,?,'JOB_NODE_2','Skipped Job','JOB',?,null,2,true),
+                       (?,?,'JOIN','Join','GATEWAY',null,'{"joinMode":"ANY"}'::jsonb,3,true)
+                """;
+        String fixtureInsertWorkflowEdgeSql = """
+                insert into batch.workflow_edge (tenant_id,workflow_definition_id,from_node_code,to_node_code,edge_type,condition_expr,enabled)
+                values (?,?,'START','FORK','ALWAYS',null,true),
+                       (?,?,'FORK','JOB_NODE_1','CONDITION','1 = 0',true),
+                       (?,?,'FORK','JOB_NODE_2','CONDITION','1 = 0',true),
+                       (?,?,'JOB_NODE_1','JOIN','SUCCESS',null,true),
+                       (?,?,'JOB_NODE_2','JOIN','SUCCESS',null,true),
+                       (?,?,'JOIN','END','SUCCESS',null,true)
+                """;
         String fixtureSelectExecutionSnapshotSql =
                 "select execution_snapshot::text from batch.workflow_run where tenant_id=? and id=?";
         String fixtureInsertRequestSql =
@@ -262,10 +273,32 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
                 "select request_status from batch.trigger_request where tenant_id=? and request_id=?";
         String fixtureSelectRunStatusSql = "select run_status from batch.workflow_run where tenant_id=? and id=?";
 
-        DirectWorkflowSeed source = seedDirectWorkflow(seedChildJob("REPLAY_RACE_" + System.nanoTime()));
+        String raceJobCode = seedChildJob("REPLAY_RACE_" + System.nanoTime());
+        DirectWorkflowSeed source = seedDirectWorkflow(raceJobCode);
         jdbcTemplate.update(fixtureDeleteWorkflowEdgesSql, testTenantId, source.workflowDefinitionId());
-        jdbcTemplate.update(fixtureDeleteWorkflowNodeSql, testTenantId, source.workflowDefinitionId());
-        jdbcTemplate.update(fixtureInsertWorkflowEdgeSql, testTenantId, source.workflowDefinitionId());
+        jdbcTemplate.update(
+                fixtureInsertGatewayNodesSql,
+                testTenantId,
+                source.workflowDefinitionId(),
+                testTenantId,
+                source.workflowDefinitionId(),
+                raceJobCode,
+                testTenantId,
+                source.workflowDefinitionId());
+        jdbcTemplate.update(
+                fixtureInsertWorkflowEdgeSql,
+                testTenantId,
+                source.workflowDefinitionId(),
+                testTenantId,
+                source.workflowDefinitionId(),
+                testTenantId,
+                source.workflowDefinitionId(),
+                testTenantId,
+                source.workflowDefinitionId(),
+                testTenantId,
+                source.workflowDefinitionId(),
+                testTenantId,
+                source.workflowDefinitionId());
         LaunchRequest sourceRequest = LaunchRequest.builder()
                 .tenantId(testTenantId)
                 .workflowDefinitionId(source.workflowDefinitionId())
@@ -1630,26 +1663,34 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("人工 skip 不伪造条件输出，并持久化未选分支后终结 rootless Workflow")
     void manualSkip_shouldPersistUnselectedConditionBranchAndFinalizeRootlessWorkflow() {
         final String updateWorkflowNodeSql = """
-          update batch.workflow_node set node_order = 3
+          update batch.workflow_node set node_order = 4
           where workflow_definition_id = ? and node_code = 'END'
+          """;
+        final String deleteJobToEndEdgeSql = """
+          delete from batch.workflow_edge
+          where workflow_definition_id = ? and from_node_code = 'JOB_NODE_1' and to_node_code = 'END'
           """;
         final String insertWorkflowNodeSql = """
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type,
-              related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-          ) values (?, ?, 'CONDITION_BRANCH', 'Conditional Job', 'JOB', ?, 2, 'NONE', 0, 0, true)
+              related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+          ) values
+              (?, ?, 'CONDITION_BRANCH', 'Conditional Job', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+              (?, ?, 'JOIN_COND', 'Join Conditional', 'GATEWAY', null, '{"joinMode":"ANY"}'::jsonb, 3, 'NONE', 0, 0, true)
           """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
               tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type,
               condition_expr, enabled
-          ) values (?, ?, 'JOB_NODE_1', 'CONDITION_BRANCH', 'CONDITION', 'route = ''A''', true)
+          ) values
+              (?, ?, 'JOB_NODE_1', 'CONDITION_BRANCH', 'CONDITION', 'route = ''A''', true),
+              (?, ?, 'JOB_NODE_1', 'JOIN_COND', 'SUCCESS', null, true),
+              (?, ?, 'CONDITION_BRANCH', 'JOIN_COND', 'SUCCESS', null, true),
+              (?, ?, 'JOIN_COND', 'END', 'SUCCESS', null, true)
           """;
-        final String insertWorkflowNodeRunSql = """
-          insert into batch.workflow_node_run (
-              workflow_run_id, node_code, node_type, run_seq, node_status, retry_count,
-              duration_ms, started_at, finished_at
-          ) values (?, 'JOB_NODE_1', 'JOB', 1, 'FAILED', 0, 0, now(), now())
+        final String updateWorkflowNodeRunSql = """
+          update batch.workflow_node_run set node_status = 'FAILED', finished_at = now()
+          where workflow_run_id = ? and node_code = 'JOB_NODE_1'
           """;
         final String selectNodeStatusSql = """
           select node_status from batch.workflow_node_run
@@ -1675,26 +1716,54 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
 
         String workerGroup = "WG_R29_SKIP_CONDITION_" + System.nanoTime();
         String childCode = seedChildJob(workerGroup);
-        WorkflowRunEntity run = seedRootlessWorkflow(childCode);
-        jdbcTemplate.update(updateWorkflowNodeSql, run.getWorkflowDefinitionId());
-        jdbcTemplate.update(insertWorkflowNodeSql, testTenantId, run.getWorkflowDefinitionId(), childCode);
-        jdbcTemplate.update(insertWorkflowEdgeSql, testTenantId, run.getWorkflowDefinitionId());
-        jdbcTemplate.update(insertWorkflowNodeRunSql, run.getId());
+        DirectWorkflowSeed seed = seedDirectWorkflow(childCode);
+        jdbcTemplate.update(updateWorkflowNodeSql, seed.workflowDefinitionId());
+        jdbcTemplate.update(deleteJobToEndEdgeSql, seed.workflowDefinitionId());
+        jdbcTemplate.update(
+                insertWorkflowNodeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                childCode,
+                testTenantId,
+                seed.workflowDefinitionId());
+        jdbcTemplate.update(
+                insertWorkflowEdgeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId());
+        LaunchRequest launchRequest = LaunchRequest.builder()
+                .tenantId(testTenantId)
+                .workflowDefinitionId(seed.workflowDefinitionId())
+                .bizDate(BIZ_DATE)
+                .triggerType(TriggerType.API)
+                .requestId(seed.requestId())
+                .traceId("trace-r29-skip-condition-" + System.nanoTime())
+                .params(Map.of())
+                .build();
+        workflowRunLaunchService.launch(launchRequest);
+        Long workflowRunId = workflowRunId(seed.requestId());
+        jdbcTemplate.update(updateWorkflowNodeRunSql, workflowRunId);
 
         workflowRunManagementApplicationService.skipNode(
-                testTenantId, run.getId(), "JOB_NODE_1", "operator-r29-condition", "bypass failed job");
+                testTenantId, workflowRunId, "JOB_NODE_1", "operator-r29-condition", "bypass failed job");
 
-        String selectedNodeStatus = jdbcTemplate.queryForObject(selectNodeStatusSql, String.class, run.getId());
+        String selectedNodeStatus = jdbcTemplate.queryForObject(selectNodeStatusSql, String.class, workflowRunId);
         assertThat(selectedNodeStatus).isEqualTo("SKIPPED");
-        String selectedSkipReasonCode = jdbcTemplate.queryForObject(selectSkipReasonCodeSql, String.class, run.getId());
+        String selectedSkipReasonCode =
+                jdbcTemplate.queryForObject(selectSkipReasonCodeSql, String.class, workflowRunId);
         assertThat(selectedSkipReasonCode).isEqualTo("UPSTREAM_SKIPPED");
-        Long selectedWorkflowNodeRunCount = jdbcTemplate.queryForObject(selectCountSql, Long.class, run.getId());
+        Long selectedWorkflowNodeRunCount = jdbcTemplate.queryForObject(selectCountSql, Long.class, workflowRunId);
         assertThat(selectedWorkflowNodeRunCount).isZero();
         String selectedRunStatus =
-                jdbcTemplate.queryForObject(selectRunStatusSql, String.class, testTenantId, run.getId());
+                jdbcTemplate.queryForObject(selectRunStatusSql, String.class, testTenantId, workflowRunId);
         assertThat(selectedRunStatus).isEqualTo("SUCCESS");
         Long selectedOutboxEventCount =
-                jdbcTemplate.queryForObject(selectCountSql2, Long.class, testTenantId, run.getId());
+                jdbcTemplate.queryForObject(selectCountSql2, Long.class, testTenantId, workflowRunId);
         assertThat(selectedOutboxEventCount).isEqualTo(1L);
     }
 
@@ -1702,18 +1771,23 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("人工 skip 只派发 SUCCESS/ALWAYS 边，并持久化跳过 FAILURE/条件分支")
     void manualSkip_shouldDispatchSuccessAndAlwaysButSkipFailureAndConditionBranches() {
         final String updateWorkflowNodeSql = """
-          update batch.workflow_node set node_order = 6
+          update batch.workflow_node set node_order = 7
           where workflow_definition_id = ? and node_code = 'END'
+          """;
+        final String deleteJobToEndEdgeSql = """
+          delete from batch.workflow_edge
+          where workflow_definition_id = ? and from_node_code = 'JOB_NODE_1' and to_node_code = 'END'
           """;
         final String insertWorkflowNodeSql = """
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type,
-              related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+              related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
           ) values
-              (?, ?, 'SUCCESS_BRANCH', 'Success Branch', 'JOB', ?, 2, 'NONE', 0, 0, true),
-              (?, ?, 'ALWAYS_BRANCH', 'Always Branch', 'JOB', ?, 3, 'NONE', 0, 0, true),
-              (?, ?, 'FAILURE_BRANCH', 'Failure Branch', 'JOB', ?, 4, 'NONE', 0, 0, true),
-              (?, ?, 'CONDITION_BRANCH', 'Conditional Branch', 'JOB', ?, 5, 'NONE', 0, 0, true)
+              (?, ?, 'SUCCESS_BRANCH', 'Success Branch', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+              (?, ?, 'ALWAYS_BRANCH', 'Always Branch', 'JOB', ?, null, 3, 'NONE', 0, 0, true),
+              (?, ?, 'FAILURE_BRANCH', 'Failure Branch', 'JOB', ?, null, 4, 'NONE', 0, 0, true),
+              (?, ?, 'CONDITION_BRANCH', 'Conditional Branch', 'JOB', ?, null, 5, 'NONE', 0, 0, true),
+              (?, ?, 'JOIN_BRANCHES', 'Join Branches', 'GATEWAY', null, '{"joinMode":"ANY"}'::jsonb, 6, 'NONE', 0, 0, true)
           """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
@@ -1724,10 +1798,11 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
               (?, ?, 'JOB_NODE_1', 'ALWAYS_BRANCH', 'ALWAYS', null, true),
               (?, ?, 'JOB_NODE_1', 'FAILURE_BRANCH', 'FAILURE', null, true),
               (?, ?, 'JOB_NODE_1', 'CONDITION_BRANCH', 'CONDITION', 'route = ''A''', true),
-              (?, ?, 'SUCCESS_BRANCH', 'END', 'SUCCESS', null, true),
-              (?, ?, 'ALWAYS_BRANCH', 'END', 'SUCCESS', null, true),
-              (?, ?, 'FAILURE_BRANCH', 'END', 'SUCCESS', null, true),
-              (?, ?, 'CONDITION_BRANCH', 'END', 'SUCCESS', null, true)
+              (?, ?, 'SUCCESS_BRANCH', 'JOIN_BRANCHES', 'SUCCESS', null, true),
+              (?, ?, 'ALWAYS_BRANCH', 'JOIN_BRANCHES', 'SUCCESS', null, true),
+              (?, ?, 'FAILURE_BRANCH', 'JOIN_BRANCHES', 'SUCCESS', null, true),
+              (?, ?, 'CONDITION_BRANCH', 'JOIN_BRANCHES', 'SUCCESS', null, true),
+              (?, ?, 'JOIN_BRANCHES', 'END', 'SUCCESS', null, true)
           """;
         final String updateWorkflowNodeRunSql = """
           update batch.workflow_node_run set node_status = 'FAILED', finished_at = now()
@@ -1771,6 +1846,7 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         String childCode = seedChildJob(workerGroup);
         DirectWorkflowSeed seed = seedDirectWorkflow(childCode);
         jdbcTemplate.update(updateWorkflowNodeSql, seed.workflowDefinitionId());
+        jdbcTemplate.update(deleteJobToEndEdgeSql, seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowNodeSql,
                 testTenantId,
@@ -1784,9 +1860,13 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
                 childCode,
                 testTenantId,
                 seed.workflowDefinitionId(),
-                childCode);
+                childCode,
+                testTenantId,
+                seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
                 testTenantId,
@@ -2027,15 +2107,16 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     void directWorkflow_shouldRecordWhyConditionalBranchWasNotSelected() {
         final String updateWorkflowNodeSql = """
           update batch.workflow_node
-          set node_order = 3
+          set node_order = 4
           where workflow_definition_id = ? and node_code = 'END'
           """;
         final String insertWorkflowNodeSql = """
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type,
-              related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-          ) values (?, ?, 'ROUTE', 'Route', 'GATEWAY', null, 1, 'NONE', 0, 0, true),
-                   (?, ?, 'JOB_NODE_2', 'Unselected Job', 'JOB', ?, 2, 'NONE', 0, 0, true)
+              related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+          ) values (?, ?, 'ROUTE', 'Route', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+                   (?, ?, 'JOB_NODE_2', 'Unselected Job', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+                   (?, ?, 'JOIN', 'Join', 'GATEWAY', null, '{"joinMode":"ANY"}'::jsonb, 3, 'NONE', 0, 0, true)
           """;
         final String deleteWorkflowEdgeSql = """
         delete from batch.workflow_edge where workflow_definition_id = ?
@@ -2048,8 +2129,9 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
               (?, ?, 'START', 'ROUTE', 'ALWAYS', null, true),
               (?, ?, 'ROUTE', 'JOB_NODE_1', 'CONDITION', 'route = ''A''', true),
               (?, ?, 'ROUTE', 'JOB_NODE_2', 'CONDITION', 'route = ''B''', true),
-              (?, ?, 'JOB_NODE_1', 'END', 'SUCCESS', null, true),
-              (?, ?, 'JOB_NODE_2', 'END', 'SUCCESS', null, true)
+              (?, ?, 'JOB_NODE_1', 'JOIN', 'SUCCESS', null, true),
+              (?, ?, 'JOB_NODE_2', 'JOIN', 'SUCCESS', null, true),
+              (?, ?, 'JOIN', 'END', 'SUCCESS', null, true)
           """;
         final String selectNodeStatusSql = """
           select node_status from batch.workflow_node_run
@@ -2076,10 +2158,14 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
                 seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
-                unselectedJobCode);
+                unselectedJobCode,
+                testTenantId,
+                seed.workflowDefinitionId());
         jdbcTemplate.update(deleteWorkflowEdgeSql, seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
                 testTenantId,
@@ -2131,25 +2217,30 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
       and node_code = 'JOB_NODE_1'\
       """;
         final String updateWorkflowNodeSql2 = """
-      update batch.workflow_node set node_order = 3 where tenant_id = ? and workflow_definition_id = ?\s\
+      update batch.workflow_node set node_order = 5 where tenant_id = ? and workflow_definition_id = ?\s\
       and node_code = 'END'\
       """;
         final String insertWorkflowNodeSql = """
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type,
-              related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-          ) values (?, ?, 'ROUTE', 'Route', 'GATEWAY', null, 1, 'NONE', 0, 0, true)
+              related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+          ) values (?, ?, 'ROUTE', 'Route', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+                   (?, ?, 'SKIPPED_BRANCH', 'Skipped Branch', 'JOB', ?, null, 3, 'NONE', 0, 0, true),
+                   (?, ?, 'JOIN', 'Join', 'GATEWAY', null, '{"joinMode":"ANY"}'::jsonb, 4, 'NONE', 0, 0, true)
           """;
         final String deleteWorkflowEdgeSql = """
         delete from batch.workflow_edge where tenant_id = ? and workflow_definition_id = ?
     """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
-              tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
+              tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, condition_expr, enabled
           ) values
-              (?, ?, 'START', 'ROUTE', 'ALWAYS', true),
-              (?, ?, 'ROUTE', 'JOB_NODE_1', 'ALWAYS', true),
-              (?, ?, 'JOB_NODE_1', 'END', 'SUCCESS', true)
+              (?, ?, 'START', 'ROUTE', 'ALWAYS', null, true),
+              (?, ?, 'ROUTE', 'JOB_NODE_1', 'CONDITION', '1 = 1', true),
+              (?, ?, 'ROUTE', 'SKIPPED_BRANCH', 'CONDITION', '1 = 0', true),
+              (?, ?, 'JOB_NODE_1', 'JOIN', 'SUCCESS', null, true),
+              (?, ?, 'SKIPPED_BRANCH', 'JOIN', 'SUCCESS', null, true),
+              (?, ?, 'JOIN', 'END', 'SUCCESS', null, true)
           """;
         final String selectRelatedJobInstanceIdSql = """
       select related_job_instance_id from batch.workflow_run where tenant_id = ? and id = ?\
@@ -2169,10 +2260,24 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         jdbcTemplate.update(insertTenantQuotaPolicySql, testTenantId, policyCode);
         jdbcTemplate.update(updateWorkflowNodeSql, testTenantId, seed.workflowDefinitionId());
         jdbcTemplate.update(updateWorkflowNodeSql2, testTenantId, seed.workflowDefinitionId());
-        jdbcTemplate.update(insertWorkflowNodeSql, testTenantId, seed.workflowDefinitionId());
+        jdbcTemplate.update(
+                insertWorkflowNodeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                childJobCode,
+                testTenantId,
+                seed.workflowDefinitionId());
         jdbcTemplate.update(deleteWorkflowEdgeSql, testTenantId, seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
                 testTenantId,
@@ -3903,33 +4008,27 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     @CsvSource({"ALL,false", "ANY,false", "ALL,true", "ANY,true"})
     @DisplayName("并行作业及网关推进汇合时只生成一个 END 并正确结束")
     void parallelReports_shouldCompleteJoinOnce(String joinMode, boolean gatewayBranch) throws Exception {
-        String insertNode = """
+        String deleteDefaultEdges =
+                "delete from batch.workflow_edge where tenant_id = ? and workflow_definition_id = ?";
+        String insertNodes = """
         insert into batch.workflow_node (
             tenant_id, workflow_definition_id, node_code, node_name, node_type,
-            related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-        ) values (?, ?, 'JOB_NODE_2', 'Parallel Job', 'JOB', ?, 2, 'NONE', 0, 0, true)
+            related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+        ) values
+            (?, ?, 'FORK', 'Fork', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+            (?, ?, 'JOB_NODE_2', 'Parallel Job', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+            (?, ?, 'GATEWAY_JOIN', 'Gateway', 'GATEWAY', null, jsonb_build_object('joinMode', ?::text), 3, 'NONE', 0, 0, true)
         """;
         String insertEdges = """
         insert into batch.workflow_edge (
             tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
         ) values
-            (?, ?, 'START', 'JOB_NODE_2', 'ALWAYS', true),
-            (?, ?, 'JOB_NODE_2', ?, 'SUCCESS', true)
-        """;
-        String insertGateway = """
-        insert into batch.workflow_node (
-            tenant_id, workflow_definition_id, node_code, node_name, node_type,
-            node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-        ) values (?, ?, 'GATEWAY_JOIN', 'Gateway', 'GATEWAY', 3, 'NONE', 0, 0, true)
-        """;
-        String insertGatewayEdge = """
-        insert into batch.workflow_edge (
-            tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
-        ) values (?, ?, 'GATEWAY_JOIN', 'END', 'SUCCESS', true)
-        """;
-        String setJoinMode = """
-        update batch.workflow_node set node_params = jsonb_build_object('joinMode', ?::text)
-        where tenant_id = ? and workflow_definition_id = ? and node_code = 'END'
+            (?, ?, 'START', 'FORK', 'ALWAYS', true),
+            (?, ?, 'FORK', 'JOB_NODE_1', 'ALWAYS', true),
+            (?, ?, 'FORK', 'JOB_NODE_2', 'ALWAYS', true),
+            (?, ?, 'JOB_NODE_1', 'GATEWAY_JOIN', 'SUCCESS', true),
+            (?, ?, 'JOB_NODE_2', 'GATEWAY_JOIN', 'SUCCESS', true),
+            (?, ?, 'GATEWAY_JOIN', 'END', 'SUCCESS', true)
         """;
         String acquireFence = "select batch.acquire_batch_day_settlement_fence(?, ?, ?)";
         String selectStatus = "select run_status from batch.workflow_run where tenant_id = ? and id = ?";
@@ -3954,19 +4053,31 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         String firstJob = seedChildJob("WG_JOIN_FIRST_" + suffix);
         String secondJob = seedChildJob("WG_JOIN_SECOND_" + suffix);
         DirectWorkflowSeed seed = seedDirectWorkflow(firstJob);
-        jdbcTemplate.update(insertNode, testTenantId, seed.workflowDefinitionId(), secondJob);
-        if (gatewayBranch) {
-            jdbcTemplate.update(insertGateway, testTenantId, seed.workflowDefinitionId());
-            jdbcTemplate.update(insertGatewayEdge, testTenantId, seed.workflowDefinitionId());
-        }
+        jdbcTemplate.update(deleteDefaultEdges, testTenantId, seed.workflowDefinitionId());
+        jdbcTemplate.update(
+                insertNodes,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                secondJob,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                joinMode);
         jdbcTemplate.update(
                 insertEdges,
                 testTenantId,
                 seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
-                gatewayBranch ? "GATEWAY_JOIN" : "END");
-        jdbcTemplate.update(setJoinMode, joinMode, testTenantId, seed.workflowDefinitionId());
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId());
         LaunchRequest request = LaunchRequest.builder()
                 .tenantId(testTenantId)
                 .workflowDefinitionId(seed.workflowDefinitionId())
@@ -4027,18 +4138,25 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     @ValueSource(strings = {"ALL", "ANY"})
     @DisplayName("网关和作业并行汇合时，END 按汇合规则推进")
     void directWorkflow_shouldWaitForParallelJobBeforeGatewayEnd(String joinMode) {
-        String insertGateway = """
+        String deleteDefaultEdges =
+                "delete from batch.workflow_edge where tenant_id = ? and workflow_definition_id = ?";
+        String insertGateways = """
         insert into batch.workflow_node (
             tenant_id, workflow_definition_id, node_code, node_name, node_type,
-            node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-        ) values (?, ?, 'GATEWAY_FAST', 'Gateway', 'GATEWAY', 1, 'NONE', 0, 0, true)
+            node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+        ) values
+            (?, ?, 'FORK', 'Fork', 'GATEWAY', null, 1, 'NONE', 0, 0, true),
+            (?, ?, 'JOIN', 'Join', 'GATEWAY', jsonb_build_object('joinMode', ?::text), 3, 'NONE', 0, 0, true)
         """;
         String insertEdges = """
         insert into batch.workflow_edge (
             tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
         ) values
-            (?, ?, 'START', 'GATEWAY_FAST', 'ALWAYS', true),
-            (?, ?, 'GATEWAY_FAST', 'END', 'SUCCESS', true)
+            (?, ?, 'START', 'FORK', 'ALWAYS', true),
+            (?, ?, 'FORK', 'JOB_NODE_1', 'ALWAYS', true),
+            (?, ?, 'FORK', 'JOIN', 'ALWAYS', true),
+            (?, ?, 'JOB_NODE_1', 'JOIN', 'SUCCESS', true),
+            (?, ?, 'JOIN', 'END', 'SUCCESS', true)
         """;
         String selectRun = """
         select run.id from batch.workflow_run run
@@ -4050,20 +4168,30 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         where workflow_run_id = ? and node_code = 'END'
         """;
         String selectRunStatus = "select run_status from batch.workflow_run where id = ?";
-        String setAnyJoin = """
-        update batch.workflow_node set node_params = '{"joinMode":"ANY"}'::jsonb
-        where workflow_definition_id = ? and node_code = 'END'
-        """;
 
         String workerGroup = "WG_GATEWAY_END_" + System.nanoTime();
         String jobCode = seedChildJob(workerGroup);
         DirectWorkflowSeed seed = seedDirectWorkflow(jobCode);
-        if ("ANY".equals(joinMode)) {
-            jdbcTemplate.update(setAnyJoin, seed.workflowDefinitionId());
-        }
-        jdbcTemplate.update(insertGateway, testTenantId, seed.workflowDefinitionId());
+        jdbcTemplate.update(deleteDefaultEdges, testTenantId, seed.workflowDefinitionId());
         jdbcTemplate.update(
-                insertEdges, testTenantId, seed.workflowDefinitionId(), testTenantId, seed.workflowDefinitionId());
+                insertGateways,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                joinMode);
+        jdbcTemplate.update(
+                insertEdges,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId());
         LaunchRequest request = LaunchRequest.builder()
                 .tenantId(testTenantId)
                 .workflowDefinitionId(seed.workflowDefinitionId())
@@ -4102,21 +4230,29 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
           """;
         final String updateWorkflowNodeSql = """
           update batch.workflow_node
-          set node_order = 3
+          set node_order = 5
           where workflow_definition_id = ? and node_code = 'END'
           """;
+        final String deleteWorkflowEdgeSql = "delete from batch.workflow_edge where workflow_definition_id = ?";
         final String insertWorkflowNodeSql = """
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type,
-              related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-          ) values (?, ?, 'JOB_NODE_2', 'Parallel Job Node', 'JOB', ?, 2, 'NONE', 0, 0, true)
+              related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+          ) values
+              (?, ?, 'FORK', 'Fork', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+              (?, ?, 'JOB_NODE_2', 'Parallel Job Node', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+              (?, ?, 'JOIN', 'Join', 'GATEWAY', null, '{"joinMode":"ALL"}'::jsonb, 4, 'NONE', 0, 0, true)
           """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
               tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
           ) values
-              (?, ?, 'START', 'JOB_NODE_2', 'ALWAYS', true),
-              (?, ?, 'JOB_NODE_2', 'END', 'SUCCESS', true)
+              (?, ?, 'START', 'FORK', 'ALWAYS', true),
+              (?, ?, 'FORK', 'JOB_NODE_1', 'ALWAYS', true),
+              (?, ?, 'FORK', 'JOB_NODE_2', 'ALWAYS', true),
+              (?, ?, 'JOB_NODE_1', 'JOIN', 'SUCCESS', true),
+              (?, ?, 'JOB_NODE_2', 'JOIN', 'SUCCESS', true),
+              (?, ?, 'JOIN', 'END', 'SUCCESS', true)
           """;
         final String selectIdSql = """
         select id from batch.workflow_run where tenant_id = ? and trigger_request_id = (select id\s\
@@ -4189,9 +4325,26 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         assertThat(schedulingPolicy.policyCode()).isEqualTo(policyCode);
         assertThat(schedulingPolicy.maxRunningJobsPerTenant()).isEqualTo(1);
         jdbcTemplate.update(updateWorkflowNodeSql, seed.workflowDefinitionId());
-        jdbcTemplate.update(insertWorkflowNodeSql, testTenantId, seed.workflowDefinitionId(), secondJobCode);
+        jdbcTemplate.update(deleteWorkflowEdgeSql, seed.workflowDefinitionId());
+        jdbcTemplate.update(
+                insertWorkflowNodeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                secondJobCode,
+                testTenantId,
+                seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
                 testTenantId,
@@ -4366,21 +4519,29 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     void directWorkflow_shouldKeepSameJobInstancesIndependentAcrossParallelNodes() {
         final String updateWorkflowNodeSql = """
           update batch.workflow_node
-          set node_order = 3
+          set node_order = 5
           where workflow_definition_id = ? and node_code = 'END'
           """;
+        final String deleteWorkflowEdgeSql = "delete from batch.workflow_edge where workflow_definition_id = ?";
         final String insertWorkflowNodeSql = """
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type,
-              related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-          ) values (?, ?, 'JOB_NODE_2', 'Second Same Job Node', 'JOB', ?, 2, 'NONE', 0, 0, true)
+              related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+          ) values
+              (?, ?, 'FORK', 'Fork', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+              (?, ?, 'JOB_NODE_2', 'Second Same Job Node', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+              (?, ?, 'JOIN', 'Join', 'GATEWAY', null, '{"joinMode":"ALL"}'::jsonb, 4, 'NONE', 0, 0, true)
           """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
               tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
           ) values
-              (?, ?, 'START', 'JOB_NODE_2', 'ALWAYS', true),
-              (?, ?, 'JOB_NODE_2', 'END', 'SUCCESS', true)
+              (?, ?, 'START', 'FORK', 'ALWAYS', true),
+              (?, ?, 'FORK', 'JOB_NODE_1', 'ALWAYS', true),
+              (?, ?, 'FORK', 'JOB_NODE_2', 'ALWAYS', true),
+              (?, ?, 'JOB_NODE_1', 'JOIN', 'SUCCESS', true),
+              (?, ?, 'JOB_NODE_2', 'JOIN', 'SUCCESS', true),
+              (?, ?, 'JOIN', 'END', 'SUCCESS', true)
           """;
         final String selectNodeCodeSql = """
           select node_code, job_instance_id
@@ -4422,9 +4583,26 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         String jobCode = seedChildJob(workerGroup);
         DirectWorkflowSeed seed = seedDirectWorkflow(jobCode);
         jdbcTemplate.update(updateWorkflowNodeSql, seed.workflowDefinitionId());
-        jdbcTemplate.update(insertWorkflowNodeSql, testTenantId, seed.workflowDefinitionId(), jobCode);
+        jdbcTemplate.update(deleteWorkflowEdgeSql, seed.workflowDefinitionId());
+        jdbcTemplate.update(
+                insertWorkflowNodeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                jobCode,
+                testTenantId,
+                seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
                 testTenantId,
@@ -5529,28 +5707,33 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         """;
         final String updateWorkflowNodeSql = """
     update batch.workflow_node
-    set node_order = 4
+    set node_order = 6
     where tenant_id = ? and workflow_definition_id = ? and node_code = 'END'
     """;
         final String insertWorkflowNodeSql = """
     insert into batch.workflow_node (
     tenant_id, workflow_definition_id, node_code, node_name, node_type,
-    related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+    related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
     ) values
-    (?, ?, 'ROUTE', 'Route', 'GATEWAY', null, 2, 'NONE', 0, 0, true),
-    (?, ?, 'JOB_NODE_2', 'Second Job Node', 'JOB', ?, 3, 'NONE', 0, 0, true)
+    (?, ?, 'ROUTE', 'Route', 'GATEWAY', null, null, 2, 'NONE', 0, 0, true),
+    (?, ?, 'JOB_NODE_2', 'Second Job Node', 'JOB', ?, null, 3, 'NONE', 0, 0, true),
+    (?, ?, 'SKIPPED_NODE', 'Skipped Branch', 'JOB', ?, null, 4, 'NONE', 0, 0, true),
+    (?, ?, 'JOIN', 'Join', 'GATEWAY', null, '{"joinMode":"ANY"}'::jsonb, 5, 'NONE', 0, 0, true)
     """;
         final String deleteWorkflowEdgeSql = """
             delete from batch.workflow_edge where tenant_id = ? and workflow_definition_id = ?
         """;
         final String insertWorkflowEdgeSql = """
     insert into batch.workflow_edge (
-    tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
+    tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, condition_expr, enabled
     ) values
-    (?, ?, 'START', 'JOB_NODE_1', 'ALWAYS', true),
-    (?, ?, 'JOB_NODE_1', 'ROUTE', 'SUCCESS', true),
-    (?, ?, 'ROUTE', 'JOB_NODE_2', 'ALWAYS', true),
-    (?, ?, 'JOB_NODE_2', 'END', 'SUCCESS', true)
+    (?, ?, 'START', 'JOB_NODE_1', 'ALWAYS', null, true),
+    (?, ?, 'JOB_NODE_1', 'ROUTE', 'SUCCESS', null, true),
+    (?, ?, 'ROUTE', 'JOB_NODE_2', 'CONDITION', '1 = 1', true),
+    (?, ?, 'ROUTE', 'SKIPPED_NODE', 'CONDITION', '1 = 0', true),
+    (?, ?, 'JOB_NODE_2', 'JOIN', 'SUCCESS', null, true),
+    (?, ?, 'SKIPPED_NODE', 'JOIN', 'SUCCESS', null, true),
+    (?, ?, 'JOIN', 'END', 'SUCCESS', null, true)
     """;
         final String selectIdSql = """
             select id from batch.job_task where tenant_id = ? and job_instance_id = ?
@@ -5603,10 +5786,21 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
                 seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
-                secondJobCode);
+                secondJobCode,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                secondJobCode,
+                testTenantId,
+                seed.workflowDefinitionId());
         jdbcTemplate.update(deleteWorkflowEdgeSql, testTenantId, seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
                 testTenantId,
@@ -5700,21 +5894,29 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     void directWorkflow_shouldFailWhenRequiredParallelJobFails() {
         final String updateWorkflowNodeSql = """
           update batch.workflow_node
-          set node_order = 3
+          set node_order = 5
           where workflow_definition_id = ? and node_code = 'END'
           """;
+        final String deleteWorkflowEdgeSql = "delete from batch.workflow_edge where workflow_definition_id = ?";
         final String insertWorkflowNodeSql = """
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type,
-              related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-          ) values (?, ?, 'JOB_NODE_2', 'Parallel Job Node', 'JOB', ?, 2, 'NONE', 0, 0, true)
+              related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+          ) values
+              (?, ?, 'FORK', 'Fork', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+              (?, ?, 'JOB_NODE_2', 'Parallel Job Node', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+              (?, ?, 'JOIN', 'Join', 'GATEWAY', null, '{"joinMode":"ALL"}'::jsonb, 4, 'NONE', 0, 0, true)
           """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
               tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
           ) values
-              (?, ?, 'START', 'JOB_NODE_2', 'ALWAYS', true),
-              (?, ?, 'JOB_NODE_2', 'END', 'SUCCESS', true)
+              (?, ?, 'START', 'FORK', 'ALWAYS', true),
+              (?, ?, 'FORK', 'JOB_NODE_1', 'ALWAYS', true),
+              (?, ?, 'FORK', 'JOB_NODE_2', 'ALWAYS', true),
+              (?, ?, 'JOB_NODE_1', 'JOIN', 'SUCCESS', true),
+              (?, ?, 'JOB_NODE_2', 'JOIN', 'SUCCESS', true),
+              (?, ?, 'JOIN', 'END', 'SUCCESS', true)
           """;
         final String selectRunStatusSql = """
         select run_status from batch.workflow_run where id = ?
@@ -5735,9 +5937,26 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
         String secondJobCode = seedChildJob(workerGroup);
         DirectWorkflowSeed seed = seedDirectWorkflow(firstJobCode);
         jdbcTemplate.update(updateWorkflowNodeSql, seed.workflowDefinitionId());
-        jdbcTemplate.update(insertWorkflowNodeSql, testTenantId, seed.workflowDefinitionId(), secondJobCode);
+        jdbcTemplate.update(deleteWorkflowEdgeSql, seed.workflowDefinitionId());
+        jdbcTemplate.update(
+                insertWorkflowNodeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                secondJobCode,
+                testTenantId,
+                seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
+                testTenantId,
+                seed.workflowDefinitionId(),
                 testTenantId,
                 seed.workflowDefinitionId(),
                 testTenantId,
@@ -5780,17 +5999,18 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
     void directWorkflow_shouldRunCleanupAfterRequiredJobFailureAndKeepRootFailed() {
         final String updateWorkflowNodeSql = """
           update batch.workflow_node
-          set node_order = 5, node_params = '{"joinMode":"ANY"}'::jsonb
+          set node_order = 6
           where workflow_definition_id = ? and node_code = 'END'
           """;
         final String insertWorkflowNodeSql = """
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type,
-              related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+              related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
           ) values
-              (?, ?, 'SUCCESS_ONLY', 'Success Branch', 'JOB', ?, 2, 'NONE', 0, 0, true),
-              (?, ?, 'CONDITION_ONLY', 'Conditional Branch', 'JOB', ?, 3, 'NONE', 0, 0, true),
-              (?, ?, 'CLEANUP_NODE', 'Cleanup Job', 'JOB', ?, 4, 'NONE', 0, 0, true)
+              (?, ?, 'SUCCESS_ONLY', 'Success Branch', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+              (?, ?, 'CONDITION_ONLY', 'Conditional Branch', 'JOB', ?, null, 3, 'NONE', 0, 0, true),
+              (?, ?, 'CLEANUP_NODE', 'Cleanup Job', 'JOB', ?, null, 4, 'NONE', 0, 0, true),
+              (?, ?, 'JOIN', 'Join', 'GATEWAY', null, '{"joinMode":"ANY"}'::jsonb, 5, 'NONE', 0, 0, true)
           """;
         final String deleteWorkflowEdgeSql = """
         delete from batch.workflow_edge where workflow_definition_id = ?
@@ -5801,13 +6021,13 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
               condition_expr, enabled
           ) values
               (?, ?, 'START', 'JOB_NODE_1', 'ALWAYS', null, true),
-              (?, ?, 'JOB_NODE_1', 'END', 'SUCCESS', null, true),
               (?, ?, 'JOB_NODE_1', 'SUCCESS_ONLY', 'SUCCESS', null, true),
               (?, ?, 'JOB_NODE_1', 'CONDITION_ONLY', 'CONDITION', 'route = ''A''', true),
               (?, ?, 'JOB_NODE_1', 'CLEANUP_NODE', 'FAILURE', null, true),
-              (?, ?, 'SUCCESS_ONLY', 'END', 'SUCCESS', null, true),
-              (?, ?, 'CONDITION_ONLY', 'END', 'SUCCESS', null, true),
-              (?, ?, 'CLEANUP_NODE', 'END', 'SUCCESS', null, true)
+              (?, ?, 'SUCCESS_ONLY', 'JOIN', 'SUCCESS', null, true),
+              (?, ?, 'CONDITION_ONLY', 'JOIN', 'SUCCESS', null, true),
+              (?, ?, 'CLEANUP_NODE', 'JOIN', 'SUCCESS', null, true),
+              (?, ?, 'JOIN', 'END', 'SUCCESS', null, true)
           """;
         final String selectCountSql = """
       select count(*) from batch.job_instance where tenant_id = ? and job_code = ?
@@ -5849,7 +6069,9 @@ class JobNodeDispatchIntegrationTest extends AbstractIntegrationTest {
                 requiredJobCode,
                 testTenantId,
                 seed.workflowDefinitionId(),
-                cleanupJobCode);
+                cleanupJobCode,
+                testTenantId,
+                seed.workflowDefinitionId());
         jdbcTemplate.update(deleteWorkflowEdgeSql, seed.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,

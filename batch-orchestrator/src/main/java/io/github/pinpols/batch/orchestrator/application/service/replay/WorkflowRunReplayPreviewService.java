@@ -11,14 +11,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-
-import lombok.RequiredArgsConstructor;
 
 import io.github.pinpols.batch.common.dto.LaunchEnvelope;
 import io.github.pinpols.batch.common.dto.LaunchRequest;
@@ -47,6 +46,7 @@ import io.github.pinpols.batch.orchestrator.application.service.replay.WorkflowR
 import io.github.pinpols.batch.orchestrator.application.service.replay.WorkflowRunReplayPreviewResponse.NodePreview;
 import io.github.pinpols.batch.orchestrator.application.service.replay.WorkflowRunReplaySourceResolver.Source;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.CrossDayDependencyResolver;
+import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowGraphValidator;
 import io.github.pinpols.batch.orchestrator.domain.entity.ApprovalCommandEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.ReplayOperationEntity;
@@ -70,7 +70,6 @@ import io.github.pinpols.batch.orchestrator.service.LaunchRequestIdentityGuard;
 
 /** 整 Workflow 重放准入前检查全部来源图节点。 */
 @Service
-@RequiredArgsConstructor
 public class WorkflowRunReplayPreviewService {
 
     private static final Duration PREVIEW_TOKEN_TTL = Duration.ofMinutes(5);
@@ -96,6 +95,95 @@ public class WorkflowRunReplayPreviewService {
     private final CrossDayDependencyResolver crossDayDependencyResolver;
     private final SecretPayloadProtector secretPayloadProtector;
     private final BatchDateTimeSupport dateTimeSupport;
+    private final WorkflowGraphValidator workflowGraphValidator;
+
+    @Autowired
+    public WorkflowRunReplayPreviewService(
+            WorkflowRunReplaySourceResolver sourceResolver,
+            WorkflowReplayJobDefinitionResolver definitionResolver,
+            WorkflowReplayCapabilityService capabilityService,
+            JobInstanceMapper jobInstanceMapper,
+            FileTemplateSnapshotService fileTemplateSnapshotService,
+            DispatchSecretSnapshotResolver dispatchSecretSnapshotResolver,
+            DispatchChannelSnapshotService dispatchChannelSnapshotService,
+            OrchestratorConfigCacheService configCacheService,
+            WorkflowNodeRunMapper nodeRunMapper,
+            JobTaskMapper jobTaskMapper,
+            ReplayOperationPreviewTokenMapper tokenMapper,
+            ReplayOperationMapper operationMapper,
+            ApprovalCommandMapper approvalCommandMapper,
+            TriggerRequestMapper triggerRequestMapper,
+            DomainEventPublisher domainEventPublisher,
+            WorkflowRunReplaySnapshotResolver snapshotResolver,
+            CrossDayDependencyResolver crossDayDependencyResolver,
+            SecretPayloadProtector secretPayloadProtector,
+            BatchDateTimeSupport dateTimeSupport,
+            WorkflowGraphValidator workflowGraphValidator) {
+        this.sourceResolver = sourceResolver;
+        this.definitionResolver = definitionResolver;
+        this.capabilityService = capabilityService;
+        this.jobInstanceMapper = jobInstanceMapper;
+        this.fileTemplateSnapshotService = fileTemplateSnapshotService;
+        this.dispatchSecretSnapshotResolver = dispatchSecretSnapshotResolver;
+        this.dispatchChannelSnapshotService = dispatchChannelSnapshotService;
+        this.configCacheService = configCacheService;
+        this.nodeRunMapper = nodeRunMapper;
+        this.jobTaskMapper = jobTaskMapper;
+        this.tokenMapper = tokenMapper;
+        this.operationMapper = operationMapper;
+        this.approvalCommandMapper = approvalCommandMapper;
+        this.triggerRequestMapper = triggerRequestMapper;
+        this.domainEventPublisher = domainEventPublisher;
+        this.snapshotResolver = snapshotResolver;
+        this.crossDayDependencyResolver = crossDayDependencyResolver;
+        this.secretPayloadProtector = secretPayloadProtector;
+        this.dateTimeSupport = dateTimeSupport;
+        this.workflowGraphValidator = workflowGraphValidator;
+    }
+
+    /** 单测兼容构造重载（不传入拓扑校验器）。 */
+    public WorkflowRunReplayPreviewService(
+            WorkflowRunReplaySourceResolver sourceResolver,
+            WorkflowReplayJobDefinitionResolver definitionResolver,
+            WorkflowReplayCapabilityService capabilityService,
+            JobInstanceMapper jobInstanceMapper,
+            FileTemplateSnapshotService fileTemplateSnapshotService,
+            DispatchSecretSnapshotResolver dispatchSecretSnapshotResolver,
+            DispatchChannelSnapshotService dispatchChannelSnapshotService,
+            OrchestratorConfigCacheService configCacheService,
+            WorkflowNodeRunMapper nodeRunMapper,
+            JobTaskMapper jobTaskMapper,
+            ReplayOperationPreviewTokenMapper tokenMapper,
+            ReplayOperationMapper operationMapper,
+            ApprovalCommandMapper approvalCommandMapper,
+            TriggerRequestMapper triggerRequestMapper,
+            DomainEventPublisher domainEventPublisher,
+            WorkflowRunReplaySnapshotResolver snapshotResolver,
+            CrossDayDependencyResolver crossDayDependencyResolver,
+            SecretPayloadProtector secretPayloadProtector,
+            BatchDateTimeSupport dateTimeSupport) {
+        this(
+                sourceResolver,
+                definitionResolver,
+                capabilityService,
+                jobInstanceMapper,
+                fileTemplateSnapshotService,
+                dispatchSecretSnapshotResolver,
+                dispatchChannelSnapshotService,
+                configCacheService,
+                nodeRunMapper,
+                jobTaskMapper,
+                tokenMapper,
+                operationMapper,
+                approvalCommandMapper,
+                triggerRequestMapper,
+                domainEventPublisher,
+                snapshotResolver,
+                crossDayDependencyResolver,
+                secretPayloadProtector,
+                dateTimeSupport,
+                null);
+    }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public WorkflowRunReplayPreviewResponse preview(WorkflowRunReplayCommand command) {
@@ -457,6 +545,9 @@ public class WorkflowRunReplayPreviewService {
             WorkflowRunReplayCommand command, UUID operationKey, String rawToken, Instant expiresAt) {
         Policies policies = validate(command);
         Source source = sourceResolver.resolve(command.tenantId(), command.workflowRunId());
+        if (workflowGraphValidator != null) {
+            workflowGraphValidator.requireValidRunTopology(source.run());
+        }
         if (source.run().getBizDate() == null
                 || EmptyValues.isBlank(source.executionSnapshot().workflowCalendarCode())) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.workflow.replay_source_snapshot_invalid");
@@ -596,6 +687,9 @@ public class WorkflowRunReplayPreviewService {
                 blockers.add(Blocker.DEPENDENCY_RESULTS_NOT_PINNED.name());
             }
         }
+        if (Boolean.FALSE.equals(node.getEnabled())) {
+            return nodePreview(node, null, null, null, blockers);
+        }
         JobDefinitionView definition;
         try {
             definition = resolveDefinition(node, context);
@@ -604,9 +698,6 @@ public class WorkflowRunReplayPreviewService {
             return nodePreview(node, null, null, null, blockers);
         }
         context.selectedConfigurations().selectedDefinitions().put(node.getNodeCode(), definition);
-        if (Boolean.FALSE.equals(node.getEnabled())) {
-            return nodePreview(node, definition, null, null, blockers);
-        }
         String pluginId = selectedPlugin(node, definition, context, blockers);
         if (EmptyValues.isBlank(pluginId)) {
             blockers.add(Blocker.PLUGIN_SELECTION_NOT_FROZEN.name());

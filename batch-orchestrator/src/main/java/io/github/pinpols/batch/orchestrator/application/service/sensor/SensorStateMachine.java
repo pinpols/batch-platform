@@ -20,8 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.enums.SensorTimeoutAction;
 import io.github.pinpols.batch.common.enums.SensorType;
-import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeRunStatus;
+import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
@@ -439,7 +439,7 @@ public class SensorStateMachine {
                 if (next == null) {
                     continue;
                 }
-                if (WorkflowNodeCode.END.code().equals(next.nodeCode())) {
+                if (WorkflowNodeType.END.code().equalsIgnoreCase(next.nodeType())) {
                     dispatchEndNode(wfRun, next, success, now);
                 } else {
                     // 让 probeOne 事务包含下游激活。异常必须继续向外传播，使

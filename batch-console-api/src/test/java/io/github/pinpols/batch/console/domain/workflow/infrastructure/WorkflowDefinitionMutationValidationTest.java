@@ -114,11 +114,11 @@ class WorkflowDefinitionMutationValidationTest {
         when(definitionMapper.selectLatestByCode(TENANT, "WF_CYCLE")).thenReturn(null);
         doThrow(BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.cycle_detected"))
                 .when(dagValidator)
-                .validate(eq(TENANT), any());
+                .validateForWrite(eq(TENANT), any(), any());
 
         // act + assert
         assertThatThrownBy(() -> service.create(request())).isInstanceOf(BizException.class);
-        verify(dagValidator).validate(eq(TENANT), any());
+        verify(dagValidator).validateForWrite(eq(TENANT), any(), any());
         verify(definitionMapper, never()).insert(any());
         verify(nodeMapper, never()).upsertWorkflowNode(any());
     }
@@ -209,14 +209,14 @@ class WorkflowDefinitionMutationValidationTest {
         when(designLockService.currentHolder(TENANT, DEF_ID)).thenReturn(new LockHolder("alice", Instant.MAX));
         doThrow(BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.cycle_detected"))
                 .when(dagValidator)
-                .validate(eq(TENANT), any());
+                .validateForWrite(eq(TENANT), any(), any());
 
         // act + assert
         WorkflowDefinitionSaveRequest body = request();
         body.setWorkflowCode("WF_CYCLE");
         assertThatThrownBy(() -> service.fullUpdate(DEF_ID, fullUpdateRequest(body, 1), "alice"))
                 .isInstanceOf(BizException.class);
-        verify(dagValidator).validate(eq(TENANT), any());
+        verify(dagValidator).validateForWrite(eq(TENANT), any(), any());
         verify(definitionMapper, never()).updateAndBumpVersion(any(WorkflowDefinitionVersionUpdateParam.class));
         verify(nodeMapper, never()).deleteByWorkflowDefinitionId(any());
     }
@@ -239,7 +239,7 @@ class WorkflowDefinitionMutationValidationTest {
                 .isInstanceOf(BizException.class)
                 .extracting(exception -> ((BizException) exception).getMessageKey())
                 .isEqualTo("error.workflow.single_job_graph_managed");
-        verify(dagValidator, never()).validate(eq(TENANT), any());
+        verify(dagValidator, never()).validateForWrite(eq(TENANT), any(), any());
         verify(definitionMapper, never()).updateAndBumpVersion(any(WorkflowDefinitionVersionUpdateParam.class));
         verify(nodeMapper, never()).deleteByWorkflowDefinitionId(any());
     }

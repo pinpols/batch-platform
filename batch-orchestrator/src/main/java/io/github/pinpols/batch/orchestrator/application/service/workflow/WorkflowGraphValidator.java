@@ -20,13 +20,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.constants.NodeOutputKeys;
-import io.github.pinpols.batch.common.enums.DictEnum;
-import io.github.pinpols.batch.common.enums.WorkflowJoinMode;
+import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
-import io.github.pinpols.batch.common.model.WorkflowJoinThreshold;
+import io.github.pinpols.batch.common.exception.BizException;
+import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.common.validation.WorkflowGraphs;
+import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator;
+import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.EdgeSpec;
+import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.NodeSpec;
+import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.Violation;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowValidationResult.ValidationIssue;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowEdgeEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeEntity;
@@ -37,30 +41,11 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkflowEdgeMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeMapper;
 
 /**
- * ADR-025 §决策 — Workflow 静态校验器。
+ * ADR-025 / WF-END-03 — Workflow 静态与启动准入校验器。
  *
- * <p>{@link #validate(Long)} 在 console enable 路径 + reconciler 调用，返回 {@link
- * WorkflowValidationResult}：errors 非空 → 拒绝 enable；warnings 仅展示。
- *
- * <p>当前覆盖检查项（ADR-025 §校验项清单 Stage 1-3）：
- *
- * <ul>
- *   <li>V1 拓扑成环 / 自环（ERROR）
- *   <li>V2 不可达节点（从 START 走不到，ERROR）
- *   <li>V3 不可终止节点（走不到 END，ERROR）
- *   <li>V4 DSL 引用 nodeCode 不存在（ERROR）
- *   <li>V6 跨日依赖 spec 解析失败（ERROR）
- *   <li>V7 跨日依赖 range 跨度超 90 天（ERROR）
- *   <li>V9 GATEWAY join_mode=ALL_OF 但 incoming<2（ERROR）
- *   <li>V10 GATEWAY join_mode=N_OF_M 但 N>M / M≠incoming（ERROR）
- *   <li>V11 START 节点有 incoming / END 节点有 outgoing（ERROR）
- *   <li>V13 重复 node_code（ERROR）
- *   <li>V14 edge 引用 node_code 不存在（ERROR）
- * </ul>
- *
- * <p>实现状态：V8（OPTIONAL 传染性退化）和 V15（calendar/timezone 一致性）已落地；V5 当前基于内置
- * output contract 产生 WARN，V12 仅保留类型检查提示，完整类型校验仍依赖 worker SPI 扩展。未声明 jobType 的
- * 老流程按 ADR-025 保持兼容并跳过相关检查。
+ * <p>{@link #validate(Long)} 与 {@link #validate(List, List)} 用于 Orchestrator 启动/恢复/重跑准入与后台 reconciler 巡检：
+ * 拓扑、起止唯一性、可执行节点数、度数表、网关角色、汇聚配置与条件边规则统一委托 {@link WorkflowTopologyValidator}，无旧版本豁免；同时保留 Orchestrator
+ * 专属的 DSL 引用（V4）、跨日依赖（V6/V7）、WAIT Sensor 校验、JOB 定义存在性（JOB_REF_*）、输出契约（V5/V8/V12）与日历/时区一致性（V15）。
  */
 @Slf4j
 @Service
@@ -73,24 +58,14 @@ public class WorkflowGraphValidator {
 
     /**
      * 节点产出 {@code fileId} 的 orchestrator 侧局部常量。
-     *
-     * <p>该键在 IMPORT / EXPORT / DISPATCH 三个业务域都出现。它的 attributes 归属类
-     * （{@code PipelineRuntimeKeys.FILE_ID}）在 batch-worker-core，orchestrator 不可达；也不宜提升到
-     * {@link NodeOutputKeys}（后者只收没有 attributes 归属类的键，且跨模块同名键复用同一常量）。故在此固化一次，
-     * 避免同一个字面量散落三处。
      */
     private static final String KEY_FILE_ID = "fileId";
 
-    /**
-     * ADR-009 §Worker 暴露的 output key（按业务领域）— 内置 contract，避免依赖 worker SPI 上报。
-     *
-     * <p>本表是 orchestrator 侧的契约快照：worker 模块内的 attributes 键表（{@code PipelineRuntimeKeys} /
-     * {@code ProcessRuntimeKeys} / {@code DispatchRuntimeKeys}）对 orchestrator 不可达，因此只有 batch-common
-     * 承载的 {@link NodeOutputKeys} 取常量，其余键名在此以字面量固化（跨业务域重复的键提升为本类私有常量，如
-     * {@link #KEY_FILE_ID}），改动必须与 worker adapter 产出侧同步。
-     *
-     * <p>未列业务（GENERAL / WORKFLOW）跳过 V5/V12 检查（ADR-025 §V5/V12 行规定向后兼容）。
-     */
+    private static final String CODE_TOPOLOGY_STRUCTURE = "V11";
+    private static final String CODE_EDGE_REFERENCE = "V14";
+    private static final String CODE_EDGE_CONDITION = "V17";
+    private static final String EDGE_ARROW = " -> ";
+
     private static final Map<String, Set<String>> KNOWN_OUTPUT_CONTRACT_BY_JOB_TYPE = Map.of(
             "IMPORT",
                     Set.of(
@@ -100,7 +75,6 @@ public class WorkflowGraphValidator {
                             "validatedCount",
                             "skippedCount",
                             "bizDate",
-                            // ADR-041 归一化 count 信封：worker 确实写进 nodeOutputs，缺声明会让合法 DSL 引用被误报为未知键。
                             NodeOutputKeys.INPUT_COUNT,
                             NodeOutputKeys.OUTPUT_COUNT),
             "EXPORT",
@@ -111,8 +85,6 @@ public class WorkflowGraphValidator {
                             "fileSizeBytes",
                             "checksumValue",
                             "bizDate",
-                            // checksumType 的常量在 batch-worker-core，orchestrator 不可达；
-                            // 提升到 NodeOutputKeys 会违反其「只收无 attributes 归属的键」约定，故留字面量。
                             "checksumType",
                             NodeOutputKeys.INPUT_COUNT,
                             NodeOutputKeys.OUTPUT_COUNT),
@@ -137,8 +109,31 @@ public class WorkflowGraphValidator {
             return WorkflowValidationResult.clean();
         }
         return validate(
-                workflowNodeMapper.selectByWorkflowDefinitionId(workflowDefinitionId),
+                workflowNodeMapper.selectAllByWorkflowDefinitionId(workflowDefinitionId),
                 workflowEdgeMapper.selectAllByWorkflowDefinitionId(workflowDefinitionId));
+    }
+
+    /**
+     * 校验运行态冻结图是否满足统一拓扑契约；缺失冻结图或解析失败时拒绝继续执行，禁止回退读取当前可变定义。
+     */
+    public void requireValidRunTopology(WorkflowRunEntity run) {
+        if (run == null || !WorkflowLaunchSnapshotSupport.snapshotHasFrozenGraph(run.getExecutionSnapshot())) {
+            throw BizException.of(ResultCode.BUSINESS_ERROR, "error.workflow.definition_invalid");
+        }
+        WorkflowRunExecutionSnapshot snapshot;
+        try {
+            snapshot = WorkflowRunExecutionSnapshot.from(run);
+        } catch (BizException invalidSnapshot) {
+            throw BizException.of(ResultCode.BUSINESS_ERROR, "error.workflow.definition_invalid");
+        }
+        if (snapshot == null) {
+            throw BizException.of(ResultCode.BUSINESS_ERROR, "error.workflow.definition_invalid");
+        }
+        List<Violation> topologyViolations =
+                WorkflowTopologyValidator.validate(toNodeSpecs(snapshot.nodes()), toEdgeSpecs(snapshot.edges()));
+        if (!topologyViolations.isEmpty()) {
+            throw BizException.of(ResultCode.BUSINESS_ERROR, "error.workflow.definition_invalid");
+        }
     }
 
     /** 复用调用方在同一事务内已加载的节点与边，避免启动路径重复读取图定义。 */
@@ -149,19 +144,14 @@ public class WorkflowGraphValidator {
         List<ValidationIssue> errors = new ArrayList<>();
         List<ValidationIssue> warnings = new ArrayList<>();
 
-        Map<String, WorkflowNodeEntity> byCode = indexNodesByCode(nodes, errors);
-        validateEdgeNodeRefs(edges, byCode, errors);
+        List<Violation> topologyViolations = WorkflowTopologyValidator.validate(toNodeSpecs(nodes), toEdgeSpecs(edges));
+        for (Violation violation : topologyViolations) {
+            errors.add(toValidationIssue(violation));
+        }
 
-        Map<String, List<String>> outgoing = buildAdjacency(edges, true);
-        Map<String, List<String>> incoming = buildAdjacency(edges, false);
-
-        detectCycles(byCode.keySet(), outgoing, errors);
-
-        validateGraphBoundaries(byCode, outgoing, incoming, errors);
+        Map<String, WorkflowNodeEntity> byCode = indexNodesByCode(nodes);
         validateDslNodeRefs(byCode, errors);
-
         validateDependencySpecifications(byCode, errors);
-        validateNodeJoinMode(byCode.values(), incoming, errors);
 
         Map<String, JobDefinitionView> jobDefByCode = loadJobDefinitions(byCode, errors);
         Set<String> optionalNodes = collectOptionalNodes(byCode);
@@ -174,25 +164,159 @@ public class WorkflowGraphValidator {
                 .build();
     }
 
-    private void validateGraphBoundaries(
-            Map<String, WorkflowNodeEntity> byCode,
-            Map<String, List<String>> outgoing,
-            Map<String, List<String>> incoming,
-            List<ValidationIssue> errors) {
-        Set<String> startCodes = new HashSet<>();
-        Set<String> endCodes = new HashSet<>();
-        for (WorkflowNodeEntity n : byCode.values()) {
-            if (WorkflowNodeType.START.code().equalsIgnoreCase(n.getNodeType())) startCodes.add(n.getNodeCode());
-            else if (WorkflowNodeType.END.code().equalsIgnoreCase(n.getNodeType())) endCodes.add(n.getNodeCode());
+    private static List<NodeSpec> toNodeSpecs(List<WorkflowNodeEntity> nodes) {
+        List<NodeSpec> specs = new ArrayList<>(nodes.size());
+        for (WorkflowNodeEntity node : nodes) {
+            if (node == null) {
+                continue;
+            }
+            boolean enabled = !Boolean.FALSE.equals(node.getEnabled());
+            specs.add(new NodeSpec(node.getNodeCode(), node.getNodeType(), node.getNodeParams(), enabled));
         }
+        return specs;
+    }
 
-        validateStartEndEdges(startCodes, endCodes, incoming, outgoing, errors);
-        validateReachability(byCode.keySet(), startCodes, endCodes, outgoing, incoming, errors);
+    private static List<EdgeSpec> toEdgeSpecs(List<WorkflowEdgeEntity> edges) {
+        List<EdgeSpec> specs = new ArrayList<>(edges.size());
+        for (int i = 0; i < edges.size(); i++) {
+            WorkflowEdgeEntity edge = edges.get(i);
+            if (edge == null) {
+                continue;
+            }
+            boolean enabled = !Boolean.FALSE.equals(edge.getEnabled());
+            specs.add(new EdgeSpec(
+                    i,
+                    edge.getFromNodeCode(),
+                    edge.getToNodeCode(),
+                    edge.getEdgeType(),
+                    edge.getConditionExpr(),
+                    enabled));
+        }
+        return specs;
+    }
+
+    private ValidationIssue toValidationIssue(Violation v) {
+        return switch (v.code()) {
+            case DUPLICATE_NODE_CODE -> issue("V13", "duplicate node_code", v.nodeCode());
+            case EDGE_FROM_UNKNOWN ->
+                issue(
+                        CODE_EDGE_REFERENCE,
+                        "edge from_node_code references missing node: " + v.fromNodeCode(),
+                        v.fromNodeCode());
+            case EDGE_TO_UNKNOWN ->
+                issue(
+                        CODE_EDGE_REFERENCE,
+                        "edge to_node_code references missing node: " + v.toNodeCode(),
+                        v.toNodeCode());
+            case EDGE_FROM_DISABLED_NODE ->
+                issue(
+                        CODE_EDGE_REFERENCE,
+                        "enabled edge references disabled source node: "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
+                                + v.toNodeCode(),
+                        v.fromNodeCode());
+            case EDGE_TO_DISABLED_NODE ->
+                issue(
+                        CODE_EDGE_REFERENCE,
+                        "enabled edge references disabled target node: "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
+                                + v.toNodeCode(),
+                        v.toNodeCode());
+            case SELF_LOOP -> issue("V1", "self-loop edge", v.nodeCode());
+            case CYCLE_DETECTED -> issue("V1", "topology cycle involving node " + v.nodeCode(), v.nodeCode());
+            case UNREACHABLE_FROM_START -> issue("V2", "node unreachable from START", v.nodeCode());
+            case CANNOT_REACH_END -> issue("V3", "node cannot reach END", v.nodeCode());
+            case MISSING_START -> issue(CODE_TOPOLOGY_STRUCTURE, "workflow missing START node", null);
+            case MULTIPLE_START ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "workflow has multiple START nodes: " + v.detail(), v.nodeCode());
+            case START_DISABLED -> issue(CODE_TOPOLOGY_STRUCTURE, "START node must be enabled", v.nodeCode());
+            case MISSING_END -> issue(CODE_TOPOLOGY_STRUCTURE, "workflow missing END node", null);
+            case MULTIPLE_END ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "workflow has multiple END nodes: " + v.detail(), v.nodeCode());
+            case END_DISABLED -> issue(CODE_TOPOLOGY_STRUCTURE, "END node must be enabled", v.nodeCode());
+            case MISSING_EXECUTABLE_NODE ->
+                issue(
+                        CODE_TOPOLOGY_STRUCTURE,
+                        "workflow must contain at least one enabled executable node (JOB/WAIT/TASK)",
+                        null);
+            case START_IN_DEGREE_INVALID ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "START node has incoming edges", v.nodeCode());
+            case START_OUT_DEGREE_INVALID ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "START node must have exactly 1 outgoing active edge", v.nodeCode());
+            case END_IN_DEGREE_INVALID ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "END node must have exactly 1 incoming active edge", v.nodeCode());
+            case END_OUT_DEGREE_INVALID -> issue(CODE_TOPOLOGY_STRUCTURE, "END node has outgoing edges", v.nodeCode());
+            case EXECUTABLE_IN_DEGREE_INVALID ->
+                issue(
+                        CODE_TOPOLOGY_STRUCTURE,
+                        "executable node must have exactly 1 incoming active edge (use explicit join GATEWAY)",
+                        v.nodeCode());
+            case EXECUTABLE_OUT_DEGREE_INVALID ->
+                issue(
+                        CODE_TOPOLOGY_STRUCTURE,
+                        "executable node must have at least 1 outgoing active edge",
+                        v.nodeCode());
+            case GATEWAY_HYBRID_FORBIDDEN ->
+                issue(
+                        CODE_TOPOLOGY_STRUCTURE,
+                        "GATEWAY cannot both join (" + v.actual() + " in) and fork (" + v.expected() + " out)",
+                        v.nodeCode());
+            case GATEWAY_PASSTHROUGH_FORBIDDEN ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "GATEWAY cannot be a pass-through (1 in, 1 out)", v.nodeCode());
+            case GATEWAY_DEGREE_INVALID ->
+                issue(
+                        CODE_TOPOLOGY_STRUCTURE,
+                        "GATEWAY has invalid active degrees (in=" + v.actual() + ", out=" + v.expected() + ")",
+                        v.nodeCode());
+            case JOIN_MODE_REQUIRED ->
+                issue("V9", "Join GATEWAY requires explicit joinMode (ALL, ANY, or N_OF)", v.nodeCode());
+            case JOIN_MODE_INVALID ->
+                issue("V9", "Node joinMode must be ALL, ANY or N_OF (found " + v.detail() + ")", v.nodeCode());
+            case JOIN_MODE_FORBIDDEN_ON_NON_JOIN ->
+                issue("V9", "Non-join node must not configure joinMode", v.nodeCode());
+            case JOIN_THRESHOLD_FORBIDDEN_ON_NON_JOIN ->
+                issue("V10", "Non-join node must not configure joinThreshold", v.nodeCode());
+            case JOIN_THRESHOLD_INVALID ->
+                issue(
+                        "V10",
+                        "Node join threshold " + v.actual() + " invalid for active incoming count " + v.expected(),
+                        v.nodeCode());
+            case CONDITION_EXPR_REQUIRED ->
+                issue(
+                        CODE_EDGE_CONDITION,
+                        "CONDITION edge missing condition_expr: " + v.fromNodeCode() + EDGE_ARROW + v.toNodeCode(),
+                        v.fromNodeCode());
+            case CONDITION_EXPR_FORBIDDEN_ON_NON_CONDITION ->
+                issue(
+                        CODE_EDGE_CONDITION,
+                        "non-CONDITION edge must not carry condition_expr: "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
+                                + v.toNodeCode(),
+                        v.fromNodeCode());
+            case INVALID_NODE_TYPE ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "unsupported node_type: " + v.detail(), v.nodeCode());
+            case INVALID_EDGE_TYPE ->
+                issue(
+                        CODE_EDGE_CONDITION,
+                        "unsupported edge_type ("
+                                + v.edgeType()
+                                + "): "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
+                                + v.toNodeCode(),
+                        v.fromNodeCode());
+        };
     }
 
     private void validateDependencySpecifications(
             Map<String, WorkflowNodeEntity> byCode, List<ValidationIssue> errors) {
         for (WorkflowNodeEntity n : byCode.values()) {
+            if (Boolean.FALSE.equals(n.getEnabled())) {
+                continue;
+            }
             validateCrossDayDeps(n, errors);
             errors.addAll(waitSensorSpecValidator.validate(n));
         }
@@ -205,6 +329,9 @@ public class WorkflowGraphValidator {
             List<ValidationIssue> errors,
             List<ValidationIssue> warnings) {
         for (WorkflowNodeEntity n : byCode.values()) {
+            if (Boolean.FALSE.equals(n.getEnabled())) {
+                continue;
+            }
             validateOutputContractRefs(n, byCode, jobDefByCode, optionalNodes, errors, warnings);
         }
     }
@@ -213,112 +340,24 @@ public class WorkflowGraphValidator {
         return list == null ? List.of() : list;
     }
 
-    private Map<String, WorkflowNodeEntity> indexNodesByCode(
-            List<WorkflowNodeEntity> nodes, List<ValidationIssue> errors) {
+    private Map<String, WorkflowNodeEntity> indexNodesByCode(List<WorkflowNodeEntity> nodes) {
         Map<String, WorkflowNodeEntity> byCode = new LinkedHashMap<>();
-        Set<String> duplicates = new HashSet<>();
         for (WorkflowNodeEntity n : nodes) {
             if (n == null || !EmptyValues.hasText(n.getNodeCode())) continue;
-            WorkflowNodeEntity prior = byCode.put(n.getNodeCode(), n);
-            if (prior != null) duplicates.add(n.getNodeCode());
-        }
-        for (String code : duplicates) {
-            errors.add(issue("V13", "duplicate node_code", code));
+            byCode.putIfAbsent(n.getNodeCode(), n);
         }
         return byCode;
     }
 
-    private void validateEdgeNodeRefs(
-            List<WorkflowEdgeEntity> edges, Map<String, WorkflowNodeEntity> byCode, List<ValidationIssue> errors) {
-        for (WorkflowEdgeEntity e : edges) {
-            if (e == null) continue;
-            if (EmptyValues.hasText(e.getFromNodeCode()) && !byCode.containsKey(e.getFromNodeCode())) {
-                errors.add(issue(
-                        "V14",
-                        "edge from_node_code references missing node: " + e.getFromNodeCode(),
-                        e.getFromNodeCode()));
-            }
-            if (EmptyValues.hasText(e.getToNodeCode()) && !byCode.containsKey(e.getToNodeCode())) {
-                errors.add(issue(
-                        "V14", "edge to_node_code references missing node: " + e.getToNodeCode(), e.getToNodeCode()));
-            }
-        }
-    }
-
-    private void validateStartEndEdges(
-            Set<String> startCodes,
-            Set<String> endCodes,
-            Map<String, List<String>> incoming,
-            Map<String, List<String>> outgoing,
-            List<ValidationIssue> errors) {
-        for (String s : startCodes) {
-            if (!incoming.getOrDefault(s, List.of()).isEmpty()) {
-                errors.add(issue("V11", "START node has incoming edges", s));
-            }
-        }
-        for (String e : endCodes) {
-            if (!outgoing.getOrDefault(e, List.of()).isEmpty()) {
-                errors.add(issue("V11", "END node has outgoing edges", e));
-            }
-        }
-    }
-
-    private void validateReachability(
-            Set<String> allCodes,
-            Set<String> startCodes,
-            Set<String> endCodes,
-            Map<String, List<String>> outgoing,
-            Map<String, List<String>> incoming,
-            List<ValidationIssue> errors) {
-        Set<String> reachableFromStart = WorkflowGraphs.reachableFrom(startCodes, outgoing);
-        for (String code : allCodes) {
-            if (!startCodes.isEmpty() && !reachableFromStart.contains(code)) {
-                errors.add(issue("V2", "node unreachable from START", code));
-            }
-        }
-        Set<String> reachableToEnd = WorkflowGraphs.reachableFrom(endCodes, incoming);
-        for (String code : allCodes) {
-            boolean nodeCannotReachAnEnd =
-                    !EmptyValues.isEmpty(endCodes) && !reachableToEnd.contains(code) && !endCodes.contains(code);
-            if (nodeCannotReachAnEnd) {
-                errors.add(issue("V3", "node cannot reach END", code));
-            }
-        }
-    }
-
     private void validateDslNodeRefs(Map<String, WorkflowNodeEntity> byCode, List<ValidationIssue> errors) {
         for (WorkflowNodeEntity n : byCode.values()) {
+            if (Boolean.FALSE.equals(n.getEnabled())) {
+                continue;
+            }
             for (String referenced : WorkflowGraphs.dslNodeReferences(n.getNodeParams())) {
                 if (!byCode.containsKey(referenced)) {
                     errors.add(issue("V4", "node_params DSL references missing node: " + referenced, n.getNodeCode()));
                 }
-            }
-        }
-    }
-
-    private void validateNodeJoinMode(
-            Collection<WorkflowNodeEntity> nodes, Map<String, List<String>> incoming, List<ValidationIssue> errors) {
-        for (WorkflowNodeEntity n : nodes) {
-            int incomingCount =
-                    incoming.getOrDefault(n.getNodeCode(), List.of()).size();
-            if (incomingCount == 0) continue;
-            boolean gateway = WorkflowNodeType.GATEWAY.code().equalsIgnoreCase(n.getNodeType());
-            String configuredMode = readNodeJoinMode(n.getNodeParams());
-            boolean missingRequiredMode = gateway && incomingCount >= 2 && !EmptyValues.hasText(configuredMode);
-            boolean unknownMode = EmptyValues.hasText(configuredMode)
-                    && DictEnum.fromCode(WorkflowJoinMode.class, configuredMode) == null;
-            if (missingRequiredMode || unknownMode) {
-                errors.add(issue("V9", "Node joinMode must be ALL, ANY or N_OF", n.getNodeCode()));
-            }
-            int[] thresholdAndTotal = parseJoinMode(n.getNodeParams(), incomingCount);
-            if (thresholdAndTotal == null) continue;
-            int required = thresholdAndTotal[0];
-            int total = thresholdAndTotal[1];
-            if (required < 1 || required > total || total != incomingCount) {
-                errors.add(issue(
-                        "V10",
-                        "Node join threshold invalid or inconsistent with incoming count " + incomingCount,
-                        n.getNodeCode()));
             }
         }
     }
@@ -328,6 +367,9 @@ public class WorkflowGraphValidator {
             Map<String, WorkflowNodeEntity> nodes, List<ValidationIssue> errors) {
         Map<String, JobDefinitionView> result = new HashMap<>();
         for (WorkflowNodeEntity node : nodes.values()) {
+            if (Boolean.FALSE.equals(node.getEnabled())) {
+                continue;
+            }
             String jobCode = node.getRelatedJobCode();
             boolean jobNode = WorkflowNodeType.JOB.code().equalsIgnoreCase(node.getNodeType());
             if (!EmptyValues.hasText(jobCode)) {
@@ -376,15 +418,6 @@ public class WorkflowGraphValidator {
         return result;
     }
 
-    /**
-     * V5 / V8 / V12 一次扫节点 nodeParams 的 DSL 输出引用：
-     *
-     * <ul>
-     *   <li>V5 — Y 不在引用节点 jobType 内置 contract → WARN（jobType 未列 / 找不到 def 跳过）
-     *   <li>V8 — X ∈ optionalNodes → ERROR（OPTIONAL → REQUIRED 传染性退化）
-     *   <li>V12 — Y 命中 contract 时附加 type-hint WARN（contract type info 留 worker SPI 扩展位）
-     * </ul>
-     */
     private void validateOutputContractRefs(
             WorkflowNodeEntity node,
             Map<String, WorkflowNodeEntity> nodesByCode,
@@ -397,7 +430,6 @@ public class WorkflowGraphValidator {
         while (m.find()) {
             String referencedNodeCode = m.group(1);
             String outputKey = m.group(2);
-            // V8 — OPTIONAL 节点输出被引用
             if (optionalNodes.contains(referencedNodeCode)) {
                 errors.add(issue(
                         "V8",
@@ -408,22 +440,18 @@ public class WorkflowGraphValidator {
             }
             WorkflowNodeEntity refNode = nodesByCode.get(referencedNodeCode);
             if (refNode == null) {
-                // V4 已经报；这里跳过 V5/V12
                 continue;
             }
             JobDefinitionView refJobDef =
                     refNode.getRelatedJobCode() == null ? null : jobDefByCode.get(refNode.getRelatedJobCode());
             if (refJobDef == null) {
-                // 未关联 job_definition → 跳过 V5/V12（向后兼容）
                 continue;
             }
             Set<String> contract = KNOWN_OUTPUT_CONTRACT_BY_JOB_TYPE.get(
                     refJobDef.jobType() == null ? "" : refJobDef.jobType().toUpperCase(Locale.ROOT));
             if (contract == null) {
-                // jobType 不在内置 contract（如 GENERAL / WORKFLOW）→ 跳过
                 continue;
             }
-            // V5
             if (!contract.contains(outputKey)) {
                 String unknownOutputContractMessage = "DSL ref $.nodes."
                         + referencedNodeCode
@@ -433,8 +461,6 @@ public class WorkflowGraphValidator {
                         + refJobDef.jobType();
                 warnings.add(warning("V5", unknownOutputContractMessage, node.getNodeCode()));
             } else {
-                // V12 占位 — contract type info 留 worker SPI 扩展（@WorkerOutputContract 注解未来注入）；
-                // 当前只对 contract-hit 输出 key 记一条信息级 hint，避免 type 误判
                 String knownOutputContractMessage = "DSL ref $.nodes."
                         + referencedNodeCode
                         + ".output."
@@ -453,7 +479,7 @@ public class WorkflowGraphValidator {
         Set<String> calendars = new HashSet<>();
         Set<String> timezones = new HashSet<>();
         for (WorkflowNodeEntity node : nodes) {
-            if (!EmptyValues.hasText(node.getRelatedJobCode())) continue;
+            if (Boolean.FALSE.equals(node.getEnabled()) || !EmptyValues.hasText(node.getRelatedJobCode())) continue;
             JobDefinitionView def = jobDefByCode.get(node.getRelatedJobCode());
             if (def == null) continue;
             if (EmptyValues.hasText(def.calendarCode())) calendars.add(def.calendarCode());
@@ -474,55 +500,6 @@ public class WorkflowGraphValidator {
                 .nodeCode(nodeCode)
                 .message(message)
                 .build();
-    }
-
-    // ── helpers ─────────────────────────────────────────────────────────────
-
-    private Map<String, List<String>> buildAdjacency(List<WorkflowEdgeEntity> edges, boolean outgoingDirection) {
-        Map<String, List<String>> adj = new HashMap<>();
-        for (WorkflowEdgeEntity e : edges) {
-            boolean workflowEdgeIdentityIsIncomplete =
-                    e == null || !EmptyValues.hasText(e.getFromNodeCode()) || !EmptyValues.hasText(e.getToNodeCode());
-            if (workflowEdgeIdentityIsIncomplete) continue;
-            String key = outgoingDirection ? e.getFromNodeCode() : e.getToNodeCode();
-            String value = outgoingDirection ? e.getToNodeCode() : e.getFromNodeCode();
-            adj.computeIfAbsent(key, k -> new ArrayList<>()).add(value);
-        }
-        return adj;
-    }
-
-    /** Tarjan-lite：DFS 三色标记找环。命中即记 ERROR。同时检 self-loop。 */
-    private void detectCycles(Set<String> nodes, Map<String, List<String>> outgoing, List<ValidationIssue> errors) {
-        // self-loop
-        for (Map.Entry<String, List<String>> e : outgoing.entrySet()) {
-            if (e.getValue() != null && e.getValue().contains(e.getKey())) {
-                errors.add(issue("V1", "self-loop edge", e.getKey()));
-            }
-        }
-        Map<String, Integer> color = new HashMap<>(); // 0=未访问 1=访问中 2=已完成
-        for (String n : nodes) {
-            if (color.getOrDefault(n, 0) == 0) {
-                dfsHasCycle(n, outgoing, color, errors);
-            }
-        }
-    }
-
-    // 环检测不与 Excel 校验共享：这里遇到第一个环就停止，Excel 校验会继续检查并多处上报。
-    private boolean dfsHasCycle(
-            String node, Map<String, List<String>> outgoing, Map<String, Integer> color, List<ValidationIssue> errors) {
-        color.put(node, 1);
-        for (String next : outgoing.getOrDefault(node, List.of())) {
-            Integer c = color.getOrDefault(next, 0);
-            if (c == 1) {
-                errors.add(issue("V1", "topology cycle through node " + node + " → " + next, node));
-                return true;
-            }
-            if (c == 0 && dfsHasCycle(next, outgoing, color, errors)) {
-                return true;
-            }
-        }
-        color.put(node, 2);
-        return false;
     }
 
     private void validateCrossDayDeps(WorkflowNodeEntity node, List<ValidationIssue> errors) {
@@ -590,45 +567,6 @@ public class WorkflowGraphValidator {
         try {
             return Integer.parseInt(digits.toString());
         } catch (NumberFormatException nfe) {
-            return null;
-        }
-    }
-
-    private String readNodeJoinMode(String nodeParams) {
-        if (!EmptyValues.hasText(nodeParams)) return null;
-        try {
-            Map<?, ?> params = JsonUtils.fromJson(nodeParams, Map.class);
-            Object mode = params == null ? null : params.get("joinMode");
-            return mode == null ? null : mode.toString();
-        } catch (IllegalArgumentException invalid) {
-            return null;
-        }
-    }
-
-    private int[] parseJoinMode(String nodeParams, int incomingCount) {
-        if (!EmptyValues.hasText(nodeParams)) return null;
-        try {
-            Map<?, ?> map = JsonUtils.fromJson(nodeParams, Map.class);
-            if (map == null) return null;
-            Object jm = map.get("joinMode");
-            if (jm == null) return null;
-            String rawJoinMode = jm.toString();
-            String trimmedJoinMode = rawJoinMode.trim();
-            String joinModeText = trimmedJoinMode.toUpperCase(Locale.ROOT);
-            if ("N_OF".equals(joinModeText) && incomingCount >= 2) {
-                Integer threshold = WorkflowJoinThreshold.parse(map.get("joinThreshold"));
-                int required = threshold == null ? 0 : threshold;
-                return new int[] {required, incomingCount};
-            }
-            if (joinModeText.matches("^\\d+_OF_\\d+$")) {
-                String[] parts = joinModeText.split("_OF_");
-                int requiredMatches = Integer.parseInt(parts[0]);
-                int totalOptions = Integer.parseInt(parts[1]);
-                int[] nOfM = {requiredMatches, totalOptions};
-                return nOfM;
-            }
-            return null;
-        } catch (Exception ignore) {
             return null;
         }
     }

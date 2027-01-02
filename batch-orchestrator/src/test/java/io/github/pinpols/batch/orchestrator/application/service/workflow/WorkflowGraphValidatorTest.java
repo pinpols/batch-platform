@@ -161,26 +161,42 @@ class WorkflowGraphValidatorTest {
     }
 
     @Test
-    @DisplayName("汇聚网关要求的入边数量与实际入边不一致时判定为配置错误")
+    @DisplayName("汇聚网关使用历史 3_OF_4 模式时判定为配置错误")
     void shouldReportConfigError_whenRequiredIncomingCountMismatches() {
-        var nodes = nodes("START", "B", "C", "GW", "END");
-        nodes.get(3).setNodeType("GATEWAY");
-        nodes.get(3).setNodeParams("{\"joinMode\":\"3_OF_4\"}");
-        seed(nodes, edges(edge("START", "B"), edge("START", "C"), edge("B", "GW"), edge("C", "GW"), edge("GW", "END")));
+        var nodes = nodes("START", "FORK", "B", "C", "GW", "END");
+        nodes.get(1).setNodeType("GATEWAY");
+        nodes.get(4).setNodeType("GATEWAY");
+        nodes.get(4).setNodeParams("{\"joinMode\":\"3_OF_4\"}");
+        seed(
+                nodes,
+                edges(
+                        edge("START", "FORK"),
+                        edge("FORK", "B"),
+                        edge("FORK", "C"),
+                        edge("B", "GW"),
+                        edge("C", "GW"),
+                        edge("GW", "END")));
         var result = validator.validate(1L);
-        assertThat(result.errors()).anySatisfy(i -> assertThat(i.code()).isEqualTo("V10"));
+        assertThat(result.errors()).anySatisfy(i -> assertThat(i.code()).isEqualTo("V9"));
     }
 
     @Test
     @DisplayName("N_OF 汇聚阈值不合法时图校验必须拒绝")
     void shouldRejectInvalidNOfJoinThreshold() {
         for (String threshold : List.of("1.5", "4294967297", "3")) {
-            var nodes = nodes("START", "B", "C", "GW", "END");
-            nodes.get(3).setNodeType("GATEWAY");
-            nodes.get(3).setNodeParams("{\"joinMode\":\"N_OF\",\"joinThreshold\":" + threshold + "}");
+            var nodes = nodes("START", "FORK", "B", "C", "GW", "END");
+            nodes.get(1).setNodeType("GATEWAY");
+            nodes.get(4).setNodeType("GATEWAY");
+            nodes.get(4).setNodeParams("{\"joinMode\":\"N_OF\",\"joinThreshold\":" + threshold + "}");
             seed(
                     nodes,
-                    edges(edge("START", "B"), edge("START", "C"), edge("B", "GW"), edge("C", "GW"), edge("GW", "END")));
+                    edges(
+                            edge("START", "FORK"),
+                            edge("FORK", "B"),
+                            edge("FORK", "C"),
+                            edge("B", "GW"),
+                            edge("C", "GW"),
+                            edge("GW", "END")));
             assertThat(validator.validate(1L).errors())
                     .as(threshold)
                     .anySatisfy(issue -> assertThat(issue.code()).isEqualTo("V10"));
@@ -191,12 +207,19 @@ class WorkflowGraphValidatorTest {
     @DisplayName("多入边网关缺少或使用未知汇聚模式时图校验拒绝")
     void shouldRejectMissingOrUnknownGatewayJoinMode() {
         for (String params : List.of("{}", "{\"joinMode\":\"BAD\"}", "{\"joinMode\":\"3_OF_4\"}")) {
-            var nodes = nodes("START", "B", "C", "GW", "END");
-            nodes.get(3).setNodeType("GATEWAY");
-            nodes.get(3).setNodeParams(params);
+            var nodes = nodes("START", "FORK", "B", "C", "GW", "END");
+            nodes.get(1).setNodeType("GATEWAY");
+            nodes.get(4).setNodeType("GATEWAY");
+            nodes.get(4).setNodeParams(params);
             seed(
                     nodes,
-                    edges(edge("START", "B"), edge("START", "C"), edge("B", "GW"), edge("C", "GW"), edge("GW", "END")));
+                    edges(
+                            edge("START", "FORK"),
+                            edge("FORK", "B"),
+                            edge("FORK", "C"),
+                            edge("B", "GW"),
+                            edge("C", "GW"),
+                            edge("GW", "END")));
             assertThat(validator.validate(1L).errors())
                     .as(params)
                     .anySatisfy(issue -> assertThat(issue.code()).isEqualTo("V9"));
@@ -204,34 +227,37 @@ class WorkflowGraphValidatorTest {
     }
 
     @Test
-    @DisplayName("单入边分支允许无汇聚模式但拒绝显式未知模式")
-    void shouldAllowBranchWithoutJoinModeButRejectUnknownMode() {
-        var nodes = nodes("START", "GW", "END");
+    @DisplayName("分叉网关禁止配置 joinMode，无 joinMode 时通过")
+    void shouldAllowForkWithoutJoinModeButRejectAnyJoinMode() {
+        var nodes = nodes("START", "FORK", "A", "B", "JOIN", "END");
         nodes.get(1).setNodeType("GATEWAY");
         nodes.get(1).setNodeParams("{}");
-        seed(nodes, edges(edge("START", "GW"), edge("GW", "END")));
-        assertThat(validator.validate(1L).errors())
-                .noneMatch(issue -> issue.code().equals("V9"));
-        nodes.get(1).setNodeParams("{\"joinMode\":\"BAD\"}");
+        nodes.get(4).setNodeType("GATEWAY");
+        nodes.get(4).setNodeParams("{\"joinMode\":\"ALL\"}");
+        seed(
+                nodes,
+                edges(
+                        edge("START", "FORK"),
+                        edge("FORK", "A"),
+                        edge("FORK", "B"),
+                        edge("A", "JOIN"),
+                        edge("B", "JOIN"),
+                        edge("JOIN", "END")));
+        assertThat(validator.validate(1L).hasErrors()).isFalse();
+
+        nodes.get(1).setNodeParams("{\"joinMode\":\"ALL\"}");
         assertThat(validator.validate(1L).errors())
                 .anySatisfy(issue -> assertThat(issue.code()).isEqualTo("V9"));
     }
 
     @Test
-    @DisplayName("非网关节点显式无效汇聚配置在启动图验证中拒绝")
+    @DisplayName("非网关节点隐式汇聚或配置 joinMode/joinThreshold 均被拒绝")
     void shouldRejectInvalidJoinConfigOnTask() {
-        for (String params : List.of("{\"joinMode\":\"BAD\"}", "{\"joinMode\":\"N_OF\",\"joinThreshold\":3}")) {
-            var nodes = nodes("START", "B", "C", "TASK_JOIN", "END");
-            nodes.get(3).setNodeParams(params);
-            seed(
-                    nodes,
-                    edges(
-                            edge("START", "B"),
-                            edge("START", "C"),
-                            edge("B", "TASK_JOIN"),
-                            edge("C", "TASK_JOIN"),
-                            edge("TASK_JOIN", "END")));
-            String expected = params.contains("BAD") ? "V9" : "V10";
+        for (String params : List.of("{\"joinMode\":\"ALL\"}", "{\"joinThreshold\":1}")) {
+            var nodes = nodes("START", "A", "END");
+            nodes.get(1).setNodeParams(params);
+            seed(nodes, edges(edge("START", "A"), edge("A", "END")));
+            String expected = params.contains("joinMode") ? "V9" : "V10";
             assertThat(validator.validate(1L).errors())
                     .as(params)
                     .anySatisfy(issue -> assertThat(issue.code()).isEqualTo(expected));
@@ -268,12 +294,47 @@ class WorkflowGraphValidatorTest {
     }
 
     @Test
-    @DisplayName("流程没有任何节点时校验通过,不产生错误")
-    void shouldReportClean_whenWorkflowHasNoNodes() {
-        when(nodeMapper.selectByWorkflowDefinitionId(1L)).thenReturn(List.of());
+    @DisplayName("流程没有任何节点时拒绝准入（缺 START、END 与可执行节点）")
+    void shouldReportErrors_whenWorkflowHasNoNodes() {
+        when(nodeMapper.selectAllByWorkflowDefinitionId(1L)).thenReturn(List.of());
         when(edgeMapper.selectAllByWorkflowDefinitionId(1L)).thenReturn(List.of());
         var result = validator.validate(1L);
-        assertThat(result.hasErrors()).isFalse();
+        assertThat(result.hasErrors()).isTrue();
+        assertThat(result.errors()).anySatisfy(i -> assertThat(i.code()).isEqualTo("V11"));
+    }
+
+    @Test
+    @DisplayName("空骨架 START -> END、多 END、混合/空转网关与非条件边 conditionExpr 均被拒绝")
+    void shouldReject_wfEnd03TopologyViolations() {
+        // Empty START -> END
+        seed(nodes("START", "END"), edges(edge("START", "END")));
+        assertThat(validator.validate(1L).errors())
+                .anySatisfy(i -> assertThat(i.code()).isEqualTo("V11"));
+
+        // Multiple END (no legacy exemption)
+        var multiEnd = List.of(node("START", "START"), node("A", "TASK"), node("END1", "END"), node("END2", "END"));
+        seed(multiEnd, edges(edge("START", "A"), edge("A", "END1"), edge("A", "END2")));
+        assertThat(validator.validate(1L).errors())
+                .anySatisfy(i -> assertThat(i.code()).isEqualTo("V11"));
+
+        // Pass-through gateway
+        var passthrough = List.of(node("START", "START"), node("GW", "GATEWAY"), node("A", "TASK"), node("END", "END"));
+        seed(passthrough, edges(edge("START", "GW"), edge("GW", "A"), edge("A", "END")));
+        assertThat(validator.validate(1L).errors())
+                .anySatisfy(i -> assertThat(i.code()).isEqualTo("V11"));
+
+        // Non-CONDITION edge carrying conditionExpr
+        WorkflowEdgeEntity polluted = edge("A", "END");
+        polluted.setEdgeType("SUCCESS");
+        polluted.setConditionExpr("branch_1");
+        seed(nodes("START", "A", "END"), edges(edge("START", "A"), polluted));
+        assertThat(validator.validate(1L).errors())
+                .anySatisfy(i -> assertThat(i.code()).isEqualTo("V17"));
+
+        // Custom lowercase start/end codes pass
+        var customCodes = List.of(node("start", "START"), node("task_1", "TASK"), node("end", "END"));
+        seed(customCodes, edges(edge("start", "task_1"), edge("task_1", "end")));
+        assertThat(validator.validate(1L).hasErrors()).isFalse();
     }
 
     @Test
@@ -501,7 +562,7 @@ class WorkflowGraphValidatorTest {
     }
 
     private void seed(List<WorkflowNodeEntity> nodes, List<WorkflowEdgeEntity> edges) {
-        when(nodeMapper.selectByWorkflowDefinitionId(1L)).thenReturn(nodes);
+        when(nodeMapper.selectAllByWorkflowDefinitionId(1L)).thenReturn(nodes);
         when(edgeMapper.selectAllByWorkflowDefinitionId(1L)).thenReturn(edges);
     }
 

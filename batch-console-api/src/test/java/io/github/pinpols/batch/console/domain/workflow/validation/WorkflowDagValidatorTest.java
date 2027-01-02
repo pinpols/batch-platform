@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -157,21 +158,14 @@ class WorkflowDagValidatorTest {
     void shouldFail_whenNodeCannotReachEnd() {
         WorkflowDefinitionSaveRequest req = baseRequest();
         req.setNodes(Arrays.asList(
-                node("start", "START"), jobNode("j1", "job_a"), node("dead", "TASK"), node("end", "END")));
-        req.setEdges(Arrays.asList(edge("start", "j1"), edge("j1", "end"), edge("start", "dead")));
+                node("start", "START"),
+                node("fork", "GATEWAY"),
+                jobNode("j1", "job_a"),
+                node("dead", "WAIT"),
+                node("end", "END")));
+        req.setEdges(Arrays.asList(edge("start", "fork"), edge("fork", "j1"), edge("fork", "dead"), edge("j1", "end")));
 
         assertBizError(req, "error.workflow.dag.node_cannot_reach_end");
-    }
-
-    @Test
-    @DisplayName("多个 END 节点均可达时通过写入校验")
-    void shouldAllowMultipleEndNodes() {
-        WorkflowDefinitionSaveRequest req = baseRequest();
-        req.setNodes(Arrays.asList(
-                node("start", "START"), jobNode("j1", "job_a"), node("end1", "END"), node("end2", "END")));
-        req.setEdges(Arrays.asList(edge("start", "j1"), edge("j1", "end1"), edge("j1", "end2")));
-
-        assertThatCode(() -> validator.validate(TENANT, req)).doesNotThrowAnyException();
     }
 
     @Test
@@ -211,12 +205,18 @@ class WorkflowDagValidatorTest {
     @DisplayName("汇聚 GATEWAY 单出边 + N_OF 配置 → 通过")
     void shouldPass_whenJoinGatewayHasSingleOutgoingEdge() {
         WorkflowDefinitionSaveRequest req = baseRequest();
+        NodeItem fork = node("fork", "GATEWAY");
         NodeItem gw = node("gw", "GATEWAY");
         gw.setNodeParams("{\"joinMode\":\"N_OF\",\"joinThreshold\":2}");
         req.setNodes(Arrays.asList(
-                node("start", "START"), jobNode("a", "job_a"), jobNode("b", "job_b"), gw, node("end", "END")));
+                node("start", "START"), fork, jobNode("a", "job_a"), jobNode("b", "job_b"), gw, node("end", "END")));
         req.setEdges(Arrays.asList(
-                edge("start", "a"), edge("start", "b"), edge("a", "gw"), edge("b", "gw"), edge("gw", "end")));
+                edge("start", "fork"),
+                edge("fork", "a"),
+                edge("fork", "b"),
+                edge("a", "gw"),
+                edge("b", "gw"),
+                edge("gw", "end")));
 
         assertThatCode(() -> validator.validate(TENANT, req)).doesNotThrowAnyException();
     }
@@ -225,53 +225,79 @@ class WorkflowDagValidatorTest {
     @DisplayName("汇聚 GATEWAY 缺 joinMode → gateway_join_mode_missing")
     void shouldFail_whenJoinModeMissing() {
         WorkflowDefinitionSaveRequest req = baseRequest();
+        NodeItem fork = node("fork", "GATEWAY");
         NodeItem gw = node("gw", "GATEWAY");
         gw.setNodeParams("{}");
-        req.setNodes(
-                Arrays.asList(node("start", "START"), node("a", "TASK"), node("b", "TASK"), gw, node("end", "END")));
+        req.setNodes(Arrays.asList(
+                node("start", "START"), fork, node("a", "TASK"), node("b", "TASK"), gw, node("end", "END")));
         req.setEdges(Arrays.asList(
-                edge("start", "a"), edge("start", "b"), edge("a", "gw"), edge("b", "gw"), edge("gw", "end")));
+                edge("start", "fork"),
+                edge("fork", "a"),
+                edge("fork", "b"),
+                edge("a", "gw"),
+                edge("b", "gw"),
+                edge("gw", "end")));
 
         assertBizError(req, "error.workflow.dag.gateway_join_mode_missing");
     }
 
     @Test
-    @DisplayName("分支 GATEWAY 无 joinMode 且出度 = 2 → 通过")
+    @DisplayName("分支 GATEWAY 无 joinMode 且出度 = 2 经显式汇聚进单 END → 通过")
     void shouldPass_whenBranchGatewayHasTwoOutgoingEdges() {
         WorkflowDefinitionSaveRequest req = baseRequest();
-        NodeItem gw = node("gw", "GATEWAY");
-        gw.setNodeParams("{}");
+        NodeItem fork = node("fork", "GATEWAY");
+        fork.setNodeParams("{}");
+        NodeItem join = node("join", "GATEWAY");
+        join.setNodeParams("{\"joinMode\":\"ALL\"}");
         req.setNodes(Arrays.asList(
-                node("start", "START"), gw, jobNode("a", "job_a"), jobNode("b", "job_b"), node("end", "END")));
+                node("start", "START"), fork, jobNode("a", "job_a"), jobNode("b", "job_b"), join, node("end", "END")));
         req.setEdges(Arrays.asList(
-                edge("start", "gw"), edge("gw", "a"), edge("gw", "b"), edge("a", "end"), edge("b", "end")));
+                edge("start", "fork"),
+                edge("fork", "a"),
+                edge("fork", "b"),
+                edge("a", "join"),
+                edge("b", "join"),
+                edge("join", "end")));
 
         assertThatCode(() -> validator.validate(TENANT, req)).doesNotThrowAnyException();
     }
 
     @Test
-    @DisplayName("单入边分支网关显式未知汇聚模式时拒绝保存")
-    void shouldRejectUnknownJoinModeOnBranchGateway() {
+    @DisplayName("单入边分叉网关禁止配置 joinMode")
+    void shouldRejectJoinModeOnForkGateway() {
         WorkflowDefinitionSaveRequest req = baseRequest();
-        NodeItem gw = node("gw", "GATEWAY");
-        gw.setNodeParams("{\"joinMode\":\"BAD\"}");
-        req.setNodes(
-                Arrays.asList(node("start", "START"), gw, node("a", "TASK"), node("b", "TASK"), node("end", "END")));
+        NodeItem fork = node("fork", "GATEWAY");
+        fork.setNodeParams("{\"joinMode\":\"ALL\"}");
+        NodeItem join = node("join", "GATEWAY");
+        join.setNodeParams("{\"joinMode\":\"ALL\"}");
+        req.setNodes(Arrays.asList(
+                node("start", "START"), fork, node("a", "TASK"), node("b", "TASK"), join, node("end", "END")));
         req.setEdges(Arrays.asList(
-                edge("start", "gw"), edge("gw", "a"), edge("gw", "b"), edge("a", "end"), edge("b", "end")));
-        assertBizError(req, "error.workflow.dag.gateway_join_mode_missing");
+                edge("start", "fork"),
+                edge("fork", "a"),
+                edge("fork", "b"),
+                edge("a", "join"),
+                edge("b", "join"),
+                edge("join", "end")));
+        assertBizError(req, "error.workflow.dag.join_config_forbidden_on_non_join");
     }
 
     @Test
     @DisplayName("汇聚 GATEWAY N_OF 阈值超过入度 → gateway_join_threshold_invalid")
     void shouldFail_whenJoinThresholdExceedsIncomingCount() {
         WorkflowDefinitionSaveRequest req = baseRequest();
+        NodeItem fork = node("fork", "GATEWAY");
         NodeItem gw = node("gw", "GATEWAY");
         gw.setNodeParams("{\"joinMode\":\"N_OF\",\"joinThreshold\":3}");
-        req.setNodes(
-                Arrays.asList(node("start", "START"), node("a", "TASK"), node("b", "TASK"), gw, node("end", "END")));
+        req.setNodes(Arrays.asList(
+                node("start", "START"), fork, node("a", "TASK"), node("b", "TASK"), gw, node("end", "END")));
         req.setEdges(Arrays.asList(
-                edge("start", "a"), edge("start", "b"), edge("a", "gw"), edge("b", "gw"), edge("gw", "end")));
+                edge("start", "fork"),
+                edge("fork", "a"),
+                edge("fork", "b"),
+                edge("a", "gw"),
+                edge("b", "gw"),
+                edge("gw", "end")));
 
         assertBizError(req, "error.workflow.dag.gateway_join_threshold_invalid");
     }
@@ -281,47 +307,119 @@ class WorkflowDagValidatorTest {
     void shouldRejectFractionalOrOverflowJoinThreshold() {
         for (String threshold : List.of("1.5", "4294967297")) {
             WorkflowDefinitionSaveRequest req = baseRequest();
+            NodeItem fork = node("fork", "GATEWAY");
             NodeItem gw = node("gw", "GATEWAY");
             gw.setNodeParams("{\"joinMode\":\"N_OF\",\"joinThreshold\":" + threshold + "}");
             req.setNodes(Arrays.asList(
-                    node("start", "START"), node("a", "TASK"), node("b", "TASK"), gw, node("end", "END")));
+                    node("start", "START"), fork, node("a", "TASK"), node("b", "TASK"), gw, node("end", "END")));
             req.setEdges(Arrays.asList(
-                    edge("start", "a"), edge("start", "b"), edge("a", "gw"), edge("b", "gw"), edge("gw", "end")));
+                    edge("start", "fork"),
+                    edge("fork", "a"),
+                    edge("fork", "b"),
+                    edge("a", "gw"),
+                    edge("b", "gw"),
+                    edge("gw", "end")));
             assertBizError(req, "error.workflow.dag.gateway_join_threshold_invalid");
         }
     }
 
     @Test
-    @DisplayName("非网关节点显式汇聚配置非法时保存校验拒绝")
-    void shouldRejectInvalidJoinConfigOnTask() {
-        for (String params : List.of("{\"joinMode\":\"BAD\"}", "{\"joinMode\":\"N_OF\",\"joinThreshold\":3}")) {
+    @DisplayName("业务节点隐式多入边或配置 joinMode/joinThreshold 均被拒绝")
+    void shouldRejectImplicitJoinAndJoinConfigOnTask() {
+        WorkflowDefinitionSaveRequest implicitJoin = baseRequest();
+        NodeItem fork = node("fork", "GATEWAY");
+        implicitJoin.setNodes(Arrays.asList(
+                node("start", "START"),
+                fork,
+                node("a", "TASK"),
+                node("b", "TASK"),
+                node("join", "TASK"),
+                node("end", "END")));
+        implicitJoin.setEdges(Arrays.asList(
+                edge("start", "fork"),
+                edge("fork", "a"),
+                edge("fork", "b"),
+                edge("a", "join"),
+                edge("b", "join"),
+                edge("join", "end")));
+        assertBizError(implicitJoin, "error.workflow.dag.executable_degree_invalid");
+
+        for (String params : List.of("{\"joinMode\":\"ALL\"}", "{\"joinThreshold\":1}")) {
             WorkflowDefinitionSaveRequest req = baseRequest();
-            NodeItem task = node("join", "TASK");
+            NodeItem task = node("t1", "TASK");
             task.setNodeParams(params);
-            req.setNodes(Arrays.asList(
-                    node("start", "START"), node("a", "TASK"), node("b", "TASK"), task, node("end", "END")));
-            req.setEdges(Arrays.asList(
-                    edge("start", "a"), edge("start", "b"), edge("a", "join"), edge("b", "join"), edge("join", "end")));
-            String key = params.contains("BAD")
-                    ? "error.workflow.dag.gateway_join_mode_missing"
-                    : "error.workflow.dag.gateway_join_threshold_invalid";
-            assertBizError(req, key);
+            req.setNodes(Arrays.asList(node("start", "START"), task, node("end", "END")));
+            req.setEdges(Arrays.asList(edge("start", "t1"), edge("t1", "end")));
+            assertBizError(req, "error.workflow.dag.join_config_forbidden_on_non_join");
         }
     }
 
     @Test
-    @DisplayName("普通节点保留缺省汇聚和合法整数文本阈值")
-    void shouldKeepDefaultAndStringJoinThresholdOnTask() {
+    @DisplayName("多个 END、混合网关、空转网关、未知枚举与非 CONDITION 边携带 conditionExpr 均被拒绝")
+    void shouldReject_wfEnd03Violations() {
+        // 多个 END 节点被拒绝
+        WorkflowDefinitionSaveRequest multiEnd = baseRequest();
+        multiEnd.setNodes(
+                List.of(node("start", "START"), jobNode("j1", "job_1"), node("e1", "END"), node("e2", "END")));
+        multiEnd.setEdges(List.of(edge("start", "j1"), edge("j1", "e1"), edge("j1", "e2")));
+        assertBizError(multiEnd, "error.workflow.dag.multiple_end");
+
+        // 空转网关（1 入 1 出）被拒绝
+        WorkflowDefinitionSaveRequest passthrough = baseRequest();
+        passthrough.setNodes(
+                List.of(node("start", "START"), node("gw", "GATEWAY"), jobNode("j1", "job_1"), node("end", "END")));
+        passthrough.setEdges(List.of(edge("start", "gw"), edge("gw", "j1"), edge("j1", "end")));
+        assertBizError(passthrough, "error.workflow.dag.gateway_passthrough_forbidden");
+
+        // 非 CONDITION 边禁止携带 conditionExpr
+        WorkflowDefinitionSaveRequest pollutedEdge = baseRequest();
+        EdgeItem e2 = edge("j1", "end");
+        e2.setEdgeType("SUCCESS");
+        e2.setConditionExpr("branch_label");
+        pollutedEdge.setNodes(List.of(node("start", "START"), jobNode("j1", "job_1"), node("end", "END")));
+        pollutedEdge.setEdges(List.of(edge("start", "j1"), e2));
+        assertBizError(pollutedEdge, "error.workflow.dag.condition_expr_forbidden_on_non_condition");
+
+        // 未知节点类型与未知边类型被白名单拒绝
+        WorkflowDefinitionSaveRequest badNodeType = baseRequest();
+        badNodeType.setNodes(List.of(node("start", "START"), node("x", "CUSTOM_TYPE"), node("end", "END")));
+        badNodeType.setEdges(List.of(edge("start", "x"), edge("x", "end")));
+        assertBizError(badNodeType, "error.workflow.dag.invalid_node_type");
+
+        WorkflowDefinitionSaveRequest badEdgeType = baseRequest();
+        EdgeItem normalEdge = edge("j1", "end");
+        normalEdge.setEdgeType("NORMAL");
+        badEdgeType.setNodes(List.of(node("start", "START"), jobNode("j1", "job_1"), node("end", "END")));
+        badEdgeType.setEdges(List.of(edge("start", "j1"), normalEdge));
+        assertBizError(badEdgeType, "error.workflow.dag.invalid_edge_type");
+    }
+
+    @Test
+    @DisplayName("写入校验区分存量 TASK 保留与新建/复制新增 TASK 拒绝")
+    void shouldEnforceLegacyTaskRetentionInValidateForWrite() {
         WorkflowDefinitionSaveRequest req = baseRequest();
-        NodeItem task = node("join", "TASK");
-        req.setNodes(Arrays.asList(
-                node("start", "START"), jobNode("a", "job_a"), jobNode("b", "job_b"), task, node("end", "END")));
-        req.setEdges(Arrays.asList(
-                edge("start", "a"), edge("start", "b"), edge("a", "join"), edge("b", "join"), edge("join", "end")));
-        task.setNodeParams("{}");
-        assertThatCode(() -> validator.validate(TENANT, req)).doesNotThrowAnyException();
-        task.setNodeParams("{\"joinMode\":\"N_OF\",\"joinThreshold\":\"1\"}");
-        assertThatCode(() -> validator.validate(TENANT, req)).doesNotThrowAnyException();
+        req.setNodes(List.of(node("START", "START"), node("legacy_t1", "TASK"), node("END", "END")));
+        req.setEdges(List.of(edge("START", "legacy_t1"), edge("legacy_t1", "END")));
+
+        assertThatThrownBy(() -> validator.validateForWrite(TENANT, req, Set.of()))
+                .isInstanceOfSatisfying(BizException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ResultCode.VALIDATION_ERROR);
+                    assertThat(ex.getMessageKey()).isEqualTo("error.workflow.dag.task_retired");
+                });
+
+        assertThatCode(() -> validator.validateForWrite(TENANT, req, Set.of("legacy_t1")))
+                .doesNotThrowAnyException();
+
+        WorkflowDefinitionSaveRequest dupReq = baseRequest();
+        dupReq.setNodes(List.of(
+                node("START", "START"), node("legacy_t1", "TASK"), node("task_dup_1", "TASK"), node("END", "END")));
+        dupReq.setEdges(
+                List.of(edge("START", "legacy_t1"), edge("legacy_t1", "task_dup_1"), edge("task_dup_1", "END")));
+        assertThatThrownBy(() -> validator.validateForWrite(TENANT, dupReq, Set.of("legacy_t1")))
+                .isInstanceOfSatisfying(BizException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ResultCode.VALIDATION_ERROR);
+                    assertThat(ex.getMessageKey()).isEqualTo("error.workflow.dag.task_retired");
+                });
     }
 
     @Test

@@ -25,7 +25,6 @@ import io.github.pinpols.batch.common.enums.ReplayOperationType;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.TriggerRequestStatus;
 import io.github.pinpols.batch.common.enums.TriggerType;
-import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeRunStatus;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
@@ -582,6 +581,11 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
         if (EmptyValues.isEmpty(initialNodes)) {
             throw WorkflowLaunchWaitSnapshot.invalidSnapshot();
         }
+        validateFrozenSnapshotTopology(
+                request.tenantId(),
+                request.workflowDefinitionId(),
+                capacitySnapshot.workflowVersion(),
+                capacitySnapshot.executionSnapshotJson());
         return new RunAdmission(transactionDefinition, initialNodes, null);
     }
 
@@ -595,8 +599,8 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
         if (!scheduledWorkflowVersionMatches(request, transactionDefinition)) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.workflow.scheduled_version_stale");
         }
-        // 校验、START 路由与冻结快照共用同一份图，准入事务内只读取一次节点和边。
-        List<WorkflowNodeEntity> nodes = workflowNodeMapper.selectByWorkflowDefinitionId(transactionDefinition.id());
+        // 校验、START 路由与冻结快照共用同一份完整图（含禁用节点与边），准入事务内只读取一次。
+        List<WorkflowNodeEntity> nodes = workflowNodeMapper.selectAllByWorkflowDefinitionId(transactionDefinition.id());
         List<WorkflowEdgeEntity> edges = workflowEdgeMapper.selectAllByWorkflowDefinitionId(transactionDefinition.id());
         WorkflowValidationResult validation = workflowGraphValidator.validate(nodes, edges);
         if (validation.hasErrors()) {
@@ -618,7 +622,25 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
         if (EmptyValues.isEmpty(initialNodes)) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.workflow.execution_snapshot_invalid");
         }
+        validateFrozenSnapshotTopology(
+                request.tenantId(),
+                replaySnapshot.workflowDefinitionId(),
+                replaySnapshot.workflowVersion(),
+                replaySnapshot.executionSnapshotJson());
         return new RunAdmission(preparation.definition(), initialNodes, null);
+    }
+
+    private void validateFrozenSnapshotTopology(
+            String tenantId, Long workflowDefinitionId, Integer workflowVersion, String executionSnapshotJson) {
+        if (!WorkflowLaunchSnapshotSupport.snapshotHasFrozenGraph(executionSnapshotJson)) {
+            return;
+        }
+        WorkflowRunEntity snapshotRun = new WorkflowRunEntity();
+        snapshotRun.setTenantId(tenantId);
+        snapshotRun.setWorkflowDefinitionId(workflowDefinitionId);
+        snapshotRun.setWorkflowVersionSnapshot(workflowVersion);
+        snapshotRun.setExecutionSnapshot(executionSnapshotJson);
+        workflowGraphValidator.requireValidRunTopology(snapshotRun);
     }
 
     /** 组装根运行实体；快照字段优先取容量等待快照，其次重放快照，最后取事务内定义。 */
@@ -657,15 +679,15 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
         created.setDataIntervalEnd(request.dataIntervalEnd());
         created.setExecutionSnapshot(executionSnapshotJson);
         created.setRunStatus(WorkflowRunStatus.CREATED.code());
-        created.setCurrentNodeCode(currentNodeCode(nodesForSnapshot));
+        created.setCurrentNodeCode(currentNodeCode(nodesForSnapshot, resolveStartNodeCode(created)));
         created.setTraceId(preparation.traceId());
         created.setDryRun(request.dryRun());
         return created;
     }
 
-    private String currentNodeCode(List<DagNodeResolution> initialNodes) {
+    private String currentNodeCode(List<DagNodeResolution> initialNodes, String startNodeCode) {
         if (EmptyValues.isEmpty(initialNodes)) {
-            return WorkflowNodeCode.START.code();
+            return startNodeCode;
         }
         List<String> initialNodeCodes =
                 initialNodes.stream().map(DagNodeResolution::nodeCode).toList();
@@ -676,7 +698,7 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
     private void insertStartNodeRun(LaunchRequest request, WorkflowRunEntity created, Instant startedAt) {
         WorkflowNodeRunEntity start = new WorkflowNodeRunEntity();
         start.setWorkflowRunId(created.getId());
-        start.setNodeCode(WorkflowNodeCode.START.code());
+        start.setNodeCode(resolveStartNodeCode(created));
         start.setNodeType(WorkflowNodeType.START.code());
         start.setRunSeq(1);
         start.setNodeStatus(WorkflowNodeRunStatus.SUCCESS.code());
@@ -700,8 +722,9 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
             reject(request);
             throw BizException.of(ResultCode.BUSINESS_ERROR, "error.workflow.no_initial_nodes");
         }
-        WorkflowNodeRunEntity start = workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(
-                run.getId(), WorkflowNodeCode.START.code());
+        String startNodeCode = resolveStartNodeCode(run);
+        WorkflowNodeRunEntity start =
+                workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(run.getId(), startNodeCode);
         if (start == null) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.workflow.execution_snapshot_invalid");
         }
@@ -731,10 +754,14 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
         for (DagNodeResolution node : initialNodes) {
             workflowNodeDispatchService.dispatchNode(null, run, node, payload, traceId);
         }
-        workflowDagService.cascadeSkipDownstreamForRun(run, WorkflowNodeCode.START.code(), payload);
+        workflowDagService.cascadeSkipDownstreamForRun(run, startNodeCode, payload);
         // START 的未命中分支完成跳过后，再检查完整冻结图；终态与事件同事务提交。
         TransactionTemplate completionTransaction = new TransactionTemplate(transactionManager);
         completionTransaction.executeWithoutResult(status -> terminalFinalizer.finalizeIfAllNodesTerminal(run));
+    }
+
+    private String resolveStartNodeCode(WorkflowRunEntity run) {
+        return WorkflowLaunchSnapshotSupport.startNodeCodeFromSnapshot(run == null ? null : run.getExecutionSnapshot());
     }
 
     private String serializeLaunchParams(LaunchRequest request) {
@@ -748,7 +775,7 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
             LiveGraph liveGraph) {
         List<WorkflowNodeEntity> nodes = liveGraph != null
                 ? liveGraph.nodes()
-                : workflowNodeMapper.selectByWorkflowDefinitionId(definition.id());
+                : workflowNodeMapper.selectAllByWorkflowDefinitionId(definition.id());
         List<WorkflowEdgeEntity> edges = liveGraph != null
                 ? liveGraph.edges()
                 : workflowEdgeMapper.selectAllByWorkflowDefinitionId(definition.id());

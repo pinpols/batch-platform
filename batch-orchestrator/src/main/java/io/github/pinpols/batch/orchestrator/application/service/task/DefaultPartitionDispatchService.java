@@ -18,7 +18,6 @@ import io.github.pinpols.batch.common.enums.JobInstanceStatus;
 import io.github.pinpols.batch.common.enums.PartitionStatus;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.TaskStatus;
-import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
 import io.github.pinpols.batch.common.exception.BizException;
@@ -139,7 +138,7 @@ public class DefaultPartitionDispatchService implements PartitionDispatchService
         boolean globalCapacity = globalJobAdmission.hasCapacity();
         int partitionCount = 0;
         for (WorkflowDagService.DagNodeResolution initialNode : initialNodes) {
-            if (initialNode == null || WorkflowNodeCode.START.code().equals(initialNode.nodeCode())) {
+            if (initialNode == null || WorkflowNodeType.START.code().equalsIgnoreCase(initialNode.nodeType())) {
                 continue;
             }
             partitionCount += workflowNodeDispatchService.dispatchNode(

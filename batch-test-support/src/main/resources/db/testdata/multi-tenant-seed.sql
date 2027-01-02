@@ -439,11 +439,22 @@ VALUES
 ON CONFLICT (tenant_id, workflow_code, version) DO NOTHING;
 
 INSERT INTO batch.workflow_node
-  (tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order, retry_policy, retry_max_count, timeout_seconds, enabled, created_at, updated_at)
-SELECT d.tenant_id, d.id, 'START', 'Start', 'START', 0, 'NONE', 0, 0, true, now(), now()
-  FROM batch.workflow_definition d
-	 WHERE (d.tenant_id, d.workflow_code) IN (('ta','TA_WF_SETTLEMENT'),('tb','TB_WF_RECONCILE'),('tc','TC_WF_RISK_PIPELINE'))
-	ON CONFLICT (tenant_id, workflow_definition_id, node_code) DO NOTHING;
+  (tenant_id, workflow_definition_id, node_code, node_name, node_type, related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled, created_at, updated_at)
+SELECT d.tenant_id, d.id, v.node_code, v.node_name, v.node_type, v.related_job_code, v.node_order, 'NONE', 0, 0, true, now(), now()
+  FROM batch.workflow_definition d,
+       (VALUES
+         ('ta', 'TA_WF_SETTLEMENT',    'START',       'Start',             'START', NULL::text,             0),
+         ('ta', 'TA_WF_SETTLEMENT',    'NODE_IMPORT', 'Customer Import',   'JOB',   'TA_IMPORT_CUSTOMER',   1),
+         ('ta', 'TA_WF_SETTLEMENT',    'END',         'End',               'END',   NULL::text,             2),
+         ('tb', 'TB_WF_RECONCILE',     'START',       'Start',             'START', NULL::text,             0),
+         ('tb', 'TB_WF_RECONCILE',     'NODE_EXPORT', 'Statement Export',  'JOB',   'TB_EXPORT_STATEMENT',  1),
+         ('tb', 'TB_WF_RECONCILE',     'END',         'End',               'END',   NULL::text,             2),
+         ('tc', 'TC_WF_RISK_PIPELINE', 'START',       'Start',             'START', NULL::text,             0),
+         ('tc', 'TC_WF_RISK_PIPELINE', 'NODE_EXPORT', 'Risk Alert Export', 'JOB',   'TC_EXPORT_RISK_ALERT', 1),
+         ('tc', 'TC_WF_RISK_PIPELINE', 'END',         'End',               'END',   NULL::text,             2)
+       ) AS v(tenant_id, workflow_code, node_code, node_name, node_type, related_job_code, node_order)
+ WHERE d.tenant_id = v.tenant_id AND d.workflow_code = v.workflow_code
+ON CONFLICT (tenant_id, workflow_definition_id, node_code) DO NOTHING;
 
 INSERT INTO batch.workflow_node
   (tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order, retry_policy, retry_max_count, timeout_seconds, enabled, node_params, created_at, updated_at)
@@ -469,18 +480,19 @@ SELECT d.tenant_id, d.id, v.from_node_code, v.to_node_code, 'SUCCESS', true, now
  WHERE d.tenant_id = 'ta' AND d.workflow_code = 'TA_WF_WAIT_FILE'
 ON CONFLICT (tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type) DO NOTHING;
 
-INSERT INTO batch.workflow_node
-  (tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order, retry_policy, retry_max_count, timeout_seconds, enabled, created_at, updated_at)
-SELECT d.tenant_id, d.id, 'END', 'End', 'END', 1, 'NONE', 0, 0, true, now(), now()
-  FROM batch.workflow_definition d
- WHERE (d.tenant_id, d.workflow_code) IN (('ta','TA_WF_SETTLEMENT'),('tb','TB_WF_RECONCILE'),('tc','TC_WF_RISK_PIPELINE'))
-ON CONFLICT (tenant_id, workflow_definition_id, node_code) DO NOTHING;
-
 INSERT INTO batch.workflow_edge
   (tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled, created_at, updated_at)
-SELECT d.tenant_id, d.id, 'START', 'END', 'SUCCESS', true, now(), now()
-  FROM batch.workflow_definition d
- WHERE (d.tenant_id, d.workflow_code) IN (('ta','TA_WF_SETTLEMENT'),('tb','TB_WF_RECONCILE'),('tc','TC_WF_RISK_PIPELINE'))
+SELECT d.tenant_id, d.id, v.from_node_code, v.to_node_code, v.edge_type, true, now(), now()
+  FROM batch.workflow_definition d,
+       (VALUES
+         ('ta', 'TA_WF_SETTLEMENT',    'START',       'NODE_IMPORT', 'ALWAYS'),
+         ('ta', 'TA_WF_SETTLEMENT',    'NODE_IMPORT', 'END',         'SUCCESS'),
+         ('tb', 'TB_WF_RECONCILE',     'START',       'NODE_EXPORT', 'ALWAYS'),
+         ('tb', 'TB_WF_RECONCILE',     'NODE_EXPORT', 'END',         'SUCCESS'),
+         ('tc', 'TC_WF_RISK_PIPELINE', 'START',       'NODE_EXPORT', 'ALWAYS'),
+         ('tc', 'TC_WF_RISK_PIPELINE', 'NODE_EXPORT', 'END',         'SUCCESS')
+       ) AS v(tenant_id, workflow_code, from_node_code, to_node_code, edge_type)
+ WHERE d.tenant_id = v.tenant_id AND d.workflow_code = v.workflow_code
 ON CONFLICT (tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type) DO NOTHING;
 
 -- ── P2 种子补齐（2026-04-22）─────────────────────────────────────────────

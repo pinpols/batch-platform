@@ -226,7 +226,8 @@ public record WorkflowRunExecutionSnapshot(
             validateNodeOwnership(run, node);
             nodesByCode.put(node.getNodeCode(), node);
             validatePinnedDependencies(node, definitions);
-            if (!WorkflowNodeType.JOB.code().equals(node.getNodeType())) {
+            if (Boolean.FALSE.equals(node.getEnabled())
+                    || !WorkflowNodeType.JOB.code().equals(node.getNodeType())) {
                 continue;
             }
             validateJobSnapshot(run, node, definitions);

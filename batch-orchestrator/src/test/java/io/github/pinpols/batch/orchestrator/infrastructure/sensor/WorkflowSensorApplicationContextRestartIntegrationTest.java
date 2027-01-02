@@ -567,23 +567,34 @@ class WorkflowSensorApplicationContextRestartIntegrationTest extends AbstractInt
         update batch.workflow_node set node_order = 3
         where tenant_id = ? and workflow_definition_id = ? and node_code = 'END'
         """;
-        String insertGateway = """
+        String insertDownstreamWait = """
         insert into batch.workflow_node (
             tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order,
             node_params, retry_policy, retry_max_count, timeout_seconds, enabled
-        ) values (?, ?, 'SUCCESS_GATEWAY', 'success gateway', 'GATEWAY', 2,
-            '{}'::jsonb, 'NONE', 0, 0, true)
+        ) values (?, ?, 'SUCCESS_GATEWAY', 'downstream wait', 'WAIT', 2,
+            '{"sensor_type":"FILE_ARRIVAL","sensor_spec":{"pattern":"never-*.csv","maxAgeSeconds":3600},"timeout_seconds":3600,"poll_interval_seconds":60,"on_timeout":"FAIL"}'::jsonb,
+            'NONE', 0, 3600, true)
         """;
-        String insertEdges = """
+        String insertCloseJoin = """
+        insert into batch.workflow_node (
+            tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order,
+            node_params, retry_policy, retry_max_count, timeout_seconds, enabled
+        ) values (?, ?, 'CLOSE_JOIN', 'close join', 'GATEWAY', 3,
+            '{"joinMode":"ANY"}'::jsonb, 'NONE', 0, 0, true)
+        """;
+        String insertTimeoutBranchEdges = """
         insert into batch.workflow_edge (
             tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
-        ) values (?, ?, 'WAIT_FILE', 'SUCCESS_GATEWAY', ?, true),
+        ) values (?, ?, 'WAIT_FILE', 'SUCCESS_GATEWAY', 'SUCCESS', true),
                  (?, ?, 'SUCCESS_GATEWAY', 'END', 'SUCCESS', true)
         """;
-        String insertSuccessEdge = """
+        String insertMatchedBranchEdges = """
         insert into batch.workflow_edge (
             tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
-        ) values (?, ?, 'WAIT_FILE', 'END', 'SUCCESS', true)
+        ) values (?, ?, 'WAIT_FILE', 'SUCCESS_GATEWAY', 'FAILURE', true),
+                 (?, ?, 'WAIT_FILE', 'CLOSE_JOIN', 'SUCCESS', true),
+                 (?, ?, 'SUCCESS_GATEWAY', 'CLOSE_JOIN', 'SUCCESS', true),
+                 (?, ?, 'CLOSE_JOIN', 'END', 'SUCCESS', true)
         """;
         String updateWaitParams = """
         update batch.workflow_node set node_params = ?::jsonb
@@ -627,18 +638,28 @@ class WorkflowSensorApplicationContextRestartIntegrationTest extends AbstractInt
                     jdbc, "WF_WAIT_FAIL_BRANCH_" + suffix, requestId, "dedup-" + suffix, requestId, bizDate);
             jdbc.update(deleteWaitEdges, tenantId, definitionId);
             jdbc.update(moveEnd, tenantId, definitionId);
-            jdbc.update(insertGateway, tenantId, definitionId);
+            jdbc.update(insertDownstreamWait, tenantId, definitionId);
             boolean matched = "MATCHED".equals(outcome);
-            String unreachableEdge = matched ? "FAILURE" : "SUCCESS";
-            jdbc.update(insertEdges, tenantId, definitionId, unreachableEdge, tenantId, definitionId);
             if (matched) {
-                jdbc.update(insertSuccessEdge, tenantId, definitionId);
+                jdbc.update(insertCloseJoin, tenantId, definitionId);
+                jdbc.update(
+                        insertMatchedBranchEdges,
+                        tenantId,
+                        definitionId,
+                        tenantId,
+                        definitionId,
+                        tenantId,
+                        definitionId,
+                        tenantId,
+                        definitionId);
                 String params = """
             {"sensor_type":"FILE_ARRIVAL",
              "sensor_spec":{"pattern":"wait-branch-*.csv","maxAgeSeconds":3600},
              "timeout_seconds":3600,"poll_interval_seconds":1,"on_timeout":"FAIL"}
             """;
                 jdbc.update(updateWaitParams, params, tenantId, definitionId);
+            } else {
+                jdbc.update(insertTimeoutBranchEdges, tenantId, definitionId, tenantId, definitionId);
             }
             LaunchRequest request = LaunchRequest.builder()
                     .tenantId(tenantId)
@@ -692,8 +713,9 @@ class WorkflowSensorApplicationContextRestartIntegrationTest extends AbstractInt
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order,
               node_params, retry_policy, retry_max_count, timeout_seconds, enabled
-          ) values (?, ?, 'SKIPPED_GATEWAY', 'skip downstream gateway', 'GATEWAY', 2,
-              '{}'::jsonb, 'NONE', 0, 0, true)
+          ) values (?, ?, 'SKIPPED_GATEWAY', 'skip downstream wait', 'WAIT', 2,
+              '{"sensor_type":"FILE_ARRIVAL","sensor_spec":{"pattern":"never-*.csv","maxAgeSeconds":3600},"timeout_seconds":3600,"poll_interval_seconds":60,"on_timeout":"FAIL"}'::jsonb,
+              'NONE', 0, 3600, true)
           """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
@@ -823,14 +845,16 @@ class WorkflowSensorApplicationContextRestartIntegrationTest extends AbstractInt
           insert into batch.workflow_node (
               tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order,
               node_params, retry_policy, retry_max_count, timeout_seconds, enabled
-          ) values (?, ?, 'ANY_JOIN', 'any join', 'GATEWAY', 3, '{"joinMode":"ANY"}'::jsonb,
+          ) values (?, ?, 'FORK', 'fork', 'GATEWAY', 1, '{}'::jsonb, 'NONE', 0, 0, true),
+                   (?, ?, 'ANY_JOIN', 'any join', 'GATEWAY', 3, '{"joinMode":"ANY"}'::jsonb,
               'NONE', 0, 0, true)
           """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
               tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
-          ) values (?, ?, 'START', 'WAIT_FILE', 'ALWAYS', true),
-                   (?, ?, 'START', 'WAIT_OTHER', 'ALWAYS', true),
+          ) values (?, ?, 'START', 'FORK', 'ALWAYS', true),
+                   (?, ?, 'FORK', 'WAIT_FILE', 'ALWAYS', true),
+                   (?, ?, 'FORK', 'WAIT_OTHER', 'ALWAYS', true),
                    (?, ?, 'WAIT_FILE', 'ANY_JOIN', 'SUCCESS', true),
                    (?, ?, 'WAIT_OTHER', 'ANY_JOIN', 'SUCCESS', true),
                    (?, ?, 'ANY_JOIN', 'END', 'SUCCESS', true)
@@ -896,9 +920,11 @@ class WorkflowSensorApplicationContextRestartIntegrationTest extends AbstractInt
            "timeout_seconds":3600,"poll_interval_seconds":1,"on_timeout":"FAIL"}
           """;
             jdbc.update(insertWorkflowNodeSql, tenantId, workflowDefinitionId, secondWaitParams);
-            jdbc.update(insertWorkflowNodeSql2, tenantId, workflowDefinitionId);
+            jdbc.update(insertWorkflowNodeSql2, tenantId, workflowDefinitionId, tenantId, workflowDefinitionId);
             jdbc.update(
                     insertWorkflowEdgeSql,
+                    tenantId,
+                    workflowDefinitionId,
                     tenantId,
                     workflowDefinitionId,
                     tenantId,
@@ -973,12 +999,14 @@ class WorkflowSensorApplicationContextRestartIntegrationTest extends AbstractInt
         String insertJoin = """
         insert into batch.workflow_node (tenant_id,workflow_definition_id,node_code,node_name,node_type,node_order,
           node_params,retry_policy,retry_max_count,timeout_seconds,enabled)
-        values (?, ?, 'JOIN', 'join', 'GATEWAY', 3, '{"joinMode":"N_OF","joinThreshold":1.0}'::jsonb,
+        values (?, ?, 'FORK', 'fork', 'GATEWAY', 1, '{}'::jsonb, 'NONE', 0, 0, true),
+          (?, ?, 'JOIN', 'join', 'GATEWAY', 3, '{"joinMode":"N_OF","joinThreshold":1.0}'::jsonb,
           'NONE', 0, 0, true)
         """;
         String insertEdges = """
         insert into batch.workflow_edge (tenant_id,workflow_definition_id,from_node_code,to_node_code,edge_type,enabled)
-        values (?, ?, 'START', 'WAIT_FILE', 'ALWAYS', true), (?, ?, 'START', 'WAIT_OTHER', 'ALWAYS', true),
+        values (?, ?, 'START', 'FORK', 'ALWAYS', true),
+          (?, ?, 'FORK', 'WAIT_FILE', 'ALWAYS', true), (?, ?, 'FORK', 'WAIT_OTHER', 'ALWAYS', true),
           (?, ?, 'WAIT_FILE', 'JOIN', 'SUCCESS', true), (?, ?, 'WAIT_OTHER', 'JOIN', 'SUCCESS', true),
           (?, ?, 'JOIN', 'END', 'SUCCESS', true)
         """;
@@ -1022,9 +1050,11 @@ class WorkflowSensorApplicationContextRestartIntegrationTest extends AbstractInt
             "timeout_seconds":3600,"poll_interval_seconds":1,"on_timeout":"FAIL"}
           """;
             jdbc.update(insertWait, tenantId, definitionId, sensorParams);
-            jdbc.update(insertJoin, tenantId, definitionId);
+            jdbc.update(insertJoin, tenantId, definitionId, tenantId, definitionId);
             jdbc.update(
                     insertEdges,
+                    tenantId,
+                    definitionId,
                     tenantId,
                     definitionId,
                     tenantId,
