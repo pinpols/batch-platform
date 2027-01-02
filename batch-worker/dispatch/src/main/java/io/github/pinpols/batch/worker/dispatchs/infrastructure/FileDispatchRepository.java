@@ -121,13 +121,21 @@ public class FileDispatchRepository {
         return fileDispatchMapper.insertDispatchRecord(insert);
     }
 
+    /** 绑定本次外发归属的 (tenantId, fileId, channelCode, pipelineInstanceId)，用于防旧执行者迟到回写命中新一轮重放。 */
+    public record DispatchAttemptTarget(String tenantId, Long fileId, String channelCode, Long pipelineInstanceId) {}
+
     public int beginAttempt(String tenantId, Long fileId, String channelCode) {
+        return beginAttempt(new DispatchAttemptTarget(tenantId, fileId, channelCode, null));
+    }
+
+    public int beginAttempt(DispatchAttemptTarget target) {
         String dispatchStatus = FileDispatchStatus.CREATED.code();
         String receiptStatus = FileReceiptStatus.NONE.code();
         FileDispatchBeginAttemptParam attemptParams = FileDispatchBeginAttemptParam.builder()
-                .tenantId(tenantId)
-                .fileId(fileId)
-                .channelCode(channelCode)
+                .tenantId(target.tenantId())
+                .fileId(target.fileId())
+                .channelCode(target.channelCode())
+                .pipelineInstanceId(target.pipelineInstanceId())
                 .unknownOutcomeCode(TaskErrorCodes.EXTERNAL_OUTCOME_UNKNOWN)
                 .dispatchStatus(dispatchStatus)
                 .receiptStatus(receiptStatus)
@@ -162,10 +170,16 @@ public class FileDispatchRepository {
 
     public int markAttemptFailed(
             String tenantId, Long fileId, String channelCode, String errorCode, String errorMessage) {
+        return markAttemptFailed(
+                new DispatchAttemptTarget(tenantId, fileId, channelCode, null), errorCode, errorMessage);
+    }
+
+    public int markAttemptFailed(DispatchAttemptTarget target, String errorCode, String errorMessage) {
         FileDispatchMarkAttemptFailedParam update = FileDispatchMarkAttemptFailedParam.builder()
-                .tenantId(tenantId)
-                .fileId(fileId)
-                .channelCode(channelCode)
+                .tenantId(target.tenantId())
+                .fileId(target.fileId())
+                .channelCode(target.channelCode())
+                .pipelineInstanceId(target.pipelineInstanceId())
                 .dispatchStatus(FileDispatchStatus.FAILED.name())
                 .receiptStatus(FileReceiptStatus.FAILED.name())
                 .expectedDispatchStatus(FileDispatchStatus.CREATED.name())
@@ -182,10 +196,20 @@ public class FileDispatchRepository {
             String externalRequestId,
             String receiptCode,
             String receiptStatus) {
+        return markSent(
+                new DispatchAttemptTarget(tenantId, fileId, channelCode, null),
+                externalRequestId,
+                receiptCode,
+                receiptStatus);
+    }
+
+    public int markSent(
+            DispatchAttemptTarget target, String externalRequestId, String receiptCode, String receiptStatus) {
         FileDispatchMarkSentParam update = FileDispatchMarkSentParam.builder()
-                .tenantId(tenantId)
-                .fileId(fileId)
-                .channelCode(channelCode)
+                .tenantId(target.tenantId())
+                .fileId(target.fileId())
+                .channelCode(target.channelCode())
+                .pipelineInstanceId(target.pipelineInstanceId())
                 .dispatchStatus(FileDispatchStatus.SENT.name())
                 .externalRequestId(externalRequestId)
                 .receiptCode(receiptCode)
@@ -196,14 +220,19 @@ public class FileDispatchRepository {
     }
 
     public int markAcked(String tenantId, Long fileId, String channelCode, String receiptCode) {
+        return markAcked(new DispatchAttemptTarget(tenantId, fileId, channelCode, null), receiptCode);
+    }
+
+    public int markAcked(DispatchAttemptTarget target, String receiptCode) {
         String acknowledgedDispatchStatus = FileDispatchStatus.ACKED.name();
         String successfulReceiptStatus = FileReceiptStatus.SUCCESS.name();
         String expectedDispatchStatus = FileDispatchStatus.SENT.name();
         // 行级 CAS 只匹配 SENT；同步确认已写 SUCCESS 的回执仍须允许 ACK。
         FileDispatchMarkAckedParam update = FileDispatchMarkAckedParam.builder()
-                .tenantId(tenantId)
-                .fileId(fileId)
-                .channelCode(channelCode)
+                .tenantId(target.tenantId())
+                .fileId(target.fileId())
+                .channelCode(target.channelCode())
+                .pipelineInstanceId(target.pipelineInstanceId())
                 .dispatchStatus(acknowledgedDispatchStatus)
                 .receiptStatus(successfulReceiptStatus)
                 .receiptCode(receiptCode)
@@ -217,12 +246,17 @@ public class FileDispatchRepository {
     }
 
     public int markFailed(String tenantId, Long fileId, String channelCode, String errorCode, String errorMessage) {
+        return markFailed(new DispatchAttemptTarget(tenantId, fileId, channelCode, null), errorCode, errorMessage);
+    }
+
+    public int markFailed(DispatchAttemptTarget target, String errorCode, String errorMessage) {
         String failedDispatchStatus = FileDispatchStatus.FAILED.name();
         String failedReceiptStatus = FileReceiptStatus.FAILED.name();
         FileDispatchMarkFailedParam update = FileDispatchMarkFailedParam.builder()
-                .tenantId(tenantId)
-                .fileId(fileId)
-                .channelCode(channelCode)
+                .tenantId(target.tenantId())
+                .fileId(target.fileId())
+                .channelCode(target.channelCode())
+                .pipelineInstanceId(target.pipelineInstanceId())
                 .dispatchStatus(failedDispatchStatus)
                 .receiptStatus(failedReceiptStatus)
                 .errorCode(errorCode)

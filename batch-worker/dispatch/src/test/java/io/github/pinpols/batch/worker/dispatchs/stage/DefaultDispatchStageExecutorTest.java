@@ -170,14 +170,16 @@ class DefaultDispatchStageExecutorTest {
                     .thenThrow(new DispatchSecretBlockedException(failureCode));
         } else {
             when(resolver.resolveInto(any(), any(), any(), any())).thenReturn(Set.of());
-            when(repository.beginAttempt("t1", 10L, "CH1")).thenReturn(1);
+            when(repository.beginAttempt(
+                            new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH1", PIPELINE_INSTANCE_ID)))
+                    .thenReturn(1);
             if ("EXTERNAL_OUTCOME_UNKNOWN".equals(failureCode)) {
                 when(gateway.dispatch(any()))
                         .thenReturn(DispatchResult.externalOutcomeUnknown("ext", null, "response lost"));
             } else {
                 when(gateway.dispatch(any())).thenReturn(DispatchResult.failureWithoutReceipt("failed"));
             }
-            when(repository.markAttemptFailed(any(), any(), any(), any(), any()))
+            when(repository.markAttemptFailed(any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any()))
                     .thenReturn(1);
         }
 

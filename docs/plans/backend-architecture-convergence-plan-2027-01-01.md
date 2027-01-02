@@ -177,10 +177,11 @@ flowchart TB
 
 **Phase 2.1–2.3 架构裁定与收口状态（2027-01-01 复核修订）**
 
-- **Phase 2.1（Export `step_registry` 控制面试点 — 已终止，关闭 PR `#1758`）**：经原型实现（约 +1,336 行）与授权盘点复核，仅减少 `export` 角色 1 张启动期低频字典表（14 → 13），无法移除平台库凭据，尚无同拓扑性能对照证明吞吐提升。**现有证据不足以证明迁移净收益，维护成本与新增故障面明确，决定终止试点并维持 JDBC 实现**（避免在主干长期遗留无终点的“Export HTTP + 其余 Worker JDBC”双轨制）。主干 `AbstractStepBeanRegistrar` 当前仍为 `TransactionTemplate` 包裹删插，不含 `pg_advisory_xact_lock`；多副本并发注册保护待真实 PG 19 并发验证后再独立决定是否引入。
+- **Phase 2.1（Export `step_registry` 控制面试点 — 已终止，关闭 PR `#1758`）**：经原型实现（约 +1,336 行）与授权盘点复核，仅减少 `export` 角色 1 张启动期低频字典表（14 → 13），无法移除平台库凭据，尚无同拓扑性能对照证明吞吐提升。**现有证据不足以证明迁移净收益，维护成本与新增故障面明确，决定终止试点并维持 JDBC 实现**（避免在主干长期遗留无终点的“Export HTTP + 其余 Worker JDBC”双轨制）。多副本并发注册保护已随 PR `#1761` 补齐事务级 `pg_advisory_xact_lock` 并通过真实 PG 19 6 副本并发启动回归测试。
 - **Phase 2.2（坏行大字段外移 — 暂缓实施，条件触发）**：本地原型未合入主干，暂不引入 `V13` Schema 变更与逐条小对象外移复杂度。仅当生产实测证实 PG `file_error_record` TOAST 容量成为真实瓶颈时再重新立项，且优先评估复用现有错误输出 `<fileId>.error.jsonl`（实际对象前缀常量 `BatchFileConstants.ERROR_OUTPUT_PREFIX = "errors/"`，非 `error-output/`），并提前对齐 `scripts/oss/lifecycle-batch-*.json` 保留期、读侧读写分离与下载审批门控。
-- **Phase 2.3（位点与进度解耦 — 候选推进中，PR `#1757`）**：零新增 RPC、零 Schema 变更，通过 `StageProgressObserver` 隔离易失进度展示异常与 ADR-038 恢复位点，待远端 CI 与复核全部通过后合入主干。平台默认隔离 `importBusinessDataSource` 与 `importPlatformDataSource`，统一采用 ADR-038 跨库「先业务提交、后推进位点、依赖插件幂等与 `PipelineCompensationHook` 补偿」模型；Console 读侧 `ConsolePipelineProgressDirtyPublisher` 仍轮询 `batch.pipeline_progress`，留待后续独立解耦。
-- **优先替代高收益项（`batch-worker-atomic` 最小权限收缩专项）**：`batch-worker-atomic` 共享扫描 `worker.core.mapper` 存在过度授权嫌疑（当前授权 14 张表）。立项独立专项，以 **14 → 4 张表**为验收目标（最终表清单以真实依赖为准），撤权前须以受限数据库角色完整验证冷启动/注册/心跳、Claim/续租/取消/终态上报、Outbox 开启与关闭双态、异常恢复/重派及租户隔离。
+- **Phase 2.3（位点与进度解耦 — 已合入主干，PR `#1757`）**：零新增 RPC、零 Schema 变更，通过 `StageProgressObserver` 隔离易失进度展示异常与 ADR-038 恢复位点，已合入 `main`。平台默认隔离 `importBusinessDataSource` 与 `importPlatformDataSource`，统一采用 ADR-038 跨库「先业务提交、后推进位点、依赖插件幂等与 `PipelineCompensationHook` 补偿」模型；Console 读侧 `ConsolePipelineProgressDirtyPublisher` 仍轮询 `batch.pipeline_progress`，留待后续独立解耦。
+- **优先替代高收益项（`batch-worker-atomic` 最小权限收缩专项 — 仓内已合入，PR `#1760`）**：已将 `WorkerReportOutboxPgMapper` 迁入 `worker.core.mapper.runtime`，收窄 `BatchWorkerAtomicApplication` `@MapperScan` 并排除 7 个文件流水线仓储/钩子，`atomic_role` 平台库授权由 **14 张表压降至 4 张表**（`business_tenant_placement`、`stateful_backend_binding`、`stateful_backend_cutover_history`、`worker_report_outbox`），已通过真 PG 19 10 表拒绝/4 表放行与端到端测试；Staging 换权签收纳入 §4.3 目标环境清单。
+- **Phase 2.4 残余并发围栏加固（Dispatch 旧执行者迟到回写防护）**：针对深度审查指出的「旧执行者迟到回写可能命中人工核实重放后新一轮 `CREATED`/`SENT` 投递」风险，已为 `FileDispatchMapper` 的 `beginAttempt`/`markSent`/`markAttemptFailed`/`markAcked`/`markFailed` 补齐 `pipeline_instance_id` 归属围栏并经真实 PG 19 回归测试验证（旧执行者返回 0 行、不覆盖新一轮投递）。
 
 **独立评估项**
 

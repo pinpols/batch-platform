@@ -1,0 +1,4 @@
+- **加固 Dispatch 旧执行者迟到回写围栏并同步 Phase 2 收口台账**：
+  - 为 `FileDispatchMapper` 的 `beginAttempt`、`markSent`、`markAttemptFailed`、`markAcked`、`markFailed` 补齐 `pipeline_instance_id` 归属围栏（经 `FileDispatchRepository.DispatchAttemptTarget` 与 `DispatchInvocationSupport` 透传），防止旧执行者迟到回写命中人工核实重放后新一轮 `CREATED`/`SENT` 投递；
+  - 在 `FileDispatchMapperTenantReferenceIntegrationTest` 新增真实 PG 19 回归测试覆盖旧执行者迟到 `markSent`/`markAttemptFailed`/`markFailed`/`markAcked` 全部返回 0 行、不污染新一轮投递；
+  - 同步更新 `docs/plans/backend-architecture-convergence-plan-2027-01-01.md` 与 `docs/plans/todo-master.md` 记录 `#1757`、`#1760`、`#1761` 已合入状态。
