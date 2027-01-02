@@ -1,16 +1,26 @@
 package io.github.pinpols.batch.console.domain.observability.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +31,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -28,9 +39,12 @@ import io.github.pinpols.batch.common.config.BatchTimezoneProperties;
 import io.github.pinpols.batch.common.config.BatchTimezoneProvider;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.application.ops.ConsoleOpsSummaryPort;
+import io.github.pinpols.batch.console.config.ConsoleRealtimeProperties;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 import io.github.pinpols.batch.console.infrastructure.realtime.ConsoleRealtimeRedisPublisher;
+import io.github.pinpols.batch.console.infrastructure.realtime.InMemoryRealtimeReplayStore;
 import io.github.pinpols.batch.console.shared.view.ConsoleOpsSummaryResponse;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 // LENIENT:setUp 共享 stub(tenantGuard / cursorFactory / realtimeEventHub.subscribe)
 // 被部分用例不触发,符合 docs/agent-baseline.md §测试约定豁免场景。
@@ -159,5 +173,98 @@ class ConsoleOpsSummaryRealtimeStreamTest {
         verify(opsApplicationService).summary("t1");
         verify(realtimeEventHub).publish(any());
         verify(redisPublisher).publish(any());
+    }
+
+    @Test
+    @DisplayName("DS-0102-A：首帧查询或发布失败时幂等撤销订阅，释放共享名额、指标与心跳")
+    void shouldCloseSubscriptionAndReleaseCapacityWhenInitialSnapshotFails() {
+        ConsoleRealtimeProperties properties = new ConsoleRealtimeProperties();
+        properties.setMaxSubscriptions(1);
+        ConsoleRealtimeMetrics metrics = new ConsoleRealtimeMetrics(new SimpleMeterRegistry());
+        ConsoleRealtimeEventHub realHub = new ConsoleRealtimeEventHub(
+                new InMemoryRealtimeReplayStore(properties), metrics, properties, scheduler);
+        BatchDateTimeSupport dateTimeSupport =
+                new BatchDateTimeSupport(Clock.systemUTC(), new BatchTimezoneProvider(new BatchTimezoneProperties()));
+        ConsoleOpsSummaryRealtimeStream realStream = new ConsoleOpsSummaryRealtimeStream(
+                opsApplicationService, realHub, redisPublisher, cursorFactory, tenantGuard, dateTimeSupport, scheduler);
+
+        when(opsApplicationService.summary("t1")).thenThrow(new IllegalStateException("summary query failed"));
+
+        assertThatThrownBy(() -> realStream.subscribe("t1", 5_000L, true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("summary query failed");
+        assertThat(realHub.activeSubscriptionCount()).isZero();
+
+        // 发布总线失败同样必须撤销订阅
+        doReturn(ConsoleOpsSummaryResponse.builder().build())
+                .when(opsApplicationService)
+                .summary("t1");
+        doThrow(new IllegalStateException("bus publish failed"))
+                .when(redisPublisher)
+                .publish(any());
+
+        assertThatThrownBy(() -> realStream.subscribe("t1", 5_000L, true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("bus publish failed");
+        assertThat(realHub.activeSubscriptionCount()).isZero();
+
+        // 关闭首帧的新订阅立即成功且不触发摘要查询
+        SseEmitter emitter = realStream.subscribe("t1", 5_000L, false);
+        assertThat(emitter).isNotNull();
+        assertThat(realHub.activeSubscriptionCount()).isEqualTo(1);
+        realHub.close(emitter);
+        assertThat(realHub.activeSubscriptionCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("DS-0102-G：补刷调度被拒绝时清理旧槽位，后续事件仍可重新排队")
+    void shouldCleanStaleSlotWhenRescheduleRejectedSoFutureEventsCanSchedule() {
+        List<Runnable> scheduledTasks = new ArrayList<>();
+        AtomicInteger scheduleCalls = new AtomicInteger();
+        TaskScheduler controlledScheduler = mock(TaskScheduler.class);
+        when(controlledScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                .thenAnswer(inv -> {
+                    int call = scheduleCalls.incrementAndGet();
+                    if (call == 2) {
+                        throw new RejectedExecutionException("executor saturated");
+                    }
+                    scheduledTasks.add(inv.getArgument(0));
+                    return mock(ScheduledFuture.class);
+                });
+        BatchDateTimeSupport dateTimeSupport =
+                new BatchDateTimeSupport(Clock.systemUTC(), new BatchTimezoneProvider(new BatchTimezoneProperties()));
+        ConsoleOpsSummaryRealtimeStream controlledStream = new ConsoleOpsSummaryRealtimeStream(
+                opsApplicationService,
+                realtimeEventHub,
+                redisPublisher,
+                cursorFactory,
+                tenantGuard,
+                dateTimeSupport,
+                controlledScheduler);
+
+        AtomicInteger summaryCalls = new AtomicInteger();
+        when(opsApplicationService.summary("t1")).thenAnswer(inv -> {
+            if (summaryCalls.incrementAndGet() == 1) {
+                // 执行期间再次触发，将槽位标为 RUNNING_DIRTY
+                controlledStream.publishRefresh("t1");
+            }
+            return ConsoleOpsSummaryResponse.builder().build();
+        });
+
+        controlledStream.publishRefresh("t1");
+        assertThat(scheduleCalls.get()).isEqualTo(1);
+
+        // 第一轮结束尝试补刷时被拒绝；旧槽位必须被清理且异常保留
+        assertThatThrownBy(() -> scheduledTasks.getFirst().run()).isInstanceOf(RejectedExecutionException.class);
+        assertThat(scheduleCalls.get()).isEqualTo(2);
+
+        // 新事件到达能够正常重新调度（第 3 次）
+        controlledStream.publishRefresh("t1");
+        assertThat(scheduleCalls.get()).isEqualTo(3);
+
+        // 关闭后不再调度新任务
+        controlledStream.shutdown();
+        controlledStream.publishRefresh("t1");
+        assertThat(scheduleCalls.get()).isEqualTo(3);
     }
 }

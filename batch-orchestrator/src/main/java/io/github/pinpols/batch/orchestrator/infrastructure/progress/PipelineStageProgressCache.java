@@ -187,7 +187,30 @@ public class PipelineStageProgressCache {
                 return b;
             }
         }
-        return !a.heartbeatAt().isBefore(b.heartbeatAt()) ? a : b;
+        Snapshot latest = !a.heartbeatAt().isBefore(b.heartbeatAt()) ? a : b;
+        if (Objects.equals(a.rowsProcessed(), b.rowsProcessed()) && a.milestone() == b.milestone()) {
+            // 同身份、同进度、同里程碑时保留最早的有效推进时间，确保写节点与只读节点停滞时长一致。
+            Instant earliestAdvanceAt = earliestInstant(a.lastAdvanceAt(), b.lastAdvanceAt());
+            if (!Objects.equals(latest.lastAdvanceAt(), earliestAdvanceAt)) {
+                return new Snapshot(
+                        latest.rowsProcessed(),
+                        latest.totalRowsHint(),
+                        latest.heartbeatAt(),
+                        earliestAdvanceAt,
+                        latest.milestone());
+            }
+        }
+        return latest;
+    }
+
+    private static Instant earliestInstant(Instant first, Instant second) {
+        if (first == null) {
+            return second;
+        }
+        if (second == null) {
+            return first;
+        }
+        return first.isBefore(second) ? first : second;
     }
 
     /** 同一步骤尝试内行数单调不退；已上报行数的阶段不应在同一尝试内回退为纯里程碑空行数样本。 */

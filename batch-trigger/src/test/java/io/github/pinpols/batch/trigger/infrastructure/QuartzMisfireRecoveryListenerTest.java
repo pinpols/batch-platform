@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +28,7 @@ import org.quartz.JobDetail;
 import org.quartz.JobKey;
 import org.quartz.JobPersistenceException;
 import org.quartz.Scheduler;
+import org.quartz.SchedulerException;
 import org.quartz.Trigger;
 import org.quartz.TriggerBuilder;
 import org.quartz.TriggerKey;
@@ -231,6 +233,62 @@ class QuartzMisfireRecoveryListenerTest {
                 .isEqualTo(3);
         assertThat(replacement.getValue().getJobDataMap().getLongValue(QuartzLaunchJob.MISFIRE_ORIGINAL_FIRE_TIME))
                 .isEqualTo(originalFireTime.toEpochMilli());
+        verify(scheduler, never()).scheduleJob(any(Trigger.class));
+    }
+
+    @Test
+    @DisplayName("TRG-0102-R：同组兄弟并发完结引发的 NPE 不阻断新恢复 Trigger 注册，目标已并发完结不重复调度")
+    void shouldTolerateSiblingNullTransitionAndCompletedTargetDuringResume() throws Exception {
+        Instant originalFireTime = Instant.parse("2026-03-27T00:00:00Z");
+        JobKey jobKey = JobKey.jobKey("t1:WF:FLOW_A", TriggerSchedulerFacade.JOB_GROUP);
+        JobKey recoveryJobKey = JobKey.jobKey("t1:RECOVERY:71", TriggerSchedulerFacade.JOB_GROUP);
+        TriggerKey recoveryKey = TriggerKey.triggerKey(
+                "misfire-recovery-71-" + originalFireTime.toEpochMilli(), QuartzMisfireRecoveryListener.RECOVERY_GROUP);
+        when(occurrenceRecorder.pendingMisfires("t1", 71L, 100)).thenReturn(List.of(originalFireTime));
+        when(scheduler.getJobDetail(jobKey)).thenReturn(workflowJob(jobKey));
+        when(scheduler.checkExists(recoveryJobKey)).thenReturn(true);
+        when(scheduler.getPausedTriggerGroups()).thenReturn(Set.of(QuartzMisfireRecoveryListener.RECOVERY_GROUP));
+        doThrow(new JobPersistenceException("sibling completed", new NullPointerException("nextFireTime")))
+                .when(scheduler)
+                .resumeTriggers(GroupMatcher.triggerGroupEquals(QuartzMisfireRecoveryListener.RECOVERY_GROUP));
+        when(scheduler.getTriggerState(recoveryKey)).thenReturn(Trigger.TriggerState.PAUSED);
+        doThrow(new SchedulerException("concurrent complete")).when(scheduler).resumeTrigger(recoveryKey);
+        when(scheduler.checkExists(recoveryKey)).thenReturn(false);
+
+        new QuartzMisfireRecoveryListener(
+                        () -> scheduler, taskScheduler, occurrenceRecorder, new TriggerRuntimeProperties())
+                .restorePendingMisfires("t1", 71L, "FLOW_A");
+
+        verify(scheduler).scheduleJob(any(Trigger.class));
+        verify(scheduler).resumeTrigger(recoveryKey);
+    }
+
+    @Test
+    @DisplayName("TRG-0102-R：目标 Trigger 持续 PAUSED 且恢复失败或存储故障时不误判为成功")
+    void shouldNotTreatPersistentPausedOrStoreFailureAsSuccessfulRecovery() throws Exception {
+        Instant originalFireTime = Instant.parse("2026-03-27T00:00:00Z");
+        JobKey jobKey = JobKey.jobKey("t1:WF:FLOW_A", TriggerSchedulerFacade.JOB_GROUP);
+        JobKey recoveryJobKey = JobKey.jobKey("t1:RECOVERY:71", TriggerSchedulerFacade.JOB_GROUP);
+        TriggerKey recoveryKey = TriggerKey.triggerKey(
+                "misfire-recovery-71-" + originalFireTime.toEpochMilli(), QuartzMisfireRecoveryListener.RECOVERY_GROUP);
+        Trigger existing = TriggerBuilder.newTrigger()
+                .withIdentity(recoveryKey)
+                .forJob(recoveryJobKey)
+                .build();
+        when(occurrenceRecorder.pendingMisfires("t1", 71L, 100)).thenReturn(List.of(originalFireTime));
+        when(scheduler.getJobDetail(jobKey)).thenReturn(workflowJob(jobKey));
+        when(scheduler.checkExists(recoveryJobKey)).thenReturn(true);
+        when(scheduler.checkExists(recoveryKey)).thenReturn(true);
+        when(scheduler.getTrigger(recoveryKey)).thenReturn(existing);
+        when(scheduler.getTriggerState(recoveryKey)).thenReturn(Trigger.TriggerState.PAUSED);
+        doThrow(new JobPersistenceException("db unavailable")).when(scheduler).resumeTrigger(recoveryKey);
+
+        new QuartzMisfireRecoveryListener(
+                        () -> scheduler, taskScheduler, occurrenceRecorder, new TriggerRuntimeProperties())
+                .restorePendingMisfires("t1", 71L, "FLOW_A");
+
+        // 既在 resumeExistingRecovery 尝试恢复失败，也在 catch 兜底核查中再次确认未静默吞错
+        verify(scheduler, times(2)).resumeTrigger(recoveryKey);
         verify(scheduler, never()).scheduleJob(any(Trigger.class));
     }
 

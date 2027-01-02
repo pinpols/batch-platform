@@ -96,7 +96,13 @@ public class ConsoleOpsSummaryRealtimeStream implements ConsoleOpsSummaryRealtim
         String resolvedTenantId = tenantGuard.resolveTenant(tenantId);
         SseEmitter emitter = realtimeEventHub.subscribeAllEvents(resolvedTenantId, STREAM, heartbeatMillis);
         if (initialSnapshot) {
-            publishRefresh(resolvedTenantId, true);
+            try {
+                publishRefresh(resolvedTenantId, true);
+            } catch (RuntimeException | Error ex) {
+                // 首帧查询或发布失败时控制器尚未返回 emitter，按订阅身份幂等撤销以释放名额、指标与心跳。
+                realtimeEventHub.close(emitter);
+                throw ex;
+            }
         }
         return emitter;
     }
@@ -177,18 +183,24 @@ public class ConsoleOpsSummaryRealtimeStream implements ConsoleOpsSummaryRealtim
     }
 
     private void completeOrReschedule(String tenantId, RefreshSlot slot) {
-        refreshSlots.computeIfPresent(tenantId, (key, current) -> {
-            if (current != slot) {
-                return current;
-            }
-            if (shuttingDown) {
+        try {
+            refreshSlots.computeIfPresent(tenantId, (key, current) -> {
+                if (current != slot) {
+                    return current;
+                }
+                if (shuttingDown) {
+                    return null;
+                }
+                if (current.phase == RefreshPhase.RUNNING_DIRTY) {
+                    return createAndScheduleSlot(tenantId);
+                }
                 return null;
-            }
-            if (current.phase == RefreshPhase.RUNNING_DIRTY) {
-                return createAndScheduleSlot(tenantId);
-            }
-            return null;
-        });
+            });
+        } catch (RuntimeException | Error ex) {
+            // 补刷调度抛错时 computeIfPresent 不会移除旧槽；按槽位身份精准清理，防止滞留 RUNNING_DIRTY 阻塞后续事件。
+            refreshSlots.remove(tenantId, slot);
+            throw ex;
+        }
     }
 
     private void publishSummarySnapshot(String tenantId) {
