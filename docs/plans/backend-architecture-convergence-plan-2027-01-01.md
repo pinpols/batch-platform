@@ -131,6 +131,15 @@ flowchart TB
 
 **可独立排期**　配置包先复用一个版本化模型，将 Excel 留在导入导出层。对照预览、修订号、一次性应用、空值与缺省、引用顺序和权限校验做往返测试，YAML 按实际消费需求引入。补偿、批日重放和节点分发仅提取无 I/O 的状态判定，保留事务内重读、CAS、租约和 Outbox 原子提交，先用同输入验证新旧决定相同。
 
+**四项持续治理项的工程取舍与触发门槛（2027-01-02 源码复核裁定）**
+
+| 治理项 | 状态裁定与优先级 | 源码实证依据 | 实施方案 / 重启触发门槛 |
+|---|---|---|---|
+| 1. 配置维护与 XLSX 转换层解耦（§3 阶段 1.1） | **暂缓**（P3，条件触发，每半年复审） | 配置包核心链路约 4,262 行（[`DefaultTenantConfigPackageExcelService.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/config/DefaultTenantConfigPackageExcelService.java)、[`TenantConfigPackageExcelApplyService.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/config/TenantConfigPackageExcelApplyService.java)、[`ConfigPackageExcelValidator.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/excel/ConfigPackageExcelValidator.java)、[`ConfigPackageExcelWorkbookWriter.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/infrastructure/excel/ConfigPackageExcelWorkbookWriter.java)），属管理端低频路径且已有 `fix-fixture-xlsx.py --check`、修订号乐观锁与一次性预览令牌守护；当前无 YAML/GitOps 真实消费需求。 | **触发门槛**：明确排期引入 YAML / CLI / GitOps 第二配置格式，或对配置包开展跨表结构大版本改造。**触发后边界**：抽离格式无关的 `TenantConfigPackageModel`（保留行列定位元数据以维持 OpenAPI 与前端预览报错契约零变更），将 Apache POI 收口至 `XlsxConfigPackageCodec` 并配 ArchUnit 依赖守卫，先行固化 `test-data/tenant-config-packages/*.xlsx` 导出再导入 `0 diff` 黄金往返测试。 |
+| 2. 文件齐套迁出 `metadata_json` 建 `batch.file_group_arrival`（§3 阶段 1.1） | **暂缓**（当前明确不建表，保留单一事实源，每半年复审） | `#1749` 与 `#1752` 已闭合到达组纯策略与 `(tenant_id, biz_date, file_group_code)` 确认幂等契约；[`V6__platform_files_and_pipeline.sql`](../../db/migration/V6__platform_files_and_pipeline.sql) 已建有 `idx_file_record_arrival_group_code_expr`、`idx_file_record_arrival_state_expr` 两条部分表达式索引与 `metadata_json` GIN 索引；跨入站扫描、Console、调度、热冷归档与清理的五步双写切换成本高于当前收益。 | **待验证候选索引预案**：[`FileArrivalGroupMapper.xml`](../../batch-console-api/src/main/resources/mapper/FileArrivalGroupMapper.xml) 与 [`FileGovernanceMapper.xml`](../../batch-orchestrator/src/main/resources/mapper/FileGovernanceMapper.xml) 实际使用 `jsonb_exists(metadata_json, 'fileGroupCode')` 而非 `?` 运算符，不得直接假设部分索引谓词自动匹配；若日切聚合出现慢查，须先在真实 PG 19 上用 `EXPLAIN (ANALYZE, BUFFERS)` 验证谓词对齐与计划收益后再决定是否新增复合部分索引。**重启建表双门槛（满足任一才立项）**：① 新增“同租户、同业务日、同一 `file_group_code` 多批次独立开批/重开批”或“0 行 `file_record` 到达前持久化组级审批/延期/恢复状态”的业务需求；② 索引计划核实优化后，目标环境日切峰值到达组扫描 P95 仍超过 `500ms` 或 Console 列表查询 P95 超过 `300ms`（二者为初始建议参考阈值，待 `BF-20261120-01` 同拓扑容量基线校准）。 |
+| 3. 补偿 / 批日重放 / 节点分发提取无 I/O 纯状态判定（§3 阶段 1.1） | **当前待做**（P2，择优局部执行；批日重放**不做**） | [`DefaultWorkflowNodeDispatchService.java`](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/workflow/DefaultWorkflowNodeDispatchService.java)（1,034 行）与 [`DefaultCompensationService.java`](../../batch-orchestrator/src/main/java/io/github/pinpols/batch/orchestrator/application/service/governance/DefaultCompensationService.java)（1,307 行）状态分支密集、单测重度依赖 Mock；而 `application/service/replay/` 已拆分为 `BatchDayReplayCommandValidator`、`WorkflowReplayCapabilityService`、`BatchDayReplayTerminalReconciler` 等 17 个专职类，继续硬拆边际收益极低。 | **实施方案**：仅分独立小 PR 提取节点分发/DAG Join 纯策略（候选 PR `#1764`）与补偿准入纯策略（候选 PR `#1765`）；批日重放维持现有模块化结构。**红线约束**：纯 `Policy` 类零 Spring 注解、零 Mapper/Clock/I/O（时间由参数传入），先补等价性真值表纯单测再替换内部分支；外层事务、实例锁、锁后事务内重读、CAS 行数校验与 `outbox_event` 同事务落库保持 100% 不变。 |
+| 4. `ConsolePipelineProgressDirtyPublisher` 脱离 `batch.pipeline_progress` 轮询（Phase 2.3 读侧遗留） | **当前待做**（P1 极简止血；**不做**新建轮询源） | 配对前端 `batch-console` 主页面（`FilePipelineObservability.vue` / `useLivePipelineProgress.ts`）已全面切至按订阅引用计数采样的完整快照流 `/api/console/pipeline-progress/events`（由 [`ConsoleProgressSnapshotPublisher.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/application/realtime/ConsoleProgressSnapshotPublisher.java) 承载，无订阅自动停止）；旧 `/api/console/stream/pipeline-progress/events`（`pipeline-progress-dirty`）前端业务页面已 0 调用，但 [`ConsolePipelineProgressDirtyPublisher.java`](../../batch-console-api/src/main/java/io/github/pinpols/batch/console/domain/file/realtime/ConsolePipelineProgressDirtyPublisher.java) 仍默认常驻周期查 PG 主库。 | **实施方案与恢复/路由边界**：严禁为旧兼容流另建新轮询源。① **空闲恢复游标规则**：旧 `dirty` 流仅作在线失效提示、**不承诺离线历史事件重放**（连接初态与断线恢复由完整快照端点兜底）；由“零订阅空闲”恢复为“有活跃订阅”时必须将 `lastSeen` 钳位推进至 `max(lastSeen, now - initialLookbackSeconds)` 并重置 `scanCursor = null`，防止长期空闲后首个兼容订阅触发跨全租户数日历史积压补扫（候选 PR `#1763` 合入前须补长时间空闲恢复订阅测试）。② **只读路由分层验收**：`TransactionTemplate.setReadOnly(true)` 仅为路由提示（[`app.external.deploy.yml`](../../deploy/docker/compose/app.external.deploy.yml) 默认 `BATCH_CONSOLE_READ_REPLICA_ENABLED=false`，且从库异常隔离期合法回主库）；验收须分别证明无订阅时 SQL 数为 `0`、启用且健康时真实 `ReadReplicaRoutingDataSource`（非 Mock 事务管理器）落从库、禁用或降级时允许回主库，以及 `lookbackOverlapMillis` 下复制延迟不永久漏掉最新进度。阶段 B 待确认无外部消费者后双仓退役该兼容流。 |
+
 ### 阶段 1.2：按实测成本优化后台任务
 
 **四类职责用于盘点，不预建四套引擎。** 先按模块、调度入口、实例范围、锁或分片键、周期、批量上限、访问表、空转成本和最老积压年龄登记。选一个已证实的热点，优先比较索引、批量查询、降频和有界退避。相同语义经验证后再复用代码，不跨模块共享事务、线程池或故障恢复队列。
@@ -152,7 +161,7 @@ flowchart TB
 - [1,500 请求局部优化对照](../verifications/launch-capacity-p0-p1-p2-2026-12-18.md)中，分区裁剪和扫描降频后完成速率由 12.66/s 提至 17.21/s。预热有差异，宿主 JAR 样本不能和上述容器长压直接比较。先按统一待办 BF-20261120-01 在同拓扑、同预热条件下复测，再验证目标环境日切能否按期排空。
 - **重新评估时机**　目标峰值持续错过批次截止时间且定位到当前架构边界，或明确要求 Worker 无平台库凭据、独立部署升级且现有隔离方式无法满足。先选一个真实场景验证小范围替代方案，比较收益、双版本运维成本、失败恢复与回迁代价。达到目标且能兼容发布就继续 1.x，只有必须协同切换时再决定 2.0 范围。
 
-**访问基线**　按 [Worker 清单](../../scripts/db/platform-worker-grants.json)逐角色去重，包含 INSERT、UPDATE、DELETE、受控更新列与锁用列授权。静态可访问范围不代表真实调用次数，先用实际运行验证热点与连接占用。
+**访问基线**　按最新 [Worker 清单](../../scripts/db/platform-worker-grants.json)逐角色去重（`#1760` 合入后仓内生成结果；目标环境数据库实际有效权限仍待现场执行角色脚本后签收），包含 INSERT、UPDATE、DELETE、受控更新列与锁用列授权。静态可访问范围不代表真实调用次数，先用实际运行验证热点与连接占用。
 
 | 角色 | 涉及表 | 含一般写或受控更新的表 | 再计入锁用授权 |
 |---|---:|---:|---:|
@@ -160,7 +169,7 @@ flowchart TB
 | Export | 14 | 11 | 12 |
 | Process | 19 | 13 | 14 |
 | Dispatch | 22 | 15 | 16 |
-| Atomic | 14 | 11 | 12 |
+| Atomic（`#1760` 收缩后；原基线 14 / 11 / 12） | 4 | 3 | 3 |
 
 五类合并去重后共 18 张含一般写或受控更新，再计入 `job_instance` 锁用列共 19 张。[授权 SQL](../../scripts/db/platform-worker-roles.sql#L92)对 `lock_only` 也授予列级 UPDATE。不可仅凭 SELECT 标签判为纯只读，也不能将共同 Mapper 授权等同于每类 Worker 均需写入。
 
@@ -181,7 +190,7 @@ flowchart TB
 - **Phase 2.2（坏行大字段外移 — 暂缓实施，条件触发）**：本地原型未合入主干，暂不引入 `V13` Schema 变更与逐条小对象外移复杂度。仅当生产实测证实 PG `file_error_record` TOAST 容量成为真实瓶颈时再重新立项，且优先评估复用现有错误输出 `<fileId>.error.jsonl`（实际对象前缀常量 `BatchFileConstants.ERROR_OUTPUT_PREFIX = "errors/"`，非 `error-output/`），并提前对齐 `scripts/oss/lifecycle-batch-*.json` 保留期、读侧读写分离与下载审批门控。
 - **Phase 2.3（位点与进度解耦 — 已合入主干，PR `#1757`）**：零新增 RPC、零 Schema 变更，通过 `StageProgressObserver` 隔离易失进度展示异常与 ADR-038 恢复位点，已合入 `main`。平台默认隔离 `importBusinessDataSource` 与 `importPlatformDataSource`，统一采用 ADR-038 跨库「先业务提交、后推进位点、依赖插件幂等与 `PipelineCompensationHook` 补偿」模型；Console 读侧 `ConsolePipelineProgressDirtyPublisher` 仍轮询 `batch.pipeline_progress`，留待后续独立解耦。
 - **优先替代高收益项（`batch-worker-atomic` 最小权限收缩专项 — 仓内已合入，PR `#1760`）**：已将 `WorkerReportOutboxPgMapper` 迁入 `worker.core.mapper.runtime`，收窄 `BatchWorkerAtomicApplication` `@MapperScan` 并排除 7 个文件流水线仓储/钩子，`atomic_role` 平台库授权由 **14 张表压降至 4 张表**（`business_tenant_placement`、`stateful_backend_binding`、`stateful_backend_cutover_history`、`worker_report_outbox`），已通过真 PG 19 10 表拒绝/4 表放行与端到端测试；Staging 换权签收纳入 §4.3 目标环境清单。
-- **Phase 2.4 残余并发围栏加固（Dispatch 旧执行者迟到回写防护）**：针对深度审查指出的「旧执行者迟到回写可能命中人工核实重放后新一轮 `CREATED`/`SENT` 投递」风险，已为 `FileDispatchMapper` 的 `beginAttempt`/`markSent`/`markAttemptFailed`/`markAcked`/`markFailed` 补齐 `pipeline_instance_id` 归属围栏并经真实 PG 19 回归测试验证（旧执行者返回 0 行、不覆盖新一轮投递）。
+- **Phase 2.4 残余并发围栏加固（Dispatch 旧执行者迟到回写防护，PR `#1762` 已合入状态回写围栏，重试接管反例待补验）**：[`FileDispatchMapper.xml`](../../batch-worker/dispatch/src/main/resources/mapper/FileDispatchMapper.xml) 已为 `markSent`、`markAttemptFailed`、`markAcked`、`markFailed` 四条状态回写 SQL 在 `pipelineInstanceId` 非空时补齐 `WHERE pipeline_instance_id = #{pipelineInstanceId}` 归属围栏并经真实 PG 19 验证旧执行者迟到回写返回 0 行；但 `beginAttempt`（第 135–159 行）属于从可重试 `FAILED`/`COMPENSATED` 重新发起尝试时在 `SET` 中重绑 `pipeline_instance_id`，`WHERE` 未校验原 `pipeline_instance_id` 单调/归属条件。**收窄结论**：状态回写覆盖已闭环，仍须补齐「旧执行者 A 失联 → 新执行者 B 接管并投递失败落 `FAILED` → A 迟到执行 retry `beginAttempt` 无法逆向夺回归属或造成重复外部投递」的反例核查与测试后，方可将该竞争场景整体关闭。
 
 **独立评估项**
 
