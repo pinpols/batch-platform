@@ -1,0 +1,4 @@
+- **补偿命令准入与幂等审批无 I/O 纯策略提取**：
+  - 提取 `CompensationDecisionPolicy`（零 Spring、零 Mapper/Clock/I/O），承载补偿类型规范化、基础/工作流节点重放字段校验、运行中冲突目标 ID 推导与已审批命令幂等重入裁定；
+  - `DefaultCompensationService` 委托至纯策略类，外层事务、实例锁、重读与审计落库保持原样不变；
+  - 新增参数化真值表纯单测 `CompensationDecisionPolicyTest`。
