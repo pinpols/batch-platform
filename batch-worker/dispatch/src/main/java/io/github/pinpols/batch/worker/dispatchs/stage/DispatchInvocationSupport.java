@@ -4,6 +4,7 @@ import java.util.Map;
 
 import io.github.pinpols.batch.common.enums.FileReceiptStatus;
 import io.github.pinpols.batch.worker.core.infrastructure.PipelineRuntimeKeys;
+import io.github.pinpols.batch.worker.core.infrastructure.PlatformRuntimeValues;
 import io.github.pinpols.batch.worker.dispatchs.domain.DispatchJobContext;
 import io.github.pinpols.batch.worker.dispatchs.domain.DispatchPayload;
 import io.github.pinpols.batch.worker.dispatchs.infrastructure.DispatchRuntimeKeys;
@@ -68,13 +69,30 @@ final class DispatchInvocationSupport {
         }
     }
 
-    /** 投递成功时统一 markSent；返回受影响行数（≤0 表示无对应 dispatch 记录，调用方需当作失败处理）。 */
+    private static Long pipelineInstanceIdOf(DispatchJobContext context) {
+        if (context == null || context.getAttributes() == null) {
+            return null;
+        }
+        return PlatformRuntimeValues.toLong(context.getAttributes().get(PipelineRuntimeKeys.PIPELINE_INSTANCE_ID));
+    }
+
+    /** 投递成功时统一 markSent；返回受影响行数（≤0 表示无对应 dispatch 记录或已被新一轮重放接管）。 */
     static int markSent(
             FileDispatchRepository repository,
             DispatchJobContext context,
             Long fileId,
             DispatchPayload dispatchPayload,
             DispatchResult dispatchResult) {
+        Long pipelineInstanceId = pipelineInstanceIdOf(context);
+        if (pipelineInstanceId != null) {
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, dispatchPayload.channelCode(), pipelineInstanceId);
+            return repository.markSent(
+                    target,
+                    dispatchResult.externalRequestId(),
+                    dispatchResult.receiptCode(),
+                    receiptStatusOf(dispatchResult));
+        }
         return repository.markSent(
                 context.getTenantId(),
                 fileId,
@@ -82,5 +100,63 @@ final class DispatchInvocationSupport {
                 dispatchResult.externalRequestId(),
                 dispatchResult.receiptCode(),
                 receiptStatusOf(dispatchResult));
+    }
+
+    static int beginAttempt(
+            FileDispatchRepository repository, DispatchJobContext context, Long fileId, String channelCode) {
+        Long pipelineInstanceId = pipelineInstanceIdOf(context);
+        if (pipelineInstanceId != null) {
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, channelCode, pipelineInstanceId);
+            return repository.beginAttempt(target);
+        }
+        return repository.beginAttempt(context.getTenantId(), fileId, channelCode);
+    }
+
+    static int markAttemptFailed(
+            FileDispatchRepository repository,
+            DispatchJobContext context,
+            Long fileId,
+            String channelCode,
+            String errorCode,
+            String errorMessage) {
+        Long pipelineInstanceId = pipelineInstanceIdOf(context);
+        if (pipelineInstanceId != null) {
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, channelCode, pipelineInstanceId);
+            return repository.markAttemptFailed(target, errorCode, errorMessage);
+        }
+        return repository.markAttemptFailed(context.getTenantId(), fileId, channelCode, errorCode, errorMessage);
+    }
+
+    static int markAcked(
+            FileDispatchRepository repository,
+            DispatchJobContext context,
+            Long fileId,
+            String channelCode,
+            String receiptCode) {
+        Long pipelineInstanceId = pipelineInstanceIdOf(context);
+        if (pipelineInstanceId != null) {
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, channelCode, pipelineInstanceId);
+            return repository.markAcked(target, receiptCode);
+        }
+        return repository.markAcked(context.getTenantId(), fileId, channelCode, receiptCode);
+    }
+
+    static int markFailed(
+            FileDispatchRepository repository,
+            DispatchJobContext context,
+            Long fileId,
+            String channelCode,
+            String errorCode,
+            String errorMessage) {
+        Long pipelineInstanceId = pipelineInstanceIdOf(context);
+        if (pipelineInstanceId != null) {
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, channelCode, pipelineInstanceId);
+            return repository.markFailed(target, errorCode, errorMessage);
+        }
+        return repository.markFailed(context.getTenantId(), fileId, channelCode, errorCode, errorMessage);
     }
 }

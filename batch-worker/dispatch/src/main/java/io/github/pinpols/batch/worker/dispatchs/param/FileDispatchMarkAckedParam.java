@@ -8,6 +8,7 @@ public record FileDispatchMarkAckedParam(
         String tenantId,
         Long fileId,
         String channelCode,
+        Long pipelineInstanceId,
         String dispatchStatus,
         String receiptStatus,
         String receiptCode,
