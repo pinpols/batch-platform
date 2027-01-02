@@ -459,21 +459,25 @@ class TriggerAsyncLaunchFullChainE2eIT extends AbstractIntegrationTest {
         final String insertWorkflowNodeSql = """
         insert into batch.workflow_node (
             tenant_id, workflow_definition_id, node_code, node_name, node_type,
-            related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+            related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
         ) values
-            (?, ?, 'START', 'Start', 'START', null, 0, 'NONE', 0, 0, true),
-            (?, ?, 'JOB_A', 'Job A', 'JOB', ?, 1, 'NONE', 0, 0, true),
-            (?, ?, 'JOB_B', 'Job B', 'JOB', ?, 2, 'NONE', 0, 0, true),
-            (?, ?, 'END', 'End', 'END', null, 3, 'NONE', 0, 0, true)
+            (?, ?, 'START', 'Start', 'START', null, null, 0, 'NONE', 0, 0, true),
+            (?, ?, 'FORK', 'Fork gateway', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+            (?, ?, 'JOB_A', 'Job A', 'JOB', ?, null, 2, 'NONE', 0, 0, true),
+            (?, ?, 'JOB_B', 'Job B', 'JOB', ?, null, 3, 'NONE', 0, 0, true),
+            (?, ?, 'JOIN', 'Join gateway', 'GATEWAY', null, '{"joinMode":"ALL"}'::jsonb, 4, 'NONE', 0, 0, true),
+            (?, ?, 'END', 'End', 'END', null, null, 5, 'NONE', 0, 0, true)
         """;
         final String insertWorkflowEdgeSql = """
         insert into batch.workflow_edge (
             tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
         ) values
-            (?, ?, 'START', 'JOB_A', 'ALWAYS', true),
-            (?, ?, 'START', 'JOB_B', 'ALWAYS', true),
-            (?, ?, 'JOB_A', 'END', 'SUCCESS', true),
-            (?, ?, 'JOB_B', 'END', 'SUCCESS', true)
+            (?, ?, 'START', 'FORK', 'ALWAYS', true),
+            (?, ?, 'FORK', 'JOB_A', 'ALWAYS', true),
+            (?, ?, 'FORK', 'JOB_B', 'ALWAYS', true),
+            (?, ?, 'JOB_A', 'JOIN', 'SUCCESS', true),
+            (?, ?, 'JOB_B', 'JOIN', 'SUCCESS', true),
+            (?, ?, 'JOIN', 'END', 'SUCCESS', true)
         """;
 
         String suffix = UUID.randomUUID().toString().replace("-", "");
@@ -496,14 +500,22 @@ class TriggerAsyncLaunchFullChainE2eIT extends AbstractIntegrationTest {
                 workflowDefinitionId,
                 TENANT,
                 workflowDefinitionId,
+                TENANT,
+                workflowDefinitionId,
                 first.jobCode(),
                 TENANT,
                 workflowDefinitionId,
                 second.jobCode(),
                 TENANT,
+                workflowDefinitionId,
+                TENANT,
                 workflowDefinitionId);
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                TENANT,
+                workflowDefinitionId,
+                TENANT,
+                workflowDefinitionId,
                 TENANT,
                 workflowDefinitionId,
                 TENANT,

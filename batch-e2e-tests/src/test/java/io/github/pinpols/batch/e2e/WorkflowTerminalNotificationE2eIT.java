@@ -649,15 +649,16 @@ class WorkflowTerminalNotificationE2eIT extends AbstractIntegrationTest {
         where tenant_id=? and id=?
         """;
         final String updateWorkflowNodeSql = """
-        update batch.workflow_node set node_order=3
+        update batch.workflow_node set node_order=5
         where tenant_id=? and workflow_definition_id=? and node_code='END'
         """;
         final String insertWorkflowNodeSql = """
         insert into batch.workflow_node
           (tenant_id,workflow_definition_id,node_code,node_name,node_type,node_params,
            node_order,retry_policy,retry_max_count,timeout_seconds,enabled)
-        values (?, ?, 'WAIT_RELEASE', 'Controlled release', 'WAIT', ?::jsonb,
-                2, 'NONE', 0, 300, true)
+        values (?, ?, 'FORK', 'Fork gateway', 'GATEWAY', null, 1, 'NONE', 0, 0, true),
+               (?, ?, 'WAIT_RELEASE', 'Controlled release', 'WAIT', ?::jsonb, 3, 'NONE', 0, 300, true),
+               (?, ?, 'JOIN', 'Join gateway', 'GATEWAY', '{"joinMode":"ALL"}'::jsonb, 4, 'NONE', 0, 0, true)
         """;
         final String deleteWorkflowEdgeSql = """
         delete from batch.workflow_edge
@@ -666,10 +667,12 @@ class WorkflowTerminalNotificationE2eIT extends AbstractIntegrationTest {
         final String insertWorkflowEdgeSql = """
         insert into batch.workflow_edge
           (tenant_id,workflow_definition_id,from_node_code,to_node_code,edge_type,enabled)
-        values (?, ?, 'START', 'JOB', 'ALWAYS', true),
-               (?, ?, 'START', 'WAIT_RELEASE', 'ALWAYS', true),
-               (?, ?, 'JOB', 'END', 'SUCCESS', true),
-               (?, ?, 'WAIT_RELEASE', 'END', 'SUCCESS', true)
+        values (?, ?, 'START', 'FORK', 'ALWAYS', true),
+               (?, ?, 'FORK', 'JOB', 'ALWAYS', true),
+               (?, ?, 'FORK', 'WAIT_RELEASE', 'ALWAYS', true),
+               (?, ?, 'JOB', 'JOIN', 'SUCCESS', true),
+               (?, ?, 'WAIT_RELEASE', 'JOIN', 'SUCCESS', true),
+               (?, ?, 'JOIN', 'END', 'SUCCESS', true)
         """;
 
         String sensorUrl = "http://127.0.0.1:" + endpoint.getAddress().getPort() + "/sensor";
@@ -686,10 +689,22 @@ class WorkflowTerminalNotificationE2eIT extends AbstractIntegrationTest {
                 "FAIL"));
         jdbc.update(updateWorkflowDefinitionSql, TENANT, seed.workflowDefinitionId());
         jdbc.update(updateWorkflowNodeSql, TENANT, seed.workflowDefinitionId());
-        jdbc.update(insertWorkflowNodeSql, TENANT, seed.workflowDefinitionId(), waitParams);
+        jdbc.update(
+                insertWorkflowNodeSql,
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
+                waitParams,
+                TENANT,
+                seed.workflowDefinitionId());
         jdbc.update(deleteWorkflowEdgeSql, TENANT, seed.workflowDefinitionId());
         jdbc.update(
                 insertWorkflowEdgeSql,
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
                 TENANT,
                 seed.workflowDefinitionId(),
                 TENANT,

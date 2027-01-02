@@ -4328,22 +4328,27 @@ class WorkflowOccurrenceCatchUpApprovalE2eIT extends AbstractIntegrationTest {
         update batch.workflow_definition set single_job_definition_id = null where tenant_id = ? and id = ?\
         """;
         final String updateWorkflowNodeSql = """
-        update batch.workflow_node set node_order = 3 where tenant_id = ? and workflow_definition_id = ?\s\
+        update batch.workflow_node set node_order = 5 where tenant_id = ? and workflow_definition_id = ?\s\
         and node_code = 'END'\
         """;
         final String insertWorkflowNodeSql = """
         insert into batch.workflow_node (tenant_id, workflow_definition_id, node_code, node_name, node_type,\s\
-        related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled)\s\
-        values (?, ?, 'JOB_B', 'Job B', 'JOB', ?, 2, 'NONE', 0, 0, true)\
+        related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled)\s\
+        values (?, ?, 'FORK', 'Fork gateway', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+               (?, ?, 'JOB_B', 'Job B', 'JOB', ?, null, 3, 'NONE', 0, 0, true),
+               (?, ?, 'JOIN', 'Join gateway', 'GATEWAY', null, '{"joinMode":"ALL"}'::jsonb, 4, 'NONE', 0, 0, true)\
         """;
         final String deleteWorkflowEdgeSql2 = """
-        delete from batch.workflow_edge where tenant_id = ? and workflow_definition_id = ?\s\
-        and from_node_code = 'JOB' and to_node_code = 'END'\
+        delete from batch.workflow_edge where tenant_id = ? and workflow_definition_id = ?\
         """;
         final String insertWorkflowEdgeSql = """
         insert into batch.workflow_edge (tenant_id, workflow_definition_id, from_node_code, to_node_code,\s\
-        edge_type, enabled) values (?, ?, 'START', 'JOB_B', 'ALWAYS', true), (?, ?, 'JOB', 'END', 'SUCCESS',\s\
-        true), (?, ?, 'JOB_B', 'END', 'SUCCESS', true)\
+        edge_type, enabled) values (?, ?, 'START', 'FORK', 'ALWAYS', true),
+                                   (?, ?, 'FORK', 'JOB', 'ALWAYS', true),
+                                   (?, ?, 'FORK', 'JOB_B', 'ALWAYS', true),
+                                   (?, ?, 'JOB', 'JOIN', 'SUCCESS', true),
+                                   (?, ?, 'JOB_B', 'JOIN', 'SUCCESS', true),
+                                   (?, ?, 'JOIN', 'END', 'SUCCESS', true)\
         """;
 
         jdbcTemplate.update(deleteTriggerRequestSql, TENANT, second.requestId());
@@ -4352,10 +4357,24 @@ class WorkflowOccurrenceCatchUpApprovalE2eIT extends AbstractIntegrationTest {
         jdbcTemplate.update(deleteWorkflowDefinitionSql, TENANT, second.workflowDefinitionId());
         jdbcTemplate.update(updateWorkflowDefinitionSql, TENANT, first.workflowDefinitionId());
         jdbcTemplate.update(updateWorkflowNodeSql, TENANT, first.workflowDefinitionId());
-        jdbcTemplate.update(insertWorkflowNodeSql, TENANT, first.workflowDefinitionId(), second.jobCode());
+        jdbcTemplate.update(
+                insertWorkflowNodeSql,
+                TENANT,
+                first.workflowDefinitionId(),
+                TENANT,
+                first.workflowDefinitionId(),
+                second.jobCode(),
+                TENANT,
+                first.workflowDefinitionId());
         jdbcTemplate.update(deleteWorkflowEdgeSql2, TENANT, first.workflowDefinitionId());
         jdbcTemplate.update(
                 insertWorkflowEdgeSql,
+                TENANT,
+                first.workflowDefinitionId(),
+                TENANT,
+                first.workflowDefinitionId(),
+                TENANT,
+                first.workflowDefinitionId(),
                 TENANT,
                 first.workflowDefinitionId(),
                 TENANT,

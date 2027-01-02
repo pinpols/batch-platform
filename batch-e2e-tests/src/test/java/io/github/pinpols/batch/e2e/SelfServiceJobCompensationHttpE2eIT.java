@@ -461,15 +461,16 @@ class SelfServiceJobCompensationHttpE2eIT extends AbstractIntegrationTest {
       where tenant_id=? and id=?
       """;
     private static final String MOVE_END_NODE_FOR_DAG_SQL = """
-      update batch.workflow_node set node_order=3
+      update batch.workflow_node set node_order=5
       where tenant_id=? and workflow_definition_id=? and node_code='END'
       """;
     private static final String INSERT_WAIT_NODE_FOR_DAG_SQL = """
       insert into batch.workflow_node
         (tenant_id,workflow_definition_id,node_code,node_name,node_type,node_params,
          node_order,retry_policy,retry_max_count,timeout_seconds,enabled)
-      values (?, ?, 'WAIT_RELEASE', 'Controlled release', 'WAIT', ?::jsonb,
-              2, 'NONE', 0, 300, true)
+      values (?, ?, 'FORK', 'Fork gateway', 'GATEWAY', null, 1, 'NONE', 0, 0, true),
+             (?, ?, 'WAIT_RELEASE', 'Controlled release', 'WAIT', ?::jsonb, 3, 'NONE', 0, 300, true),
+             (?, ?, 'JOIN', 'Join gateway', 'GATEWAY', '{"joinMode":"ALL"}'::jsonb, 4, 'NONE', 0, 0, true)
       """;
     private static final String DELETE_WORKFLOW_EDGES_FOR_DAG_SQL = """
       delete from batch.workflow_edge where tenant_id=? and workflow_definition_id=?
@@ -477,10 +478,12 @@ class SelfServiceJobCompensationHttpE2eIT extends AbstractIntegrationTest {
     private static final String INSERT_WORKFLOW_EDGES_FOR_DAG_SQL = """
       insert into batch.workflow_edge
         (tenant_id,workflow_definition_id,from_node_code,to_node_code,edge_type,enabled)
-      values (?, ?, 'START', 'JOB', 'ALWAYS', true),
-             (?, ?, 'START', 'WAIT_RELEASE', 'ALWAYS', true),
-             (?, ?, 'JOB', 'END', 'SUCCESS', true),
-             (?, ?, 'WAIT_RELEASE', 'END', 'SUCCESS', true)
+      values (?, ?, 'START', 'FORK', 'ALWAYS', true),
+             (?, ?, 'FORK', 'JOB', 'ALWAYS', true),
+             (?, ?, 'FORK', 'WAIT_RELEASE', 'ALWAYS', true),
+             (?, ?, 'JOB', 'JOIN', 'SUCCESS', true),
+             (?, ?, 'WAIT_RELEASE', 'JOIN', 'SUCCESS', true),
+             (?, ?, 'JOIN', 'END', 'SUCCESS', true)
       """;
 
     private final JdbcTemplate jdbc;
@@ -1105,15 +1108,26 @@ class SelfServiceJobCompensationHttpE2eIT extends AbstractIntegrationTest {
         update batch.workflow_node set node_params=jsonb_build_object('batchNo', ?)
         where tenant_id=? and workflow_definition_id=? and node_code='JOB'
         """;
-        final String updateFailureJoinSql = """
-        update batch.workflow_edge set edge_type='ALWAYS'
-        where tenant_id=? and workflow_definition_id=? and from_node_code='JOB' and to_node_code='END'
+        final String insertGatewayNodesSql = """
+        insert into batch.workflow_node (
+            tenant_id, workflow_definition_id, node_code, node_name, node_type,
+            node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+        ) values (?, ?, 'FORK', 'Fork gateway', 'GATEWAY', null, 1, 'NONE', 0, 0, true),
+                 (?, ?, 'JOIN', 'Join gateway', 'GATEWAY', '{"joinMode":"ALL"}'::jsonb, 4, 'NONE', 0, 0, true)
+        """;
+        final String deleteOriginalEdgesSql = """
+        delete from batch.workflow_edge
+        where tenant_id=? and workflow_definition_id=?
         """;
         final String insertRepeatedJobEdgesSql = """
         insert into batch.workflow_edge (
             tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
-        ) values (?, ?, 'START', 'JOB_SUCCESS', 'ALWAYS', true),
-                 (?, ?, 'JOB_SUCCESS', 'END', 'ALWAYS', true)
+        ) values (?, ?, 'START', 'FORK', 'ALWAYS', true),
+                 (?, ?, 'FORK', 'JOB', 'ALWAYS', true),
+                 (?, ?, 'FORK', 'JOB_SUCCESS', 'ALWAYS', true),
+                 (?, ?, 'JOB', 'JOIN', 'ALWAYS', true),
+                 (?, ?, 'JOB_SUCCESS', 'JOIN', 'ALWAYS', true),
+                 (?, ?, 'JOIN', 'END', 'ALWAYS', true)
         """;
         final String selectNodeArtifactsSql = """
         select node.node_code, node.id as node_run_id, job.id as job_instance_id, job.job_code,
@@ -1159,9 +1173,19 @@ class SelfServiceJobCompensationHttpE2eIT extends AbstractIntegrationTest {
             int insertedNode =
                     jdbc.update(insertRepeatedJobNodeSql, successfulBatchNo, TENANT, seed.workflowDefinitionId());
             assertThat(insertedNode).isEqualTo(1);
-            jdbc.update(updateFailureJoinSql, TENANT, seed.workflowDefinitionId());
+            jdbc.update(
+                    insertGatewayNodesSql, TENANT, seed.workflowDefinitionId(), TENANT, seed.workflowDefinitionId());
+            jdbc.update(deleteOriginalEdgesSql, TENANT, seed.workflowDefinitionId());
             jdbc.update(
                     insertRepeatedJobEdgesSql,
+                    TENANT,
+                    seed.workflowDefinitionId(),
+                    TENANT,
+                    seed.workflowDefinitionId(),
+                    TENANT,
+                    seed.workflowDefinitionId(),
+                    TENANT,
+                    seed.workflowDefinitionId(),
                     TENANT,
                     seed.workflowDefinitionId(),
                     TENANT,
@@ -1234,7 +1258,7 @@ class SelfServiceJobCompensationHttpE2eIT extends AbstractIntegrationTest {
                                 .expectStatus()
                                 .isOk());
                 JsonNode preview = previewEnvelope.path("data");
-                assertThat(preview.path("nodes")).hasSize(4);
+                assertThat(preview.path("nodes")).hasSize(6);
                 int jobPreviewCount = 0;
                 for (JsonNode node : preview.path("nodes")) {
                     if ("JOB".equals(node.path("nodeType").asText())) {
@@ -2415,10 +2439,22 @@ class SelfServiceJobCompensationHttpE2eIT extends AbstractIntegrationTest {
         long workflowDefinitionId = seed.workflowDefinitionId();
         jdbc.update(UPDATE_WORKFLOW_DEFINITION_FOR_DAG_SQL, TENANT, workflowDefinitionId);
         jdbc.update(MOVE_END_NODE_FOR_DAG_SQL, TENANT, workflowDefinitionId);
-        jdbc.update(INSERT_WAIT_NODE_FOR_DAG_SQL, TENANT, workflowDefinitionId, serializedWaitNodeParams);
+        jdbc.update(
+                INSERT_WAIT_NODE_FOR_DAG_SQL,
+                TENANT,
+                workflowDefinitionId,
+                TENANT,
+                workflowDefinitionId,
+                serializedWaitNodeParams,
+                TENANT,
+                workflowDefinitionId);
         jdbc.update(DELETE_WORKFLOW_EDGES_FOR_DAG_SQL, TENANT, workflowDefinitionId);
         jdbc.update(
                 INSERT_WORKFLOW_EDGES_FOR_DAG_SQL,
+                TENANT,
+                workflowDefinitionId,
+                TENANT,
+                workflowDefinitionId,
                 TENANT,
                 workflowDefinitionId,
                 TENANT,
