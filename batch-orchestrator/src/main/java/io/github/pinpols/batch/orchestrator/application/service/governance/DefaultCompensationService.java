@@ -958,14 +958,14 @@ public class DefaultCompensationService implements CompensationService {
     private record CompensationLaunchResult(String requestId, String traceId, JobInstanceEntity job) {}
 
     private CompensationLaunchResult launchCompensation(CompensationLaunchRequest request) {
+        CompensationLaunchTarget target = request.target();
+        String tenantId = target.tenantId();
         boolean replayEntry = request.replaySessionId() != null && request.replayEntryId() != null;
-        JobDefinitionView job = configCacheService.findEnabledJobDefinition(
-                request.target().tenantId(), request.target().jobCode());
+        JobDefinitionView job = configCacheService.findEnabledJobDefinition(tenantId, target.jobCode());
         if (job == null || job.id() == null) {
             throw BizException.of(ResultCode.NOT_FOUND, "error.job.definition_not_found");
         }
-        WorkflowDefinitionView workflow = configCacheService.findEnabledSingleJobWorkflowDefinition(
-                request.target().tenantId(), job.id());
+        WorkflowDefinitionView workflow = configCacheService.findEnabledSingleJobWorkflowDefinition(tenantId, job.id());
         if (workflow == null || workflow.id() == null) {
             throw BizException.of(ResultCode.NOT_FOUND, "error.workflow.single_job_definition_not_found");
         }
@@ -973,23 +973,23 @@ public class DefaultCompensationService implements CompensationService {
                 ? "replay-" + request.replaySessionId() + "-" + request.replayEntryId()
                 : IdGenerator.newBusinessNo("req");
         TriggerRequestEntity triggerRequest = new TriggerRequestEntity();
-        triggerRequest.setTenantId(request.target().tenantId());
+        triggerRequest.setTenantId(tenantId);
         triggerRequest.setRequestId(requestId);
-        triggerRequest.setTriggerType(request.target().triggerType().code());
+        triggerRequest.setTriggerType(target.triggerType().code());
         triggerRequest.setWorkflowDefinitionId(workflow.id());
-        triggerRequest.setBizDate(request.target().bizDate());
+        triggerRequest.setBizDate(target.bizDate());
         triggerRequest.setDedupKey(
                 replayEntry
-                        ? request.target().tenantId() + ":" + requestId
-                        : request.target().tenantId() + ":compensation:" + request.commandNo() + ":" + requestId);
+                        ? tenantId + ":" + requestId
+                        : tenantId + ":compensation:" + request.commandNo() + ":" + requestId);
         triggerRequest.setRequestStatus(TriggerRequestStatus.ACCEPTED.code());
         triggerRequest.setTraceId(request.traceId());
         triggerRequest.setDryRun(Boolean.TRUE.equals(request.dryRun()));
         LaunchRequest launchRequest = LaunchRequest.builder()
-                .tenantId(request.target().tenantId())
+                .tenantId(tenantId)
                 .workflowDefinitionId(workflow.id())
-                .bizDate(request.target().bizDate())
-                .triggerType(request.target().triggerType())
+                .bizDate(target.bizDate())
+                .triggerType(target.triggerType())
                 .requestId(requestId)
                 .traceId(request.traceId())
                 .params(request.params())
@@ -1000,8 +1000,7 @@ public class DefaultCompensationService implements CompensationService {
         triggerRequest.setCreatedAt(BatchDateTimeSupport.utcNow());
         if (replayEntry) jobMappers.triggerRequestMapper.insertIfAbsent(triggerRequest);
         else jobMappers.triggerRequestMapper.insert(triggerRequest);
-        TriggerRequestEntity accepted = jobMappers.triggerRequestMapper.selectByTenantAndRequestId(
-                request.target().tenantId(), requestId);
+        TriggerRequestEntity accepted = jobMappers.triggerRequestMapper.selectByTenantAndRequestId(tenantId, requestId);
         boolean acceptedReplayLaunchIsIncomplete =
                 accepted == null || accepted.getId() == null || EmptyValues.isBlank(accepted.getLaunchPayload());
         if (acceptedReplayLaunchIsIncomplete) {
@@ -1010,7 +1009,7 @@ public class DefaultCompensationService implements CompensationService {
         LaunchRequest frozen = JsonUtils.fromJson(accepted.getLaunchPayload(), LaunchRequest.class);
         boolean acceptedReplayIdentityDoesNotMatch = !LaunchRequestIdentityGuard.matches(frozen, accepted)
                 || !workflow.id().equals(frozen.workflowDefinitionId())
-                || !request.target().bizDate().equals(frozen.bizDate());
+                || !target.bizDate().equals(frozen.bizDate());
         if (acceptedReplayIdentityDoesNotMatch) {
             throw BizException.of(ResultCode.STATE_CONFLICT, "error.workflow.trigger_target_mismatch");
         }
@@ -1024,8 +1023,8 @@ public class DefaultCompensationService implements CompensationService {
         Map<String, Object> launchPayload = JsonUtils.toMap(launchEnvelope);
         launchEvent.payload(launchPayload).traceId(frozen.traceId());
         domainEventPublisher.publish(launchEvent.build());
-        JobInstanceEntity child = jobMappers.jobInstanceMapper.selectCurrentByWorkflowRequest(
-                request.target().tenantId(), requestId, request.target().jobCode());
+        JobInstanceEntity child =
+                jobMappers.jobInstanceMapper.selectCurrentByWorkflowRequest(tenantId, requestId, target.jobCode());
         return new CompensationLaunchResult(requestId, frozen.traceId(), child);
     }
 

@@ -107,13 +107,8 @@ public class WorkflowTerminalOutboxService {
     private void updateReplayOperationOutcome(
             WorkflowRunEntity workflowRun, String terminalStatus, Instant finishedAt) {
         replayOperationMapper.setTenantContext(workflowRun.getTenantId());
-        boolean succeeded = WorkflowRunStatus.SUCCESS.code().equals(terminalStatus)
-                || WorkflowRunStatus.SUCCESS_DRY_RUN.code().equals(terminalStatus);
-        String operationStatus = succeeded
-                ? ReplayOperationStatus.SUCCEEDED.code()
-                : WorkflowRunStatus.TERMINATED.code().equals(terminalStatus)
-                        ? ReplayOperationStatus.CANCELLED.code()
-                        : ReplayOperationStatus.FAILED.code();
+        String operationStatus = toReplayOperationStatus(terminalStatus);
+        boolean succeeded = ReplayOperationStatus.SUCCEEDED.code().equals(operationStatus);
         ReplayOperationWorkflowOutcomeParam outcome = ReplayOperationWorkflowOutcomeParam.builder()
                 .tenantId(workflowRun.getTenantId())
                 .workflowRunId(workflowRun.getId())
@@ -124,5 +119,16 @@ public class WorkflowTerminalOutboxService {
                 .now(finishedAt)
                 .build();
         replayOperationMapper.updateWorkflowTargetOutcome(outcome);
+    }
+
+    private String toReplayOperationStatus(String terminalStatus) {
+        if (WorkflowRunStatus.SUCCESS.code().equals(terminalStatus)
+                || WorkflowRunStatus.SUCCESS_DRY_RUN.code().equals(terminalStatus)) {
+            return ReplayOperationStatus.SUCCEEDED.code();
+        }
+        if (WorkflowRunStatus.TERMINATED.code().equals(terminalStatus)) {
+            return ReplayOperationStatus.CANCELLED.code();
+        }
+        return ReplayOperationStatus.FAILED.code();
     }
 }

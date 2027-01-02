@@ -231,19 +231,20 @@ public class BatchDayCatchUpReconciliation {
                 || !"CATCH_UP".equals(command.targetType())
                 || command.targetId() != null
                 || !EmptyValues.hasText(command.requesterId());
-        if (approvalIdentityIsInvalid
-                || payload == null
-                || !payload.isObject()
-                || !operation.tenantId().equals(payload.path("tenantId").asText())
-                || !match.path("jobCode")
-                        .asText()
-                        .equals(payload.path("jobCode").asText())
-                || !snapshot.path(BIZ_DATE_FIELD)
+        if (approvalIdentityIsInvalid || payload == null || !payload.isObject()) {
+            throw conflict();
+        }
+        boolean payloadMatchesFrozenSnapshot = operation
+                        .tenantId()
+                        .equals(payload.path("tenantId").asText())
+                && match.path("jobCode").asText().equals(payload.path("jobCode").asText())
+                && snapshot.path(BIZ_DATE_FIELD)
                         .asText()
                         .equals(payload.path(BIZ_DATE_FIELD).asText())
-                || !snapshot.path("calendarCode")
+                && snapshot.path("calendarCode")
                         .asText()
-                        .equals(payload.path("batchDayCalendarCode").asText())) {
+                        .equals(payload.path("batchDayCalendarCode").asText());
+        if (!payloadMatchesFrozenSnapshot) {
             throw conflict();
         }
     }

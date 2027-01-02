@@ -987,6 +987,40 @@ class DefaultTriggerServiceTest {
                 occurrenceRecorder);
     }
 
+    @Test
+    @DisplayName("launch 请求体为 null 时先于字段读取返回 INVALID_ARGUMENT")
+    void launch_nullRequest_rejectsBeforeReadingFields() {
+        assertThatThrownBy(() -> service.launch(new TriggerLaunchCommand(null, "idem-null-req", "req-1", "trace-1")))
+                .isInstanceOfSatisfying(BizException.class, failure -> {
+                    assertThat(failure.getCode()).isEqualTo(ResultCode.INVALID_ARGUMENT);
+                    assertThat(failure.getMessageKey()).isEqualTo("error.common.request_body_required");
+                });
+        verifyNoInteractions(launchAdapterService, triggerRequestMapper, triggerOutboxPublisher);
+    }
+
+    @Test
+    @DisplayName("launch 校验 workflowDefinitionId 非正数与非 EVENT 外部事件码保持既有拒绝语义")
+    void launch_rejectsNonPositiveWorkflowIdAndNonEventExternalCode() {
+        TriggerLaunchRequest invalidWorkflowId = validRequest();
+        invalidWorkflowId.setWorkflowDefinitionId(0L);
+        assertThatThrownBy(() -> service.launch(new TriggerLaunchCommand(
+                        TriggerCommandInputMapper.toInput(invalidWorkflowId), "idem-wf-zero", "req-2", "trace-2")))
+                .isInstanceOfSatisfying(BizException.class, failure -> {
+                    assertThat(failure.getCode()).isEqualTo(ResultCode.INVALID_ARGUMENT);
+                    assertThat(failure.getMessageKey()).isEqualTo("error.common.request_body_required");
+                });
+
+        TriggerLaunchRequest invalidExternalCode = validRequest();
+        invalidExternalCode.setTriggerType(TriggerType.MANUAL);
+        invalidExternalCode.setExternalEventCode("EXT_EVT");
+        assertThatThrownBy(() -> service.launch(new TriggerLaunchCommand(
+                        TriggerCommandInputMapper.toInput(invalidExternalCode), "idem-ext-code", "req-3", "trace-3")))
+                .isInstanceOfSatisfying(BizException.class, failure -> {
+                    assertThat(failure.getCode()).isEqualTo(ResultCode.INVALID_ARGUMENT);
+                    assertThat(failure.getMessageKey()).isEqualTo("error.trigger.external_event_code_invalid");
+                });
+    }
+
     private TriggerLaunchRequest validRequest() {
         TriggerLaunchRequest request = new TriggerLaunchRequest();
         request.setTenantId("t1");

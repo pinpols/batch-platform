@@ -63,7 +63,11 @@ final class ConsoleUserBatchWorkbookParser {
         Row header = sheet.getRow(0);
         if (header == null || header.getLastCellNum() != HEADERS.size()) throw invalid("Invalid header");
         for (int i = 0; i < HEADERS.size(); i++) {
-            if (!HEADERS.get(i).equals(text(header.getCell(i), formatter))) throw invalid("Invalid header");
+            String expectedHeader = HEADERS.get(i);
+            String actualHeader = text(header.getCell(i), formatter);
+            if (!expectedHeader.equals(actualHeader)) {
+                throw invalid("Invalid header");
+            }
         }
     }
 

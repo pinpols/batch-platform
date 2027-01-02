@@ -114,14 +114,14 @@ public final class WorkflowExecutionGraphAssembler {
                     .nodeType(frozen.nodeType())
                     .relatedJobCode(frozen.relatedJobCode());
             if (current == null) {
-                nodes.add(node.nodeStatus(
-                                WorkflowRunStatus.terminalCodes().contains(run.getRunStatus())
-                                        ? "NOT_EXECUTED"
-                                        : "PENDING")
+                boolean runReachedTerminal = WorkflowRunStatus.terminalCodes().contains(run.getRunStatus());
+                String unscheduledStatus = runReachedTerminal ? "NOT_EXECUTED" : "PENDING";
+                NodeProgress builtNode = node.nodeStatus(unscheduledStatus)
                         .activeSteps(List.of())
                         .createdTasks(0L)
                         .finishedTasks(0L)
-                        .build());
+                        .build();
+                nodes.add(builtNode);
             } else {
                 Integer completed = current.getExpectedPartitions() == null
                         ? null

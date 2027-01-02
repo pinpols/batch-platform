@@ -1182,11 +1182,8 @@ public class TenantConfigPackageExcelApplyService {
         String dependsOnJobCode = mergeText(row, COL_DEPENDS_ON_JOB_CODE, currentDependsOnJobCode);
         defParam.setDependsOnJobCode(dependsOnJobCode);
         if (workflowDefinitionId != null
-                && (scheduleEnabled
-                        || !"MANUAL".equalsIgnoreCase(scheduleType)
-                        || !"MANUAL".equalsIgnoreCase(triggerMode)
-                        || EmptyValues.hasText(scheduleExpr)
-                        || EmptyValues.hasText(dependsOnJobCode))) {
+                && TenantWorkflowDefinitionApplySupport.declaresNonManualScheduleOrDependency(
+                        scheduleEnabled, scheduleType, triggerMode, scheduleExpr, dependsOnJobCode)) {
             throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
         }
         String currentDescription = existing == null ? null : existing.getDescription();

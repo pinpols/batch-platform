@@ -89,6 +89,18 @@ public class EmailNotificationSender implements NotificationSender {
         if (EmptyValues.isEmpty(config)) {
             return;
         }
+        validateRecipients(config);
+        String from = str(config, CONFIG_KEY_FROM);
+        if (EmptyValues.isNotBlank(from)
+                && !BASIC_EMAIL_PATTERN.matcher(from.trim()).matches()) {
+            throw BizException.of(
+                    ResultCode.INVALID_ARGUMENT,
+                    ResultCode.INVALID_ARGUMENT.detailKey(),
+                    "email channel 'from' has an invalid address format");
+        }
+    }
+
+    private void validateRecipients(Map<String, Object> config) {
         if (!config.containsKey(CONFIG_KEY_TO)) {
             if (config.containsKey("email")
                     || config.containsKey("emails")
@@ -99,30 +111,22 @@ public class EmailNotificationSender implements NotificationSender {
                         ResultCode.INVALID_ARGUMENT.detailKey(),
                         "email channel config must use 'to' for recipients");
             }
-        } else {
-            String[] recipients = parseRecipients(str(config, CONFIG_KEY_TO));
-            if (EmptyValues.isEmpty(recipients)) {
-                throw BizException.of(
-                        ResultCode.INVALID_ARGUMENT,
-                        ResultCode.INVALID_ARGUMENT.detailKey(),
-                        "email channel config requires non-blank 'to' recipients");
-            }
-            for (String addr : recipients) {
-                if (!BASIC_EMAIL_PATTERN.matcher(addr).matches()) {
-                    throw BizException.of(
-                            ResultCode.INVALID_ARGUMENT,
-                            ResultCode.INVALID_ARGUMENT.detailKey(),
-                            "email channel 'to' contains an invalid address format");
-                }
-            }
+            return;
         }
-        String from = str(config, CONFIG_KEY_FROM);
-        if (EmptyValues.isNotBlank(from)
-                && !BASIC_EMAIL_PATTERN.matcher(from.trim()).matches()) {
+        String[] recipients = parseRecipients(str(config, CONFIG_KEY_TO));
+        if (EmptyValues.isEmpty(recipients)) {
             throw BizException.of(
                     ResultCode.INVALID_ARGUMENT,
                     ResultCode.INVALID_ARGUMENT.detailKey(),
-                    "email channel 'from' has an invalid address format");
+                    "email channel config requires non-blank 'to' recipients");
+        }
+        for (String addr : recipients) {
+            if (!BASIC_EMAIL_PATTERN.matcher(addr).matches()) {
+                throw BizException.of(
+                        ResultCode.INVALID_ARGUMENT,
+                        ResultCode.INVALID_ARGUMENT.detailKey(),
+                        "email channel 'to' contains an invalid address format");
+            }
         }
     }
 

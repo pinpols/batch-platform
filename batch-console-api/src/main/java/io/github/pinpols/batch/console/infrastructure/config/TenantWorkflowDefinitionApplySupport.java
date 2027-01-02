@@ -163,14 +163,28 @@ final class TenantWorkflowDefinitionApplySupport {
         param.setCreatedBy(operator);
         param.setUpdatedBy(operator);
         if (singleJobDefinitionId != null
-                && (Boolean.TRUE.equals(param.getScheduleEnabled())
-                        || !"MANUAL".equalsIgnoreCase(scheduleType)
-                        || !"MANUAL".equalsIgnoreCase(resolvedTriggerMode)
-                        || EmptyValues.hasText(param.getScheduleExpr())
-                        || EmptyValues.hasText(param.getDependsOnJobCode()))) {
+                && declaresNonManualScheduleOrDependency(
+                        param.getScheduleEnabled(),
+                        scheduleType,
+                        resolvedTriggerMode,
+                        param.getScheduleExpr(),
+                        param.getDependsOnJobCode())) {
             throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
         }
         return scheduleType;
+    }
+
+    static boolean declaresNonManualScheduleOrDependency(
+            Boolean scheduleEnabled,
+            String scheduleType,
+            String triggerMode,
+            String scheduleExpr,
+            String dependsOnJobCode) {
+        return Boolean.TRUE.equals(scheduleEnabled)
+                || !"MANUAL".equalsIgnoreCase(scheduleType)
+                || !"MANUAL".equalsIgnoreCase(triggerMode)
+                || EmptyValues.hasText(scheduleExpr)
+                || EmptyValues.hasText(dependsOnJobCode);
     }
 
     private void bumpWorkflowDefinitionVersion(

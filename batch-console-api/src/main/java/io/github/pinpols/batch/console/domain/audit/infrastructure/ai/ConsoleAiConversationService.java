@@ -206,14 +206,27 @@ public class ConsoleAiConversationService {
                 .replaceFirst("")
                 .replaceAll("[。？！?!]+$", "")
                 .trim();
-        String combined = EmptyValues.isNotEmpty(prefix) && EmptyValues.isNotEmpty(body) && !body.startsWith(prefix)
-                ? prefix + " · " + body
-                : (EmptyValues.isNotEmpty(prefix) ? prefix : (EmptyValues.isNotEmpty(body) ? body : cleaned));
+        String combined = resolveConversationTitle(prefix, body, cleaned);
         int maxChars = 24;
         if (combined.length() <= maxChars) {
             return combined;
         }
         return combined.substring(0, maxChars).trim() + "…";
+    }
+
+    private static String resolveConversationTitle(String prefix, String body, String cleaned) {
+        boolean hasPrefix = EmptyValues.isNotEmpty(prefix);
+        boolean hasBody = EmptyValues.isNotEmpty(body);
+        if (hasPrefix && hasBody && !body.startsWith(prefix)) {
+            return prefix + " · " + body;
+        }
+        if (hasPrefix) {
+            return prefix;
+        }
+        if (hasBody) {
+            return body;
+        }
+        return cleaned;
     }
 
     /** 轮次分配后保存加密提示词；插入冲突仍回滚外层事务，附件只在该记录写入成功后绑定。 */

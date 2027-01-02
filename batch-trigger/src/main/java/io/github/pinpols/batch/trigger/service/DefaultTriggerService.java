@@ -27,6 +27,7 @@ import io.github.pinpols.batch.trigger.domain.command.PendingCatchUpApprovalComm
 import io.github.pinpols.batch.trigger.domain.command.ScheduledOccurrenceCatchUpCommand;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledTriggerCommand;
 import io.github.pinpols.batch.trigger.domain.command.TriggerLaunchCommand;
+import io.github.pinpols.batch.trigger.domain.command.TriggerLaunchInput;
 import io.github.pinpols.batch.trigger.mapper.TriggerRequestMapper;
 
 /**
@@ -130,43 +131,45 @@ public class DefaultTriggerService implements TriggerService {
         if (command.request() == null) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, REQUEST_BODY_REQUIRED);
         }
-        if (EmptyValues.isBlank(command.request().tenantId())) {
+        TriggerLaunchInput request = command.request();
+        if (EmptyValues.isBlank(request.tenantId())) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.common.tenant_id_required");
         }
-        Map<String, Object> params = command.request().params();
+        Map<String, Object> params = request.params();
         boolean containsForbiddenParentWorkflowContext =
                 params != null && (params.containsKey("_parentWorkflowRunId") || params.containsKey("_parentNodeCode"));
         if (containsForbiddenParentWorkflowContext) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.trigger.parent_context_forbidden");
         }
-        boolean hasWorkflowTarget = command.request().workflowDefinitionId() != null;
+        Long workflowDefinitionId = request.workflowDefinitionId();
+        boolean hasWorkflowTarget = workflowDefinitionId != null;
         if (!hasWorkflowTarget) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.trigger.workflow_target_required");
         }
-        if (command.request().workflowDefinitionId() <= 0) {
+        if (workflowDefinitionId <= 0) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, REQUEST_BODY_REQUIRED);
         }
-        if (!triggerRequestMapper.existsEnabledWorkflowDefinition(
-                command.request().tenantId(), command.request().workflowDefinitionId())) {
+        if (!triggerRequestMapper.existsEnabledWorkflowDefinition(request.tenantId(), workflowDefinitionId)) {
             throw BizException.of(ResultCode.NOT_FOUND, "error.workflow.definition_not_found");
         }
-        if (command.request().bizDate() == null) {
+        if (request.bizDate() == null) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.common.biz_date_required");
         }
-        if (command.request().triggerType() == null) {
+        TriggerType triggerType = request.triggerType();
+        if (triggerType == null) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.trigger.type_required");
         }
-        String externalEventCode = command.request().externalEventCode();
+        String externalEventCode = request.externalEventCode();
         boolean externalEventCodeIsInvalidForTrigger = externalEventCode != null
                 && (!EmptyValues.hasText(externalEventCode)
                         || externalEventCode.trim().length()
                                 > TriggerExternalEventService.EXTERNAL_EVENT_CODE_MAX_LENGTH
-                        || command.request().triggerType() != TriggerType.EVENT);
+                        || triggerType != TriggerType.EVENT);
         if (externalEventCodeIsInvalidForTrigger) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.trigger.external_event_code_invalid");
         }
-        String eventSource = command.request().externalEventSource();
-        String eventId = command.request().externalEventId();
+        String eventSource = request.externalEventSource();
+        String eventId = request.externalEventId();
         boolean externalEventIdentityWasProvided = externalEventCode != null || eventSource != null || eventId != null;
         boolean providedExternalEventIdentityIsInvalid = externalEventIdentityWasProvided
                 && (!EmptyValues.hasText(eventSource)
@@ -175,7 +178,7 @@ public class DefaultTriggerService implements TriggerService {
                         || !EmptyValues.hasText(eventId)
                         || eventId.trim().length() > TriggerExternalEventService.EXTERNAL_EVENT_ID_MAX_LENGTH
                         || !eventId.equals(eventId.trim())
-                        || command.request().triggerType() != TriggerType.EVENT
+                        || triggerType != TriggerType.EVENT
                         || !EmptyValues.hasText(externalEventCode));
         if (providedExternalEventIdentityIsInvalid) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.trigger.external_event_identity_invalid");

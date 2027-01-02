@@ -20,7 +20,7 @@ READINESS_TOUCHPOINTS = (
     re.compile(r"AssetPartition"),
     re.compile(r"ResultVersion"),
     re.compile(r"asset_partition|result_version|readiness", re.IGNORECASE),
-    re.compile(r"HashedWheelTriggerScheduler|TriggerRuntimeState|DefaultTriggerService"),
+    re.compile(r"HashedWheelTriggerScheduler|TriggerRuntimeState|TriggerScheduledRecoveryService"),
 )
 GATE_CODE = "READINESS_DOC_SYNC"
 GATE_NAME = "readiness 文档/API/测试同步"
@@ -126,8 +126,8 @@ def is_readiness_touchpoint(path: str, base: str | None) -> bool:
         return False
     if is_logging_only_change(path, base):
         return False
-    # 测试源码不作为**路径**触点：测试文件路径常与生产类同名（如 DefaultTriggerServiceTest 命中
-    # DefaultTriggerService），但契约漂移来自生产/契约文件；测试在 EVIDENCE_PATHS 里是「同步证据」
+    # 测试源码不作为**路径**触点：测试文件路径常与生产类同名（如 TriggerScheduledRecoveryServiceTest 命中
+    # TriggerScheduledRecoveryService），但契约漂移来自生产/契约文件；测试在 EVIDENCE_PATHS 里是「同步证据」
     # 而非触发器。测试侧真实的 readiness 改动仍由下面的 CONTENT_TOUCHPOINTS 内容判定捕获。
     if "/src/test/" not in path and any(
         pattern.search(path) for pattern in READINESS_TOUCHPOINTS

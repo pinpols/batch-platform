@@ -338,6 +338,9 @@ public class SftpDispatchChannelAdapter implements DispatchChannelAdapter {
     }
 
     private SftpConnection openSftpConnection(SftpUploadContext ctx) throws Exception {
+        ConnectionConfig connConfig = ctx.connConfig();
+        String originalHost = connConfig.host();
+        int port = connConfig.port();
         Session session = null;
         ChannelSftp sftp = null;
         try {
@@ -353,13 +356,13 @@ public class SftpDispatchChannelAdapter implements DispatchChannelAdapter {
                 log.warn(
                         "SFTP StrictHostKeyChecking disabled for host {} — susceptible to MITM attacks"
                                 + " (allowed only outside prod profile)",
-                        ctx.connConfig().host());
+                        originalHost);
             } else {
                 if (prodMode && "no".equalsIgnoreCase(strictHostKeyChecking)) {
                     log.warn(
                             "SFTP channel requested sftp_strict_host_key_checking=no but prod profile"
                                     + " forces strict mode — overriding to yes for host {}",
-                            ctx.connConfig().host());
+                            originalHost);
                 }
                 String knownHostsPath =
                         DispatchChannelConfigSupport.stringProp(ctx.channelConfig(), "sftp_known_hosts_path");
@@ -368,29 +371,25 @@ public class SftpDispatchChannelAdapter implements DispatchChannelAdapter {
                 }
             }
             // S-2.6: resolve-then-connect — 用解析后的 IP 建连，防止 DNS rebinding
-            String connectHost = ctx.connConfig().host();
+            String connectHost = originalHost;
             if (!securityProperties.isBypassMode()) {
                 InetAddress resolved = DnsResolveGuard.resolveAndValidate(connectHost);
                 connectHost = resolved.getHostAddress();
             }
-            session = jsch.getSession(
-                    ctx.connConfig().user(), connectHost, ctx.connConfig().port());
+            session = jsch.getSession(connConfig.user(), connectHost, port);
             // JSch 使用 hostKeyAlias 字段匹配 known_hosts；非默认端口采用标准 [host]:port 格式。
-            String originalHost = ctx.connConfig().host();
-            String hostKeyAlias = ctx.connConfig().port() == 22
-                    ? originalHost
-                    : "[" + originalHost + "]:" + ctx.connConfig().port();
+            String hostKeyAlias = port == 22 ? originalHost : "[" + originalHost + "]:" + port;
             session.setHostKeyAlias(hostKeyAlias);
             // M-8: JSch API 仅支持 String 密码，无法使用 char[] + 显式擦除；生产环境建议改用密钥认证
-            session.setPassword(ctx.connConfig().password());
+            session.setPassword(connConfig.password());
             session.setConfig("StrictHostKeyChecking", strictMode ? "yes" : "no");
             session.connect(SFTP_CONNECT_TIMEOUT_MILLIS);
             sftp = (ChannelSftp) session.openChannel("sftp");
             sftp.connect(SFTP_CONNECT_TIMEOUT_MILLIS);
-            return new SftpConnection(session, sftp, ctx.connConfig().host());
+            return new SftpConnection(session, sftp, originalHost);
         } catch (Exception ex) {
-            disconnectWithTimeout(sftp, "sftp-channel", ctx.connConfig().host());
-            disconnectWithTimeout(session, "sftp-session", ctx.connConfig().host());
+            disconnectWithTimeout(sftp, "sftp-channel", originalHost);
+            disconnectWithTimeout(session, "sftp-session", originalHost);
             throw ex;
         }
     }

@@ -578,6 +578,7 @@ public class DefaultLaunchService implements LaunchService {
             String traceId,
             Instant batchDaySlaDeadlineAt,
             ReplayExecutionGuard replayExecutionGuard) {
+        JobDefinitionView jobDef = loaded.jobDefinition();
         String dedupKey = loaded.triggerRequest().getDedupKey();
         Long explicitParent = launchParamResolver.resolveParentInstanceId(effectiveParams);
         Long parentInstanceId = explicitParent != null
@@ -585,14 +586,12 @@ public class DefaultLaunchService implements LaunchService {
                 : (loaded.existingInstance() == null
                         ? null
                         : loaded.existingInstance().getId());
-        Integer priority = loaded.jobDefinition().priority() == null
-                ? 5
-                : loaded.jobDefinition().priority();
+        Integer priority = jobDef.priority() == null ? 5 : jobDef.priority();
         String highWaterMarkIn = resolveHighWaterMarkIn(request.tenantId(), loaded);
         Integer runAttempt = nextRunAttempt(request, dedupKey);
         JobInstanceEntity entity = new JobInstanceEntity();
         entity.setTenantId(request.tenantId());
-        entity.setJobDefinitionId(loaded.jobDefinition().id());
+        entity.setJobDefinitionId(jobDef.id());
         entity.setTriggerRequestId(loaded.triggerRequest().getId());
         entity.setJobCode(request.jobCode());
         String instanceNo = IdGenerator.newBusinessNo("inst");
@@ -613,12 +612,12 @@ public class DefaultLaunchService implements LaunchService {
         Long relatedFileId = launchParamResolver.resolveRelatedFileId(effectiveParams);
         entity.setRelatedFileId(relatedFileId);
         entity.setParentInstanceId(parentInstanceId);
-        entity.setQueueCode(loaded.jobDefinition().queueCode());
-        entity.setWorkerGroup(loaded.jobDefinition().workerGroup());
+        entity.setQueueCode(jobDef.queueCode());
+        entity.setWorkerGroup(jobDef.workerGroup());
         entity.setPriority(priority);
         entity.setDedupKey(dedupKey);
         entity.setRunAttempt(runAttempt);
-        entity.setJobDefinitionVersion(loaded.jobDefinition().version());
+        entity.setJobDefinitionVersion(jobDef.version());
         String rerunPolicySnapshot = buildRerunPolicySnapshot(request, effectiveParams, parentInstanceId, runAttempt);
         entity.setRerunPolicySnapshot(rerunPolicySnapshot);
         entity.setVersion(0L);
@@ -627,7 +626,7 @@ public class DefaultLaunchService implements LaunchService {
         entity.setFailedPartitionCount(0);
         entity.setTraceId(traceId);
         String paramsSnapshot = launchParamResolver.buildParamsSnapshot(
-                loaded.jobDefinition(), request, effectiveParams, traceId, replayExecutionGuard);
+                jobDef, request, effectiveParams, traceId, replayExecutionGuard);
         entity.setParamsSnapshot(paramsSnapshot);
         // V93 P0-4: 创建时从 jobDefinition 抓 calendarCode 快照, 之后 config 变更不污染历史 instance
         entity.setCalendarCode(loaded.effectiveCalendarCode());
@@ -636,14 +635,9 @@ public class DefaultLaunchService implements LaunchService {
         entity.setDataIntervalEnd(request.dataIntervalEnd());
         Instant deadlineEvaluationTime = BatchDateTimeSupport.utcNow();
         Instant deadlineAt = launchParamResolver.resolveDeadlineAt(
-                deadlineEvaluationTime,
-                request.bizDate(),
-                loaded.jobDefinition(),
-                effectiveParams,
-                batchDaySlaDeadlineAt);
+                deadlineEvaluationTime, request.bizDate(), jobDef, effectiveParams, batchDaySlaDeadlineAt);
         entity.setDeadlineAt(deadlineAt);
-        Integer expectedDurationSeconds =
-                launchParamResolver.resolveExpectedDurationSeconds(loaded.jobDefinition(), effectiveParams);
+        Integer expectedDurationSeconds = launchParamResolver.resolveExpectedDurationSeconds(jobDef, effectiveParams);
         entity.setExpectedDurationSeconds(expectedDurationSeconds);
         entity.setHighWaterMarkIn(highWaterMarkIn);
         entity.setReplaySessionId(request.replaySessionId());

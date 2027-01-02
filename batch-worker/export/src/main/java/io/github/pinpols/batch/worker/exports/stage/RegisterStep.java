@@ -280,38 +280,36 @@ public class RegisterStep implements ExportStageStep {
                     "existing file id missing",
                     ERROR_OBJECT_MAPPER);
         }
-        context.getAttributes().put(PipelineRuntimeKeys.FILE_ID, fileId);
-        context.getAttributes().put(PipelineRuntimeKeys.FILE_RECORD, existing);
+        Map<String, Object> attrs = context.getAttributes();
+        attrs.put(PipelineRuntimeKeys.FILE_ID, fileId);
+        attrs.put(PipelineRuntimeKeys.FILE_RECORD, existing);
         context.setFileId(String.valueOf(fileId));
         String tenantId = context.getTenantId();
-        PipelineRunFence pipelineRun = PipelineRunFence.fromAttributes(context.getAttributes());
+        PipelineRunFence pipelineRun = PipelineRunFence.fromAttributes(attrs);
         pipelineRuns.bindFileToPipelineInstance(tenantId, pipelineRun, fileId);
         Long batchId = PlatformRuntimeValues.toLong(batch.get("id"));
         Integer exportVersion = existing.get("file_generation_no") instanceof Number number ? number.intValue() : 1;
-        String traceId = String.valueOf(context.getAttributes().get(PipelineRuntimeKeys.TRACE_ID));
-        ExportPayload exportPayload2 = (ExportPayload) context.getAttributes().get(ExportRuntimeKeys.EXPORT_PAYLOAD);
+        String traceId = String.valueOf(attrs.get(PipelineRuntimeKeys.TRACE_ID));
+        ExportPayload exportPayload = (ExportPayload) attrs.get(ExportRuntimeKeys.EXPORT_PAYLOAD);
         ExportDataPlugin exportPlugin = resolvePlugin(context);
         ExportStageResult callbackFailure =
-                invokeRegistrationCallback(context, exportPlugin, exportPayload2, batchId, exportVersion, traceId);
+                invokeRegistrationCallback(context, exportPlugin, exportPayload, batchId, exportVersion, traceId);
         if (callbackFailure != null) {
             return callbackFailure;
         }
+        Object objectName = attrs.get(KEY_OBJECT_NAME);
         Map<String, Object> audit = new LinkedHashMap<>();
         audit.put("reason", "STORE_TO_REGISTER_RETRY");
-        audit.put(KEY_OBJECT_NAME, context.getAttributes().get(KEY_OBJECT_NAME));
-        Object auditTraceId = context.getAttributes().get(PipelineRuntimeKeys.TRACE_ID);
-        String auditTraceIdText = String.valueOf(auditTraceId);
-        Object auditObjectName = context.getAttributes().get(KEY_OBJECT_NAME);
-        String auditObjectNameText = String.valueOf(auditObjectName);
+        audit.put(KEY_OBJECT_NAME, objectName);
         fileAudits.appendAudit(FileAuditParam.builder()
                 .fileId(fileId)
-                .tenantId(context.getTenantId())
+                .tenantId(tenantId)
                 .operationType(FileAuditOperationType.EXPORT_REGISTER.code())
                 .operationResult(OperationResult.SUCCESS.code())
                 .operatorType(AuditLogConstants.OPERATOR_TYPE_SYSTEM)
                 .operatorId(context.getWorkerId())
-                .traceId(auditTraceIdText)
-                .evidenceRef(auditObjectNameText)
+                .traceId(traceId)
+                .evidenceRef(String.valueOf(objectName))
                 .detailSummary(audit)
                 .build());
         return ExportStageResult.success(stage());

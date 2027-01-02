@@ -271,6 +271,7 @@ public class WorkflowRunReplaySnapshotResolver {
         }
         Map<String, Object> frozenDefinitions = readMap(sourceExecutionSnapshot.get("jobDefinitions"));
         for (Map.Entry<String, Object> entry : selectedDefinitions.entrySet()) {
+            String jobCode = entry.getKey();
             JobDefinitionView definition = readDefinition(entry.getValue());
             boolean replayDefinitionIdentityIsInvalid = !tenantId.equals(definition.tenantId())
                     || definition.id() == null
@@ -280,39 +281,37 @@ public class WorkflowRunReplaySnapshotResolver {
                 throw invalidSnapshot();
             }
             Map<String, Object> identity = JobExecutionSnapshotSupport.freezeJobDefinitionEntry(definition);
-            if (selectedFileTemplateSnapshots.containsKey(entry.getKey())) {
+            if (selectedFileTemplateSnapshots.containsKey(jobCode)) {
                 if (!supportsFileTemplateReplay(definition.jobType())) {
                     throw invalidSnapshot();
                 }
-                Object rawFileTemplateSnapshots = selectedFileTemplateSnapshots.get(entry.getKey());
                 Map<String, String> fileTemplateSnapshots =
-                        readProtectedFileTemplateSnapshots(rawFileTemplateSnapshots);
+                        readProtectedFileTemplateSnapshots(selectedFileTemplateSnapshots.get(jobCode));
                 identity.put("frozenFileTemplateSnapshots", fileTemplateSnapshots);
             }
-            if (selectedDispatchChannelSnapshots.containsKey(entry.getKey())) {
+            boolean hasDispatchChannelSnapshots = selectedDispatchChannelSnapshots.containsKey(jobCode);
+            if (hasDispatchChannelSnapshots) {
                 if (!"DISPATCH".equals(definition.jobType())) {
                     throw invalidSnapshot();
                 }
-                Object rawDispatchChannelSnapshots = selectedDispatchChannelSnapshots.get(entry.getKey());
                 Map<String, String> dispatchChannelSnapshots =
-                        readProtectedFileTemplateSnapshots(rawDispatchChannelSnapshots);
+                        readProtectedFileTemplateSnapshots(selectedDispatchChannelSnapshots.get(jobCode));
                 identity.put("frozenDispatchChannelSnapshots", dispatchChannelSnapshots);
             }
-            if (selectedDispatchSecretBindings.containsKey(entry.getKey())) {
-                if (!"DISPATCH".equals(definition.jobType())
-                        || !selectedDispatchChannelSnapshots.containsKey(entry.getKey())) {
+            if (selectedDispatchSecretBindings.containsKey(jobCode)) {
+                if (!"DISPATCH".equals(definition.jobType()) || !hasDispatchChannelSnapshots) {
                     throw invalidSnapshot();
                 }
-                Object rawDispatchSecretBindings = selectedDispatchSecretBindings.get(entry.getKey());
-                Map<String, Object> dispatchSecretBindings = readDispatchSecretBindings(rawDispatchSecretBindings);
+                Map<String, Object> dispatchSecretBindings =
+                        readDispatchSecretBindings(selectedDispatchSecretBindings.get(jobCode));
                 identity.put("dispatchSecretBindings", dispatchSecretBindings);
             }
-            Object rawDeclaration = selectedReplayCapabilities.get(entry.getKey());
+            Object rawDeclaration = selectedReplayCapabilities.get(jobCode);
             if (rawDeclaration != null) {
                 ReplayCapabilityDeclaration declaration = readReplayCapability(rawDeclaration);
                 identity.put("replayExecutionGuard", new ReplayExecutionGuard(replayOperationId, declaration));
             }
-            frozenDefinitions.put(entry.getKey(), identity);
+            frozenDefinitions.put(jobCode, identity);
         }
         sourceExecutionSnapshot.put("jobDefinitions", frozenDefinitions);
         return sourceExecutionSnapshot;
