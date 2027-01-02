@@ -23,17 +23,23 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import io.github.pinpols.batch.console.application.realtime.ConsoleRealtimeEventPort;
 import io.github.pinpols.batch.console.application.realtime.ConsoleRealtimeSubscriptionPort;
 import io.github.pinpols.batch.console.config.ConsolePipelineProgressDirtyProperties;
+import io.github.pinpols.batch.console.config.ConsoleRealtimeProperties;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsolePipelineProgressDirtyEventResponse;
 import io.github.pinpols.batch.console.domain.file.mapper.ConsolePipelineProgressDirtyMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.ConsolePipelineProgressDirtyMapper.DirtyCursor;
 import io.github.pinpols.batch.console.domain.file.view.PipelineProgressDirtyView;
+import io.github.pinpols.batch.console.domain.observability.realtime.ConsoleRealtimeEventHub;
+import io.github.pinpols.batch.console.domain.observability.realtime.ConsoleRealtimeMetrics;
+import io.github.pinpols.batch.console.domain.observability.realtime.RealtimeReplayStore;
 
 @DisplayName("Pipeline 进度 dirty 事件发布失败后重试")
 @ExtendWith(OutputCaptureExtension.class)
@@ -194,5 +200,35 @@ class ConsolePipelineProgressDirtyPublisherTest {
         } finally {
             publisher.stop();
         }
+    }
+
+    @Test
+    @DisplayName("ConsoleRealtimeEventHub 按流名称追踪活跃订阅者，接口默认方法返回 true")
+    void shouldTrackActiveSubscribersByStreamInEventHub() {
+        ConsoleRealtimeSubscriptionPort defaultPort = new ConsoleRealtimeSubscriptionPort() {
+            @Override
+            public SseEmitter subscribe(
+                    String tenantId, String stream, String eventType, String cursor, Long heartbeatMillis) {
+                return new SseEmitter();
+            }
+
+            @Override
+            public void close(SseEmitter emitter) {}
+        };
+        assertThat(defaultPort.hasActiveSubscribers("pipeline-progress")).isTrue();
+
+        ConsoleRealtimeEventHub hub = new ConsoleRealtimeEventHub(
+                mock(RealtimeReplayStore.class),
+                mock(ConsoleRealtimeMetrics.class),
+                new ConsoleRealtimeProperties(),
+                mock(TaskScheduler.class));
+        assertThat(hub.hasActiveSubscribers("pipeline-progress")).isFalse();
+
+        SseEmitter emitter = hub.subscribe("tenant-a", "pipeline-progress", null, null, null);
+        assertThat(hub.hasActiveSubscribers("pipeline-progress")).isTrue();
+        assertThat(hub.hasActiveSubscribers("other-stream")).isFalse();
+
+        hub.close(emitter);
+        assertThat(hub.hasActiveSubscribers("pipeline-progress")).isFalse();
     }
 }
