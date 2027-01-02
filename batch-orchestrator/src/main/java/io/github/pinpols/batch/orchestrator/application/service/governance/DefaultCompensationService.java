@@ -1183,8 +1183,9 @@ public class DefaultCompensationService implements CompensationService {
     }
 
     private Long resolveConflictTargetId(CompensationSubmitCommand command) {
+        String normalizedType = normalizeType(command.compensationType());
         return CompensationDecisionPolicy.resolveConflictTargetId(
-                normalizeType(command.compensationType()), command.targetId(), command.relatedFileId());
+                normalizedType, command.targetId(), command.relatedFileId());
     }
 
     private void validate(CompensationSubmitCommand command) {
