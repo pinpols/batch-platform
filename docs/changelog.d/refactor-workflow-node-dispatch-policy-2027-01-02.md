@@ -1,0 +1,4 @@
+- **工作流节点 Join 与派发分流无 I/O 纯策略提取**：
+  - 提取 `WorkflowNodeJoinAndDispatchDecisionPolicy`（零 Spring、零 Mapper/Clock/I/O），承载 Join 规则归一化、Join 满足性判定、下游不可达 SKIP 判定与节点类型派发分流；
+  - `DefaultWorkflowDagService` 与 `DefaultWorkflowNodeDispatchService` 委托至纯策略类，外层事务、行锁重读、CAS 与 Outbox 落库保持原样不变；
+  - 新增参数化真值表纯单测 `WorkflowNodeJoinAndDispatchDecisionPolicyTest`。

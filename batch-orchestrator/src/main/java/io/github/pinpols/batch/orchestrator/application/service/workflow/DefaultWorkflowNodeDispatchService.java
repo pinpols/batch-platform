@@ -204,31 +204,31 @@ public class DefaultWorkflowNodeDispatchService implements WorkflowNodeDispatchS
             WorkflowNodeEntity workflowNode,
             String effectivePayload,
             String traceId) {
-        if (WorkflowNodeType.END.code().equals(workflowNode.getNodeType())) {
-            Instant finishedAt = BatchDateTimeSupport.utcNow();
-            createTerminalNodeRun(workflowRun.getId(), node, finishedAt);
-            workflowNodeTerminalFinalizer.finalizeIfAllNodesTerminal(workflowRun);
-            return 0;
-        }
-        if (isGatewayNode(workflowNode.getNodeType())) {
-            return dispatchGatewayNode(jobInstance, workflowRun, node, effectivePayload);
-        }
-        if (isJobNode(workflowNode.getNodeType())) {
-            try {
-                return childJobLaunchSupport.dispatchJobNode(
-                        workflowRun, node, workflowNode, effectivePayload, traceId);
-            } catch (ChildJobLaunchSupport.RejectedChildJobLaunchException rejection) {
-                return recordRejectedChildJobLaunch(workflowRun, node, effectivePayload, traceId, rejection);
+        return switch (WorkflowNodeJoinAndDispatchDecisionPolicy.resolveDispatchRoute(workflowNode.getNodeType())) {
+            case END_TERMINAL -> {
+                Instant finishedAt = BatchDateTimeSupport.utcNow();
+                createTerminalNodeRun(workflowRun.getId(), node, finishedAt);
+                workflowNodeTerminalFinalizer.finalizeIfAllNodesTerminal(workflowRun);
+                yield 0;
             }
-        }
-        if (isWaitNode(workflowNode.getNodeType())) {
-            return dispatchWaitNode(workflowRun, node, effectivePayload);
-        }
-
-        if (jobInstance == null) {
-            throw BizException.of(ResultCode.STATE_CONFLICT, "error.workflow.legacy_task_node_requires_job_migration");
-        }
-        return dispatchTaskNode(jobInstance, workflowRun, node, workflowNode, effectivePayload, traceId);
+            case GATEWAY -> dispatchGatewayNode(jobInstance, workflowRun, node, effectivePayload);
+            case JOB -> {
+                try {
+                    yield childJobLaunchSupport.dispatchJobNode(
+                            workflowRun, node, workflowNode, effectivePayload, traceId);
+                } catch (ChildJobLaunchSupport.RejectedChildJobLaunchException rejection) {
+                    yield recordRejectedChildJobLaunch(workflowRun, node, effectivePayload, traceId, rejection);
+                }
+            }
+            case WAIT -> dispatchWaitNode(workflowRun, node, effectivePayload);
+            case LEGACY_TASK -> {
+                if (jobInstance == null) {
+                    throw BizException.of(
+                            ResultCode.STATE_CONFLICT, "error.workflow.legacy_task_node_requires_job_migration");
+                }
+                yield dispatchTaskNode(jobInstance, workflowRun, node, workflowNode, effectivePayload, traceId);
+            }
+        };
     }
 
     private String resolveCurrentCalendarCode(WorkflowRunEntity workflowRun) {
@@ -976,19 +976,6 @@ public class DefaultWorkflowNodeDispatchService implements WorkflowNodeDispatchS
         workflowDagService.cascadeSkipDownstreamForRun(workflowRun, node.nodeCode(), sourcePayload);
         workflowNodeTerminalFinalizer.finalizeIfAllNodesTerminal(workflowRun);
         return dispatchedCount;
-    }
-
-    private boolean isGatewayNode(String nodeType) {
-        return WorkflowNodeType.GATEWAY.code().equalsIgnoreCase(nodeType)
-                || WorkflowNodeType.START.code().equalsIgnoreCase(nodeType);
-    }
-
-    private boolean isJobNode(String nodeType) {
-        return WorkflowNodeType.JOB.code().equalsIgnoreCase(nodeType);
-    }
-
-    private boolean isWaitNode(String nodeType) {
-        return WorkflowNodeType.WAIT.code().equalsIgnoreCase(nodeType);
     }
 
     private boolean isNodeAlreadyActivated(Long workflowRunId, String nodeCode) {
