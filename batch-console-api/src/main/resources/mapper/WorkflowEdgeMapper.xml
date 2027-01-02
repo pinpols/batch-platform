@@ -46,6 +46,18 @@
         </if>
     </select>
 
+    <select id="selectByDefinitionIds" resultMap="WorkflowEdgeResultMap">
+        select e.*
+        from batch.workflow_edge e
+        join batch.workflow_definition d on d.id = e.workflow_definition_id
+        where d.tenant_id = #{tenantId}
+          and e.workflow_definition_id in
+        <foreach collection="workflowDefinitionIds" item="defId" open="(" separator="," close=")">
+            #{defId}
+        </foreach>
+        order by e.id asc
+    </select>
+
     <select id="countByQuery" resultType="long">
         select count(1)
         from batch.workflow_edge e

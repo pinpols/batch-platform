@@ -50,6 +50,7 @@ import static io.github.pinpols.batch.console.infrastructure.excel.ConfigPackage
 import static io.github.pinpols.batch.console.infrastructure.excel.ConfigPackageExcelValidator.COL_WORKFLOW_VERSION;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,8 +71,6 @@ import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowEdgeEntity
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeEntity;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowNodeMapper;
-import io.github.pinpols.batch.console.domain.workflow.query.WorkflowEdgeQuery;
-import io.github.pinpols.batch.console.domain.workflow.query.WorkflowNodeQuery;
 import io.github.pinpols.batch.console.infrastructure.excel.ConfigPackageExcelSchema;
 
 /**
@@ -268,15 +267,16 @@ public class TenantConfigPackageRowProjections {
                 .toList();
     }
 
+    private static final int WORKFLOW_GRAPH_BATCH_SIZE = 200;
+
     List<Map<String, Object>> collectWorkflowNodes(String tenantId, List<WorkflowDefinitionEntity> defs) {
+        if (EmptyValues.isEmpty(defs)) {
+            return List.of();
+        }
+        Map<Long, List<WorkflowNodeEntity>> nodesByDefId = loadWorkflowNodesByDefinitionIds(tenantId, defs);
         List<Map<String, Object>> result = new ArrayList<>();
         for (WorkflowDefinitionEntity def : defs) {
-            WorkflowNodeQuery nodeQuery = WorkflowNodeQuery.builder()
-                    .tenantId(tenantId)
-                    .workflowDefinitionId(def.getId())
-                    .workflowCode(def.getWorkflowCode())
-                    .build();
-            List<WorkflowNodeEntity> nodes = workflowNodeMapper.selectByQuery(nodeQuery);
+            List<WorkflowNodeEntity> nodes = nodesByDefId.getOrDefault(def.getId(), List.of());
             for (WorkflowNodeEntity node : nodes) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put(COL_TENANT_ID, tenantId);
@@ -302,14 +302,13 @@ public class TenantConfigPackageRowProjections {
     }
 
     List<Map<String, Object>> collectWorkflowEdges(String tenantId, List<WorkflowDefinitionEntity> defs) {
+        if (EmptyValues.isEmpty(defs)) {
+            return List.of();
+        }
+        Map<Long, List<WorkflowEdgeEntity>> edgesByDefId = loadWorkflowEdgesByDefinitionIds(tenantId, defs);
         List<Map<String, Object>> result = new ArrayList<>();
         for (WorkflowDefinitionEntity def : defs) {
-            WorkflowEdgeQuery edgeQuery = WorkflowEdgeQuery.builder()
-                    .tenantId(tenantId)
-                    .workflowDefinitionId(def.getId())
-                    .workflowCode(def.getWorkflowCode())
-                    .build();
-            List<WorkflowEdgeEntity> edges = workflowEdgeMapper.selectByQuery(edgeQuery);
+            List<WorkflowEdgeEntity> edges = edgesByDefId.getOrDefault(def.getId(), List.of());
             for (WorkflowEdgeEntity edge : edges) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put(COL_TENANT_ID, tenantId);
@@ -324,5 +323,57 @@ public class TenantConfigPackageRowProjections {
             }
         }
         return result;
+    }
+
+    private Map<Long, List<WorkflowNodeEntity>> loadWorkflowNodesByDefinitionIds(
+            String tenantId, List<WorkflowDefinitionEntity> defs) {
+        List<Long> defIds = defs.stream()
+                .map(WorkflowDefinitionEntity::getId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        if (EmptyValues.isEmpty(defIds)) {
+            return Map.of();
+        }
+        Map<Long, List<WorkflowNodeEntity>> grouped = new HashMap<>();
+        for (int start = 0; start < defIds.size(); start += WORKFLOW_GRAPH_BATCH_SIZE) {
+            int end = Math.min(start + WORKFLOW_GRAPH_BATCH_SIZE, defIds.size());
+            List<Long> batchIds = defIds.subList(start, end);
+            List<WorkflowNodeEntity> batchNodes = workflowNodeMapper.selectByDefinitionIds(tenantId, batchIds);
+            if (batchNodes == null) {
+                continue;
+            }
+            for (WorkflowNodeEntity node : batchNodes) {
+                grouped.computeIfAbsent(node.getWorkflowDefinitionId(), ignored -> new ArrayList<>())
+                        .add(node);
+            }
+        }
+        return grouped;
+    }
+
+    private Map<Long, List<WorkflowEdgeEntity>> loadWorkflowEdgesByDefinitionIds(
+            String tenantId, List<WorkflowDefinitionEntity> defs) {
+        List<Long> defIds = defs.stream()
+                .map(WorkflowDefinitionEntity::getId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        if (EmptyValues.isEmpty(defIds)) {
+            return Map.of();
+        }
+        Map<Long, List<WorkflowEdgeEntity>> grouped = new HashMap<>();
+        for (int start = 0; start < defIds.size(); start += WORKFLOW_GRAPH_BATCH_SIZE) {
+            int end = Math.min(start + WORKFLOW_GRAPH_BATCH_SIZE, defIds.size());
+            List<Long> batchIds = defIds.subList(start, end);
+            List<WorkflowEdgeEntity> batchEdges = workflowEdgeMapper.selectByDefinitionIds(tenantId, batchIds);
+            if (batchEdges == null) {
+                continue;
+            }
+            for (WorkflowEdgeEntity edge : batchEdges) {
+                grouped.computeIfAbsent(edge.getWorkflowDefinitionId(), ignored -> new ArrayList<>())
+                        .add(edge);
+            }
+        }
+        return grouped;
     }
 }
