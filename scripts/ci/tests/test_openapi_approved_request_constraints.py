@@ -23,7 +23,18 @@ def fixture(method, path, kind, value, field):
     if '{id}' in path:
         operation['parameters'] = [{'name': 'id', 'in': 'path', 'required': True,
                                     'schema': {'type': 'string'}}]
-    if kind == 'query':
+    if '{workerCode}' in path:
+        operation.setdefault('parameters', []).append({'name': 'workerCode', 'in': 'path', 'required': True,
+                                                       'schema': {'type': 'string'}})
+    if kind == 'response-nullable':
+        operation['responses']['200'] = {
+            'description': 'ok',
+            'content': {'application/json': {'schema': {
+                'type': 'array',
+                'items': {'type': 'object', 'properties': {field: {'type': 'integer', 'format': 'int64'}}},
+            }}},
+        }
+    elif kind == 'query':
         operation.setdefault('parameters', []).append({'name': field, 'in': 'query',
                                                        'schema': {'type': 'string'}})
     else:
@@ -39,7 +50,10 @@ def fixture(method, path, kind, value, field):
             'paths': {path: {method: operation}}}
     changed = copy.deepcopy(base)
     target = changed['paths'][path][method]
-    if kind == 'query':
+    if kind == 'response-nullable':
+        item_schema = target['responses']['200']['content']['application/json']['schema']['items']
+        item_schema['properties'][field]['nullable'] = value
+    elif kind == 'query':
         target['parameters'][-1]['schema']['maxLength'] = value
     else:
         schema = target['requestBody']['content']['application/json']['schema']
@@ -95,6 +109,8 @@ class ApprovedRequestConstraintsTest(unittest.TestCase):
             ('post', '/api/console/workflow-definitions', 'edge-max-length', 1024, 'conditionExpr'),
             ('put', '/api/console/workflow-definitions/{id}/full', 'node-max-length', 256, 'nodeName'),
             ('put', '/api/console/workflow-definitions/{id}/full', 'edge-max-length', 1024, 'conditionExpr'),
+            ('get', '/api/console/queries/instances', 'query', 128, 'exactJobCode'),
+            ('get', '/internal/workers/{workerCode}/claimed-tasks', 'response-nullable', True, 'jobPartitionId', INTERNAL),
         ]
         for case in cases:
             with self.subTest(case=case):
@@ -108,6 +124,8 @@ class ApprovedRequestConstraintsTest(unittest.TestCase):
             ('put', '/api/console/job-definitions/{id}', 'maximum', 9, 'other'),
             ('get', '/api/console/queries/outbox-deliveries', 'query', 63, 'eventType'),
             ('get', '/api/console/queries/outbox-retries', 'query', 256, 'targetTopic'),
+            ('get', '/api/console/queries/instances', 'query', 127, 'exactJobCode'),
+            ('get', '/api/console/queries/instances', 'query', 128, 'jobCode'),
             ('post', '/api/console/workflow-definitions', 'node', None, 'other'),
             ('post', '/api/console/workflow-definitions-extra', 'node', None, 'nodeName'),
             ('post', '/api/console/workflow-definitions', 'node-max-length', 255, 'nodeName'),
@@ -130,6 +148,17 @@ class ApprovedRequestConstraintsTest(unittest.TestCase):
                                256, 'nodeName', target=INTERNAL)
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
         self.assertIn('[request-property-max-length-set]', result.stdout)
+        self.assert_response_nullable_boundary()
+
+    def assert_response_nullable_boundary(self):
+        result = self.run_gate('get', '/internal/workers/{workerCode}/claimed-tasks',
+                               'response-nullable', True, 'jobInstanceId', target=INTERNAL)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn('[response-property-became-nullable]', result.stdout)
+        result = self.run_gate('get', '/internal/workers/{workerCode}/claimed-tasks',
+                               'response-nullable', True, 'jobPartitionId', target=CONSOLE)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn('[response-property-became-nullable]', result.stdout)
 
 
 if __name__ == '__main__':

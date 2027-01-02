@@ -660,6 +660,8 @@ bash scripts/ci/run-flaky-quarantine.sh
 
 2026-11-02 用户要求修复 Workflow 文本长度存量问题：定义创建与完整更新的节点名称上限为 256 个 Unicode 码点，边条件上限为 1024 个 Unicode 码点。数据库列原有限长，但 PostgreSQL 对超限部分全为空格的输入可能截断后保存；本次请求校验会拒绝此类超长原始值，属于真实收紧，旧调用方须先适配。门禁仅登记这两个端点和两个字段的四项具体差异，其他端点、字段或长度仍须阻断；正反例继续使用上述测试，前后端需同步交付。
 
+2027-01-02 契约对齐与勘误补充登记两项精确差异：`GET /api/console/queries/instances` 的 `exactJobCode` 查询参数补录 `maxLength: 128`（与 `job_code VARCHAR(128)` 及 `JobInstanceQueryRequest` 的 `@Size(max = 128)` 对齐）；`GET /internal/workers/{workerCode}/claimed-tasks` 响应项 `items/jobPartitionId` 补录 `nullable: true`（运行时非分片任务 `ClaimedTaskSummaryResponse.jobPartitionId` 始终可为空，与 `ConsoleWorkerClaimedTaskResponse` 一致）。门禁仅按方法、路径、字段和差异种类精确匹配放行，其他字段可空化或长度收紧继续阻断。
+
 ### 统一六阶段 CI 门禁体系（风险分级、DDL 漂移前移与主干止损）
 
 1. **PR 风险分级与 TIA 升档（Stage 2）**：`scripts/ci/detect-change-scope.py` 输出 `risk-tier`（`L0`/`L1`/`L2`/`L3`）、`disable-tia-pruning` 与 `db-contract-required`；涉及 `batch-common`、`batch-test-support`、`db/migration`、MyBatis Mapper XML、核心状态机/调度/租约/重试/幂等、OpenAPI/SDK 公共契约、POM 或未识别路径时自动升档至 `L3` 并由 `select-affected-tests.py` 禁用 TIA 裁剪。
