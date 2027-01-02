@@ -1,0 +1,1 @@
+- **DESIGN-0102-C（补偿服务遗留清理）**：移除 `DefaultCompensationService` 已无引用的私有接口 `NullableLongResolver`，并同步类注释为 7 种内部补偿操作（补齐 `WORKFLOW_NODE`）。

@@ -77,7 +77,7 @@ import io.github.pinpols.batch.orchestrator.mapper.ReplayOperationMapper;
 import io.github.pinpols.batch.orchestrator.service.LaunchRequestIdentityGuard;
 
 /**
- * 补偿指令统一入口：按 {@code compensationType} 路由到 6 种内部操作（JOB / STEP / PARTITION / FILE / BATCH / DLQ），
+ * 补偿指令统一入口：按 {@code compensationType} 路由到 7 种内部操作（JOB / WORKFLOW_NODE / STEP / PARTITION / FILE / BATCH / DLQ），
  * 并把命令生命周期（RUNNING → SUCCESS/FAILED）与补偿日志写入串在同一事务内。
  *
  * <p>关键不变量：
@@ -119,12 +119,6 @@ public class DefaultCompensationService implements CompensationService {
     private interface CompensationOperation {
         Map<String, Object> execute(
                 CompensationSubmitCommand command, String commandNo, String traceId, CompensationCommandEntity entity);
-    }
-
-    /** 允许返回 null 的 ID 解析器；null 表示当前补偿类型没有可用于冲突判断的目标 ID。 */
-    @FunctionalInterface
-    private interface NullableLongResolver {
-        Long apply(CompensationSubmitCommand command);
     }
 
     /** 路由表：compensationType → operation。构造时一次性构建；O(1) 查找。 */
