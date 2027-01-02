@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.console.domain.job.mapper;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -78,4 +79,10 @@ public interface JobDefinitionMapper {
 
     /** 租户就绪自检专用:返回 enabled job 的 (jobCode, queueCode),供判定 queue_code 是否悬空。只读。 */
     List<JobDefinitionQueueRefView> selectEnabledJobQueueRefs(@Param("tenantId") String tenantId);
+
+    /** 工作流拓扑校验专用：一次批量查询引用作业的启用状态，消除逐节点 N+1 查表。 */
+    List<JobDefinitionCodeStatus> selectCodeStatusesByTenantAndJobCodes(
+            @Param("tenantId") String tenantId, @Param("jobCodes") Collection<String> jobCodes);
+
+    record JobDefinitionCodeStatus(String jobCode, Boolean enabled) {}
 }

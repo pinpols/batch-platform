@@ -571,6 +571,31 @@
           and enabled = true
     </select>
 
+    <resultMap id="JobDefinitionCodeStatusResultMap"
+               type="io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper$JobDefinitionCodeStatus">
+        <constructor>
+            <arg column="job_code" javaType="java.lang.String"/>
+            <arg column="enabled" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectCodeStatusesByTenantAndJobCodes" resultMap="JobDefinitionCodeStatusResultMap">
+        select job_code, enabled
+        from batch.job_definition
+        where tenant_id = #{tenantId}
+        <choose>
+            <when test="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(jobCodes)">
+                and job_code in
+                <foreach collection="jobCodes" item="code" open="(" separator="," close=")">
+                    #{code}
+                </foreach>
+            </when>
+            <otherwise>
+                and false
+            </otherwise>
+        </choose>
+    </select>
+
     <update id="updateLegacyDependsOnJobCode">
         update batch.job_definition
         set depends_on_job_code = #{dependsOnJobCode},

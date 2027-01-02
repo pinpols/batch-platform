@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -374,6 +375,8 @@ public class WorkflowGraphValidator {
     private Map<String, JobDefinitionView> loadJobDefinitions(
             Map<String, WorkflowNodeEntity> nodes, List<ValidationIssue> errors) {
         Map<String, JobDefinitionView> result = new HashMap<>();
+        List<WorkflowNodeEntity> candidateNodes = new ArrayList<>();
+        Map<String, Set<String>> codesByTenant = new LinkedHashMap<>();
         for (WorkflowNodeEntity node : nodes.values()) {
             if (Boolean.FALSE.equals(node.getEnabled())) {
                 continue;
@@ -386,11 +389,34 @@ public class WorkflowGraphValidator {
                 }
                 continue;
             }
+            candidateNodes.add(node);
+            codesByTenant
+                    .computeIfAbsent(node.getTenantId(), ignored -> new LinkedHashSet<>())
+                    .add(jobCode);
+        }
+        if (EmptyValues.isEmpty(codesByTenant)) {
+            return result;
+        }
+        Map<String, JobDefinitionView> loadedByCode = new HashMap<>();
+        for (Map.Entry<String, Set<String>> entry : codesByTenant.entrySet()) {
+            List<JobDefinitionView> defs =
+                    jobDefinitionMapper.selectByTenantAndCodesAndEnabled(entry.getKey(), entry.getValue(), true);
+            if (defs == null) {
+                continue;
+            }
+            for (JobDefinitionView def : defs) {
+                if (def != null && def.jobCode() != null) {
+                    loadedByCode.putIfAbsent(def.jobCode(), def);
+                }
+            }
+        }
+        for (WorkflowNodeEntity node : candidateNodes) {
+            String jobCode = node.getRelatedJobCode();
             if (result.containsKey(jobCode)) {
                 continue;
             }
-            JobDefinitionView def =
-                    jobDefinitionMapper.selectFirstByTenantAndCodeAndEnabled(node.getTenantId(), jobCode, true);
+            boolean jobNode = WorkflowNodeType.JOB.code().equalsIgnoreCase(node.getNodeType());
+            JobDefinitionView def = loadedByCode.get(jobCode);
             boolean jobNodeDefinitionIsUnavailable = jobNode && (def == null || !Boolean.TRUE.equals(def.enabled()));
             if (jobNodeDefinitionIsUnavailable) {
                 errors.add(issue(

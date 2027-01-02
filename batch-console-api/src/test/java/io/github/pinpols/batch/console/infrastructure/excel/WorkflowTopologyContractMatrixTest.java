@@ -1,12 +1,13 @@
 package io.github.pinpols.batch.console.infrastructure.excel;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +22,6 @@ import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator;
 import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.EdgeSpec;
 import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.NodeSpec;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
-import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDefinitionService.DagValidationResult;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest.EdgeItem;
@@ -337,9 +337,12 @@ class WorkflowTopologyContractMatrixTest {
 
         // 3. Console stored definition inspector (WorkflowDefinitionDagInspector)
         JobDefinitionMapper jobMapper = mock(JobDefinitionMapper.class);
-        JobDefinitionView enabledJob = new JobDefinitionView();
-        enabledJob.setEnabled(true);
-        when(jobMapper.selectByUniqueKey(eq(TENANT), anyString())).thenReturn(enabledJob);
+        when(jobMapper.selectCodeStatusesByTenantAndJobCodes(eq(TENANT), any())).thenAnswer(invocation -> {
+            Collection<String> codes = invocation.getArgument(1);
+            return codes.stream()
+                    .map(code -> new JobDefinitionMapper.JobDefinitionCodeStatus(code, true))
+                    .toList();
+        });
         WorkflowDefinitionDagInspector inspector = new WorkflowDefinitionDagInspector(jobMapper);
         List<DagValidationResult.Finding> findings =
                 inspector.inspect(TENANT, toNodeEntities(graphCase.nodes()), toEdgeEntities(graphCase.edges()));
@@ -362,9 +365,12 @@ class WorkflowTopologyContractMatrixTest {
     @DisplayName("已存定义诊断在多 END 存量图上仍报告无法到达 END 的死路节点")
     void shouldDiagnoseDeadEnd_whenMultiEndLegacyDefinition() {
         JobDefinitionMapper jobMapper = mock(JobDefinitionMapper.class);
-        JobDefinitionView enabledJob = new JobDefinitionView();
-        enabledJob.setEnabled(true);
-        when(jobMapper.selectByUniqueKey(eq(TENANT), anyString())).thenReturn(enabledJob);
+        when(jobMapper.selectCodeStatusesByTenantAndJobCodes(eq(TENANT), any())).thenAnswer(invocation -> {
+            Collection<String> codes = invocation.getArgument(1);
+            return codes.stream()
+                    .map(code -> new JobDefinitionMapper.JobDefinitionCodeStatus(code, true))
+                    .toList();
+        });
         WorkflowDefinitionDagInspector inspector = new WorkflowDefinitionDagInspector(jobMapper);
 
         List<NodeSpec> nodes = List.of(

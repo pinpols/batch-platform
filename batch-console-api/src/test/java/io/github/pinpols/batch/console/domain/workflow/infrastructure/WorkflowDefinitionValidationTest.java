@@ -2,6 +2,7 @@ package io.github.pinpols.batch.console.domain.workflow.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,7 +19,6 @@ import io.github.pinpols.batch.console.application.realtime.ConsoleRealtimeEvent
 import io.github.pinpols.batch.console.domain.job.mapper.BusinessCalendarMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.support.JobResourceAssignmentGuard;
-import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDefinitionService.DagValidationResult;
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDesignLockService;
@@ -101,7 +101,8 @@ class WorkflowDefinitionValidationTest {
         stub(
                 List.of(node("n1", "START"), node("n2", "JOB", "GHOST_JOB"), node("n3", "END")),
                 List.of(edge("n1", "n2", "ALWAYS"), edge("n2", "n3", "ALWAYS")));
-        when(jobDefinitionMapper.selectByUniqueKey(TENANT, "GHOST_JOB")).thenReturn(null);
+        when(jobDefinitionMapper.selectCodeStatusesByTenantAndJobCodes(eq(TENANT), any()))
+                .thenReturn(List.of());
 
         DagValidationResult result = service.validate(DEF_ID, TENANT);
 
@@ -112,12 +113,11 @@ class WorkflowDefinitionValidationTest {
     @Test
     @DisplayName("作业节点关联的作业定义已停用时校验不通过, 并报出该作业编码")
     void shouldFailWhenJobNodeReferencesDisabledJobDefinition() {
-        JobDefinitionView disabled = new JobDefinitionView();
-        disabled.setEnabled(false);
         stub(
                 List.of(node("n1", "START"), node("n2", "JOB", "DISABLED_JOB"), node("n3", "END")),
                 List.of(edge("n1", "n2", "ALWAYS"), edge("n2", "n3", "ALWAYS")));
-        when(jobDefinitionMapper.selectByUniqueKey(TENANT, "DISABLED_JOB")).thenReturn(disabled);
+        when(jobDefinitionMapper.selectCodeStatusesByTenantAndJobCodes(eq(TENANT), any()))
+                .thenReturn(List.of(new JobDefinitionMapper.JobDefinitionCodeStatus("DISABLED_JOB", false)));
 
         DagValidationResult result = service.validate(DEF_ID, TENANT);
 
@@ -128,12 +128,11 @@ class WorkflowDefinitionValidationTest {
     @Test
     @DisplayName("作业节点关联的作业定义已启用时校验通过且无错误项")
     void shouldPassWhenJobNodeReferencesEnabledJobDefinition() {
-        JobDefinitionView enabled = new JobDefinitionView();
-        enabled.setEnabled(true);
         stub(
                 List.of(node("n1", "START"), node("n2", "JOB", "GOOD_JOB"), node("n3", "END")),
                 List.of(edge("n1", "n2", "ALWAYS"), edge("n2", "n3", "ALWAYS")));
-        when(jobDefinitionMapper.selectByUniqueKey(TENANT, "GOOD_JOB")).thenReturn(enabled);
+        when(jobDefinitionMapper.selectCodeStatusesByTenantAndJobCodes(eq(TENANT), any()))
+                .thenReturn(List.of(new JobDefinitionMapper.JobDefinitionCodeStatus("GOOD_JOB", true)));
 
         DagValidationResult result = service.validate(DEF_ID, TENANT);
 

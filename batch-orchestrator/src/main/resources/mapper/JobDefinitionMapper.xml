@@ -74,6 +74,25 @@
          limit 1
     </select>
 
+    <select id="selectByTenantAndCodesAndEnabled" resultMap="jobDefinitionMap">
+        select <include refid="selectColumns"/>
+          from batch.job_definition
+         where tenant_id = #{tenantId}
+           and enabled = #{enabled}
+        <choose>
+            <when test="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(jobCodes)">
+                and job_code in
+                <foreach collection="jobCodes" item="code" open="(" separator="," close=")">
+                    #{code}
+                </foreach>
+            </when>
+            <otherwise>
+                and false
+            </otherwise>
+        </choose>
+         order by version desc, id desc
+    </select>
+
     <select id="selectByTenantAndEnabled" resultMap="jobDefinitionMap">
         select <include refid="selectColumns"/>
           from batch.job_definition

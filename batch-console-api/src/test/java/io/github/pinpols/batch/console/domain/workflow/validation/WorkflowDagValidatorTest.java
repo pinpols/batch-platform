@@ -58,19 +58,50 @@ class WorkflowDagValidatorTest {
     }
 
     @Test
-    @DisplayName("节点数超 200 → VALIDATION_ERROR too_many_nodes")
+    @DisplayName("总节点数超安全上限 650 → VALIDATION_ERROR too_many_nodes")
     void shouldFail_whenTooManyNodes() {
         WorkflowDefinitionSaveRequest req = baseRequest();
         List<NodeItem> nodes = new ArrayList<>();
         nodes.add(node("start", "START"));
         nodes.add(node("end", "END"));
-        for (int i = 0; i < 200; i++) {
-            nodes.add(node("n" + i, "TASK"));
+        for (int i = 0; i < WorkflowDagValidator.MAX_NODES; i++) {
+            nodes.add(node("n" + i, "GATEWAY"));
         }
         req.setNodes(nodes);
         req.setEdges(List.of(edge("start", "end")));
 
         assertBizError(req, "error.workflow.dag.too_many_nodes");
+    }
+
+    @Test
+    @DisplayName("作业节点数恰为 300 且含控制节点放行；超 300 个作业节点拒绝 too_many_job_nodes")
+    void shouldAllow300JobNodesWithControlNodes_andReject301JobNodes() {
+        WorkflowDefinitionSaveRequest okReq = baseRequest();
+        List<NodeItem> okNodes = new ArrayList<>();
+        List<EdgeItem> okEdges = new ArrayList<>();
+        okNodes.add(node("START", "START"));
+        okNodes.add(node("FORK", "GATEWAY"));
+        okEdges.add(edge("START", "FORK"));
+        NodeItem join = node("JOIN", "GATEWAY");
+        join.setNodeParams("{\"joinMode\":\"ALL\"}");
+        for (int i = 0; i < WorkflowDagValidator.MAX_JOB_NODES; i++) {
+            NodeItem job = node("J" + i, "JOB");
+            job.setRelatedJobCode("JOB_" + i);
+            okNodes.add(job);
+            okEdges.add(edge("FORK", "J" + i));
+            okEdges.add(edge("J" + i, "JOIN"));
+        }
+        okNodes.add(join);
+        okNodes.add(node("END", "END"));
+        okEdges.add(edge("JOIN", "END"));
+        okReq.setNodes(okNodes);
+        okReq.setEdges(okEdges);
+        validator.validate("t1", okReq);
+
+        NodeItem extraJob = node("J300", "JOB");
+        extraJob.setRelatedJobCode("JOB_300");
+        okNodes.add(extraJob);
+        assertBizError(okReq, "error.workflow.dag.too_many_job_nodes");
     }
 
     @Test
@@ -423,7 +454,7 @@ class WorkflowDagValidatorTest {
     }
 
     @Test
-    @DisplayName("MAX_NODES 边界:200 节点(含 START/END)+ 链式 → 不抛")
+    @DisplayName("MAX_NODES 与 MAX_JOB_NODES 边界:300 作业 + 控制节点恰达 MAX_NODES 链式 → 不抛")
     void shouldPass_whenExactlyMaxNodes() {
         WorkflowDefinitionSaveRequest req = baseRequest();
         int total = WorkflowDagValidator.MAX_NODES;
@@ -431,7 +462,11 @@ class WorkflowDagValidatorTest {
         List<EdgeItem> edges = new ArrayList<>();
         nodes.add(node("start", "START"));
         for (int i = 0; i < total - 2; i++) {
-            nodes.add(jobNode("t" + i, "job_" + i));
+            if (i < WorkflowDagValidator.MAX_JOB_NODES) {
+                nodes.add(jobNode("t" + i, "job_" + i));
+            } else {
+                nodes.add(node("w" + i, "WAIT"));
+            }
         }
         nodes.add(node("end", "END"));
         // 链式串起

@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.orchestrator.mapper;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -14,6 +15,12 @@ public interface JobDefinitionMapper {
 
     JobDefinitionView selectFirstByTenantAndCodeAndEnabled(
             @Param("tenantId") String tenantId, @Param("jobCode") String jobCode, @Param("enabled") Boolean enabled);
+
+    /** 工作流图准入校验专用：按租户与作业编码集合一次批量查询，消除逐节点 N+1 查表。 */
+    List<JobDefinitionView> selectByTenantAndCodesAndEnabled(
+            @Param("tenantId") String tenantId,
+            @Param("jobCodes") Collection<String> jobCodes,
+            @Param("enabled") Boolean enabled);
 
     List<JobDefinitionView> selectByTenantAndEnabled(
             @Param("tenantId") String tenantId, @Param("enabled") Boolean enabled);

@@ -33,8 +33,11 @@ import io.github.pinpols.batch.console.domain.workflow.application.contract.requ
 @RequiredArgsConstructor
 public class WorkflowDagValidator {
 
-    /** 节点数硬上限,防恶意大输入耗尽遍历资源。 */
-    public static final int MAX_NODES = 200;
+    /** 单流程作业节点上限（不含 START / END / GATEWAY / WAIT 等控制节点）。 */
+    public static final int MAX_JOB_NODES = 300;
+
+    /** 总节点数安全上限（为 300 个作业节点预留充足分叉/汇聚网关与边界节点空间，防恶意超大输入）。 */
+    public static final int MAX_NODES = 650;
 
     /**
      * 校验全量替换请求的 DAG 拓扑 + 引用完整性（不限制存量 TASK 节点，供拓扑契约复用）。
@@ -63,6 +66,13 @@ public class WorkflowDagValidator {
         List<NodeItem> nodes = request.getNodes() == null ? List.of() : request.getNodes();
         List<EdgeItem> edges = request.getEdges() == null ? List.of() : request.getEdges();
 
+        long jobNodeCount = nodes.stream()
+                .filter(n -> WorkflowNodeType.JOB.code().equalsIgnoreCase(n.getNodeType()))
+                .count();
+        if (jobNodeCount > MAX_JOB_NODES) {
+            throw BizException.of(
+                    ResultCode.VALIDATION_ERROR, "error.workflow.dag.too_many_job_nodes", jobNodeCount, MAX_JOB_NODES);
+        }
         if (nodes.size() > MAX_NODES) {
             throw BizException.of(
                     ResultCode.VALIDATION_ERROR, "error.workflow.dag.too_many_nodes", nodes.size(), MAX_NODES);
