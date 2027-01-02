@@ -106,8 +106,9 @@ final class DispatchInvocationSupport {
             FileDispatchRepository repository, DispatchJobContext context, Long fileId, String channelCode) {
         Long pipelineInstanceId = pipelineInstanceIdOf(context);
         if (pipelineInstanceId != null) {
-            return repository.beginAttempt(new FileDispatchRepository.DispatchAttemptTarget(
-                    context.getTenantId(), fileId, channelCode, pipelineInstanceId));
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, channelCode, pipelineInstanceId);
+            return repository.beginAttempt(target);
         }
         return repository.beginAttempt(context.getTenantId(), fileId, channelCode);
     }
@@ -121,11 +122,9 @@ final class DispatchInvocationSupport {
             String errorMessage) {
         Long pipelineInstanceId = pipelineInstanceIdOf(context);
         if (pipelineInstanceId != null) {
-            return repository.markAttemptFailed(
-                    new FileDispatchRepository.DispatchAttemptTarget(
-                            context.getTenantId(), fileId, channelCode, pipelineInstanceId),
-                    errorCode,
-                    errorMessage);
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, channelCode, pipelineInstanceId);
+            return repository.markAttemptFailed(target, errorCode, errorMessage);
         }
         return repository.markAttemptFailed(context.getTenantId(), fileId, channelCode, errorCode, errorMessage);
     }
@@ -138,10 +137,9 @@ final class DispatchInvocationSupport {
             String receiptCode) {
         Long pipelineInstanceId = pipelineInstanceIdOf(context);
         if (pipelineInstanceId != null) {
-            return repository.markAcked(
-                    new FileDispatchRepository.DispatchAttemptTarget(
-                            context.getTenantId(), fileId, channelCode, pipelineInstanceId),
-                    receiptCode);
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, channelCode, pipelineInstanceId);
+            return repository.markAcked(target, receiptCode);
         }
         return repository.markAcked(context.getTenantId(), fileId, channelCode, receiptCode);
     }
@@ -155,11 +153,9 @@ final class DispatchInvocationSupport {
             String errorMessage) {
         Long pipelineInstanceId = pipelineInstanceIdOf(context);
         if (pipelineInstanceId != null) {
-            return repository.markFailed(
-                    new FileDispatchRepository.DispatchAttemptTarget(
-                            context.getTenantId(), fileId, channelCode, pipelineInstanceId),
-                    errorCode,
-                    errorMessage);
+            FileDispatchRepository.DispatchAttemptTarget target = new FileDispatchRepository.DispatchAttemptTarget(
+                    context.getTenantId(), fileId, channelCode, pipelineInstanceId);
+            return repository.markFailed(target, errorCode, errorMessage);
         }
         return repository.markFailed(context.getTenantId(), fileId, channelCode, errorCode, errorMessage);
     }

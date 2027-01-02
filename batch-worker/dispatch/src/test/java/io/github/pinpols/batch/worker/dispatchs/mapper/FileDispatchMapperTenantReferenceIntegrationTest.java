@@ -160,7 +160,10 @@ class FileDispatchMapperTenantReferenceIntegrationTest {
         jdbcTemplate.execute(createBatchFileChannelConfigSql);
         final String createBatchFileDispatchRecordSql = """
         create table batch.file_dispatch_record (
-          id bigserial primary key, tenant_id varchar(64), file_id bigint, pipeline_instance_id bigint,
+          id bigserial primary key,
+          pipeline_instance_id bigint,
+          tenant_id varchar(64),
+          file_id bigint,
           channel_code varchar(128), dispatch_target varchar(256), dispatch_status varchar(32),
           dispatch_attempt integer, receipt_code varchar(128), receipt_status varchar(32),
           external_request_id varchar(128), error_code varchar(64), error_message varchar(1024),
