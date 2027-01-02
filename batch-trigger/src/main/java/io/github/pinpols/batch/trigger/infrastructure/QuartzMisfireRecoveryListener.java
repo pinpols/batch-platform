@@ -303,8 +303,9 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
                 return true;
             }
             String message = cursor.getMessage();
-            if (message != null
-                    && (message.contains("getNextFireTime()") || message.contains("update misfired trigger"))) {
+            boolean matchesMisfireNullTransition = message != null
+                    && (message.contains("getNextFireTime()") || message.contains("update misfired trigger"));
+            if (matchesMisfireNullTransition) {
                 return true;
             }
             cursor = cursor.getCause();

@@ -188,7 +188,9 @@ public class PipelineStageProgressCache {
             }
         }
         Snapshot latest = !a.heartbeatAt().isBefore(b.heartbeatAt()) ? a : b;
-        if (Objects.equals(a.rowsProcessed(), b.rowsProcessed()) && a.milestone() == b.milestone()) {
+        boolean sameProgressAndMilestone =
+                Objects.equals(a.rowsProcessed(), b.rowsProcessed()) && a.milestone() == b.milestone();
+        if (sameProgressAndMilestone) {
             // 同身份、同进度、同里程碑时保留最早的有效推进时间，确保写节点与只读节点停滞时长一致。
             Instant earliestAdvanceAt = earliestInstant(a.lastAdvanceAt(), b.lastAdvanceAt());
             if (!Objects.equals(latest.lastAdvanceAt(), earliestAdvanceAt)) {
