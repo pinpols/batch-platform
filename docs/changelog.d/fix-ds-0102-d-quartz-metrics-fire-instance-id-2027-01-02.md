@@ -1,0 +1,1 @@
+- **DS-0102-D（Quartz 并发计时隔离）**：将 `QuartzMetricsListener` 计时起点索引键由 `JobKey` 改为单次执行实例 `fireInstanceId`（保留按 `group` 聚合指标与正常/异常/否决清理），并新增并发交错与单次否决单测。

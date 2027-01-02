@@ -13,14 +13,14 @@ import org.quartz.TriggerListener;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.utils.EmptyValues;
+
 /**
  * Quartz JobListener + TriggerListener，记录 fire / misfire / 执行耗时三类指标。
  *
- * <p>{@code start} 时间戳从 {@code jobToBeExecuted} 起算，写入 {@link #startTimes} ConcurrentMap； {@code
- * jobWasExecuted} 时取出并 record 到 timer，然后从 map 移除避免内存泄漏。
- *
- * <p>同名 JobKey 不会并发触发（Quartz 默认 @DisallowConcurrentExecution + 状态机），所以 map 里同 key
- * 不会被覆盖；即使覆盖了也只是丢一次执行的耗时记录，不影响语义。
+ * <p>{@code start} 时间戳从 {@code jobToBeExecuted} 起算，按单次触发实例标识（{@code fireInstanceId}）写入
+ * {@link #startTimes}；{@code jobWasExecuted} / {@code jobExecutionVetoed} 按同一标识取出并移除，避免同一
+ * {@link JobKey} 并发重叠执行时相互覆盖或误删计时起点。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -29,7 +29,7 @@ public class QuartzMetricsListener implements JobListener, TriggerListener {
     static final String NAME = "quartzMetricsListener";
 
     private final QuartzMetrics metrics;
-    private final ConcurrentMap<JobKey, Long> startTimes = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Long> startTimes = new ConcurrentHashMap<>();
 
     @Override
     public String getName() {
@@ -40,24 +40,36 @@ public class QuartzMetricsListener implements JobListener, TriggerListener {
 
     @Override
     public void jobToBeExecuted(JobExecutionContext context) {
-        startTimes.put(context.getJobDetail().getKey(), System.nanoTime());
+        startTimes.put(resolveExecutionKey(context), System.nanoTime());
     }
 
     @Override
     public void jobExecutionVetoed(JobExecutionContext context) {
-        // veto 路径不记 fire，但要清掉 start 防泄漏
-        startTimes.remove(context.getJobDetail().getKey());
+        // veto 路径不记 fire，但要清掉对应单次执行的 start 防泄漏
+        startTimes.remove(resolveExecutionKey(context));
     }
 
     @Override
     public void jobWasExecuted(JobExecutionContext context, JobExecutionException jobException) {
         JobKey key = context.getJobDetail().getKey();
-        Long start = startTimes.remove(key);
+        Long start = startTimes.remove(resolveExecutionKey(context));
         String group = key.getGroup();
         metrics.fireCounter(group).increment();
         if (start != null) {
             metrics.recordExecution(group, start);
         }
+    }
+
+    int activeTrackedExecutions() {
+        return startTimes.size();
+    }
+
+    private static String resolveExecutionKey(JobExecutionContext context) {
+        String fireInstanceId = context.getFireInstanceId();
+        if (EmptyValues.hasText(fireInstanceId)) {
+            return fireInstanceId;
+        }
+        return context.getJobDetail().getKey().toString();
     }
 
     // ── TriggerListener ─────────────────────────────────────────
