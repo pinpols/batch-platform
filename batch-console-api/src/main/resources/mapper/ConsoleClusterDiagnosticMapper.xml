@@ -135,6 +135,7 @@
     </select>
 
     <select id="countOutboxEventsByStatuses" resultType="java.lang.Long">
+        <include refid="requireStatuses"/>
         select count(1)
           from batch.outbox_event
          where tenant_id = #{tenantId}
@@ -202,6 +203,7 @@
     </select>
 
     <select id="countJobInstancesByStatuses" resultType="java.lang.Long">
+        <include refid="requireStatuses"/>
         select count(1)
           from batch.job_instance
          where tenant_id = #{tenantId}
@@ -382,6 +384,7 @@
     </select>
 
     <select id="countOldTerminalJobInstances" resultType="java.lang.Long">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(terminalStatuses, 'terminalStatuses')"/>
         select count(1)
           from batch.job_instance
          where tenant_id = #{tenantId}
@@ -401,6 +404,7 @@
     </select>
 
     <select id="selectArchivePolicyCoverage" resultMap="ArchivePolicyCoverageResultMap">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(targetTables, 'targetTables')"/>
         select target_table as "targetTable",
                count(1) as "policyRows",
                count(*) filter (where archive_enabled) as "archiveEnabledRows",
@@ -429,4 +433,10 @@
          group by parent.relname
          order by parent.relname
     </select>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireStatuses">
+        <bind name="_guardStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(statuses, 'statuses')"/>
+    </sql>
+
 </mapper>

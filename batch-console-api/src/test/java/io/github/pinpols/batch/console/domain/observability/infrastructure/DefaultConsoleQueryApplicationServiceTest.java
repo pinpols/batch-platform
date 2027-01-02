@@ -1,11 +1,14 @@
 package io.github.pinpols.batch.console.domain.observability.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +19,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.model.PageResponse;
 import io.github.pinpols.batch.console.application.observability.DefaultConsoleQueryApplicationService;
 import io.github.pinpols.batch.console.application.ops.ConsoleAuditQueryService;
@@ -195,6 +200,34 @@ class DefaultConsoleQueryApplicationServiceTest {
         ConsoleTraceSnapshotResponse response = service.traceSnapshot("t1", "trace-1");
 
         assertThat(response.truncatedDomains()).containsExactly("jobInstances");
+    }
+
+    @Test
+    @DisplayName("批量实例状态查询拒绝 null/空/空白元素且不查下游，合法列表透传查询服务")
+    void shouldRejectEmptyOrBlankBatchInstanceStatusAndDelegateValidList() {
+        for (List<String> invalid : List.of(
+                List.<String>of(), List.of(" "), Arrays.asList("INS-001", ""), Arrays.asList("INS-001", null))) {
+            assertThatThrownBy(() -> service.batchInstanceStatus("t1", invalid))
+                    .isInstanceOf(BizException.class)
+                    .extracting(ex -> ((BizException) ex).getCode())
+                    .isEqualTo(ResultCode.VALIDATION_ERROR);
+        }
+        assertThatThrownBy(() -> service.batchInstanceStatus("t1", null))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getCode())
+                .isEqualTo(ResultCode.VALIDATION_ERROR);
+        verifyNoInteractions(jobQueryService);
+
+        ConsoleJobInstanceResponse expected = ConsoleJobInstanceResponse.builder()
+                .id(1L)
+                .tenantId("t1")
+                .instanceNo("INS-001")
+                .instanceStatus("RUNNING")
+                .build();
+        when(jobQueryService.batchInstanceStatus("t1", List.of("INS-001"))).thenReturn(List.of(expected));
+
+        assertThat(service.batchInstanceStatus("t1", List.of("INS-001"))).containsExactly(expected);
+        verify(jobQueryService).batchInstanceStatus("t1", List.of("INS-001"));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

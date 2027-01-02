@@ -167,6 +167,9 @@ public class AdminTestDataCleanupRepository {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.common.required");
         }
         for (String id : tenantIds) {
+            if (!EmptyValues.hasText(id)) {
+                throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.common.required");
+            }
             if (PROTECTED_TENANT_IDS.contains(id.toLowerCase(Locale.ROOT))) {
                 throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.tenant.protected_cannot_delete", id);
             }

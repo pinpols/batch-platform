@@ -86,6 +86,7 @@
     </select>
 
     <select id="selectRecentTurnsByStatuses" resultMap="TurnMap">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(turnStatuses, 'turnStatuses')"/>
         SELECT id, tenant_id, conversation_id, turn_no, context_version, auth_scope, resource_type, resource_id,
                prompt_text, response_text,
                turn_status, prompt_decision, model_name, prompt_tokens, completion_tokens,

@@ -17,6 +17,7 @@ description: 用户要求审查或优化 PostgreSQL 查询、Mapper SQL、索引
 - 索引依据谓词、排序、选择性、表规模和写入成本设计。核实多租列顺序、partial predicate、表达式/JSONB 索引是否匹配查询；不要为每个过滤列盲目加索引或全局改写 `SELECT *`。
 - 对 `LIKE`/`ILIKE`、JSONB 表达式、聚合和投影收窄，先确认真实使用场景和计划；模糊搜索扩展索引需评估写放大、存储和扩展部署要求。
 - SQL 结构或索引变更遵循 `database-migration-safety`：评估锁、构建耗时、兼容发布、回滚和大表影响；不要将在线高风险 DDL 混成未经验证的简单迁移。
+- 涉及 MyBatis `<foreach>` 集合参数时，必选范围禁止裸写 `<foreach>`（须用 `MapperCollectionGuard` / `CommonFragments.require*` 拒绝或 `<choose>` 零命中兜底），可选筛选须保留 `<if>`/`<choose>` 边界，并由 `python3 scripts/ci/check-mybatis-foreach-guard.py` 静态复核。
 
 ## 验收
 

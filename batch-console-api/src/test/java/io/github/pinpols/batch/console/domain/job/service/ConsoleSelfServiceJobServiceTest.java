@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -125,6 +126,17 @@ class ConsoleSelfServiceJobServiceTest {
                 new CompensationParam("tenant-a", "JOB-02", "2026-04-10", "JOB", "INST-002", "test");
         assertThatThrownBy(() -> service.requestCompensation(mismatched, "operator-2", "idem-key-4"))
                 .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("补偿申请目标实例号为空白时直接拒绝且不查询实例表")
+    void shouldRejectBlankCompensationTargetInstanceNoWithoutQueryingMapper() {
+        when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
+        CompensationParam blankTarget = new CompensationParam("tenant-a", "JOB-02", "2026-04-10", "JOB", "   ", "test");
+
+        assertThatThrownBy(() -> service.requestCompensation(blankTarget, "operator-2", "idem-key-blank"))
+                .isInstanceOf(BizException.class);
+        verifyNoInteractions(jobInstanceMapper);
     }
 
     @Test

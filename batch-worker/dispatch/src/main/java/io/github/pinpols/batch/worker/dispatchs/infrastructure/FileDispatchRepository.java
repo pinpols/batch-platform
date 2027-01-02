@@ -291,6 +291,9 @@ public class FileDispatchRepository {
 
     /** 领取第二步：按主键回写领取标识；与候选查询同事务提交后才算领取成功。 */
     public List<PendingReceiptPollRow> claimReceiptPollByIds(FileDispatchReceiptPollClaimByIdsParam claim) {
+        if (claim == null || EmptyValues.isEmpty(claim.ids())) {
+            return List.of();
+        }
         return fileDispatchMapper.claimReceiptPollByIds(claim);
     }
 

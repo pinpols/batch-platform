@@ -95,6 +95,7 @@
     </select>
 
     <select id="countByStatuses" resultType="long">
+        <include refid="requireStatuses"/>
         select count(1)
         from batch.event_outbox_retry
         where tenant_id = #{tenantId}
@@ -103,4 +104,10 @@
             #{status}
         </foreach>
     </select>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireStatuses">
+        <bind name="_guardStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(statuses, 'statuses')"/>
+    </sql>
+
 </mapper>

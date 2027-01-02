@@ -169,6 +169,7 @@
     </select>
 
     <select id="countUnlaunchedForCalendarBizDate" resultType="int">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(pendingStatuses, 'pendingStatuses')"/>
         select count(*)
         from batch.trigger_request tr
         left join batch.workflow_definition wf
@@ -305,6 +306,7 @@
          LAUNCHED/REJECTED/WAITING/DUPLICATE,故不能锁死单一前态。已终态禁止回退/覆写;唯一例外是 catch-up
          审批已先标 LAUNCHED 但尚未关联实例时,orchestrator consumer 可原位补写一次 jobInstanceId。 -->
     <update id="updateAcceptanceGuarded">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(protectedStatuses, 'protectedStatuses')"/>
         update batch.trigger_request
         set request_status = #{requestStatus},
             related_job_instance_id = #{relatedJobInstanceId,jdbcType=BIGINT},
@@ -425,6 +427,7 @@
     <!-- CAS:仅当仍处于 ACCEPTED 且未被回写 jobInstanceId 时才推进到 LAUNCHED;
          避免与 consumer writeBack / 人工运维 路径抢同一行造成回退或覆写。 -->
     <update id="reconcileStatus">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(expectedStatuses, 'expectedStatuses')"/>
         update batch.trigger_request
         set request_status = #{targetStatus},
             related_job_instance_id = #{jobInstanceId},

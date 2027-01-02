@@ -70,6 +70,9 @@ public class PipelineProgressReadService {
         }
         List<Long> claimedIds =
                 normalized.stream().filter(claimsByPipeline::containsKey).toList();
+        if (EmptyValues.isEmpty(claimedIds)) {
+            return Map.of();
+        }
         List<PipelineBatchStageView> stageRows = mapper.selectRunningStagesByPipelines(tenantId, claimedIds);
         Map<Long, List<PipelineProgressStageView>> stagesByPipeline = new LinkedHashMap<>();
         for (PipelineBatchStageView row : stageRows) {

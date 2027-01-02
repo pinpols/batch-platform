@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.orchestrator.application.service.governance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -171,6 +172,68 @@ class JobMonitoringAlertEmissionServiceTest {
                 .containsEntry("triggerRequestId", "101")
                 .containsEntry("workflowRunId", "84")
                 .containsEntry("monitoringResourceKey", "workflow_job_request:101");
+    }
+
+    @Test
+    @DisplayName("未建实例的 Workflow 子作业支持 NOT_COMPLETED_BY_DEADLINE")
+    void shouldEmitWorkflowChildRequestForNotCompletedByDeadline() {
+        JobMonitoringAlertCandidate scanned = workflowChildRequestCandidate();
+        when(mapper.tryAcquireRequestAdvisoryLock("tenant-a", 101L)).thenReturn(true);
+        when(mapper.selectCandidateForRecheck(any(JobMonitoringRecheckQuery.class)))
+                .thenReturn(scanned);
+
+        assertThat(emissionService.emitOnce(scanned, Violation.NOT_COMPLETED_BY_DEADLINE))
+                .isTrue();
+
+        verify(mapper).selectCandidateForRecheck(any(JobMonitoringRecheckQuery.class));
+        verify(alertEventService).emit(any());
+    }
+
+    @Test
+    @DisplayName("缺少 jobInstanceId 与 triggerRequestId 时显式拒绝，不加锁不查库")
+    void shouldRejectCandidateWithoutAnyTargetId() {
+        JobMonitoringAlertCandidate missingIds = JobMonitoringAlertCandidate.builder()
+                .tenantId("tenant-a")
+                .jobCode("JOB_A")
+                .build();
+
+        assertThatThrownBy(() -> emissionService.emitOnce(missingIds, Violation.NOT_STARTED))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("jobInstanceId or triggerRequestId");
+
+        verify(mapper, never()).setTenantContext(any());
+        verify(mapper, never()).tryAcquireInstanceAdvisoryLock(any(), any());
+        verify(mapper, never()).tryAcquireRequestAdvisoryLock(any(), any());
+        verify(mapper, never()).selectCandidateForRecheck(any());
+        verify(alertEventService, never()).emit(any());
+    }
+
+    @Test
+    @DisplayName("仅 triggerRequestId 时显式拒绝 RUNNING_TOO_LONG 和 FAILED_PARTITION")
+    void shouldRejectUnsupportedViolationForRequestOnlyCandidate() {
+        JobMonitoringAlertCandidate requestOnly = workflowChildRequestCandidate();
+
+        assertThatThrownBy(() -> emissionService.emitOnce(requestOnly, Violation.RUNNING_TOO_LONG))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("RUNNING_TOO_LONG");
+        assertThatThrownBy(() -> emissionService.emitOnce(requestOnly, Violation.FAILED_PARTITION))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("FAILED_PARTITION");
+
+        verify(mapper, never()).setTenantContext(any());
+        verify(mapper, never()).tryAcquireRequestAdvisoryLock(any(), any());
+        verify(mapper, never()).selectCandidateForRecheck(any());
+        verify(alertEventService, never()).emit(any());
+    }
+
+    @Test
+    @DisplayName("候选或违约类型为空时显式拒绝")
+    void shouldRejectNullCandidateOrNullViolation() {
+        assertThatThrownBy(() -> emissionService.emitOnce(null, Violation.NOT_STARTED))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> emissionService.emitOnce(candidate(), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(mapper, never()).selectCandidateForRecheck(any());
     }
 
     private static JobMonitoringAlertCandidate candidate() {

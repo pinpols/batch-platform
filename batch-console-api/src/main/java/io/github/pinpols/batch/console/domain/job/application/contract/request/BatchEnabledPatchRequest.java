@@ -22,5 +22,5 @@ public class BatchEnabledPatchRequest {
 
     @NotEmpty
     @Size(max = 200)
-    private List<Long> ids;
+    private List<@NotNull Long> ids;
 }

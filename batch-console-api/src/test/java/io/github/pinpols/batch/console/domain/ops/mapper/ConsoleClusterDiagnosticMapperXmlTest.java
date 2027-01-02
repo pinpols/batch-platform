@@ -25,16 +25,9 @@ class ConsoleClusterDiagnosticMapperXmlTest {
     void shouldMatchLifecycleEnum_whenParsingTerminalStatuses() {
         String resource = "mapper/ConsoleClusterDiagnosticMapper.xml";
         Configuration configuration = new Configuration();
-        try (InputStream inputStream =
-                Thread.currentThread().getContextClassLoader().getResourceAsStream(resource)) {
-            assertThat(inputStream).as(resource).isNotNull();
-            byte[] mapperBytes = inputStream.readAllBytes();
-            new XMLMapperBuilder(
-                            new ByteArrayInputStream(mapperBytes),
-                            configuration,
-                            resource,
-                            configuration.getSqlFragments())
-                    .parse();
+        try {
+            parseMapper(configuration, "mapper/CommonFragments.xml");
+            parseMapper(configuration, resource);
 
             String sql = configuration
                     .getMappedStatement(ConsoleClusterDiagnosticMapper.class.getName()
@@ -45,6 +38,20 @@ class ConsoleClusterDiagnosticMapperXmlTest {
             assertThat(terminalStatuses(sql)).containsExactlyInAnyOrderElementsOf(JobInstanceStatus.terminalCodes());
         } catch (Exception ex) {
             throw new AssertionError("failed to validate " + resource, ex);
+        }
+    }
+
+    private static void parseMapper(Configuration configuration, String resource) throws Exception {
+        try (InputStream inputStream =
+                Thread.currentThread().getContextClassLoader().getResourceAsStream(resource)) {
+            assertThat(inputStream).as(resource).isNotNull();
+            byte[] mapperBytes = inputStream.readAllBytes();
+            new XMLMapperBuilder(
+                            new ByteArrayInputStream(mapperBytes),
+                            configuration,
+                            resource,
+                            configuration.getSqlFragments())
+                    .parse();
         }
     }
 

@@ -367,6 +367,7 @@
 
     <select id="claimReceiptPollByIds" resultMap="pendingReceiptPollRowMap"
             affectData="true" flushCache="true">
+        <include refid="requireIds"/>
         update batch.file_dispatch_record
         set receipt_poll_claim_token = #{claimToken},
             receipt_poll_claim_until = current_timestamp + make_interval(secs =&gt; #{claimLeaseSeconds}),
@@ -453,4 +454,10 @@
           and file_id = #{fileId}
           and channel_code = #{channelCode}
     </update>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireIds">
+        <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>
+    </sql>
+
 </mapper>

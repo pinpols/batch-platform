@@ -1,8 +1,11 @@
 package io.github.pinpols.batch.orchestrator.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 import lombok.Data;
+
+import jakarta.validation.constraints.Min;
 
 /**
  * 分片租约配置。
@@ -27,6 +30,7 @@ import lombok.Data;
  * <p>{@link #reclaimIntervalMillis} 控制 orchestrator 扫过期 lease 的节奏，独立于 TTL。
  */
 @Data
+@Validated
 @ConfigurationProperties(prefix = "batch.partition-lease")
 public class PartitionLeaseProperties {
 
@@ -47,9 +51,10 @@ public class PartitionLeaseProperties {
     private boolean reclaimSchedulerEnabled = true;
 
     /**
-     * 单次 reclaim 扫描的最大处理数量。0 表示不限制（保留旧行为）。 默认 500：在 ShedLock 2 分钟上限内可舒适处理（每次 reclaim 约 2~3 次 SQL，500
-     * 行 ~= 30s）。 命中上限会触发 warn，提示业务方 lease 阈值或 worker 容量异常。
+     * 单次 reclaim 扫描的最大处理数量（至少为 1）。默认 500：在 ShedLock 2 分钟上限内可舒适处理（每次 reclaim 约 2~3 次 SQL，500
+     * 行 ~= 30s）。命中上限会触发 warn，提示业务方 lease 阈值或 worker 容量异常。
      */
+    @Min(value = 1, message = "batch.partition-lease.reclaim-batch-size must be at least 1")
     private int reclaimBatchSize = 500;
 
     /**

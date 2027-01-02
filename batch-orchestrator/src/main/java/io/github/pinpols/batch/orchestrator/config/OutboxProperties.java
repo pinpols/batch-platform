@@ -1,16 +1,21 @@
 package io.github.pinpols.batch.orchestrator.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 import lombok.Data;
 
 import io.github.pinpols.batch.common.redis.BatchRedisKeys;
 
+import jakarta.validation.constraints.Min;
+
 @Data
+@Validated
 @ConfigurationProperties(prefix = "batch.outbox")
 /** Outbox 发布、重试和积压保护参数。 */
 public class OutboxProperties {
 
+    @Min(value = 1, message = "batch.outbox.batch-size must be at least 1")
     private int batchSize = 100;
 
     /** 最大轮询间隔（空闲时退避上限），单位毫秒。 同时保留原配置键 {@code batch.outbox.poll-interval-millis} 的语义，向后兼容。 */

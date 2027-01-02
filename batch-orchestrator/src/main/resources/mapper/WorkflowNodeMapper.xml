@@ -50,11 +50,19 @@
 
     <!-- S3 / R3-P1-1：批量 IN 查询；调用方需保证 nodeCodes 非空 -->
     <select id="selectByWorkflowDefinitionIdAndNodeCodesIn" resultMap="WorkflowNodeResultMap">
+        <bind name="_hasNodeCodes" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(nodeCodes, 'nodeCodes')"/>
         select *
         from batch.workflow_node
         where workflow_definition_id = #{workflowDefinitionId}
           and enabled = true
-          and node_code in
-        <foreach collection="nodeCodes" item="c" open="(" separator="," close=")">#{c}</foreach>
+          <choose>
+              <when test="_hasNodeCodes">
+                  and node_code in
+                  <foreach collection="nodeCodes" item="c" open="(" separator="," close=")">#{c}</foreach>
+              </when>
+              <otherwise>
+                  and false
+              </otherwise>
+          </choose>
     </select>
 </mapper>

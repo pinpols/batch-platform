@@ -24,8 +24,13 @@ class DeadLetterTaskMapperXmlTest {
     @Test
     @DisplayName("暂停过滤只涵盖可恢复的作业与 Workflow 状态")
     void shouldUseActiveLifecycleStates_whenFilteringPausedDeadLetters() throws Exception {
+        String commonFragments = "mapper/CommonFragments.xml";
         String resource = "mapper/DeadLetterTaskMapper.xml";
         Configuration configuration = new Configuration();
+        try (InputStream common = Thread.currentThread().getContextClassLoader().getResourceAsStream(commonFragments)) {
+            assertThat(common).as(commonFragments).isNotNull();
+            new XMLMapperBuilder(common, configuration, commonFragments, configuration.getSqlFragments()).parse();
+        }
         try (InputStream input = Thread.currentThread().getContextClassLoader().getResourceAsStream(resource)) {
             assertThat(input).as(resource).isNotNull();
             new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();

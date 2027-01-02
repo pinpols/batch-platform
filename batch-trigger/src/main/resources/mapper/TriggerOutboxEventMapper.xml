@@ -67,6 +67,7 @@
     </select>
 
     <update id="markPublishedBatch">
+        <include refid="requireIds"/>
         UPDATE batch.trigger_outbox_event
            SET publish_status = #{status},
                publish_claim_token = NULL,
@@ -103,6 +104,7 @@
     </update>
 
     <select id="countByStatuses" resultType="long">
+        <include refid="requireStatuses"/>
         SELECT count(1)
           FROM batch.trigger_outbox_event
          WHERE publish_status IN
@@ -124,5 +126,14 @@
          WHERE tenant_id  = #{tenantId}
            AND request_id = #{requestId}
     </select>
+
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireIds">
+        <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>
+    </sql>
+    <sql id="requireStatuses">
+        <bind name="_guardStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(statuses, 'statuses')"/>
+    </sql>
 
 </mapper>

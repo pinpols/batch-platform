@@ -19,7 +19,7 @@ public interface WorkflowNodeMapper {
 
     /**
      * S3 / R3-P1-1：批量查询多个 nodeCode 对应的节点定义，消除 resolveNextNodes 在 outgoing edges 循环里的 N+1。
-     * 空集合调用方需自行避免（mapper xml 的 foreach 空集合会产生非法 SQL）。
+     * 调用方应优先短路空集合；直接传 null/空集合时由 Mapper 零命中兜底，集合含 null/空白元素时拒绝。
      */
     List<WorkflowNodeEntity> selectByWorkflowDefinitionIdAndNodeCodesIn(
             @Param("workflowDefinitionId") Long workflowDefinitionId, @Param("nodeCodes") Collection<String> nodeCodes);

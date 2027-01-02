@@ -96,6 +96,7 @@ import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -330,7 +331,8 @@ public class ConsoleQueryController {
     /** GET /instances/batch-status — 批量查询作业实例状态。 */
     @GetMapping("/instances/batch-status")
     public CommonResponse<List<ConsoleJobInstanceResponse>> batchInstanceStatus(
-            @RequestParam("tenantId") String tenantId, @RequestParam("instanceNos") List<String> instanceNos) {
+            @RequestParam("tenantId") String tenantId,
+            @RequestParam("instanceNos") @NotEmpty List<@NotBlank String> instanceNos) {
         return responseFactory.success(applicationService.batchInstanceStatus(tenantId, instanceNos));
     }
 

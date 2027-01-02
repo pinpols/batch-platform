@@ -1,5 +1,10 @@
 # 工程基线规范条款变化日志
 
+## 2027-01-02 MyBatis `<foreach>` 集合参数防裸用门禁（MAP-0102）
+
+- 新增静态门禁 [`scripts/ci/check-mybatis-foreach-guard.py`](../scripts/ci/check-mybatis-foreach-guard.py) 与单测 [`scripts/ci/tests/test_check_mybatis_foreach_guard.py`](../scripts/ci/tests/test_check_mybatis_foreach_guard.py)，拦截生产 Mapper XML 中未受 `<if>`/`<choose>`、`MapperCollectionGuard`（含 `CommonFragments.require*` 与文件内 `<sql>` 复用片段）或有效 `<!-- foreach-guard-ok: 原因 -->` 保护的裸 `<foreach>`，并接入 `pre-commit-checks.sh`、`run-full-regression.sh`、`pr-gate.yml`（`PR_MYBATIS_FOREACH_GUARD`）与 `full-ci-gate.yml`（`FULL_MYBATIS_FOREACH_GUARD`）。
+- 同步更新 `AGENTS.md`、`.agents/skills/sql-query-performance/SKILL.md`、`docs/standards/convention-drift-guard-index.md`、`scripts/ci/README.md`、`scripts/db/sql-script-usage-scenarios.md` 及 [MAP-0102 整改方案](plans/mapper-parameter-boundaries-2027-01-02.md)。
+
 ## 2027-01-02 契约长度与内部 OpenAPI 校准、控制流审查及 1.x 减法方案对账
 
 - 将 `JobDefinitionQueryRequest` 与 `JobInstanceQueryRequest` 的 `exactJobCode` 校验上限统一对齐至 `128` 字符并同步 `docs/api/console-api.openapi.yaml`；补齐 `docs/api/orchestrator-internal.openapi.yaml` 中 `ClaimedTaskSummaryResponse.jobPartitionId` 的 `nullable: true` 与 `taskSeq` 的 `format: int32`。

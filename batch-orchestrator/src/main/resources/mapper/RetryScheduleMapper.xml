@@ -73,9 +73,14 @@
             and next_retry_at &lt;= #{dueBefore}
         </if>
         order by next_retry_at asc, id asc
-        <if test="batchSize != null and batchSize &gt; 0">
-            limit #{batchSize}
-        </if>
+        <choose>
+            <when test="batchSize != null and batchSize &gt; 0">
+                limit #{batchSize}
+            </when>
+            <otherwise>
+                limit 100
+            </otherwise>
+        </choose>
     </select>
 
     <select id="selectDueNotPaused" resultMap="RetryScheduleResultMap">
@@ -115,9 +120,14 @@
                 )
           )
         order by retry.next_retry_at asc, retry.id asc
-        <if test="batchSize != null and batchSize &gt; 0">
-          limit #{batchSize}
-        </if>
+        <choose>
+            <when test="batchSize != null and batchSize &gt; 0">
+              limit #{batchSize}
+            </when>
+            <otherwise>
+              limit 100
+            </otherwise>
+        </choose>
     </select>
 
     <update id="markRunning">

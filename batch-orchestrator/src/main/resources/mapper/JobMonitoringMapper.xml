@@ -579,23 +579,51 @@
                     </if>
                 ) candidate
             </when>
-            <otherwise>
-                <choose>
-            <when test="violationType == 'RUNNING_TOO_LONG'">
+            <when test="jobInstanceId != null and violationType == 'RUNNING_TOO_LONG'">
                 <include refid="candidateRunningTooLong"/>
-            </when>
-            <when test="violationType == 'NOT_COMPLETED_BY_DEADLINE'">
-                <include refid="candidateNotCompletedByDeadline"/>
-            </when>
-            <when test="violationType == 'FAILED_PARTITION'">
-                <include refid="candidateFinalPartitionFailures"/>
-            </when>
-                </choose>
                 AND ji.tenant_id = #{tenantId}
                 AND ji.id = #{jobInstanceId}
                 <if test="triggerRequestId != null">
                     AND tr.id = #{triggerRequestId}
                 </if>
+            </when>
+            <when test="jobInstanceId != null and violationType == 'NOT_COMPLETED_BY_DEADLINE'">
+                <include refid="candidateNotCompletedByDeadline"/>
+                AND ji.tenant_id = #{tenantId}
+                AND ji.id = #{jobInstanceId}
+                <if test="triggerRequestId != null">
+                    AND tr.id = #{triggerRequestId}
+                </if>
+            </when>
+            <when test="jobInstanceId != null and violationType == 'FAILED_PARTITION'">
+                <include refid="candidateFinalPartitionFailures"/>
+                AND ji.tenant_id = #{tenantId}
+                AND ji.id = #{jobInstanceId}
+                <if test="triggerRequestId != null">
+                    AND tr.id = #{triggerRequestId}
+                </if>
+            </when>
+            <otherwise>
+                SELECT NULL::varchar AS tenant_id,
+                       NULL::bigint AS job_instance_id,
+                       NULL::date AS biz_date,
+                       NULL::varchar AS job_code,
+                       NULL::varchar AS instance_no,
+                       NULL::varchar AS instance_status,
+                       NULL::varchar AS trigger_type,
+                       NULL::varchar AS trace_id,
+                       NULL::timestamptz AS created_at,
+                       NULL::timestamptz AS started_at,
+                       NULL::timestamptz AS execution_started_at,
+                       NULL::timestamptz AS finished_at,
+                       NULL::timestamptz AS monitoring_deadline_at,
+                       NULL::integer AS threshold_seconds,
+                       NULL::integer AS failed_partition_count,
+                       NULL::varchar AS severity,
+                       NULL::bigint AS workflow_run_id,
+                       NULL::varchar AS node_code,
+                       NULL::bigint AS trigger_request_id
+                WHERE 1 = 0
             </otherwise>
         </choose>
         LIMIT 1

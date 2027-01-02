@@ -609,6 +609,10 @@ if [[ "$RUN_STATIC_GATES" == true ]]; then
     "MyBatis generated keys return only id" \
     "$PYTHON_BIN" scripts/ci/check-mybatis-generated-key-columns.py
 
+  run_step \
+    "MyBatis <foreach> collection parameter guard" \
+    "$PYTHON_BIN" scripts/ci/check-mybatis-foreach-guard.py
+
   # 注：必须先 test-compile 让 reactor 编译 batch-common 等 sibling 模块，否则下游
   # 模块解析 io.github.pinpols.batch:batch-common:${revision} 失败（CI 干净 .m2 找不到）。
   run_step "PMD — code conventions (fail PR if violations introduced)" \

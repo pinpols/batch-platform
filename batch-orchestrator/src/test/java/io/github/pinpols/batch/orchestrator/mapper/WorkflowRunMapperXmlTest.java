@@ -52,6 +52,13 @@ class WorkflowRunMapperXmlTest {
                     .contains("job_snapshot.identity -> 'executionDefinition' ->> 'id'")
                     .contains("job_snapshot.identity -> 'executionDefinition' ->> 'version'");
             assertArchivedColumnsAreExplicit(mapperXml);
+            try (InputStream commonXml =
+                    Thread.currentThread().getContextClassLoader().getResourceAsStream("mapper/CommonFragments.xml")) {
+                assertThat(commonXml).as("mapper/CommonFragments.xml").isNotNull();
+                new XMLMapperBuilder(
+                                commonXml, configuration, "mapper/CommonFragments.xml", configuration.getSqlFragments())
+                        .parse();
+            }
             new XMLMapperBuilder(
                             new ByteArrayInputStream(mapperBytes),
                             configuration,

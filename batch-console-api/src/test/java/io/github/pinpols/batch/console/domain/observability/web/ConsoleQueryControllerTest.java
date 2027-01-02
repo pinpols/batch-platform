@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,9 +26,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import org.springframework.validation.beanvalidation.MethodValidationInterceptor;
 
 import io.github.pinpols.batch.common.dto.ResponseMeta;
 import io.github.pinpols.batch.common.model.PageResponse;
@@ -75,8 +78,13 @@ class ConsoleQueryControllerTest {
 
         // ConsoleQueryController 构造参数:applicationService / responseFactory /
         // operationAuditQueryService / orchestratorProxy。本测试只覆盖 query 路径,其余 null。
-        mockMvc = MockMvcBuilders.standaloneSetup(
-                        new ConsoleQueryController(queryApplicationService, responseFactory, null, null))
+        // 挂载 MethodValidationInterceptor 使类级 @Validated 声明式约束在 standaloneSetup 下与生产一致生效。
+        ProxyFactory proxyFactory =
+                new ProxyFactory(new ConsoleQueryController(queryApplicationService, responseFactory, null, null));
+        proxyFactory.setProxyTargetClass(true);
+        proxyFactory.addAdvice(new MethodValidationInterceptor(validator.getValidator()));
+        ConsoleQueryController controller = (ConsoleQueryController) proxyFactory.getProxy();
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(exceptionHandler)
                 .setValidator(validator)
                 .build();
@@ -607,6 +615,77 @@ class ConsoleQueryControllerTest {
                 .andExpect(jsonPath("$.code").value("SUCCESS"))
                 .andExpect(jsonPath("$.data[0].instanceNo").value("INS-001"))
                 .andExpect(jsonPath("$.data[0].instanceStatus").value("RUNNING"));
+    }
+
+    @Test
+    @DisplayName("批量实例状态查询:缺参、显式空值、纯空白、纯逗号及混合空项均返回 400 且不调用服务")
+    void shouldRejectInvalidBatchInstanceStatusParamsWithoutCallingService() throws Exception {
+        mockMvc.perform(get("/api/console/queries/instances/batch-status").param("tenantId", "t1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
+
+        for (String invalidValue :
+                List.of("", "   ", ",", ",,", " , ", "INS-001,,INS-002", "INS-001, ,INS-002", "INS-001,", ",INS-001")) {
+            mockMvc.perform(get("/api/console/queries/instances/batch-status")
+                            .param("tenantId", "t1")
+                            .param("instanceNos", invalidValue))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
+
+        mockMvc.perform(get("/api/console/queries/instances/batch-status")
+                        .param("tenantId", "t1")
+                        .param("instanceNos", "INS-001", ""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/console/queries/instances/batch-status")
+                        .param("tenantId", "t1")
+                        .param("instanceNos", "INS-001", "   "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        verifyNoInteractions(queryApplicationService);
+    }
+
+    @Test
+    @DisplayName("批量实例状态查询:单值与重复值请求透传服务层并返回状态")
+    void shouldAcceptSingleAndDuplicateInstanceNos() throws Exception {
+        when(queryApplicationService.batchInstanceStatus("t1", List.of("INS-001")))
+                .thenReturn(List.of(ConsoleJobInstanceResponse.builder()
+                        .id(11L)
+                        .tenantId("t1")
+                        .jobCode("IMPORT_JOB")
+                        .instanceNo("INS-001")
+                        .instanceStatus("SUCCESS")
+                        .build()));
+        when(queryApplicationService.batchInstanceStatus("t1", List.of("INS-001", "INS-001")))
+                .thenReturn(List.of(ConsoleJobInstanceResponse.builder()
+                        .id(11L)
+                        .tenantId("t1")
+                        .jobCode("IMPORT_JOB")
+                        .instanceNo("INS-001")
+                        .instanceStatus("SUCCESS")
+                        .build()));
+
+        mockMvc.perform(get("/api/console/queries/instances/batch-status")
+                        .param("tenantId", "t1")
+                        .param("instanceNos", "INS-001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].instanceNo").value("INS-001"));
+
+        mockMvc.perform(get("/api/console/queries/instances/batch-status")
+                        .param("tenantId", "t1")
+                        .param("instanceNos", "INS-001,INS-001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].instanceNo").value("INS-001"));
+
+        verify(queryApplicationService).batchInstanceStatus("t1", List.of("INS-001"));
+        verify(queryApplicationService).batchInstanceStatus("t1", List.of("INS-001", "INS-001"));
     }
 
     @Test

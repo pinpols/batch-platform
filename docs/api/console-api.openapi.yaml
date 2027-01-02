@@ -3414,12 +3414,14 @@ paths:
     get:
       tags: [Queries]
       summary: Batch query instance status by instanceNos
+      description: 按实例编号批量查询作业实例状态；至少提供一个非空白实例编号，缺参、显式空值或含空白元素返回 HTTP 400。
       operationId: batchInstanceStatus
       parameters:
         - $ref: '#/components/parameters/TenantIdQuery'
         - name: instanceNos
           in: query
           required: true
+          description: 待查询的作业实例编号列表（至少 1 项，且每项不可为空白）。
           schema:
             type: array
             items:
@@ -3427,6 +3429,12 @@ paths:
       responses:
         '200':
           description: Instance status list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponseObject'
+        '400':
+          description: Missing, empty, or blank instanceNos
           content:
             application/json:
               schema:

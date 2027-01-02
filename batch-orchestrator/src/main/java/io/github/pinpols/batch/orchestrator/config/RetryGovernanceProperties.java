@@ -1,8 +1,11 @@
 package io.github.pinpols.batch.orchestrator.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 import lombok.Data;
+
+import jakarta.validation.constraints.Min;
 
 /**
  * 重试治理配置（{@code batch.retry}）。
@@ -11,10 +14,12 @@ import lombok.Data;
  * FIXED / EXPONENTIAL）和 {@code max_retry_count}， 这里的值仅作为未配置时的回退。
  */
 @Data
+@Validated
 @ConfigurationProperties(prefix = "batch.retry")
 public class RetryGovernanceProperties {
 
-    /** 单次扫描批次大小。批次越大单次扫描压力越大，但调度更平滑；建议 50-500。 */
+    /** 单次扫描批次大小（至少为 1）。批次越大单次扫描压力越大，但调度更平滑；建议 50-500。 */
+    @Min(value = 1, message = "batch.retry.batch-size must be at least 1")
     private int batchSize = 100;
 
     /** retry_schedule 扫描间隔（ms）。间隔短 → 重试更敏感但 DB 压力大。 */

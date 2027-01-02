@@ -79,6 +79,7 @@
     </select>
 
     <update id="updateStatus">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(expectedStatuses, 'expectedStatuses')"/>
         update batch.batch_day_replay_session
         set status     = #{toStatus},
             started_at = coalesce(#{startedAt}, started_at),

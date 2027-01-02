@@ -68,4 +68,29 @@
         ORDER BY created_at DESC, id DESC
     </sql>
 
+    <!--
+        MAP-0102: 可选的公共集合参数非空边界守卫片段（拒绝 null、空集合、null 元素与空白字符串）。
+        各模块 Mapper 默认在文件内定义同名自包含 <sql> 片段，避免单文件 XMLMapperBuilder 加载顺序依赖；
+        此处保留同名片段供需要显式共享加载的场景复用。
+    -->
+    <sql id="requireIds">
+        <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>
+    </sql>
+
+    <sql id="requireStatuses">
+        <bind name="_guardStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(statuses, 'statuses')"/>
+    </sql>
+
+    <sql id="requireTenantIds">
+        <bind name="_guardTenantIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(tenantIds, 'tenantIds')"/>
+    </sql>
+
+    <sql id="requireListObjects">
+        <bind name="_guardList" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(list, 'list')"/>
+    </sql>
+
+    <sql id="requireRowsObjects">
+        <bind name="_guardRows" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(rows, 'rows')"/>
+    </sql>
+
 </mapper>

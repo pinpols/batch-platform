@@ -184,6 +184,7 @@
 | Shell 脚本新增内联 SQL | `bash scripts/ci/check-sql-config-boundaries.sh` |
 | scripts/db 危险 SQL 无显式标记 | `bash scripts/ci/check-db-scripts-safety.sh` |
 | 归档类 `INSERT ... SELECT *` 错列风险 | `python3 scripts/ci/check-no-positional-insert-select-star.py` |
+| MyBatis `<foreach>` 裸用导致空集合断句或越界 | `python3 scripts/ci/check-mybatis-foreach-guard.py` |
 | MyBatis PostgreSQL generated keys 返回整行 | `python3 scripts/ci/check-mybatis-generated-key-columns.py` |
 | PostgreSQL 客户端 fallback 失效 | `bash scripts/ci/check-postgres-client-fallback.sh` |
 | 业务库表缺租户键或 RLS | `python3 scripts/ci/check-biz-table-tenant-rls.py` |

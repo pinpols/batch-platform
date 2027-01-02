@@ -396,6 +396,7 @@
     </delete>
 
     <insert id="insertDependencyRules">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(rules, 'rules')"/>
         insert into batch.job_dependency
             (tenant_id, downstream_job_code, upstream_job_code, dependency_order,
              readiness_mode, biz_date_alignment)
@@ -497,6 +498,7 @@
     </update>
 
     <update id="batchToggleEnabled">
+        <include refid="requireIds"/>
         update batch.job_definition
         set enabled = #{enabled},
             updated_by = #{updatedBy}, updated_at = current_timestamp
@@ -576,4 +578,10 @@
         where tenant_id = #{tenantId}
           and job_code = #{jobCode}
     </update>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireIds">
+        <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>
+    </sql>
+
 </mapper>

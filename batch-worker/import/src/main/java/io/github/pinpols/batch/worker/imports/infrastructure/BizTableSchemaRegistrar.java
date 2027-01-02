@@ -8,9 +8,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import javax.sql.DataSource;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -23,7 +25,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.worker.core.mapper.BizTableSchemaMapper;
+import io.github.pinpols.batch.worker.imports.config.BizTableSchemaRegistryProperties;
 
 /**
  * Import worker 启动时扫自己挂的业务库（{@code biz} schema）把 (table, columns) 清单上报到 {@code
@@ -35,24 +39,41 @@ import io.github.pinpols.batch.worker.core.mapper.BizTableSchemaMapper;
 @Component
 public class BizTableSchemaRegistrar {
 
+    private static final String TARGET_SCHEMA = "biz";
+
     private final DataSource bizDataSource;
     private final BizTableSchemaMapper mapper;
     private final ObjectMapper objectMapper;
     private final PlatformTransactionManager transactionManager;
+    private final BizTableSchemaRegistryProperties properties;
 
     public BizTableSchemaRegistrar(
             @Qualifier("importBusinessDataSource") DataSource bizDataSource,
             BizTableSchemaMapper mapper,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager) {
+        this(bizDataSource, mapper, objectMapper, transactionManager, new BizTableSchemaRegistryProperties());
+    }
+
+    @Autowired
+    public BizTableSchemaRegistrar(
+            @Qualifier("importBusinessDataSource") DataSource bizDataSource,
+            BizTableSchemaMapper mapper,
+            ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager,
+            BizTableSchemaRegistryProperties properties) {
         this.bizDataSource = bizDataSource;
         this.mapper = mapper;
         this.objectMapper = objectMapper;
         this.transactionManager = transactionManager;
+        this.properties = Objects.requireNonNullElseGet(properties, BizTableSchemaRegistryProperties::new);
     }
 
     /** biz 元数据快照单元:一张表 + 其列定义 JSON。 */
     private record TableColumns(String schema, String table, String columnsJson) {}
+
+    /** 元数据读取结果：区分目标 schema 是否可见与实际读取到的表集合。 */
+    private record MetadataSnapshot(boolean schemaVisible, List<TableColumns> tables) {}
 
     // P1-6: @EventListener 上原挂 @Transactional(REQUIRES_NEW) 违反 docs/agent-baseline.md
     // #4(@Transactional
@@ -62,30 +83,80 @@ public class BizTableSchemaRegistrar {
     // (对齐 AbstractStepBeanRegistrar 的合规范式)。
     @EventListener(ApplicationReadyEvent.class)
     public void registerOnStartup() {
-        List<TableColumns> snapshot = new ArrayList<>();
-        try (Connection conn = bizDataSource.getConnection()) {
-            DatabaseMetaData md = conn.getMetaData();
-            try (ResultSet tables = md.getTables(null, "biz", "%", new String[] {"TABLE"})) {
-                while (tables.next()) {
-                    snapshot.add(readTableColumns(md, tables));
-                }
-            }
+        MetadataSnapshot snapshot;
+        try {
+            snapshot = readMetadataSnapshot();
         } catch (Exception ex) {
             // 读取失败时不刷新，保留此前快照；不能据此判断业务库当前结构。
             log.error("biz_table_schema snapshot failed while reading business metadata", ex);
+            return;
+        }
+        if (!snapshot.schemaVisible()) {
+            log.warn(
+                    "biz_table_schema snapshot skipped: schema={} is not visible in database metadata; "
+                            + "preserving previous snapshot",
+                    TARGET_SCHEMA);
+            return;
+        }
+        List<TableColumns> tables = snapshot.tables();
+        if (EmptyValues.isEmpty(tables) && !properties.isAllowEmptySnapshotReplace()) {
+            log.warn(
+                    "biz_table_schema snapshot skipped: schema={} returned 0 tables and "
+                            + "batch.worker.import.schema-registry.allow-empty-snapshot-replace=false; "
+                            + "preserving previous snapshot",
+                    TARGET_SCHEMA);
             return;
         }
         try {
             TransactionTemplate transaction = new TransactionTemplate(transactionManager);
             transaction.executeWithoutResult(status -> {
                 mapper.deleteAll();
-                for (TableColumns tc : snapshot) {
+                for (TableColumns tc : tables) {
                     mapper.upsertEntry(tc.schema(), tc.table(), tc.columnsJson());
                 }
             });
-            log.info("biz_table_schema snapshot refreshed: schema=biz, tables={}", snapshot.size());
+            if (EmptyValues.isEmpty(tables)) {
+                log.info(
+                        "biz_table_schema snapshot cleared: schema={} returned 0 tables with "
+                                + "allowEmptySnapshotReplace=true",
+                        TARGET_SCHEMA);
+            } else {
+                log.info("biz_table_schema snapshot refreshed: schema={}, tables={}", TARGET_SCHEMA, tables.size());
+            }
         } catch (Exception ex) {
             log.error("biz_table_schema snapshot failed while writing registry", ex);
+        }
+    }
+
+    private MetadataSnapshot readMetadataSnapshot() throws SQLException, JsonProcessingException {
+        try (Connection conn = bizDataSource.getConnection()) {
+            DatabaseMetaData md = conn.getMetaData();
+            if (!isSchemaVisible(md, TARGET_SCHEMA)) {
+                return new MetadataSnapshot(false, List.of());
+            }
+            List<TableColumns> snapshot = new ArrayList<>();
+            try (ResultSet tables = md.getTables(null, TARGET_SCHEMA, "%", new String[] {"TABLE"})) {
+                if (tables != null) {
+                    while (tables.next()) {
+                        snapshot.add(readTableColumns(md, tables));
+                    }
+                }
+            }
+            return new MetadataSnapshot(true, snapshot);
+        }
+    }
+
+    private boolean isSchemaVisible(DatabaseMetaData md, String targetSchema) throws SQLException {
+        try (ResultSet schemas = md.getSchemas(null, targetSchema)) {
+            if (schemas == null) {
+                return false;
+            }
+            while (schemas.next()) {
+                if (targetSchema.equals(schemas.getString("TABLE_SCHEM"))) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

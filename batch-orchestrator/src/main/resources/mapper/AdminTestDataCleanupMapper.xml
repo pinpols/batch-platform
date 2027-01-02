@@ -339,6 +339,7 @@
     </delete>
 
     <delete id="cleanupByTenantIdsTarget">
+        <include refid="requireTenantIds"/>
         <choose>
             <when test="target == 'EVENT_DELIVERY_LOG'">
                 delete from batch.event_delivery_log where tenant_id in
@@ -541,5 +542,11 @@
             <otherwise>select 1 where false</otherwise>
         </choose>
     </delete>
+
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireTenantIds">
+        <bind name="_guardTenantIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(tenantIds, 'tenantIds')"/>
+    </sql>
 
 </mapper>

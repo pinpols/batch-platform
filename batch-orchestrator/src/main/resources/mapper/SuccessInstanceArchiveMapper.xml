@@ -2,6 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.github.pinpols.batch.orchestrator.mapper.SuccessInstanceArchiveMapper">
 
+    <sql id="requireInstanceIds">
+        <bind name="_guardInstanceIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(instanceIds, 'instanceIds')"/>
+    </sql>
+
+    <sql id="requirePipelineIds">
+        <bind name="_guardPipelineIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(pipelineIds, 'pipelineIds')"/>
+    </sql>
+
     <!-- true 限定当前事务；提交和回滚均恢复连接原设置，不影响池中后续业务。 -->
     <select id="disableJitForCurrentTransaction" resultType="string" useCache="false" flushCache="true">
         select set_config('jit', 'off', true)
@@ -156,6 +164,7 @@
 
     <!-- 根实例和 Pipeline 父行已持锁；复制前锁定本批会删除的现存子行。 -->
     <select id="lockRuntimeTreeRows" resultType="long" flushCache="true">
+        <include refid="requireInstanceIds"/>
         with
         partitions as materialized (
             select id from batch.job_partition
@@ -214,6 +223,7 @@
     </select>
 
     <select id="selectPipelineInstanceIdsForUpdate" resultType="java.lang.Long">
+        <include refid="requireInstanceIds"/>
         select id from batch.pipeline_instance
         where related_job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
@@ -222,6 +232,7 @@
     </select>
 
     <select id="selectPipelineProgressIdsForUpdate" resultType="java.lang.Long">
+        <include refid="requirePipelineIds"/>
         select id from batch.pipeline_progress
         where pipeline_instance_id in
         <foreach collection="pipelineIds" item="id" open="(" separator="," close=")">#{id}</foreach>
@@ -231,6 +242,7 @@
 
     <!-- 位点只处理已持父锁的固定 Pipeline 集合；FK 阻止此后首次插入，行锁阻止已有位点改写。 -->
     <insert id="archivePipelineProgressByPipelineIds">
+        <include refid="requirePipelineIds"/>
         insert into archive.pipeline_progress_archive (
             id, tenant_id, pipeline_instance_id, stage, position_marker, processed_count,
             completed, completed_at, created_at, updated_at
@@ -244,6 +256,7 @@
     </insert>
 
     <select id="countPipelineCheckpointArchiveMismatches" resultType="long">
+        <include refid="requirePipelineIds"/>
         select
             (select count(*) from batch.pipeline_instance hot
              left join archive.pipeline_instance_archive cold on cold.id = hot.id
@@ -259,6 +272,7 @@
     </select>
 
     <delete id="deletePipelineProgressByPipelineIds">
+        <include refid="requirePipelineIds"/>
         delete from batch.pipeline_progress progress
         using batch.pipeline_instance pipeline
         where progress.pipeline_instance_id = pipeline.id
@@ -270,6 +284,7 @@
     <!-- ============ 冷表归档（按 instanceIds 列表，先复制后删除）============ -->
 
     <insert id="archiveJobInstancesByIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.job_instance_archive (
             id,
             tenant_id,
@@ -374,6 +389,7 @@
     </insert>
 
     <select id="countJobInstanceArchiveMismatches" resultType="long">
+        <include refid="requireInstanceIds"/>
         select count(*)
         from batch.job_instance hot
         left join archive.job_instance_archive cold on cold.id = hot.id
@@ -383,6 +399,7 @@
     </select>
 
     <insert id="archiveJobPartitionsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.job_partition_archive (
             id, tenant_id, job_instance_id, job_instance_biz_date, partition_no, partition_key,
             source_file_id, template_code, target_ref, partition_status, worker_group,
@@ -401,6 +418,7 @@
     </insert>
 
     <insert id="archiveJobTasksByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.job_task_archive (
             id, tenant_id, job_instance_id, job_instance_biz_date, job_partition_id,
             task_type, task_seq, task_status,
@@ -425,6 +443,7 @@
     </insert>
 
     <select id="countJobTaskArchiveMismatches" resultType="long">
+        <include refid="requireInstanceIds"/>
         select count(*)
         from batch.job_task hot
         left join archive.job_task_archive cold on cold.id = hot.id
@@ -434,6 +453,7 @@
     </select>
 
     <insert id="archiveJobStepInstancesByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.job_step_instance_archive (
             id, tenant_id, job_instance_id, job_partition_id, job_task_id, step_code, step_type,
             step_status, retry_count, related_file_id, result_summary, error_code, error_message, version,
@@ -448,6 +468,7 @@
     </insert>
 
     <insert id="archivePipelineInstancesByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.pipeline_instance_archive (
             id, tenant_id, system_pipeline_code, system_pipeline_version,
             job_code, pipeline_type, file_id,
@@ -464,6 +485,7 @@
     </insert>
 
     <insert id="archivePipelineStepRunsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.pipeline_step_run_archive (
             id, pipeline_instance_id, step_code, stage_code, run_seq, step_status, input_summary,
             output_summary, error_code, error_message, retry_count, duration_ms, started_at, finished_at,
@@ -480,6 +502,7 @@
     </insert>
 
     <insert id="archiveFileRecordsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.file_record_archive (
             id,
             tenant_id,
@@ -584,6 +607,7 @@
     </insert>
 
     <insert id="archiveFileDispatchRecordsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.file_dispatch_record_archive (
             id, tenant_id, file_id, pipeline_instance_id, channel_code, dispatch_target, dispatch_status,
             dispatch_attempt, receipt_code, receipt_status, external_request_id, error_code, error_message,
@@ -600,6 +624,7 @@
     </insert>
 
     <insert id="archiveWorkflowRunsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.workflow_run_archive (
             id, tenant_id, workflow_definition_id, single_job_definition_id, related_job_instance_id,
             trigger_request_id, workflow_version_snapshot, data_interval_start, data_interval_end,
@@ -616,6 +641,7 @@
     </insert>
 
     <insert id="archiveWorkflowNodeRunsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.workflow_node_run_archive (
             id, workflow_run_id, job_instance_id, node_code, node_type, run_seq, node_status, retry_count, error_code,
             error_message, started_at, finished_at, duration_ms, output, error_key, error_args,
@@ -636,6 +662,7 @@
     </insert>
 
     <insert id="archiveJobExecutionLogsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.job_execution_log_archive (
             id, tenant_id, job_instance_id, job_partition_id, log_level, log_type, trace_id, message,
             detail_ref, extra_json, created_at)
@@ -648,6 +675,7 @@
     </insert>
 
     <insert id="archiveCompensationCommandsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.compensation_command_archive (
             id, tenant_id, command_no, compensation_type, target_id, source_workflow_run_id, job_code, biz_date, batch_no,
             related_job_instance_id, related_file_id, approval_id, request_fingerprint, operator_id, reason, strategy,
@@ -669,6 +697,7 @@
 
     <!-- 只核对随后会删除的运行树行；共享 file_record 不在本批删除范围。 -->
     <select id="countRuntimeTreeArchiveMismatches" resultType="long">
+        <include refid="requireInstanceIds"/>
         select count(*) from (
             select 1
             from batch.job_partition hot
@@ -732,6 +761,7 @@
     <!-- ============ 级联删（按 instanceIds 列表）============ -->
 
     <delete id="deleteJobStepInstancesByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.job_step_instance
         where job_partition_id in (
             select id from batch.job_partition where job_instance_id in
@@ -740,12 +770,14 @@
     </delete>
 
     <delete id="deleteJobTasksByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.job_task
         where job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 
     <delete id="deletePipelineStepRunsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.pipeline_step_run
         where pipeline_instance_id in (
             select id from batch.pipeline_instance where related_job_instance_id in
@@ -754,12 +786,14 @@
     </delete>
 
     <update id="nullifyPipelineInstanceFileIdByInstanceIds">
+        <include refid="requireInstanceIds"/>
         update batch.pipeline_instance set file_id = null
         where related_job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </update>
 
     <delete id="deleteFileDispatchRecordsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.file_dispatch_record
         where pipeline_instance_id in (
             select id from batch.pipeline_instance where related_job_instance_id in
@@ -768,18 +802,21 @@
     </delete>
 
     <delete id="deletePipelineInstancesByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.pipeline_instance
         where related_job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 
     <delete id="deleteJobPartitionsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.job_partition
         where job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 
     <delete id="deleteWorkflowNodeRunsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.workflow_node_run
         where workflow_run_id in (
             select id from batch.workflow_run where related_job_instance_id in
@@ -788,36 +825,42 @@
     </delete>
 
     <delete id="deleteWorkflowRunsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.workflow_run
         where related_job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 
     <delete id="deleteJobExecutionLogsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.job_execution_log
         where job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 
     <delete id="deleteCompensationCommandsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.compensation_command
         where related_job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 
     <delete id="deleteJobMonitoringAlertClaimsByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.job_monitoring_alert_claim
         where job_instance_id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 
     <update id="nullifyParentInstanceIdByParentIds">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(parentIds, 'parentIds')"/>
         update batch.job_instance set parent_instance_id = null
         where parent_instance_id in
         <foreach collection="parentIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </update>
 
     <delete id="deleteJobInstancesByIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.job_instance
         where id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
@@ -825,6 +868,7 @@
 
     <!-- 父实例已FOR UPDATE，新增检查写入的KEY SHARE围栏会等待；子行也锁定防止并发修改。 -->
     <select id="selectDataQualityCheckIdsForUpdate" resultType="java.lang.Long">
+        <include refid="requireInstanceIds"/>
         select check_row.id from batch.data_quality_check check_row
         join batch.job_instance root on root.id = check_row.job_instance_id and root.tenant_id = check_row.tenant_id
         where root.id in
@@ -832,6 +876,7 @@
         order by check_row.id for update of check_row
     </select>
     <insert id="archiveDataQualityChecksByInstanceIds">
+        <include refid="requireInstanceIds"/>
         insert into archive.data_quality_check_archive (id, tenant_id, job_instance_id, rule_id, rule_code, rule_type, severity, status, metrics_json, failure_sample, error_message, checked_at, created_at, updated_at)
         select hot.id, hot.tenant_id, hot.job_instance_id, hot.rule_id, hot.rule_code, hot.rule_type, hot.severity, hot.status, hot.metrics_json, hot.failure_sample, hot.error_message, hot.checked_at, hot.created_at, hot.updated_at from batch.data_quality_check hot
         join batch.job_instance root on root.id = hot.job_instance_id and root.tenant_id = hot.tenant_id
@@ -840,6 +885,7 @@
         on conflict (id) do nothing
     </insert>
     <select id="countDataQualityCheckArchiveMismatches" resultType="int">
+        <include refid="requireInstanceIds"/>
         select count(*) from batch.data_quality_check hot
         join batch.job_instance root on root.id = hot.job_instance_id and root.tenant_id = hot.tenant_id
         left join archive.data_quality_check_archive cold on cold.id = hot.id
@@ -848,6 +894,7 @@
         and (cold.id is null or to_jsonb(hot) is distinct from to_jsonb(cold))
     </select>
     <delete id="deleteDataQualityChecksByInstanceIds">
+        <include refid="requireInstanceIds"/>
         delete from batch.data_quality_check hot using batch.job_instance root
         where root.id = hot.job_instance_id and root.tenant_id = hot.tenant_id and root.id in
         <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>

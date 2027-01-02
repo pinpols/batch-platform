@@ -597,6 +597,7 @@
     </update>
 
     <update id="updateArrivalGroupMetadataIfInStates">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(allowedStates, 'allowedStates')"/>
         update batch.file_record
         set metadata_json = coalesce(metadata_json, '{}'::jsonb) || coalesce(#{metadataJson,jdbcType=VARCHAR}::jsonb, '{}'::jsonb),
             updated_at = current_timestamp
@@ -652,6 +653,7 @@
     </select>
 
     <update id="markRunningPipelineStepsFailedForInstances">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(pipelineInstanceIds, 'pipelineInstanceIds')"/>
         update batch.pipeline_step_run psr
         set step_status = #{failedStatus},
             error_code = #{errorCode},

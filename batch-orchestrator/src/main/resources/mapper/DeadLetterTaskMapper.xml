@@ -94,6 +94,7 @@
     </update>
 
     <select id="countByReplayStatuses" resultType="long">
+        <include refid="requireStatuses"/>
         select count(*) from batch.dead_letter_task
         where replay_status in
         <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
@@ -101,6 +102,7 @@
 
     <!-- V90: 自动重放调度. error_class=SYSTEM + 已到 next_replay_at + 未达 max_replay_count -->
     <select id="selectDueAutoRetriesByStatuses" resultMap="DeadLetterTaskResultMap">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(replayStatuses, 'replayStatuses')"/>
         select dead_letter.*
         from batch.dead_letter_task dead_letter
         where dead_letter.replay_status in
@@ -152,4 +154,10 @@
           and id = #{id}
           and replay_status in ('NEW', 'FAILED', 'REPLAYING')
     </update>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireStatuses">
+        <bind name="_guardStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(statuses, 'statuses')"/>
+    </sql>
+
 </mapper>

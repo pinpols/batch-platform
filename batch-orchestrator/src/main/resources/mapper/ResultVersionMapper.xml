@@ -220,13 +220,21 @@
 
     <!-- R7-A3-P1: 批量按 (tenant, ids) 取，替代 BatchDayReplay materialize N+1。 -->
     <select id="selectByIds" resultMap="ResultVersionResultMap">
+        <bind name="_hasIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(ids, 'ids')"/>
         select *
         from batch.result_version
         where tenant_id = #{tenantId}
-          and id in
-            <foreach collection="ids" item="id" open="(" separator="," close=")">
-                #{id}
-            </foreach>
+          <choose>
+              <when test="_hasIds">
+                  and id in
+                  <foreach collection="ids" item="id" open="(" separator="," close=")">
+                      #{id}
+                  </foreach>
+              </when>
+              <otherwise>
+                  and false
+              </otherwise>
+          </choose>
     </select>
 
     <update id="promote">

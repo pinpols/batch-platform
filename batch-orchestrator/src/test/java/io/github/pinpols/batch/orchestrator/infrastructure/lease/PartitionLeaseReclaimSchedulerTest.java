@@ -4,7 +4,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
@@ -190,17 +189,55 @@ class PartitionLeaseReclaimSchedulerTest {
     }
 
     @Test
-    @DisplayName("批大小配置为 0 时以空值查询,由数据库使用默认上限")
-    void shouldPassNullBatchSizeWhenZero() {
+    @DisplayName("批大小配置为 0 时拒绝执行且不查询数据库")
+    void shouldRejectZeroBatchSizeWithoutQueryingDatabase() {
         props.setReclaimBatchSize(0);
+
+        Assertions.assertThatThrownBy(() -> scheduler.reclaimExpiredPartitions())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("batch.partition-lease.reclaim-batch-size");
+
+        verify(jobPartitionMapper, never()).selectExpiredLeasesGlobal(anyString(), anyString(), any());
+        verify(reclaimUnit, never()).reclaim(any());
+    }
+
+    @Test
+    @DisplayName("批大小配置为负数时拒绝执行且不查询数据库")
+    void shouldRejectNegativeBatchSizeWithoutQueryingDatabase() {
+        props.setReclaimBatchSize(-1);
+
+        Assertions.assertThatThrownBy(() -> scheduler.reclaimExpiredPartitions())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("batch.partition-lease.reclaim-batch-size");
+
+        verify(jobPartitionMapper, never()).selectExpiredLeasesGlobal(anyString(), anyString(), any());
+        verify(reclaimUnit, never()).reclaim(any());
+    }
+
+    @Test
+    @DisplayName("批大小配置为 1 与显式正数时原样透传给分页查询")
+    void shouldForwardPositiveBatchSizeBoundaries() {
+        props.setReclaimBatchSize(1);
+        JobPartitionEntity p1 = expiredPartition("t1", 1L);
         when(jobPartitionMapper.selectExpiredLeasesGlobal(
-                        PartitionStatus.READY.code(), PartitionStatus.RUNNING.code(), null))
+                        PartitionStatus.READY.code(), PartitionStatus.RUNNING.code(), 1))
+                .thenReturn(List.of(p1));
+
+        scheduler.reclaimExpiredPartitions();
+
+        verify(jobPartitionMapper)
+                .selectExpiredLeasesGlobal(PartitionStatus.READY.code(), PartitionStatus.RUNNING.code(), 1);
+        verify(reclaimUnit).reclaim(p1);
+
+        props.setReclaimBatchSize(17);
+        when(jobPartitionMapper.selectExpiredLeasesGlobal(
+                        PartitionStatus.READY.code(), PartitionStatus.RUNNING.code(), 17))
                 .thenReturn(List.of());
 
         scheduler.reclaimExpiredPartitions();
 
-        verify(jobPartitionMapper, atLeast(1))
-                .selectExpiredLeasesGlobal(PartitionStatus.READY.code(), PartitionStatus.RUNNING.code(), null);
+        verify(jobPartitionMapper)
+                .selectExpiredLeasesGlobal(PartitionStatus.READY.code(), PartitionStatus.RUNNING.code(), 17);
     }
 
     @Test

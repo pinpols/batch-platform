@@ -1131,6 +1131,14 @@
       "sensitivity": "PUBLIC"
     },
     {
+      "id": "batch-worker/import/src/main/java/io/github/pinpols/batch/worker/imports/config/BizTableSchemaRegistryProperties.java#BizTableSchemaRegistryProperties",
+      "className": "BizTableSchemaRegistryProperties",
+      "prefix": "batch.worker.import.schema-registry",
+      "source": "STATIC",
+      "activation": "RESTART_REQUIRED",
+      "sensitivity": "PUBLIC"
+    },
+    {
       "id": "batch-worker/import/src/main/java/io/github/pinpols/batch/worker/imports/config/BusinessDataSourceConfiguration.java#importBusinessHikariConfig",
       "className": "importBusinessHikariConfig",
       "prefix": "batch.datasource.business.hikari",

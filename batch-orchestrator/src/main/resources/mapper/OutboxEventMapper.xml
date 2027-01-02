@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.github.pinpols.batch.orchestrator.mapper.OutboxEventMapper">
+    <sql id="requireFromStatuses">
+        <bind name="_guardFromStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(fromStatuses, 'fromStatuses')"/>
+    </sql>
+
+    <sql id="requireOutboxIds">
+        <bind name="_guardOutboxIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(outboxIds, 'outboxIds')"/>
+    </sql>
+
     <resultMap id="OutboxEventResultMap" type="io.github.pinpols.batch.orchestrator.domain.entity.OutboxEventEntity">
         <id column="id" property="id"/>
         <result column="tenant_id" property="tenantId"/>
@@ -79,9 +87,14 @@
         </if>
         <!-- V88: priority desc 优先派发高优 task; id asc 回退先到先服务 -->
         order by priority desc, id asc
-        <if test="batchSize != null and batchSize > 0">
-            limit #{batchSize}
-        </if>
+        <choose>
+            <when test="batchSize != null and batchSize &gt; 0">
+                limit #{batchSize}
+            </when>
+            <otherwise>
+                limit 100
+            </otherwise>
+        </choose>
     </select>
 
     <update id="markPublishing">
@@ -135,6 +148,7 @@
     </resultMap>
 
     <select id="markPublishingBatch" resultMap="PublishClaimResult" flushCache="true" useCache="false">
+        <include refid="requireIds"/>
         update batch.outbox_event
         set publish_status = #{publishingStatus},
             publish_attempt = publish_attempt + 1,
@@ -149,6 +163,7 @@
     <!-- PERF(5.4) 阶段三:批量版保留 R3-P0-6 的 publish_status='PUBLISHING' 守卫,并按本轮
          publish_attempt 凭据拒绝旧发布者回写。 -->
     <update id="markPublishedBatch">
+        <include refid="requireIds"/>
         update batch.outbox_event
         set publish_status = #{status},
             updated_at = current_timestamp
@@ -160,6 +175,7 @@
     </update>
 
     <update id="markFailedBatch">
+        <include refid="requireIds"/>
         update batch.outbox_event
         set publish_status = #{status},
             next_publish_at = #{nextPublishAt},
@@ -172,6 +188,7 @@
     </update>
 
     <update id="markGiveUpBatch">
+        <include refid="requireIds"/>
         update batch.outbox_event
         set publish_status = #{status},
             updated_at = current_timestamp
@@ -197,6 +214,8 @@
     </delete>
 
     <update id="resetStatus">
+        <include refid="requireIds"/>
+        <include refid="requireFromStatuses"/>
         update batch.outbox_event
         set publish_status = #{targetStatus},
             next_publish_at = current_timestamp,
@@ -227,6 +246,8 @@
     </select>
 
     <select id="countResettable" resultType="int">
+        <include refid="requireIds"/>
+        <include refid="requireFromStatuses"/>
         select count(*) from batch.outbox_event
         where tenant_id = #{tenantId}
           and id in
@@ -249,6 +270,7 @@
     </update>
 
     <select id="countByStatuses" resultType="long">
+        <include refid="requireStatuses"/>
         select count(*) from batch.outbox_event
         where publish_status in
         <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
@@ -318,6 +340,7 @@
     </select>
 
     <insert id="archiveOutboxEventsByIds">
+        <include refid="requireIds"/>
         insert into archive.outbox_event_archive (
             id, tenant_id, aggregate_type, aggregate_id, event_type, event_key, payload_json,
             publish_status, publish_attempt, next_publish_at, trace_id, created_at, updated_at, priority)
@@ -330,6 +353,7 @@
     </insert>
 
     <insert id="archiveEventDeliveryLogsByOutboxIds">
+        <include refid="requireOutboxIds"/>
         insert into archive.event_delivery_log_archive (
             id, tenant_id, outbox_event_id, outbox_event_created_at, event_type, event_key, target_topic, target_worker_id,
             delivery_status, delivery_attempt, delivery_summary, error_message, trace_id, created_at,
@@ -350,6 +374,7 @@
     </insert>
 
     <insert id="archiveEventOutboxRetriesByOutboxIds">
+        <include refid="requireOutboxIds"/>
         insert into archive.event_outbox_retry_archive (
             id, tenant_id, outbox_event_id, outbox_event_created_at, event_key, retry_attempt, retry_status, retry_reason,
             next_retry_at, trace_id, created_at, updated_at)
@@ -368,6 +393,7 @@
     </insert>
 
     <delete id="deleteEventDeliveryLogsByOutboxIds">
+        <include refid="requireOutboxIds"/>
         delete from batch.event_delivery_log child
         using batch.outbox_event parent
         where child.outbox_event_id in
@@ -378,6 +404,7 @@
     </delete>
 
     <delete id="deleteEventOutboxRetriesByOutboxIds">
+        <include refid="requireOutboxIds"/>
         delete from batch.event_outbox_retry child
         using batch.outbox_event parent
         where child.outbox_event_id in
@@ -388,8 +415,18 @@
     </delete>
 
     <delete id="deleteByIds">
+        <include refid="requireIds"/>
         delete from batch.outbox_event
         where id in
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireIds">
+        <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>
+    </sql>
+    <sql id="requireStatuses">
+        <bind name="_guardStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(statuses, 'statuses')"/>
+    </sql>
+
 </mapper>

@@ -8,6 +8,7 @@
 
 | 文档 | 用途 |
 |---|---|
+| [MyBatis 集合参数与动态 SQL 边界整改方案](mapper-parameter-boundaries-2027-01-02.md) | MAP-0102。40 个 Mapper（`K01–K40`，125 条集合语句）统一 Mapper 层兜底、`MapperCollectionGuard` 与 `CommonFragments` 片段复用、M01–M05 专项修复及 `check-mybatis-foreach-guard.py` 静态门禁 |
 | [工作流单入口、单出口与显式分叉汇聚实施方案](workflow-single-end-plan-2027-01-02.md) | WF-END-0102。唯一 START/END + 显式 GATEWAY 分叉/汇聚度数规范、后端四入口共享拓扑校验内核、运行期按 `nodeType` 推进/网关暂停恢复/条件缺值保护、前端 `WAIT` 只读透传与六模板及三租户覆盖包迁移验收 |
 | [1.x 系统减法与架构收敛实施方案](system-simplification-1x-plan-2027-01-02.md) | SIMP-1X-0102。基于双仓全量设计模式/数据结构/冗余审查（去重 `DS-0102` 与 `DESIGN-0102`），按 Phase A–F 分批清理后端死路由/死切面/未装配内存 Store、前端 21 个改版遗留孤儿 Vue 组件与死类型/API 导出，合并重复样板并平滑手写缓存，严格保留八大分布式调度护栏 |
 | [平台架构缺陷整改与持续演进方案](backend-architecture-convergence-plan-2027-01-01.md) | BE-ARCH-0101。投产前隔离测试清理、收紧权限并核对调度任务。文件齐套与后台扫描按收益逐项优化，Worker 访问调整按需立项。见 [2.0 启动条件](backend-architecture-convergence-plan-2027-01-01.md#43-20-正式启动前的五项准入条件) |
