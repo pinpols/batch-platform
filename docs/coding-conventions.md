@@ -914,20 +914,23 @@ public class ConsoleJobController {
 
 ## 11.4 分布式锁的两种用法
 
-**注解式 `@DistributedLock`(batch-common/lock):业务方法级,acquire-execute-release**
+**声明式 ShedLock `@SchedulerLock`（`BatchShedLockAutoConfiguration`）：定时任务跨实例互斥**
 
-- 适合:防止并发重复执行的业务方法(RERUN / 资源占用 / 防双 submit)
-- SpEL key 解析方法参数,失败降级方法签名回退
-- 抢锁失败按 `throwOnFailure` 决定抛 `DistributedLockAcquireException` 或静默跳过
-- 配置开关:`batch.lock.distributed.enabled`
+- 适合：`@Scheduled` 巡检、恢复、对账、指标采集等定时任务，避免多副本重复触发
+- `BatchShedLockAutoConfiguration` 自动装配 `LockProvider` 与 `LockingTaskExecutor`（默认 `batch.shedlock.provider=redis`，支持按需切换 `jdbc`）
 
-**手写 `LockingTaskExecutor.executeWithLock`:scheduler poll 循环,custom error handling**
+**编程式 `LockingTaskExecutor.executeWithLock`：infrastructure 轮询循环，定制错误处理**
 
-- 现有 3 处(OutboxPollScheduler / WebhookDeliveryRelay / TriggerOutboxRelay)**保留手写**:
-  - 锁外 `AtomicBoolean running` CAS 防重叠(锁内只是单实例并发,锁外是单实例自身轮询重叠)
-  - 三层 catch:`DataAccessException → WARN`(瞬时,自动退避) / `OOM → rethrow` / `Throwable → ERROR`
-  - `finally` 重置 running flag,确保下轮能继续
-- 这些是 infrastructure 调度器,注解化会丢失语义。**不要**为了「统一」强迁
+- 现有基础设施调度器（`OutboxPollScheduler` / `WebhookDeliveryRelay` / `TriggerOutboxRelay` / `AlertEscalationNotifier`）**保留手写**：
+  - 锁外 `AtomicBoolean running` CAS 防重叠（锁内管跨实例互斥，锁外防单实例自身轮询重叠）
+  - 分级异常处理：`DataAccessException → WARN`（瞬时故障自动退避）/ `OOM → rethrow` / `Throwable → ERROR`
+  - `finally` 重置 running flag，确保下轮继续
+- 这类轮询循环注解化会丢失错误处理与防重入语义，**不要**为了「统一」强迁
+
+**业务方法并发与状态机互斥：显式数据库/缓存原语**
+
+- 业务状态推进与防重统一由显式原语承担：PostgreSQL 乐观锁 `version` CAS、行锁 `FOR UPDATE`、唯一约束 / `ON CONFLICT`、事务级咨询锁 `pg_advisory_xact_lock`（如 `StatefulBackendGuard`），以及带 lease/fence 语义的 Redis 原子操作
+- 不使用无代际围栏的通用业务方法锁注解；若确需新增跨节点锁，必须显式设计锁域、TTL 与失败语义
 
 ## 11.5 Micrometer 指标命名规范
 

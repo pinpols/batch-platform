@@ -9,8 +9,9 @@ Security fixes are applied to the current main development line.
 以下安全防护措施已在当前代码库中落地：
 
 ### 路径遍历防护
-- **`PathSanitizer`**（`batch-common`）：集中路径验证工具类，拒绝 null / 空白 / `..` 遍历路径，支持沙箱目录约束。所有文件操作入口（`DispatchFileContentResolver`、`ReceiveStep`、NAS 派发）均在解析前调用此类。
-- **`RemoteFilesystemDispatchSupport`**：NAS 路径在写入前调用 `.normalize()` + 沙箱校验。
+- **`FilesystemObjectStore`**（`batch-common`）：`resolveKey` / `resolveBucketRoot` 拒绝空白、绝对路径前缀 `/` 与 `..` 遍历序列，路径规范化后强制校验位于 `root/<bucket>/` 沙箱目录内并拦截符号链接逃逸（`rejectSymlinkPath`）。
+- **`DispatchFileContentResolver`**（`batch-worker/dispatch`）：本地文件流打开前拒绝空白路径与 `..` 路径遍历序列，并经 `.toAbsolutePath().normalize()` 规范化。
+- **`RemoteFilesystemDispatchSupport`**（`batch-worker/dispatch`）：NAS 派发目录经 `.toAbsolutePath().normalize()` + `toRealPath()` 解析符号链接；配置 `batch.worker.dispatch.runtime.nas-sandbox-root` 时强制真实路径落在沙箱根目录内。
 
 ### 传输安全
 - **SFTP StrictHostKeyChecking**（`SftpDispatchChannelAdapter`）：默认启用主机密钥验证（`yes`），可通过渠道配置中的 `sftp_strict_host_key_checking=no` 显式关闭（会输出 WARN 日志）。生产环境应提供 `sftp_known_hosts_path`。
