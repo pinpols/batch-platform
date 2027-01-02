@@ -195,6 +195,25 @@ class KafkaConsumerConfigurationTest {
                 .containsEntry("buffer.memory", "33554432");
     }
 
+    @Test
+    @DisplayName("Kafka 配置类按原 Bean 名 workerMqMessagePublisher 装配 SpringKafkaMqMessagePublisher")
+    void shouldRegisterWorkerMqMessagePublisherBeanWithOriginalName() {
+        new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                .withUserConfiguration(KafkaConsumerConfiguration.class)
+                .withBean(
+                        io.micrometer.observation.ObservationRegistry.class,
+                        () -> io.micrometer.observation.ObservationRegistry.NOOP)
+                .withBean(WorkerConcurrencyProperties.class, WorkerConcurrencyProperties::new)
+                .withPropertyValues("spring.kafka.bootstrap-servers=worker-broker:9092")
+                .run(context -> {
+                    assertThat(context).hasBean("workerMqMessagePublisher");
+                    assertThat(context.getBean(
+                                    "workerMqMessagePublisher",
+                                    io.github.pinpols.batch.common.mq.MqMessagePublisher.class))
+                            .isInstanceOf(io.github.pinpols.batch.common.kafka.SpringKafkaMqMessagePublisher.class);
+                });
+    }
+
     private static KafkaConsumerConfiguration configuration(int concurrency, int maxPollRecords) {
         WorkerKafkaProperties properties = new WorkerKafkaProperties();
         properties.getListener().setConcurrency(concurrency);

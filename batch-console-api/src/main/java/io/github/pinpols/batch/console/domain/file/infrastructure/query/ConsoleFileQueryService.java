@@ -61,6 +61,7 @@ import io.github.pinpols.batch.console.domain.file.application.contract.response
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileTemplateResponse;
 import io.github.pinpols.batch.console.domain.file.application.progress.PipelineProgressResponse.Pipeline;
 import io.github.pinpols.batch.console.domain.file.entity.FileErrorRecordEntity;
+import io.github.pinpols.batch.console.domain.file.mapper.FileChannelConfigMapper;
 import io.github.pinpols.batch.console.domain.file.query.FileArrivalGroupQuery;
 import io.github.pinpols.batch.console.domain.file.query.FileChannelConfigQuery;
 import io.github.pinpols.batch.console.domain.file.query.FileDispatchRecordQuery;
@@ -483,20 +484,27 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     }
 
     public PageResponse<ConsoleFileChannelResponse> fileChannels(FileChannelQueryRequest request) {
+        return queryFileChannels(tenantGuard, fileMappers.fileChannelConfigMapper, request);
+    }
+
+    /**
+     * 文件通道分页查询共享投影：供 {@code /api/console/queries/file-channels} 与 {@code /api/console/file-channels}
+     * 复用同一租户解析、分页查询与响应投影逻辑，各自 Controller 保留独立的 {@code @PreAuthorize} 权限边界。
+     */
+    public static PageResponse<ConsoleFileChannelResponse> queryFileChannels(
+            TenantIdResolver tenantGuard, FileChannelConfigMapper mapper, FileChannelQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String queryTenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
         FileChannelConfigQuery fileChannelConfigQuery = FileChannelConfigQuery.builder()
-                .tenantId(queryTenantId)
+                .tenantId(tenantId)
                 .channelCode(request.getChannelCode())
                 .channelType(request.getChannelType())
                 .enabled(request.getEnabled())
                 .pageRequest(pageRequest)
                 .build();
-        List<FileChannelConfigQueryView> rows =
-                fileMappers.fileChannelConfigMapper.selectByQuery(fileChannelConfigQuery);
-        String countTenantId = resolveTenant(tenantGuard, request.getTenantId());
-        long total = fileMappers.fileChannelConfigMapper.countByQuery(
-                countTenantId, request.getChannelCode(), request.getChannelType(), request.getEnabled());
+        List<FileChannelConfigQueryView> rows = mapper.selectByQuery(fileChannelConfigQuery);
+        long total =
+                mapper.countByQuery(tenantId, request.getChannelCode(), request.getChannelType(), request.getEnabled());
         return page(pageRequest, total, rows, ConsoleFileProjectionMapper::channelView);
     }
 

@@ -15,6 +15,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+
 import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.exception.BizException;
@@ -53,7 +56,7 @@ public class ConsoleSystemStatusService {
     private static final Duration CACHE_TTL = Duration.ofSeconds(CACHE_TTL_SECONDS);
     private static final Duration MIN_FORCE_REFRESH_INTERVAL = Duration.ofSeconds(2);
     private static final int MAX_RECENT_EVENTS = 20;
-    private static final int MAX_TENANT_WORKER_CACHE = 64;
+    static final int MAX_TENANT_WORKER_CACHE = 1_024;
 
     private static final String GROUP_CONTROL_PLANE = "CONTROL_PLANE";
     private static final String GROUP_WORKERS = "WORKERS";
@@ -86,7 +89,7 @@ public class ConsoleSystemStatusService {
     private final ObjectProvider<BatchDateTimeSupport> dateTimeSupportProvider;
 
     private final AtomicReference<CachedPlatformSnapshot> platformCache = new AtomicReference<>();
-    private final ConcurrentHashMap<String, CachedWorkerSnapshot> workerCache = new ConcurrentHashMap<>();
+    private final Cache<String, CachedWorkerSnapshot> workerCache;
     private final ConcurrentHashMap<String, String> lastObservedStatuses = new ConcurrentHashMap<>();
     private final Deque<StatusEventItem> recentEvents = new ConcurrentLinkedDeque<>();
     private final AtomicLong eventSeq = new AtomicLong(0);
@@ -110,6 +113,13 @@ public class ConsoleSystemStatusService {
         this.tenantDatabaseContextProvider = tenantDatabaseContextProvider;
         this.resourceSchedulerPropertiesProvider = resourceSchedulerPropertiesProvider;
         this.dateTimeSupportProvider = dateTimeSupportProvider;
+        Instant baseInstant = nowInstant();
+        this.workerCache = Caffeine.newBuilder()
+                .expireAfterWrite(CACHE_TTL)
+                .maximumSize(MAX_TENANT_WORKER_CACHE)
+                .ticker(() ->
+                        Math.max(0L, Duration.between(baseInstant, nowInstant()).toNanos()))
+                .build();
     }
 
     /** 读取当前平台服务状态；tenantId 可选，传入时附加当前租户的 Worker 集群在线摘要。 */
@@ -172,7 +182,7 @@ public class ConsoleSystemStatusService {
             return new ComponentStatusItem(
                     WORKER_COMPONENT, GROUP_WORKERS, STATUS_UNKNOWN, null, null, null, now.toString());
         }
-        CachedWorkerSnapshot cached = workerCache.get(resolvedTenant);
+        CachedWorkerSnapshot cached = workerCache.getIfPresent(resolvedTenant);
         if (cached != null) {
             Duration age = Duration.between(cached.checkedAt(), now);
             boolean withinTtl = age.compareTo(CACHE_TTL) < 0;
@@ -211,9 +221,6 @@ public class ConsoleSystemStatusService {
                     Math.toIntExact(Math.min(Integer.MAX_VALUE, effectiveOnline)),
                     Math.toIntExact(Math.min(Integer.MAX_VALUE, effectiveTotal)),
                     now.toString());
-            if (workerCache.size() >= MAX_TENANT_WORKER_CACHE) {
-                workerCache.clear();
-            }
             workerCache.put(resolvedTenant, new CachedWorkerSnapshot(now, item));
             return applyMaintenanceOverlay(item, maintenance);
         } catch (DataAccessException ex) {
@@ -405,6 +412,14 @@ public class ConsoleSystemStatusService {
     private Instant nowInstant() {
         BatchDateTimeSupport support = dateTimeSupportProvider.getIfAvailable();
         return support != null ? support.nowInstant() : Instant.now();
+    }
+
+    void cleanUpWorkerCache() {
+        workerCache.cleanUp();
+    }
+
+    long workerCacheSize() {
+        return workerCache.estimatedSize();
     }
 
     private record CachedPlatformSnapshot(Instant checkedAt, List<ComponentStatusItem> components) {}

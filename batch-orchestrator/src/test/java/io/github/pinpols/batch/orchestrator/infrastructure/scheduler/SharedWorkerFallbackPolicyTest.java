@@ -94,4 +94,38 @@ class SharedWorkerFallbackPolicyTest {
         assertThat(policy.resolveFallbackTenant("ta")).isNull();
         verify(tenantDirectoryMapper, times(2)).selectAllowSharedWorkerFallback("ta");
     }
+
+    @Test
+    @DisplayName("租户缓存满容时按有界策略逐出而不整表清空，且 evictAll 可清空全部缓存")
+    void shouldEvictBoundedEntriesWithoutClearingWholeCache() {
+        ResourceSchedulerProperties props = new ResourceSchedulerProperties();
+        props.setSharedTenantFallback("default-tenant");
+        when(tenantDirectoryMapper.selectAllowSharedWorkerFallback(org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(true);
+
+        SharedWorkerFallbackPolicy policy =
+                new SharedWorkerFallbackPolicy(props, tenantDirectoryMapper, Clock.systemUTC());
+
+        int totalTenants = SharedWorkerFallbackPolicy.MAX_CACHE_ENTRIES + 64;
+        for (int i = 0; i < totalTenants; i++) {
+            assertThat(policy.resolveFallbackTenant("tenant-" + i)).isEqualTo("default-tenant");
+        }
+        policy.cleanUpCache();
+
+        assertThat(policy.cachedTenantCount())
+                .isGreaterThan(SharedWorkerFallbackPolicy.MAX_CACHE_ENTRIES / 2L)
+                .isLessThanOrEqualTo(SharedWorkerFallbackPolicy.MAX_CACHE_ENTRIES);
+
+        // 近期写入的热租户仍在缓存中，不会因满容触发整表清空而回源查库
+        String recentTenant = "tenant-" + (totalTenants - 1);
+        assertThat(policy.resolveFallbackTenant(recentTenant)).isEqualTo("default-tenant");
+        verify(tenantDirectoryMapper, times(1)).selectAllowSharedWorkerFallback(recentTenant);
+
+        // evictAll 后再次查询会重新回源
+        policy.evictAll();
+        policy.cleanUpCache();
+        assertThat(policy.cachedTenantCount()).isZero();
+        assertThat(policy.resolveFallbackTenant(recentTenant)).isEqualTo("default-tenant");
+        verify(tenantDirectoryMapper, times(2)).selectAllowSharedWorkerFallback(recentTenant);
+    }
 }

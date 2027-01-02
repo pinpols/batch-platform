@@ -1,5 +1,6 @@
 package io.github.pinpols.batch.console.domain.file.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -13,21 +14,29 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.lang.reflect.Method;
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 
 import io.github.pinpols.batch.common.dto.ResponseMeta;
+import io.github.pinpols.batch.common.model.PageResponse;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.domain.file.application.ConsoleFileChannelApplicationService;
+import io.github.pinpols.batch.console.domain.file.application.contract.query.FileChannelQueryRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileProjectionMapper;
 import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryView;
+import io.github.pinpols.batch.console.domain.observability.web.ConsoleQueryController;
+import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSecurityExpressions;
 import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
 import io.github.pinpols.batch.console.support.web.ConsoleApiExceptionHandler;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
@@ -124,5 +133,50 @@ class ConsoleFileChannelControllerTest {
                         .content("{\"tenantId\":\"t1\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("SUCCESS"));
+    }
+
+    @Test
+    @DisplayName("列表查询返回稳定 camelCase 字段且两个文件通道端点的角色权限边界保持独立")
+    void shouldReturnCamelCaseListAndPreserveDistinctPreAuthorizeBoundaries() throws Exception {
+        when(applicationService.list(any()))
+                .thenReturn(new PageResponse<>(
+                        1L,
+                        1,
+                        20,
+                        List.of(ConsoleFileProjectionMapper.channelView(FileChannelConfigQueryView.builder()
+                                .id(1L)
+                                .tenantId("t1")
+                                .channelCode("CH_SFTP")
+                                .channelName("SFTP 通道")
+                                .channelType("SFTP")
+                                .targetEndpoint("sftp://host/path")
+                                .authType("PASSWORD")
+                                .receiptPolicy("NONE")
+                                .timeoutSeconds(30)
+                                .enabled(Boolean.TRUE)
+                                .build()))));
+
+        mockMvc.perform(get("/api/console/file-channels").param("tenantId", "t1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.items[0].tenantId").value("t1"))
+                .andExpect(jsonPath("$.data.items[0].channelCode").value("CH_SFTP"))
+                .andExpect(jsonPath("$.data.items[0].channelName").value("SFTP 通道"))
+                .andExpect(jsonPath("$.data.items[0].channelType").value("SFTP"))
+                .andExpect(jsonPath("$.data.items[0].targetEndpoint").value("sftp://host/path"))
+                .andExpect(jsonPath("$.data.items[0].authType").value("PASSWORD"))
+                .andExpect(jsonPath("$.data.items[0].receiptPolicy").value("NONE"))
+                .andExpect(jsonPath("$.data.items[0].timeoutSeconds").value(30));
+
+        Method crudListMethod = ConsoleFileChannelController.class.getMethod("list", FileChannelQueryRequest.class);
+        PreAuthorize crudAuth = crudListMethod.getAnnotation(PreAuthorize.class);
+        assertThat(crudAuth).isNotNull();
+        assertThat(crudAuth.value()).isEqualTo(ConsoleSecurityExpressions.ADMIN_OR_TENANT_ADMIN_OR_AUDITOR);
+
+        PreAuthorize queryClassAuth = ConsoleQueryController.class.getAnnotation(PreAuthorize.class);
+        Method queryListMethod = ConsoleQueryController.class.getMethod("fileChannels", FileChannelQueryRequest.class);
+        assertThat(queryClassAuth).isNotNull();
+        assertThat(queryClassAuth.value()).isEqualTo(ConsoleSecurityExpressions.ANY_CONSOLE_ROLE);
+        assertThat(queryListMethod.getAnnotation(PreAuthorize.class)).isNull();
     }
 }

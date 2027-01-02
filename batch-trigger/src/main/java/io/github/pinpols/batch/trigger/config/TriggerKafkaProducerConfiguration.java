@@ -3,6 +3,7 @@ package io.github.pinpols.batch.trigger.config;
 import java.util.Map;
 
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import io.github.pinpols.batch.common.config.BatchKafkaProducerProperties;
 import io.github.pinpols.batch.common.config.BatchKafkaProducerSupport;
 import io.github.pinpols.batch.common.config.KafkaConnectionProperties;
+import io.github.pinpols.batch.common.kafka.SpringKafkaMqMessagePublisher;
 import io.micrometer.observation.ObservationRegistry;
 
 /**
@@ -75,5 +77,11 @@ public class TriggerKafkaProducerConfiguration {
         template.setObservationEnabled(true);
         template.setObservationRegistry(observationRegistry);
         return template;
+    }
+
+    @Bean("triggerMqMessagePublisher")
+    public SpringKafkaMqMessagePublisher triggerMqMessagePublisher(
+            @Qualifier("triggerKafkaTemplate") KafkaTemplate<String, String> triggerKafkaTemplate) {
+        return new SpringKafkaMqMessagePublisher(triggerKafkaTemplate);
     }
 }

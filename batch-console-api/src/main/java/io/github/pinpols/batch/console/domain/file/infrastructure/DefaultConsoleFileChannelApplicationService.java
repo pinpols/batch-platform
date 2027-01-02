@@ -1,6 +1,5 @@
 package io.github.pinpols.batch.console.domain.file.infrastructure;
 
-import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
@@ -11,7 +10,6 @@ import io.github.pinpols.batch.common.enums.DictEnum;
 import io.github.pinpols.batch.common.enums.FileChannelType;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
-import io.github.pinpols.batch.common.model.PageRequest;
 import io.github.pinpols.batch.common.model.PageResponse;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
@@ -24,10 +22,10 @@ import io.github.pinpols.batch.console.domain.file.application.contract.request.
 import io.github.pinpols.batch.console.domain.file.application.contract.request.FileChannelUpdateRequest;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileChannelResponse;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileProjectionMapper;
+import io.github.pinpols.batch.console.domain.file.infrastructure.query.ConsoleFileQueryService;
 import io.github.pinpols.batch.console.domain.file.mapper.FileChannelConfigMapper;
 import io.github.pinpols.batch.console.domain.file.param.FileChannelConfigUpdateParam;
 import io.github.pinpols.batch.console.domain.file.param.FileChannelConfigUpsertParam;
-import io.github.pinpols.batch.console.domain.file.query.FileChannelConfigQuery;
 import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryView;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
@@ -46,23 +44,7 @@ public class DefaultConsoleFileChannelApplicationService implements ConsoleFileC
 
     @Override
     public PageResponse<ConsoleFileChannelResponse> list(FileChannelQueryRequest request) {
-        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
-        PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        long total =
-                mapper.countByQuery(tenantId, request.getChannelCode(), request.getChannelType(), request.getEnabled());
-        FileChannelConfigQuery fileChannelConfigQuery = FileChannelConfigQuery.builder()
-                .tenantId(tenantId)
-                .channelCode(request.getChannelCode())
-                .channelType(request.getChannelType())
-                .enabled(request.getEnabled())
-                .pageRequest(pageRequest)
-                .build();
-        List<FileChannelConfigQueryView> items = mapper.selectByQuery(fileChannelConfigQuery);
-        return new PageResponse<>(
-                total,
-                pageRequest.pageNo(),
-                pageRequest.pageSize(),
-                items.stream().map(ConsoleFileProjectionMapper::channelView).toList());
+        return ConsoleFileQueryService.queryFileChannels(tenantGuard, mapper, request);
     }
 
     @Override

@@ -12,6 +12,8 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 
 import io.github.pinpols.batch.common.config.BatchKafkaAdminAutoConfiguration;
+import io.github.pinpols.batch.common.kafka.SpringKafkaMqMessagePublisher;
+import io.github.pinpols.batch.common.mq.MqMessagePublisher;
 import io.micrometer.observation.ObservationRegistry;
 
 @DisplayName("Trigger Kafka 生产者配置:脱离 Spring Boot Kafka 自动配置也能装配可用的生产端与 Admin 基础设施")
@@ -32,6 +34,9 @@ class TriggerKafkaProducerConfigurationTest {
             assertThat(context).hasSingleBean(ProducerFactory.class);
             assertThat(context).hasSingleBean(KafkaTemplate.class);
             assertThat(context).hasSingleBean(KafkaAdmin.class);
+            assertThat(context).hasBean("triggerMqMessagePublisher");
+            assertThat(context.getBean("triggerMqMessagePublisher", MqMessagePublisher.class))
+                    .isInstanceOf(SpringKafkaMqMessagePublisher.class);
             assertThat(context.getBean(KafkaAdmin.class).getConfigurationProperties())
                     .containsEntry(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, "broker:9092")
                     .containsEntry("security.protocol", "SASL_SSL")

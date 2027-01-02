@@ -2,8 +2,11 @@ package io.github.pinpols.batch.console.application.observability;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -316,6 +319,53 @@ class ConsoleSystemStatusServiceTest {
             assertThat(event.toStatus()).isEqualTo(ConsoleSystemStatusService.STATUS_MAINTENANCE);
             assertThat(event.summary()).isEqualTo("数据库升级维护");
         });
+    }
+
+    @Test
+    @DisplayName("租户 Worker 缓存满容时按 1024 上限有界逐出而不整表清空")
+    void shouldEvictWorkerCacheBoundedWithoutClearingWholeTable() {
+        MaintenanceStateMapper maintenanceMapper = mock(MaintenanceStateMapper.class);
+        MaintenanceStateHolder stateHolder =
+                MaintenanceStateHolderTestSupport.initialized(new ConsoleMaintenanceProperties(), maintenanceMapper);
+        ConsoleMaintenanceApplicationService maintenanceService =
+                new ConsoleMaintenanceApplicationService(stateHolder, mock(ConsoleRequestMetadataResolver.class));
+
+        ConsoleClusterDiagnosticMapper diagnosticMapper = mock(ConsoleClusterDiagnosticMapper.class);
+        when(diagnosticMapper.workerGroupCapacity(anyString()))
+                .thenReturn(List.of(new WorkerGroupCapacityView("default", 2L, 2L, 0L, 0L, 0L, 0L, 4L)));
+        TenantIdResolver tenantResolver = requested -> requested;
+
+        ConsoleSystemStatusService service = new ConsoleSystemStatusService(
+                maintenanceService,
+                stateHolder,
+                new DefaultConsolePlatformHealthProbe(
+                        emptyProvider(),
+                        emptyProvider(),
+                        emptyProvider(),
+                        Map.of("dbHealthIndicator", (HealthIndicator)
+                                () -> Health.up().build()),
+                        Map.of(),
+                        emptyProvider()),
+                providerOf(diagnosticMapper),
+                providerOf(tenantResolver),
+                emptyProvider(),
+                emptyProvider(),
+                emptyProvider(),
+                providerOf(fixedDateTime(Instant.parse("2026-12-11T00:00:00Z"))));
+
+        int totalTenants = ConsoleSystemStatusService.MAX_TENANT_WORKER_CACHE + 64;
+        for (int i = 0; i < totalTenants; i++) {
+            service.status("tenant-" + i, false);
+        }
+        service.cleanUpWorkerCache();
+
+        assertThat(service.workerCacheSize())
+                .isGreaterThan(ConsoleSystemStatusService.MAX_TENANT_WORKER_CACHE / 2L)
+                .isLessThanOrEqualTo(ConsoleSystemStatusService.MAX_TENANT_WORKER_CACHE);
+
+        String recentTenant = "tenant-" + (totalTenants - 1);
+        service.status(recentTenant, false);
+        verify(diagnosticMapper, times(1)).workerGroupCapacity(recentTenant);
     }
 
     private static BatchDateTimeSupport fixedDateTime(Instant instant) {

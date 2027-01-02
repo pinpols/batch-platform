@@ -77,7 +77,7 @@ import jakarta.annotation.PostConstruct;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class DefaultScheduleForwarder implements ScheduleForwarder {
+public class DefaultScheduleForwarder {
 
     /** 推进 outbox 时遇到锁冲突/瞬时数据库异常的最大尝试次数（含首次）。 */
     private static final int ADVANCE_RETRY_MAX_ATTEMPTS = 3;
@@ -138,7 +138,6 @@ public class DefaultScheduleForwarder implements ScheduleForwarder {
                 .register(meterRegistry);
     }
 
-    @Override
     @Timed(
             value = "batch.outbox.publish.duration",
             description = "Outbox batch publish latency including Kafka acknowledgements",
