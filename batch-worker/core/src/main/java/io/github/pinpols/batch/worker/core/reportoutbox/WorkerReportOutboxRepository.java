@@ -107,7 +107,9 @@ public class WorkerReportOutboxRepository {
             hasExpectedIdentity |= columns.equals(expectedIdentity);
             hasLegacyIdentity |= columns.equals(legacyIdentity);
         }
-        if (requiredColumns == null || requiredColumns != 2 || !hasExpectedIdentity || hasLegacyIdentity) {
+        boolean incompatibleSchema =
+                requiredColumns == null || requiredColumns != 2 || !hasExpectedIdentity || hasLegacyIdentity;
+        if (incompatibleSchema) {
             // 旧运行队列不在ADR-048切换范围内；保留原文件并失败关闭，不能自动清表或搬运。
             throw new IllegalStateException(
                     "SQLite report outbox schema is incompatible; preserve the existing file and prepare a fresh deployment store");

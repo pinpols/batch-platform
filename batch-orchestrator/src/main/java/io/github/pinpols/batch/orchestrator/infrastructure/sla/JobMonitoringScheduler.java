@@ -126,9 +126,10 @@ public class JobMonitoringScheduler {
         }
         boolean allAlertsPersisted = true;
         for (JobMonitoringAlertCandidate candidate : candidates) {
-            if (candidate == null
+            boolean invalidCandidate = candidate == null
                     || candidate.tenantId() == null
-                    || (candidate.jobInstanceId() == null && candidate.triggerRequestId() == null)) {
+                    || (candidate.jobInstanceId() == null && candidate.triggerRequestId() == null);
+            if (invalidCandidate) {
                 continue;
             }
             try {

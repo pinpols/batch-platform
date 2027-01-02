@@ -374,10 +374,10 @@ public class ConsoleAiConversationService {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, ResultCode.INVALID_ARGUMENT.detailKey());
         }
         Map<String, Object> values = CursorCodec.decode(cursor);
-        if (!(values.get("updatedAt") instanceof String updatedAt)
-                || !(values.get("id") instanceof String id)
-                || EmptyValues.isBlank(id)
-                || id.length() > CONVERSATION_ID_MAX_LENGTH) {
+        if (!(values.get("updatedAt") instanceof String updatedAt) || !(values.get("id") instanceof String id)) {
+            throw BizException.of(ResultCode.INVALID_ARGUMENT, ResultCode.INVALID_ARGUMENT.detailKey());
+        }
+        if (EmptyValues.isBlank(id) || id.length() > CONVERSATION_ID_MAX_LENGTH) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, ResultCode.INVALID_ARGUMENT.detailKey());
         }
         try {

@@ -693,7 +693,8 @@ public final class ConsoleExcelStyles {
      * messageSource} 为 null 时不解析,直接返回原值。
      */
     private static String localizeIfKey(MessageSource messageSource, Locale locale, String value) {
-        if (value == null || messageSource == null || locale == null || !value.startsWith("excel.")) {
+        boolean unlocalizable = value == null || messageSource == null || locale == null || !value.startsWith("excel.");
+        if (unlocalizable) {
             return value;
         }
         return messageSource.getMessage(value, null, value, locale);

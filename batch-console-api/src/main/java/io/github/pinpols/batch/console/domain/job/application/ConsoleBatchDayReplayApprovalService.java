@@ -34,8 +34,10 @@ public class ConsoleBatchDayReplayApprovalService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null
                 || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof ConsolePrincipal principal)
-                || !EmptyValues.hasText(principal.username())) {
+                || !(authentication.getPrincipal() instanceof ConsolePrincipal principal)) {
+            throw BizException.of(ResultCode.UNAUTHORIZED, "error.auth.unauthenticated");
+        }
+        if (!EmptyValues.hasText(principal.username())) {
             throw BizException.of(ResultCode.UNAUTHORIZED, "error.auth.unauthenticated");
         }
         boolean admin = authentication.getAuthorities().stream()

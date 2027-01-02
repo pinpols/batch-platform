@@ -94,10 +94,11 @@ public class ImportScannerProperties {
 
         @AssertTrue(message = "manifest key must contain exactly one supported business date placeholder")
         public boolean isManifestKeyTemplateValid() {
-            if (manifestKeyTemplate == null
+            boolean invalidTemplate = manifestKeyTemplate == null
                     || manifestKeyTemplate.isBlank() // empty-check: allow - 保留 String.isBlank 的原生空白字符语义
                     || manifestKeyTemplate.startsWith("/")
-                    || List.of(manifestKeyTemplate.split("/", -1)).contains("..")) {
+                    || List.of(manifestKeyTemplate.split("/", -1)).contains("..");
+            if (invalidTemplate) {
                 return false;
             }
             String expanded = manifestKeyTemplate.replace("{bizDate}", "").replace("{bizDateCompact}", "");
@@ -119,10 +120,9 @@ public class ImportScannerProperties {
     public boolean isChannelBindingsUnique() {
         Set<List<String>> seen = new HashSet<>();
         for (ChannelBinding binding : channelBindings) {
-            if (binding != null
-                    && binding.getTenantId() != null
-                    && binding.getObjectPrefix() != null
-                    && !seen.add(List.of(binding.getTenantId(), binding.getObjectPrefix()))) {
+            boolean hasBindingKey =
+                    binding != null && binding.getTenantId() != null && binding.getObjectPrefix() != null;
+            if (hasBindingKey && !seen.add(List.of(binding.getTenantId(), binding.getObjectPrefix()))) {
                 return false;
             }
         }

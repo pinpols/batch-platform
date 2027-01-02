@@ -157,7 +157,9 @@ public class DefaultConsoleFileDownloadApplicationService implements ConsoleFile
         if (value == null) {
             return "";
         }
-        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
+        boolean needsQuoting =
+                value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r");
+        if (needsQuoting) {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
         return value;

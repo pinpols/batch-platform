@@ -38,12 +38,13 @@ public record ConsoleFileRecordDetailResponse(
     }
 
     private static Object normalizeMetadata(Object metadata) {
-        if (metadata == null
+        boolean alreadyNormalized = metadata == null
                 || metadata instanceof Map<?, ?>
                 || metadata instanceof List<?>
                 || metadata instanceof String
                 || metadata instanceof Number
-                || metadata instanceof Boolean) {
+                || metadata instanceof Boolean;
+        if (alreadyNormalized) {
             return metadata;
         }
         String json = PostgresqlJsonbTexts.tryExtract(metadata);

@@ -831,7 +831,11 @@ public class WorkflowRunReplayPreviewService {
             // Match DefaultStepExecutionAdapter: explicit nonblank string, then task_type.
             plugin = subtype instanceof String text && EmptyValues.isNotBlank(text) ? text : jobType;
         }
-        if (!(plugin instanceof String id) || EmptyValues.isBlank(id) || id.contains("$.") || id.contains("${")) {
+        if (!(plugin instanceof String id)) {
+            return null;
+        }
+        boolean invalidPluginId = EmptyValues.isBlank(id) || id.contains("$.") || id.contains("${");
+        if (invalidPluginId) {
             return null;
         }
         return id.trim();

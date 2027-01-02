@@ -605,8 +605,9 @@ public class ImportIngressScanner {
         if (latest == null) {
             return new ManifestResolution(null, "MANIFEST_MISSING", key, null, previousId);
         }
-        if (scannerProperties.getStabilityWindowSeconds() > 0
-                && (!previous.isPresent() || !sameVersion(previous.get(), latest) || !stable(previous.get()))) {
+        boolean manifestUnstable = scannerProperties.getStabilityWindowSeconds() > 0
+                && (!previous.isPresent() || !sameVersion(previous.get(), latest) || !stable(previous.get()));
+        if (manifestUnstable) {
             return new ManifestResolution(null, "MANIFEST_UNSTABLE", key, latest, previousId);
         }
         ImportIngressManifestSupport.ManifestRead result = manifestSupport().readBatchManifest(key);
@@ -787,11 +788,12 @@ public class ImportIngressScanner {
     /** 共享声明使用原配置相同规则校验；无声明时不得用本地绑定回退。 */
     private EffectiveBindings validateOwnership(
             ImportIngressOwnershipRepository.Scope scope, String expectedScope, String prefix) {
-        if (!expectedScope.equals(scope.scopeId())
+        boolean ownershipMismatched = !expectedScope.equals(scope.scopeId())
                 || !scanStorageIdentity().equals(scope.storageId())
                 || !Objects.equals(s3StorageProperties.getBucket(), scope.bucketName())
                 || !prefix.equals(scope.objectPrefix())
-                || !"ACTIVE".equals(scope.state())) {
+                || !"ACTIVE".equals(scope.state());
+        if (ownershipMismatched) {
             throw new IllegalStateException("入站归属声明与当前存储、桶或扫描前缀不一致");
         }
         List<ImportScannerProperties.ManifestBinding> manifests = new ArrayList<>();
@@ -825,10 +827,11 @@ public class ImportIngressScanner {
         value.setObjectPrefix(directory);
         value.setFileGroupCode(binding.fileGroupCode());
         value.setManifestKeyTemplate(binding.manifestKeyTemplate());
-        if (!validResourceCode(value.getFileGroupCode())
+        boolean invalidManifestBinding = !validResourceCode(value.getFileGroupCode())
                 || !value.isManifestKeyTemplateValid()
                 || !EmptyValues.hasText(scannerProperties.getBatchManifestSuffix())
-                || !value.getManifestKeyTemplate().endsWith(scannerProperties.getBatchManifestSuffix())) {
+                || !value.getManifestKeyTemplate().endsWith(scannerProperties.getBatchManifestSuffix());
+        if (invalidManifestBinding) {
             throw new IllegalStateException("入站归属声明中的权威清单绑定无效");
         }
         return value;
@@ -996,10 +999,11 @@ public class ImportIngressScanner {
             Map<String, Object> fileRecord = fileRecords.loadFileRecordByStoragePath(
                     resolvedTenant, s3StorageProperties.getBucket(), snapshot.objectName());
             if (isReconciledFile(fileRecord)) {
-                if (scannerProperties.isRequireDoneFile()
+                boolean awaitingManifestForUnacceptedFile = scannerProperties.isRequireDoneFile()
                         && isManifestMode()
                         && manifest == null
-                        && !isScannerAcceptedFile(fileRecord)) {
+                        && !isScannerAcceptedFile(fileRecord);
+                if (awaitingManifestForUnacceptedFile) {
                     return;
                 }
                 adoptReconciledFile(snapshot, resolvedTenant, manifest, batchManifests, fileRecord, bindings);

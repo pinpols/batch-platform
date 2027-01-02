@@ -6,7 +6,8 @@
 只检查本次 diff 新增的生产 Java 行，已存在代码作为基线不动：
 
 1. then 块以 ``return`` / ``throw`` / ``continue`` / ``break`` 结束时仍写 ``else``；
-2. ``application`` / ``domain`` 业务层新增 ``catch (Exception|Throwable)``。
+2. ``application`` / ``domain`` 业务层新增 ``catch (Exception|Throwable)``；
+3. ``if (...)`` 条件内直接内联 ``>= 3`` 个逻辑运算符（``&&`` / ``||``，即 4 项及以上复合布尔条件），须先提取具名 ``boolean`` 局部变量或辅助谓词（遵循 ``coding-conventions.md`` §1.5，有副作用项仍须保留短路顺序）。
 
 异常处理器、调度器、消费者、Relay、启动审计等边界类允许捕获通用异常；基础设施层不在本规则范围。
 """
@@ -23,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[2]
 GATE_CODE = "CONTROL_FLOW"
 GATE_NAME = "控制流可读性"
 TERMINAL = re.compile(r"^(?:return|throw|continue|break)\b")
+LOGICAL_OP = re.compile(r"&&|\|\|")
+MAX_INLINE_IF_LOGICAL_OPS = 2
 GENERIC_CATCH = {"Exception", "Throwable", "java.lang.Exception", "java.lang.Throwable"}
 ALLOWED_CLASS_SUFFIXES = (
     "ExceptionHandler",
@@ -199,6 +202,26 @@ def redundant_else_lines(text: str, mask: str) -> set[int]:
     return lines
 
 
+def long_compound_if_lines(text: str, mask: str, changed_lines: set[int]) -> set[int]:
+    """检测本次变更触及的 if (...) 条件中直接内联 >= 3 个 &&/|| 运算符的长复合布尔条件。"""
+    lines: set[int] = set()
+    for match in re.finditer(r"\bif\b", mask):
+        index = skip_space(mask, match.end())
+        if index >= len(mask) or mask[index] != "(":
+            continue
+        close = matching(mask, index, "(", ")")
+        if close < 0:
+            continue
+        condition = mask[index + 1 : close]
+        if len(LOGICAL_OP.findall(condition)) <= MAX_INLINE_IF_LOGICAL_OPS:
+            continue
+        start_line = line_of(text, match.start())
+        end_line = line_of(text, close)
+        if any(line_no in changed_lines for line_no in range(start_line, end_line + 1)):
+            lines.add(start_line)
+    return lines
+
+
 def is_business_path(path: str) -> bool:
     return "/src/main/java/" in path and ("/application/" in path or "/domain/" in path)
 
@@ -282,6 +305,8 @@ def main() -> int:
             findings.append((path, number, "then 块已终止，else 冗余"))
         for number in sorted(generic_catch_lines(path, text, mask) & lines):
             findings.append((path, number, "业务层捕获 Exception/Throwable"))
+        for number in sorted(long_compound_if_lines(text, mask, lines)):
+            findings.append((path, number, "if 条件含 >= 3 个 &&/|| 运算符，请提取具名 boolean 变量或谓词（§1.5）"))
 
     if findings:
         print(f"❌ 不通过 | code={GATE_CODE} | gate={GATE_NAME} | exit_code=1", file=sys.stderr)

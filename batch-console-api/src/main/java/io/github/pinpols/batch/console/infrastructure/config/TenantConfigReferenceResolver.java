@@ -66,9 +66,9 @@ public class TenantConfigReferenceResolver {
             map.forEach((key, entryValue) -> {
                 String name = key == null ? "" : key.toString();
                 boolean exactFileArrivalChannel = fileArrivalSpec && "channelCode".equals(name);
-                if (entryValue instanceof String reference
-                        && !exactFileArrivalChannel
-                        && (TEMPLATE_KEYS.contains(name) || CHANNEL_KEYS.contains(name))) {
+                boolean normalizableReferenceKey =
+                        !exactFileArrivalChannel && (TEMPLATE_KEYS.contains(name) || CHANNEL_KEYS.contains(name));
+                if (entryValue instanceof String reference && normalizableReferenceKey) {
                     String canonical = CodeNormalizer.toConfigFormOrNull(reference);
                     normalized.put(name, canonical);
                     changed[0] |= !reference.equals(canonical);

@@ -143,10 +143,14 @@ public abstract class BaseWorkerJobTaskWriteGuardArchTest {
                     return afterSet.substring(0, i);
                 }
                 depth--;
-            } else if (depth == 0 && Character.isLetter(c) && (i == 0 || !isWordChar(afterSet.charAt(i - 1)))) {
-                Matcher end = SET_CLAUSE_END.matcher(afterSet).region(i, afterSet.length());
-                if (end.lookingAt()) {
-                    return afterSet.substring(0, i);
+            } else {
+                boolean topLevelWordStart =
+                        depth == 0 && Character.isLetter(c) && (i == 0 || !isWordChar(afterSet.charAt(i - 1)));
+                if (topLevelWordStart) {
+                    Matcher end = SET_CLAUSE_END.matcher(afterSet).region(i, afterSet.length());
+                    if (end.lookingAt()) {
+                        return afterSet.substring(0, i);
+                    }
                 }
             }
         }

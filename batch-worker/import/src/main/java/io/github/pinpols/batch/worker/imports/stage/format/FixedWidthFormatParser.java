@@ -161,7 +161,9 @@ public class FixedWidthFormatParser implements FormatParser {
                 throw new IllegalArgumentException("FIXED_WIDTH value exceeds integer range", invalid);
             }
         }
-        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+        boolean integralNumber =
+                value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long;
+        if (integralNumber) {
             long number = ((Number) value).longValue();
             if (number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE) return (int) number;
         }

@@ -36,10 +36,11 @@ public final class SecurityScanOrchestrator {
             System.out.println("==> " + step.displayName() + " / " + command.label());
             ScanResult result = executor.execute(command, options.dryRun());
             report.add(result);
-            if (step == ScanStep.SAST
+            boolean semgrepFailed = step == ScanStep.SAST
                     && "semgrep".equals(command.label())
                     && result.exitCode() != 0
-                    && !result.skipped()) {
+                    && !result.skipped();
+            if (semgrepFailed) {
                 if (!options.continueOnError()) {
                     return false;
                 }

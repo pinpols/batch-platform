@@ -49,11 +49,12 @@ final class SubscriptionRuleDispatchPolicy {
         if (data instanceof Map<?, ?> map) {
             return (Map<String, Object>) map;
         }
-        if (data == null
+        boolean isScalarOrNull = data == null
                 || data instanceof CharSequence
                 || data instanceof Number
                 || data instanceof Boolean
-                || data instanceof Enum<?>) {
+                || data instanceof Enum<?>;
+        if (isScalarOrNull) {
             return Map.of();
         }
         try {

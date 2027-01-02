@@ -228,10 +228,11 @@ public class DefaultConsoleAiApplicationService implements ConsoleAiApplicationS
 
     private boolean isCurrentUserAdmin() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null
+        boolean unauthenticated = authentication == null
                 || !authentication.isAuthenticated()
                 || authentication instanceof AnonymousAuthenticationToken
-                || authentication.getAuthorities() == null) {
+                || authentication.getAuthorities() == null;
+        if (unauthenticated) {
             return false;
         }
         boolean tokenHasAdmin = authentication.getAuthorities().stream()

@@ -131,7 +131,9 @@ public record FrozenDispatchChannelSnapshot(
     }
 
     private static Object copyScalar(Object value) {
-        if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean) {
+        boolean supportedScalar =
+                value == null || value instanceof String || value instanceof Number || value instanceof Boolean;
+        if (supportedScalar) {
             return value;
         }
         throw invalid();

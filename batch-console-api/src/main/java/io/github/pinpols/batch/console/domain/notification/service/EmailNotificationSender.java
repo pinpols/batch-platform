@@ -102,10 +102,11 @@ public class EmailNotificationSender implements NotificationSender {
 
     private void validateRecipients(Map<String, Object> config) {
         if (!config.containsKey(CONFIG_KEY_TO)) {
-            if (config.containsKey("email")
+            boolean hasLegacyRecipientKey = config.containsKey("email")
                     || config.containsKey("emails")
                     || config.containsKey("recipient")
-                    || config.containsKey("recipients")) {
+                    || config.containsKey("recipients");
+            if (hasLegacyRecipientKey) {
                 throw BizException.of(
                         ResultCode.INVALID_ARGUMENT,
                         ResultCode.INVALID_ARGUMENT.detailKey(),
