@@ -3,6 +3,7 @@ package io.github.pinpols.batch.trigger.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,10 +25,12 @@ import org.quartz.JobBuilder;
 import org.quartz.JobDataMap;
 import org.quartz.JobDetail;
 import org.quartz.JobKey;
+import org.quartz.JobPersistenceException;
 import org.quartz.Scheduler;
 import org.quartz.Trigger;
 import org.quartz.TriggerBuilder;
 import org.quartz.TriggerKey;
+import org.quartz.impl.jdbcjobstore.Constants;
 import org.quartz.impl.matchers.GroupMatcher;
 import org.springframework.scheduling.TaskScheduler;
 
@@ -82,8 +86,55 @@ class QuartzMisfireRecoveryListenerTest {
         assertThat(recovery.getJobKey()).isEqualTo(JobKey.jobKey("t1:RECOVERY:71", TriggerSchedulerFacade.JOB_GROUP));
         assertThat(recovery.getJobDataMap().getLongValue(QuartzLaunchJob.MISFIRE_ORIGINAL_FIRE_TIME))
                 .isEqualTo(originalFireTime.toEpochMilli());
+        verify(scheduler, never())
+                .resumeTriggers(GroupMatcher.triggerGroupEquals(QuartzMisfireRecoveryListener.RECOVERY_GROUP));
+        verify(scheduler, never()).resumeTrigger(recovery.getKey());
+    }
+
+    @Test
+    @DisplayName("恢复分组处于暂停态时应先恢复分组并在新建 Trigger 仍为 PAUSED 时单点恢复")
+    void shouldResumePausedRecoveryGroupAndPausedTriggerBeforeFiring() throws Exception {
+        Instant originalFireTime = Instant.parse("2026-03-27T00:00:00Z");
+        JobKey jobKey = JobKey.jobKey("t1:WF:FLOW_A", TriggerSchedulerFacade.JOB_GROUP);
+        TriggerKey recoveryKey = TriggerKey.triggerKey(
+                "misfire-recovery-71-" + originalFireTime.toEpochMilli(), QuartzMisfireRecoveryListener.RECOVERY_GROUP);
+        when(occurrenceRecorder.pendingMisfires("t1", 71L, 100)).thenReturn(List.of(originalFireTime));
+        when(scheduler.getJobDetail(jobKey)).thenReturn(workflowJob(jobKey));
+        when(scheduler.getPausedTriggerGroups()).thenReturn(Set.of(Constants.ALL_GROUPS_PAUSED));
+        when(scheduler.getTriggerState(recoveryKey)).thenReturn(Trigger.TriggerState.PAUSED);
+
+        new QuartzMisfireRecoveryListener(
+                        () -> scheduler, taskScheduler, occurrenceRecorder, new TriggerRuntimeProperties())
+                .restorePendingMisfires("t1", 71L, "FLOW_A");
+
         verify(scheduler).resumeTriggers(GroupMatcher.triggerGroupEquals(QuartzMisfireRecoveryListener.RECOVERY_GROUP));
-        verify(scheduler).resumeTrigger(recovery.getKey());
+        verify(scheduler).scheduleJob(any(Trigger.class));
+        verify(scheduler).resumeTrigger(recoveryKey);
+    }
+
+    @Test
+    @DisplayName("恢复分组中同组一次性 Trigger 并发触发完成导致 resumeTriggers 抛异常时不得阻断当前错失触发注册")
+    void shouldStillScheduleRecoveryWhenSiblingTriggerCompletionCausesResumeGroupFailure() throws Exception {
+        Instant originalFireTime = Instant.parse("2026-03-27T01:00:00Z");
+        JobKey jobKey = JobKey.jobKey("t1:WF:FLOW_A", TriggerSchedulerFacade.JOB_GROUP);
+        TriggerKey recoveryKey = TriggerKey.triggerKey(
+                "misfire-recovery-71-" + originalFireTime.toEpochMilli(), QuartzMisfireRecoveryListener.RECOVERY_GROUP);
+        when(occurrenceRecorder.pendingMisfires("t1", 71L, 100)).thenReturn(List.of(originalFireTime));
+        when(scheduler.getJobDetail(jobKey)).thenReturn(workflowJob(jobKey));
+        when(scheduler.getPausedTriggerGroups()).thenReturn(Set.of(QuartzMisfireRecoveryListener.RECOVERY_GROUP));
+        doThrow(new JobPersistenceException(
+                        "Couldn't update misfired trigger: OperableTrigger.getNextFireTime() is null"))
+                .when(scheduler)
+                .resumeTriggers(GroupMatcher.triggerGroupEquals(QuartzMisfireRecoveryListener.RECOVERY_GROUP));
+        when(scheduler.getTriggerState(recoveryKey)).thenReturn(Trigger.TriggerState.NORMAL);
+
+        new QuartzMisfireRecoveryListener(
+                        () -> scheduler, taskScheduler, occurrenceRecorder, new TriggerRuntimeProperties())
+                .restorePendingMisfires("t1", 71L, "FLOW_A");
+
+        ArgumentCaptor<Trigger> captor = ArgumentCaptor.forClass(Trigger.class);
+        verify(scheduler).scheduleJob(captor.capture());
+        assertThat(captor.getValue().getKey()).isEqualTo(recoveryKey);
     }
 
     @Test
