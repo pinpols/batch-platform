@@ -24,7 +24,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.enums.DictEnum;
 import io.github.pinpols.batch.common.enums.WorkflowEdgeType;
-import io.github.pinpols.batch.common.enums.WorkflowJoinMode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeRunStatus;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
@@ -328,7 +327,8 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
                 matchedCount++;
             }
         }
-        JoinRule joinRule = resolveJoinRule(currentNode, incomingEdges.size());
+        WorkflowNodeJoinAndDispatchDecisionPolicy.JoinRule joinRule =
+                resolveJoinRule(currentNode, incomingEdges.size());
         return switch (joinRule.joinMode()) {
             case ALL -> terminalCount == incomingEdges.size() && matchedCount == incomingEdges.size();
             case ANY -> matchedCount >= 1;
@@ -478,8 +478,9 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
         }
         WorkflowNodeEntity node =
                 workflowNodeMapper.selectByWorkflowDefinitionIdAndNodeCode(workflowDefinitionId, nodeCode);
-        JoinRule joinRule = resolveJoinRule(node, incoming.size());
-        return !isJoinSatisfied(joinRule, matchedCount, incoming.size());
+        WorkflowNodeJoinAndDispatchDecisionPolicy.JoinRule joinRule = resolveJoinRule(node, incoming.size());
+        return WorkflowNodeJoinAndDispatchDecisionPolicy.canNeverFire(
+                joinRule, incoming.size(), matchedCount, incoming.size());
     }
 
     private boolean canNeverFire(
@@ -524,16 +525,15 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
         if (terminalCount != incoming.size()) {
             return false;
         }
-        JoinRule joinRule = resolveJoinRule(snapshot.node(nodeCode), incoming.size());
-        return !isJoinSatisfied(joinRule, matchedCount, incoming.size());
+        WorkflowNodeJoinAndDispatchDecisionPolicy.JoinRule joinRule =
+                resolveJoinRule(snapshot.node(nodeCode), incoming.size());
+        return WorkflowNodeJoinAndDispatchDecisionPolicy.canNeverFire(
+                joinRule, terminalCount, matchedCount, incoming.size());
     }
 
-    private boolean isJoinSatisfied(JoinRule joinRule, int matchedCount, int incomingEdgeCount) {
-        return switch (joinRule.joinMode()) {
-            case ALL -> matchedCount == incomingEdgeCount;
-            case ANY -> matchedCount >= 1;
-            case N_OF -> matchedCount >= joinRule.joinThreshold();
-        };
+    private boolean isJoinSatisfied(
+            WorkflowNodeJoinAndDispatchDecisionPolicy.JoinRule joinRule, int matchedCount, int incomingEdgeCount) {
+        return WorkflowNodeJoinAndDispatchDecisionPolicy.isJoinSatisfied(joinRule, matchedCount, incomingEdgeCount);
     }
 
     private boolean insertSkippedNodeRunIfAbsent(
@@ -666,44 +666,25 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
 
     /** joinMode 写入 workflow_node.node_params，避免为 join 规则单独扩表。 */
     @SuppressWarnings("unchecked")
-    private JoinRule resolveJoinRule(WorkflowNodeEntity node, int incomingEdgeCount) {
-        int minimumIncomingEdgeCount = Math.max(1, incomingEdgeCount);
+    private WorkflowNodeJoinAndDispatchDecisionPolicy.JoinRule resolveJoinRule(
+            WorkflowNodeEntity node, int incomingEdgeCount) {
         if (node == null || node.getNodeParams() == null || node.getNodeParams().isBlank()) {
-            return new JoinRule(WorkflowJoinMode.ALL, minimumIncomingEdgeCount);
+            return WorkflowNodeJoinAndDispatchDecisionPolicy.resolveJoinRule(null, null, incomingEdgeCount);
         }
         try {
             Object nodeParamsObject = JsonUtils.fromJson(node.getNodeParams(), Object.class);
             if (!(nodeParamsObject instanceof Map<?, ?> nodeParamsMap)) {
-                return new JoinRule(WorkflowJoinMode.ALL, minimumIncomingEdgeCount);
+                return WorkflowNodeJoinAndDispatchDecisionPolicy.resolveJoinRule(null, null, incomingEdgeCount);
             }
             Map<String, Object> params = (Map<String, Object>) nodeParamsMap;
-            Object rawJoinMode = params.get("joinMode");
-            String joinModeCode = Objects.toString(rawJoinMode, null);
-            WorkflowJoinMode joinMode = WorkflowJoinMode.fromCode(joinModeCode);
-            if (joinMode == WorkflowJoinMode.ALL) {
-                return new JoinRule(joinMode, minimumIncomingEdgeCount);
-            }
-            if (joinMode == WorkflowJoinMode.ANY) {
-                return new JoinRule(joinMode, 1);
-            }
-            Object rawJoinThreshold = params.get("joinThreshold");
-            int threshold = integerValue(rawJoinThreshold);
-            if (threshold <= 0) {
-                threshold = minimumIncomingEdgeCount;
-            }
-            threshold = Math.min(threshold, minimumIncomingEdgeCount);
-            return new JoinRule(joinMode, threshold);
+            String joinModeCode = Objects.toString(params.get("joinMode"), null);
+            Integer parsedThreshold = WorkflowJoinThreshold.parse(params.get("joinThreshold"));
+            return WorkflowNodeJoinAndDispatchDecisionPolicy.resolveJoinRule(
+                    joinModeCode, parsedThreshold, incomingEdgeCount);
         } catch (IllegalArgumentException exception) {
             SwallowedExceptionLogger.info(DefaultWorkflowDagService.class, "catch:IllegalArgumentException", exception);
 
-            return new JoinRule(WorkflowJoinMode.ALL, minimumIncomingEdgeCount);
+            return WorkflowNodeJoinAndDispatchDecisionPolicy.resolveJoinRule(null, null, incomingEdgeCount);
         }
     }
-
-    private int integerValue(Object value) {
-        Integer threshold = WorkflowJoinThreshold.parse(value);
-        return threshold == null ? 0 : threshold;
-    }
-
-    private record JoinRule(WorkflowJoinMode joinMode, int joinThreshold) {}
 }
