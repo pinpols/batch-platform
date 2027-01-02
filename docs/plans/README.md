@@ -8,6 +8,7 @@
 
 | 文档 | 用途 |
 |---|---|
+| [1.x 系统减法与架构收敛实施方案](system-simplification-1x-plan-2027-01-02.md) | SIMP-1X-0102。基于双仓全量设计模式/数据结构/冗余审查（去重 `DS-0102` 与 `DESIGN-0102`），按 Phase A–F 分批清理后端死路由/死切面/未装配内存 Store、前端 21 个改版遗留孤儿 Vue 组件与死类型/API 导出，合并重复样板并平滑手写缓存，严格保留八大分布式调度护栏 |
 | [平台架构缺陷整改与持续演进方案](backend-architecture-convergence-plan-2027-01-01.md) | BE-ARCH-0101。投产前隔离测试清理、收紧权限并核对调度任务。文件齐套与后台扫描按收益逐项优化，Worker 访问调整按需立项。见 [2.0 启动条件](backend-architecture-convergence-plan-2027-01-01.md#43-20-正式启动前的五项准入条件) |
 | [Staging 环境建设与 CD 闭环实施方案](staging-compose-cd-plan-2026-12-31.md) | STG-01–06，云主机或 Mac mini 接入、预迁移对齐、首发及回滚验收（联动前端 FE-REL-1231） |
 | [生产发布解耦、前置门禁与独立发版整改方案](release-decoupling-remediation-plan-2026-12-31.md) | 固化部署前双层硬门禁（同 Digest Staging 准入 + 现场备份/DB/配置 Pre-Flight 预检）与 9 类资产独立发版边界；分三批推进 Flyway 迁出应用启动（独立 owner Secret + Hook Job + `validate-only` 启动前 fail-fast 自检 + `console-api` 先于前端波次拆分）、Kafka/RustFS/`biz.*` 独立前置初始化及 `internal-secret`/JWT 双密钥平滑轮换 |

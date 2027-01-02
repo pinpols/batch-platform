@@ -30,6 +30,7 @@ import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
 import io.github.pinpols.batch.console.support.web.ConsoleApiExceptionHandler;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
 
+@SuppressWarnings("deprecation")
 @DisplayName("文件流水线可观测控制器: 列表与详情查询接口")
 @ExtendWith(MockitoExtension.class)
 class ConsoleFilePipelineObservabilityControllerTest {
