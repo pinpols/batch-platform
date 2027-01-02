@@ -1,0 +1,4 @@
+- **Console `ConsolePipelineProgressDirtyPublisher` 无订阅零 SQL 短路与只读从库路由**：
+  - `ConsoleRealtimeSubscriptionPort` 新增 `hasActiveSubscribers(String stream)` 并由 `ConsoleRealtimeEventHub` 实现；
+  - `ConsolePipelineProgressDirtyPublisher#pollOnce` 在无活跃 `pipeline-progress` dirty 订阅者时直接短路返回（消除 7×24 空载扫库），存在兼容订阅者时经只读 `TransactionTemplate(readOnly=true)` 查询以路由从库；
+  - 补齐 `ConsolePipelineProgressDirtyPublisherTest` 无订阅零 SQL 与只读事务单测。

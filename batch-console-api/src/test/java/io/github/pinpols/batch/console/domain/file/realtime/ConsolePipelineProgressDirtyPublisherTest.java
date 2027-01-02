@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -22,8 +23,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import io.github.pinpols.batch.console.application.realtime.ConsoleRealtimeEventPort;
+import io.github.pinpols.batch.console.application.realtime.ConsoleRealtimeSubscriptionPort;
 import io.github.pinpols.batch.console.config.ConsolePipelineProgressDirtyProperties;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsolePipelineProgressDirtyEventResponse;
 import io.github.pinpols.batch.console.domain.file.mapper.ConsolePipelineProgressDirtyMapper;
@@ -60,8 +65,10 @@ class ConsolePipelineProgressDirtyPublisherTest {
                             .limit(2)
                             .toList();
                 });
+        ConsoleRealtimeSubscriptionPort activeSubs = mock(ConsoleRealtimeSubscriptionPort.class);
+        when(activeSubs.hasActiveSubscribers("pipeline-progress")).thenReturn(true);
         ConsolePipelineProgressDirtyPublisher publisher =
-                new ConsolePipelineProgressDirtyPublisher(mapper, eventPort, properties);
+                new ConsolePipelineProgressDirtyPublisher(mapper, eventPort, activeSubs, null, properties);
         publisher.start();
         try {
             publisher.pollSafely();
@@ -109,8 +116,10 @@ class ConsolePipelineProgressDirtyPublisherTest {
                     DirtyCursor after = invocation.getArgument(1);
                     return after == null ? List.of(first, second) : List.of(third);
                 });
+        ConsoleRealtimeSubscriptionPort activeSubs = mock(ConsoleRealtimeSubscriptionPort.class);
+        when(activeSubs.hasActiveSubscribers("pipeline-progress")).thenReturn(true);
         ConsolePipelineProgressDirtyPublisher publisher =
-                new ConsolePipelineProgressDirtyPublisher(mapper, eventPort, properties);
+                new ConsolePipelineProgressDirtyPublisher(mapper, eventPort, activeSubs, null, properties);
         publisher.start();
         try {
             publisher.pollSafely();
@@ -137,8 +146,10 @@ class ConsolePipelineProgressDirtyPublisherTest {
                 .doNothing()
                 .when(eventPort)
                 .publishChanged(eq("tenant-a"), eq("pipeline-progress"), eq("pipeline-progress-dirty"), any());
+        ConsoleRealtimeSubscriptionPort activeSubs = mock(ConsoleRealtimeSubscriptionPort.class);
+        when(activeSubs.hasActiveSubscribers("pipeline-progress")).thenReturn(true);
         ConsolePipelineProgressDirtyPublisher publisher =
-                new ConsolePipelineProgressDirtyPublisher(mapper, eventPort, properties);
+                new ConsolePipelineProgressDirtyPublisher(mapper, eventPort, activeSubs, null, properties);
         publisher.start();
         try {
             publisher.pollSafely();
@@ -150,5 +161,38 @@ class ConsolePipelineProgressDirtyPublisherTest {
         verify(eventPort, times(2))
                 .publishChanged(eq("tenant-a"), eq("pipeline-progress"), eq("pipeline-progress-dirty"), any());
         assertThat(output.getOut()).doesNotContain("probe-secret");
+    }
+
+    @Test
+    @DisplayName("无活跃 dirty 订阅者时短路跳过，零数据库扫描；有订阅者时在只读事务中查询以路由从库")
+    void shouldSkipDbPollWhenZeroSubscribers_andUseReadOnlyTxWhenSubscribed() {
+        ConsolePipelineProgressDirtyMapper mapper = mock(ConsolePipelineProgressDirtyMapper.class);
+        ConsoleRealtimeEventPort eventPort = mock(ConsoleRealtimeEventPort.class);
+        ConsoleRealtimeSubscriptionPort subscriptionPort = mock(ConsoleRealtimeSubscriptionPort.class);
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        ConsolePipelineProgressDirtyProperties properties = new ConsolePipelineProgressDirtyProperties();
+        properties.setInitialDelayMillis(60_000L);
+
+        when(subscriptionPort.hasActiveSubscribers("pipeline-progress")).thenReturn(false);
+        ConsolePipelineProgressDirtyPublisher publisher =
+                new ConsolePipelineProgressDirtyPublisher(mapper, eventPort, subscriptionPort, txManager, properties);
+        publisher.start();
+        try {
+            publisher.pollSafely();
+            verifyNoInteractions(mapper, txManager, eventPort);
+
+            when(subscriptionPort.hasActiveSubscribers("pipeline-progress")).thenReturn(true);
+            when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+            when(mapper.selectUpdatedSince(any(), nullable(DirtyCursor.class), eq(500)))
+                    .thenReturn(List.of());
+            publisher.pollSafely();
+
+            ArgumentCaptor<TransactionDefinition> txDefCaptor = ArgumentCaptor.forClass(TransactionDefinition.class);
+            verify(txManager).getTransaction(txDefCaptor.capture());
+            assertThat(txDefCaptor.getValue().isReadOnly()).isTrue();
+            verify(mapper, times(1)).selectUpdatedSince(any(), nullable(DirtyCursor.class), eq(500));
+        } finally {
+            publisher.stop();
+        }
     }
 }

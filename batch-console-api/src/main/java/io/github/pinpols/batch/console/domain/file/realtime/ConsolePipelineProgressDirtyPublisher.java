@@ -15,12 +15,16 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
+import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.console.application.realtime.ConsoleRealtimeEventPort;
+import io.github.pinpols.batch.console.application.realtime.ConsoleRealtimeSubscriptionPort;
 import io.github.pinpols.batch.console.config.ConsolePipelineProgressDirtyProperties;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsolePipelineProgressDirtyEventResponse;
 import io.github.pinpols.batch.console.domain.file.mapper.ConsolePipelineProgressDirtyMapper;
@@ -59,6 +63,8 @@ public class ConsolePipelineProgressDirtyPublisher {
     private static final int MAX_TRACKED_KEYS = 10_000;
     private final ConsolePipelineProgressDirtyMapper dirtyMapper;
     private final ConsoleRealtimeEventPort eventPublisher;
+    private final ConsoleRealtimeSubscriptionPort subscriptionPort;
+    private final PlatformTransactionManager transactionManager;
     private final ConsolePipelineProgressDirtyProperties properties;
 
     private final AtomicBoolean stopping = new AtomicBoolean(false);
@@ -136,9 +142,13 @@ public class ConsolePipelineProgressDirtyPublisher {
     }
 
     void pollOnce() {
+        // 无活跃旧 dirty 流订阅者时直接短路（零 SQL），避免 7×24 空载扫描 pipeline_progress。
+        if (subscriptionPort != null && !subscriptionPort.hasActiveSubscribers(STREAM)) {
+            return;
+        }
         Instant since = lastSeen.minusMillis(lookbackOverlapMillis);
-        List<PipelineProgressDirtyView> rows = dirtyMapper.selectUpdatedSince(since, scanCursor, batchSize);
-        if (rows.isEmpty()) {
+        List<PipelineProgressDirtyView> rows = queryUpdatedSinceReadOnly(since);
+        if (EmptyValues.isEmpty(rows)) {
             scanCursor = null;
             return;
         }
@@ -165,6 +175,17 @@ public class ConsolePipelineProgressDirtyPublisher {
             scanCursor = null;
         }
         pruneTrackedKeysIfNeeded();
+    }
+
+    private List<PipelineProgressDirtyView> queryUpdatedSinceReadOnly(Instant since) {
+        if (transactionManager == null) {
+            return dirtyMapper.selectUpdatedSince(since, scanCursor, batchSize);
+        }
+        TransactionTemplate readOnlyTx = new TransactionTemplate(transactionManager);
+        readOnlyTx.setReadOnly(true);
+        List<PipelineProgressDirtyView> result =
+                readOnlyTx.execute(status -> dirtyMapper.selectUpdatedSince(since, scanCursor, batchSize));
+        return result == null ? List.of() : result;
     }
 
     private void advancePast(PipelineProgressDirtyView row) {

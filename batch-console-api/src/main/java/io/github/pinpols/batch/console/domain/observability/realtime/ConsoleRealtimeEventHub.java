@@ -107,6 +107,17 @@ public class ConsoleRealtimeEventHub implements ConsoleRealtimeSubscriptionPort 
         return emitter;
     }
 
+    @Override
+    public boolean hasActiveSubscribers(String stream) {
+        String normalized = normalizeStream(stream);
+        for (Subscription subscription : subscriptions) {
+            if (normalized.equals(subscription.stream)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void scheduleHeartbeat(Subscription subscription, Long heartbeatMillis) {
         long interval = resolveHeartbeatInterval(heartbeatMillis);
         Runnable heartbeatTask = () -> sendHeartbeat(subscription);

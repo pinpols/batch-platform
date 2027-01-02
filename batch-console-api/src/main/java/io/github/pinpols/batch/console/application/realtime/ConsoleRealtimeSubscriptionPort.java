@@ -9,4 +9,9 @@ public interface ConsoleRealtimeSubscriptionPort {
 
     /** 订阅未交给 HTTP 容器时显式释放连接资源；重复调用安全。 */
     void close(SseEmitter emitter);
+
+    /** 当前实例是否存在指定流的活跃订阅者；默认返回 true 以兼容测试桩。 */
+    default boolean hasActiveSubscribers(String stream) {
+        return true;
+    }
 }
