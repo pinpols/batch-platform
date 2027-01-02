@@ -548,6 +548,124 @@ class ImportIngressScannerTest {
                 .isEqualTo("8af03a3dfab1b5bbc47e70b022feee6f4b93ad62d0e3701ef5d9dff6a924161c");
     }
 
+    @Test
+    @DisplayName("统一就绪判定：协议文件与未稳定对象均不登记且不计入等待")
+    void readinessTruthTable_shouldNotRegisterOrCountWaiting_forProtocolAndUnstableObjects() {
+        scannerProperties.setDefaultBizDate("2027-01-02");
+        scannerProperties.setRequireDoneFile(true);
+        scannerProperties.setStabilityWindowSeconds(60L);
+
+        ObjectSummary doneProtocol = new ObjectSummary("ingress/t1/orders.csv.done", 2L, Instant.now(), "etag-done");
+        ObjectSummary unstableData = new ObjectSummary("ingress/t1/unstable.csv", 10L, Instant.now(), "etag-u1");
+        when(objectStore.list(eq("batch-dev"), eq("ingress/"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(doneProtocol, unstableData), null));
+        when(objectStore.list(eq("batch-dev"), eq("ingress/t1/orders.csv.done"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(doneProtocol), null));
+        when(objectStore.list(eq("batch-dev"), eq("ingress/t1/unstable.csv"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(unstableData), null));
+
+        scanner.scan();
+
+        verify(runtimeRepository, never()).createFileRecord(any());
+        assertThat(registry.get("batch.import.ingress.pending.count").gauge().value())
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("统一就绪判定：消失与换版均不登记且不计入等待，消失移除观察、换版重新观察")
+    void readinessTruthTable_shouldNotRegisterOrCountWaiting_forDisappearedOrChangedVersion() {
+        scannerProperties.setDefaultBizDate("2027-01-02");
+        scannerProperties.setRequireDoneFile(true);
+        scannerProperties.setStabilityWindowSeconds(0L);
+
+        ObjectSummary disappearing = new ObjectSummary("ingress/t1/gone.csv", 10L, Instant.EPOCH, "etag-g1");
+        ObjectSummary changingV1 = new ObjectSummary("ingress/t1/change.csv", 10L, Instant.EPOCH, "etag-c1");
+        ObjectSummary changingV2 = new ObjectSummary("ingress/t1/change.csv", 20L, Instant.EPOCH, "etag-c2");
+        when(objectStore.list(eq("batch-dev"), eq("ingress/"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(disappearing, changingV1), null));
+        when(objectStore.list(eq("batch-dev"), eq("ingress/t1/gone.csv"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(), null));
+        when(objectStore.list(eq("batch-dev"), eq("ingress/t1/change.csv"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(changingV2), null));
+
+        scanner.scan();
+
+        verify(runtimeRepository, never()).createFileRecord(any());
+        assertThat(registry.get("batch.import.ingress.pending.count").gauge().value())
+                .isZero();
+        assertThat(scans.hasObservedKey(scanner.scanScope(), "ingress/t1/gone.csv"))
+                .isFalse();
+        assertThat(scans.observedEtag(scanner.scanScope(), "ingress/t1/change.csv"))
+                .isEqualTo("etag-c2");
+    }
+
+    @Test
+    @DisplayName("统一就绪判定：有效版本缺完成标记或权威清单未就绪时不登记但计入等待，就绪后登记且等待归零")
+    void readinessTruthTable_shouldCountWaitingUntilDoneAndManifestReady_thenRegisterAndClearPending() {
+        scannerProperties.setDefaultBizDate("2027-01-02");
+        scannerProperties.setRequireDoneFile(true);
+        scannerProperties.setBatchManifestEnabled(true);
+        scannerProperties.setStabilityWindowSeconds(0L);
+
+        ObjectSummary data = new ObjectSummary("ingress/t1/orders-20270102.csv", 12L, Instant.EPOCH, "etag-1");
+        when(objectStore.list(eq("batch-dev"), eq("ingress/"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(data), null));
+        when(objectStore.list(eq("batch-dev"), eq("ingress/t1/orders-20270102.csv"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(data), null));
+
+        // 1. 缺完成标记：不登记、计入等待 = 1
+        when(objectStore.exists("batch-dev", "ingress/t1/orders-20270102.csv.done"))
+                .thenReturn(false);
+        scanner.scan();
+        verify(runtimeRepository, never()).createFileRecord(any());
+        assertThat(registry.get("batch.import.ingress.pending.count").gauge().value())
+                .isEqualTo(1.0d);
+
+        // 2. 完成标记存在但权威清单未绑定/未就绪：仍不登记、计入等待 = 1
+        when(objectStore.exists("batch-dev", "ingress/t1/orders-20270102.csv.done"))
+                .thenReturn(true);
+        scanner.scan();
+        verify(runtimeRepository, never()).createFileRecord(any());
+        assertThat(registry.get("batch.import.ingress.pending.count").gauge().value())
+                .isEqualTo(1.0d);
+
+        // 3. 关闭批次清单后完成标记已就绪：进入登记、等待归零
+        scannerProperties.setBatchManifestEnabled(false);
+        when(runtimeRepository.existsFileRecordByStoragePath("t1", "batch-dev", "ingress/t1/orders-20270102.csv"))
+                .thenReturn(false);
+        when(runtimeRepository.createFileRecord(any())).thenReturn(1L);
+        scanner.scan();
+        verify(runtimeRepository, times(1)).createFileRecord(any());
+        assertThat(registry.get("batch.import.ingress.pending.count").gauge().value())
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("租约围栏提交失败时：无登记、无游标推进且不新增等待计数")
+    void scan_shouldNotRegisterAdvanceCursorOrCountWaiting_whenLeaseLostDuringApply() {
+        scannerProperties.setDefaultBizDate("2027-01-02");
+        scannerProperties.setRequireDoneFile(true);
+        scannerProperties.setStabilityWindowSeconds(0L);
+
+        ObjectSummary data = new ObjectSummary("ingress/t1/orders-20270102.csv", 12L, Instant.EPOCH, "etag-1");
+        when(objectStore.list(eq("batch-dev"), eq("ingress/"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(data), null));
+        when(objectStore.list(eq("batch-dev"), eq("ingress/t1/orders-20270102.csv"), any(), anyInt()))
+                .thenReturn(new ObjectListing(List.of(data), null));
+        when(objectStore.exists("batch-dev", "ingress/t1/orders-20270102.csv.done"))
+                .thenReturn(false);
+        // 模拟 APPLY 阶段租约失效（DISCOVER 正常完成，APPLY 提交被围栏拒绝）
+        scans.rejectApplyFenced();
+
+        ImportIngressScanner.ScanResult result = scanner.scan();
+
+        assertThat(result).isEqualTo(ImportIngressScanner.ScanResult.LEASE_LOST);
+        verify(runtimeRepository, never()).createFileRecord(any());
+        assertThat(scans.applyAfterId(scanner.scanScope())).isZero();
+        assertThat(registry.get("batch.import.ingress.pending.count").gauge().value())
+                .isZero();
+    }
+
     private void declareBindings(List<ImportScannerProperties.ChannelBinding> channels) {
         List<ImportIngressOwnershipRepository.Binding> bindings = channels.stream()
                 .map(value -> new ImportIngressOwnershipRepository.Binding(

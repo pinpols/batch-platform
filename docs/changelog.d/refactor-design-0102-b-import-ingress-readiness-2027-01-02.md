@@ -1,0 +1,1 @@
+- **DESIGN-0102-B（Import 扫描器就绪判定复用）**：在 `ImportIngressScanner` 抽取统一 `evaluateReadiness`（`NOT_APPLICABLE` / `WAITING` / `READY`），由等待统计与登记路径共享同一份复核结果，并补齐协议文件、未稳定、消失、换版、缺完成标记、缺权威清单、就绪及租约失效全场景单测。
