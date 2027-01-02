@@ -343,7 +343,6 @@ docker exec -it batch-postgres-primary psql -U batch_user -d batch_platform -c \
 | [sql/select-atomic-request-status-details.sql](sql/select-atomic-request-status-details.sql) | 供 [21-atomic-stage5c.sh](21-atomic-stage5c.sh) 使用的配套 SQL。 |
 | [sql/select-atomic-request-task-status.sql](sql/select-atomic-request-task-status.sql) | 供 [16-atomic-stage5b.sh](16-atomic-stage5b.sh) 使用的配套 SQL。 |
 | [sql/select-bundle-instance-after.sql](sql/select-bundle-instance-after.sql) | 供 [26-bundle-import.sh](26-bundle-import.sh) 使用的配套 SQL。 |
-| [sql/select-bundle-max-instance-id.sql](sql/select-bundle-max-instance-id.sql) | 供 [26-bundle-import.sh](26-bundle-import.sh) 使用的配套 SQL。 |
 | [sql/select-bundle-partition-terminal-summary.sql](sql/select-bundle-partition-terminal-summary.sql) | 供 [26-bundle-import.sh](26-bundle-import.sh) 使用的配套 SQL。 |
 | [sql/select-bundle-partitions.sql](sql/select-bundle-partitions.sql) | 供 [26-bundle-import.sh](26-bundle-import.sh) 使用的配套 SQL。 |
 | [sql/select-checkpoint-template-chunk-size.sql](sql/select-checkpoint-template-chunk-size.sql) | 供 [25-import-stage2e-checkpoint-crash.sh](25-import-stage2e-checkpoint-crash.sh) 使用的配套 SQL。 |

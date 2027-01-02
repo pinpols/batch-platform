@@ -191,12 +191,11 @@ def launch(job_code, params):
     return request_id
 
 
-def wait_instance(job_code, request_id, after_id=0, timeout=180):
+def wait_instance(job_code, request_id, timeout=180):
     deadline = time.time() + timeout
     while time.time() < deadline:
         r = psql_file(os.environ["PG_PLATFORM_DB"], "select-bundle-instance-after.sql",
-                      {"tenant_id": "ta", "job_code": job_code, "request_id": request_id,
-                       "after_id": after_id})
+                      {"tenant_id": "ta", "job_code": job_code, "request_id": request_id})
         val = r.stdout.strip()
         if val:
             return int(val)
@@ -300,8 +299,6 @@ manifest = {
     ],
 }
 
-before_import = int(psql_file(os.environ["PG_PLATFORM_DB"], "select-bundle-max-instance-id.sql",
-                              {"tenant_id": "ta"}).stdout.strip())
 oss_init()
 prefix = f"ingress/ta"
 upload(f"{prefix}/{f1}", data1)
@@ -311,7 +308,7 @@ upload(MANIFEST_KEY, json.dumps(manifest, ensure_ascii=False))
 # 2) 轮询:扫描器登记 → 到达组满足完整性条件 → BUNDLE_IMPORT launch → 分区展开
 print(f"==> 等待 scanner→到达组→BUNDLE_IMPORT launch(group={GROUP})")
 instance_id = wait_instance(
-    JOB_CODE, f"bundle-arrival-ta-{WORKFLOW_ID}-{GROUP}-{BIZ}", before_import)
+    JOB_CODE, f"bundle-arrival-ta-{WORKFLOW_ID}-{GROUP}-{BIZ}")
 
 if instance_id is None:
     print("❌ FAIL:超时未见 TA_BUNDLE_IMPORT job_instance"
@@ -354,8 +351,6 @@ print("✅ PASS:文件束导入全链(scanner→到达组→launch→展2分区�
 # 5) BUNDLE_EXPORT:通过 trigger API 直接发束 launch,验证真实 launch 展开 export 绑定。
 print("==> 验证 BUNDLE_EXPORT launch→partition 绑定")
 seed_export_rows()
-before = int(psql_file(os.environ["PG_PLATFORM_DB"], "select-bundle-max-instance-id.sql",
-                       {"tenant_id": "ta"}).stdout.strip())
 export_request = launch("TA_BUNDLE_EXPORT", {
     "batchNo": BATCH or RUN,
     "bizDate": BIZ,
@@ -365,7 +360,7 @@ export_request = launch("TA_BUNDLE_EXPORT", {
         {"templateCode": "TA_EXPORT_REPORT_JSON_TPL"},
     ],
 })
-export_instance = wait_instance("TA_BUNDLE_EXPORT", export_request, before)
+export_instance = wait_instance("TA_BUNDLE_EXPORT", export_request)
 if export_instance is None:
     print("❌ FAIL:超时未见 TA_BUNDLE_EXPORT job_instance")
     sys.exit(1)
@@ -387,8 +382,6 @@ assert failed == 0 and ok == total, "导出束并非全部分区成功"
 print("==> 验证 BUNDLE_DISPATCH launch→partition 绑定")
 file1 = insert_generated_file(f"bundle-dispatch-a-{RUN}")
 file2 = insert_generated_file(f"bundle-dispatch-b-{RUN}")
-before = int(psql_file(os.environ["PG_PLATFORM_DB"], "select-bundle-max-instance-id.sql",
-                       {"tenant_id": "ta"}).stdout.strip())
 dispatch_request = launch("TA_BUNDLE_DISPATCH", {
     "receiptCode": f"R-BUNDLE-{RUN}",
     "ackRequired": False,
@@ -398,7 +391,7 @@ dispatch_request = launch("TA_BUNDLE_DISPATCH", {
         {"sourceFileId": file2, "targetRef": "ta_bundle_local"},
     ],
 })
-dispatch_instance = wait_instance("TA_BUNDLE_DISPATCH", dispatch_request, before)
+dispatch_instance = wait_instance("TA_BUNDLE_DISPATCH", dispatch_request)
 if dispatch_instance is None:
     print("❌ FAIL:超时未见 TA_BUNDLE_DISPATCH job_instance")
     sys.exit(1)
