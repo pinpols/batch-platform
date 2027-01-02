@@ -8,6 +8,7 @@ public record FileDispatchBeginAttemptParam(
         String tenantId,
         Long fileId,
         String channelCode,
+        Long pipelineInstanceId,
         String unknownOutcomeCode,
         String dispatchStatus,
         String receiptStatus) {}

@@ -122,8 +122,8 @@ public class RetryDispatchStep implements DispatchStageStep {
             Long fileId,
             Map<String, Object> fileRecord,
             Map<String, Object> channelConfig) {
-        int attemptStarted =
-                fileDispatchRepository.beginAttempt(context.getTenantId(), fileId, dispatchPayload.channelCode());
+        int attemptStarted = DispatchInvocationSupport.beginAttempt(
+                fileDispatchRepository, context, fileId, dispatchPayload.channelCode());
         if (attemptStarted <= 0) {
             attrs.put(DispatchRuntimeKeys.RETRY_REQUESTED, Boolean.FALSE);
             attrs.remove(PipelineRuntimeKeys.PIPELINE_NEXT_STAGE_CODE);
@@ -139,8 +139,9 @@ public class RetryDispatchStep implements DispatchStageStep {
                 dispatchChannelGateway, context, fileRecord, channelConfig, dispatchPayload);
         if (!dispatchResult.success()) {
             if (dispatchResult.externalOutcomeUnknown()) {
-                fileDispatchRepository.markAttemptFailed(
-                        context.getTenantId(),
+                DispatchInvocationSupport.markAttemptFailed(
+                        fileDispatchRepository,
+                        context,
                         fileId,
                         dispatchPayload.channelCode(),
                         TaskErrorCodes.EXTERNAL_OUTCOME_UNKNOWN,
@@ -157,8 +158,9 @@ public class RetryDispatchStep implements DispatchStageStep {
                         fallbackMessage,
                         ERROR_OBJECT_MAPPER);
             }
-            int updated = fileDispatchRepository.markAttemptFailed(
-                    context.getTenantId(),
+            int updated = DispatchInvocationSupport.markAttemptFailed(
+                    fileDispatchRepository,
+                    context,
                     fileId,
                     dispatchPayload.channelCode(),
                     "DISPATCH_RETRY",
@@ -188,8 +190,9 @@ public class RetryDispatchStep implements DispatchStageStep {
         int updated = DispatchInvocationSupport.markSent(
                 fileDispatchRepository, context, fileId, dispatchPayload, dispatchResult);
         if (updated <= 0) {
-            fileDispatchRepository.markAttemptFailed(
-                    context.getTenantId(),
+            DispatchInvocationSupport.markAttemptFailed(
+                    fileDispatchRepository,
+                    context,
                     fileId,
                     dispatchPayload.channelCode(),
                     TaskErrorCodes.EXTERNAL_OUTCOME_UNKNOWN,

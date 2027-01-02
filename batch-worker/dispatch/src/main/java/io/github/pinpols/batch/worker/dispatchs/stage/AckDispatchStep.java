@@ -88,8 +88,9 @@ public class AckDispatchStep implements DispatchStageStep {
             Map<String, Object> attrs,
             Long fileId,
             String receiptCode) {
-        int updated = fileDispatchRepository.markAcked(
-                context.getTenantId(),
+        int updated = DispatchInvocationSupport.markAcked(
+                fileDispatchRepository,
+                context,
                 fileId,
                 dispatchPayload.channelCode(),
                 receiptCode == null ? "ACK-" + fileId : receiptCode);
