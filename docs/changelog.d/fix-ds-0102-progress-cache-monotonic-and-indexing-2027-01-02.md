@@ -1,0 +1,3 @@
+- **DS-0102-E/F/H（Pipeline 进度缓存防回退、空心跳索引收敛与锁外 O(N) 聚合）**：
+  - `OrchestratorRedisSupport` 新增 `putProgressHashMonotonic` Lua 原子单调比较写入（同尝试防多实例并发/迟到心跳回退，保留相同行数里程碑的 `lastAdvanceAt` 与整键 `PEXPIRE`）；
+  - `PipelineStageProgressCache` 读侧合并本地与远端有效样本防止单机 Redis 故障恢复回退；空心跳直接移除 `workerTasks` 旧索引消除动态 Worker 累积；移除方法级全局 `synchronized`，将 Redis I/O 移出短锁并预建认领/阶段索引将匹配降至 O(N)。

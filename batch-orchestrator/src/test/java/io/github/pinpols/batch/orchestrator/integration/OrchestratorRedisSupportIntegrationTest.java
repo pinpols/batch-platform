@@ -88,4 +88,42 @@ class OrchestratorRedisSupportIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(result).isEqualTo(99L);
     }
+
+    @Test
+    @DisplayName("DS-0102-E：真实 Valkey Lua 单调写入拒绝同尝试低行数回退，并跨副本保留相同行数的 lastAdvanceAt")
+    void shouldEnforceMonotonicProgressAndPreserveLastAdvanceAt_onRealValkeyLua() {
+        String key = "test:it:monotonic:" + System.nanoTime();
+        long nowMs = System.currentTimeMillis();
+        long cutoffMs = nowMs - 300_000L;
+
+        String v40 = "{\"heartbeatEpochMillis\":" + nowMs
+                + ",\"snapshot\":{\"rowsProcessed\":40,\"lastAdvanceAt\":\"2027-01-02T00:00:00Z\",\"milestone\":null}}";
+        redis.putProgressHashMonotonic(
+                key,
+                Map.of("f1", new OrchestratorRedisSupport.MonotonicHashEntry(v40, 40L, true)),
+                cutoffMs,
+                Duration.ofMinutes(1));
+
+        // 迟到 20 不得回退 40
+        String v20 = "{\"heartbeatEpochMillis\":" + (nowMs + 1_000L)
+                + ",\"snapshot\":{\"rowsProcessed\":20,\"lastAdvanceAt\":\"2027-01-02T00:00:01Z\",\"milestone\":null}}";
+        redis.putProgressHashMonotonic(
+                key,
+                Map.of("f1", new OrchestratorRedisSupport.MonotonicHashEntry(v20, 20L, true)),
+                cutoffMs,
+                Duration.ofMinutes(1));
+        assertThat(redis.getHashField(key, "f1")).contains("\"rowsProcessed\":40");
+
+        // 相同 40 心跳跨副本更新时保留原 lastAdvanceAt
+        String v40Again = "{\"heartbeatEpochMillis\":" + (nowMs + 2_000L)
+                + ",\"snapshot\":{\"rowsProcessed\":40,\"lastAdvanceAt\":\"2027-01-02T00:00:02Z\",\"milestone\":null}}";
+        redis.putProgressHashMonotonic(
+                key,
+                Map.of("f1", new OrchestratorRedisSupport.MonotonicHashEntry(v40Again, 40L, true)),
+                cutoffMs,
+                Duration.ofMinutes(1));
+        String stored = redis.getHashField(key, "f1");
+        assertThat(stored).contains("\"rowsProcessed\":40").contains("2027-01-02T00:00:00Z");
+        assertThat(redisTemplate.getExpire(key)).isPositive();
+    }
 }

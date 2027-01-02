@@ -3,10 +3,13 @@ package io.github.pinpols.batch.orchestrator.infrastructure.progress;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -14,16 +17,25 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import io.github.pinpols.batch.common.dto.WorkerPipelineProgressDto;
@@ -32,6 +44,7 @@ import io.github.pinpols.batch.orchestrator.domain.view.PipelineProgressClaimVie
 import io.github.pinpols.batch.orchestrator.domain.view.PipelineProgressStageView;
 import io.github.pinpols.batch.orchestrator.infrastructure.progress.PipelineStageProgressCache.PipelineSnapshot;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorRedisSupport;
+import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorRedisSupport.MonotonicHashEntry;
 
 @DisplayName("流水线阶段进度缓存,验证多租户与多流水线之间的进度隔离,同阶段并行任务的聚合口径以及心跳缺失与过期任务的清理行为")
 class PipelineStageProgressCacheTest {
@@ -268,7 +281,6 @@ class PipelineStageProgressCacheTest {
         OrchestratorRedisSupport downRedis = mock(OrchestratorRedisSupport.class);
         when(downRedis.entriesOrNull(anyString())).thenReturn(null);
         when(downRedis.entriesBatchOrNull(anyList())).thenReturn(null);
-        when(downRedis.getHashField(anyString(), anyString())).thenReturn(null);
         when(downRedis.serializeJson(any())).thenReturn("{}");
 
         PipelineStageProgressCache fallbackCache = new PipelineStageProgressCache(clock, downRedis);
@@ -287,8 +299,188 @@ class PipelineStageProgressCacheTest {
                 .satisfies(snap -> assertThat(snap.rowsProcessed()).isEqualTo(55L));
     }
 
-    @SuppressWarnings("unchecked")
+    @Test
+    @DisplayName("DS-0102-E：单机 Redis 故障恢复与多实例并发迟到写入均不回退，换认领或新 stepRunId 允许从低值重新计数")
+    void shouldPreventProgressRegressionOnRecoveryAndConcurrentWrite_andAllowResetOnNewAttempt() {
+        Map<String, Map<String, String>> backing = new HashMap<>();
+        AtomicBoolean redisDown = new AtomicBoolean(false);
+        OrchestratorRedisSupport sharedRedis = inMemoryRedis(backing, redisDown);
+        PipelineStageProgressCache instanceA = new PipelineStageProgressCache(clock, sharedRedis);
+        PipelineStageProgressCache instanceB = new PipelineStageProgressCache(clock, sharedRedis);
+
+        var claims = List.of(new PipelineProgressClaimView(11L, "worker", "inv-1"));
+        var stages = List.of(new PipelineProgressStageView(700L, "LOAD", 1));
+
+        // 1. 远端写入 10 -> Redis 故障 -> 本地推进到 40 -> Redis 恢复（旧值 10）-> 收到迟到 20
+        instanceA.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 10L, 500L, "inv-1", 700L)));
+        redisDown.set(true);
+        clock.advance(Duration.ofSeconds(5));
+        instanceA.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 40L, 500L, "inv-1", 700L)));
+        assertThat(instanceA
+                        .snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .rowsProcessed())
+                .isEqualTo(40L);
+
+        redisDown.set(false);
+        // 恢复后单查与批查均保持 40，不被旧远端 10 覆盖
+        assertThat(instanceA
+                        .snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .rowsProcessed())
+                .isEqualTo(40L);
+        assertThat(instanceA
+                        .snapshotByPipelines("ta", List.of(99L), Map.of(99L, claims), Map.of(99L, stages))
+                        .get(99L)
+                        .getFirst()
+                        .rowsProcessed())
+                .isEqualTo(40L);
+        // 迟到 20 到达，仍保持 40
+        clock.advance(Duration.ofSeconds(5));
+        instanceA.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 20L, 500L, "inv-1", 700L)));
+        assertThat(instanceA
+                        .snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .rowsProcessed())
+                .isEqualTo(40L);
+
+        // 2. 双实例竞争：B 写入 60 到共享 Redis，A 写入迟到的 50 -> 共享 Redis 仍为 60
+        clock.advance(Duration.ofSeconds(5));
+        instanceB.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 60L, 500L, "inv-1", 700L)));
+        instanceA.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 50L, 500L, "inv-1", 700L)));
+        assertThat(instanceB
+                        .snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .rowsProcessed())
+                .isEqualTo(60L);
+
+        // 3. 换新 stepRunId=701（新尝试）允许从 5 重新计数
+        var nextStages = List.of(new PipelineProgressStageView(701L, "LOAD", 2));
+        instanceB.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 5L, 500L, "inv-1", 701L)));
+        assertThat(instanceB
+                        .snapshotByPipeline("ta", 99L, claims, nextStages)
+                        .getFirst()
+                        .rowsProcessed())
+                .isEqualTo(5L);
+    }
+
+    @Test
+    @DisplayName("DS-0102-F：1,000 个动态 Worker 空心跳不遗留空索引，且不误删带认领身份的活跃任务")
+    void shouldNotLeakWorkerIndexOnEmptyHeartbeats_andPreserveClaimedTasks() {
+        for (int i = 0; i < 1_000; i++) {
+            cache.publish("ta", "worker-ephemeral-" + i, List.of());
+        }
+        assertThat(cache.taskStoreSizeForTesting()).isZero();
+        assertThat(cache.workerIndexSizeForTesting()).isZero();
+
+        // 非空转空：带认领身份的任务不被空心跳误删，同时 workerTasks 索引即时移除
+        var claims = List.of(new PipelineProgressClaimView(11L, "worker-a", "inv-1"));
+        var stages = List.of(new PipelineProgressStageView(700L, "LOAD", 1));
+        cache.publish(
+                "ta", "worker-a", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 30L, 100L, "inv-1", 700L)));
+        assertThat(cache.workerIndexSizeForTesting()).isEqualTo(1);
+        cache.publish("ta", "worker-a", List.of());
+        assertThat(cache.workerIndexSizeForTesting()).isZero();
+        assertThat(cache.snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .rowsProcessed())
+                .isEqualTo(30L);
+
+        // 超过 TTL 触发清理后三索引全部归零
+        clock.advance(Duration.ofHours(1));
+        cache.publish("ta", "worker-sweeper", List.of());
+        assertThat(cache.taskStoreSizeForTesting()).isZero();
+        assertThat(cache.workerIndexSizeForTesting()).isZero();
+    }
+
+    @Test
+    @DisplayName("DS-0102-H：认领与阶段匹配降至线性 O(N)，写侧零逐条 getHashField，且慢 Redis 读不阻塞跨租户心跳")
+    void shouldMatchClaimsAndStagesLinearly_andNotBlockOtherTenantHeartbeatDuringSlowRedisRead() throws Exception {
+        int n = 128;
+        List<WorkerPipelineProgressDto> items = new ArrayList<>(n);
+        List<PipelineProgressClaimView> rawClaims = new ArrayList<>(n);
+        List<PipelineProgressStageView> rawStages = new ArrayList<>(n);
+        for (int i = 1; i <= n; i++) {
+            items.add(new WorkerPipelineProgressDto((long) i, 99L, "LOAD", 1L, 10L, "inv-" + i, 1000L + i));
+            rawClaims.add(new PipelineProgressClaimView((long) i, "worker-a", "inv-" + i));
+            rawStages.add(new PipelineProgressStageView(1000L + i, "LOAD", 1));
+        }
+
+        Map<String, Map<String, String>> backing = new HashMap<>();
+        OrchestratorRedisSupport sharedRedis = inMemoryRedis(backing);
+        PipelineStageProgressCache progressCache = new PipelineStageProgressCache(clock, sharedRedis);
+        progressCache.publish("ta", "worker-a", items);
+        verify(sharedRedis, never()).getHashField(anyString(), anyString());
+
+        AtomicInteger claimAccesses = new AtomicInteger();
+        AtomicInteger stageAccesses = new AtomicInteger();
+        List<PipelineProgressClaimView> countingClaims = countingList(rawClaims, claimAccesses);
+        List<PipelineProgressStageView> countingStages = countingList(rawStages, stageAccesses);
+
+        List<PipelineSnapshot> snaps = progressCache.snapshotByPipeline("ta", 99L, countingClaims, countingStages);
+        assertThat(snaps)
+                .singleElement()
+                .satisfies(s -> assertThat(s.rowsProcessed()).isEqualTo(n));
+        // 严格线性：每个列表只遍历一次构建索引（128 次），而非 8,256 次二次扫描
+        assertThat(claimAccesses.get()).isEqualTo(n);
+        assertThat(stageAccesses.get()).isEqualTo(n);
+
+        // 租户 A 慢 Redis 读阻塞时，租户 B 空心跳不受阻塞立即完成
+        CountDownLatch enteredSlowRead = new CountDownLatch(1);
+        CountDownLatch releaseSlowRead = new CountDownLatch(1);
+        OrchestratorRedisSupport slowRedis = mock(OrchestratorRedisSupport.class);
+        when(slowRedis.entriesOrNull(anyString())).thenAnswer(inv -> {
+            enteredSlowRead.countDown();
+            releaseSlowRead.await(5, TimeUnit.SECONDS);
+            return Map.of();
+        });
+        PipelineStageProgressCache concurrentCache = new PipelineStageProgressCache(clock, slowRedis);
+        Thread reader = new Thread(() -> concurrentCache.snapshotByPipeline("ta", 99L, rawClaims, rawStages));
+        reader.start();
+        try {
+            assertThat(enteredSlowRead.await(3, TimeUnit.SECONDS)).isTrue();
+            CountDownLatch tenantBDone = new CountDownLatch(1);
+            Thread tenantBWriter = new Thread(() -> {
+                concurrentCache.publish("tb", "worker-b", List.of());
+                tenantBDone.countDown();
+            });
+            tenantBWriter.start();
+            assertThat(tenantBDone.await(2, TimeUnit.SECONDS)).isTrue();
+            tenantBWriter.join(2_000);
+        } finally {
+            releaseSlowRead.countDown();
+            reader.join(2_000);
+        }
+    }
+
+    private static <T> List<T> countingList(List<T> delegate, AtomicInteger counter) {
+        return new AbstractList<>() {
+            @Override
+            public T get(int index) {
+                counter.incrementAndGet();
+                return delegate.get(index);
+            }
+
+            @Override
+            public int size() {
+                return delegate.size();
+            }
+        };
+    }
+
     private static OrchestratorRedisSupport inMemoryRedis(Map<String, Map<String, String>> backing) {
+        return inMemoryRedis(backing, new AtomicBoolean(false));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static OrchestratorRedisSupport inMemoryRedis(
+            Map<String, Map<String, String>> backing, AtomicBoolean down) {
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         OrchestratorRedisSupport redis = mock(OrchestratorRedisSupport.class);
         when(redis.serializeJson(any())).thenAnswer(inv -> mapper.writeValueAsString(inv.getArgument(0)));
@@ -298,22 +490,69 @@ class PipelineStageProgressCacheTest {
             return raw == null ? null : mapper.readValue(raw, type);
         });
         doAnswer(inv -> {
+                    if (down.get()) {
+                        return null;
+                    }
                     String key = inv.getArgument(0);
-                    Map<String, String> fields = inv.getArgument(1);
-                    backing.computeIfAbsent(key, ignored -> new HashMap<>()).putAll(fields);
+                    Map<String, MonotonicHashEntry> fields = inv.getArgument(1);
+                    long cutoffEpochMs = inv.getArgument(2);
+                    Map<String, String> hash = backing.computeIfAbsent(key, ignored -> new HashMap<>());
+                    for (Map.Entry<String, MonotonicHashEntry> entry : fields.entrySet()) {
+                        String field = entry.getKey();
+                        MonotonicHashEntry incoming = entry.getValue();
+                        String existingRaw = hash.get(field);
+                        String toStore = incoming.payloadJson();
+                        if (existingRaw != null) {
+                            JsonNode oldNode = mapper.readTree(existingRaw);
+                            long existingHb =
+                                    oldNode.path("heartbeatEpochMillis").asLong(0L);
+                            JsonNode oldSnap = oldNode.path("snapshot");
+                            if (existingHb >= cutoffEpochMs && oldSnap.isObject()) {
+                                Long existingRows = oldSnap.hasNonNull("rowsProcessed")
+                                        ? oldSnap.get("rowsProcessed").asLong()
+                                        : null;
+                                Long newRows = incoming.rowsProcessed();
+                                if (incoming.identified()
+                                        && existingRows != null
+                                        && (newRows == null || existingRows > newRows)) {
+                                    toStore = null;
+                                } else {
+                                    ObjectNode newNode = (ObjectNode) mapper.readTree(incoming.payloadJson());
+                                    ObjectNode newSnap = (ObjectNode) newNode.get("snapshot");
+                                    String oldMilestone = oldSnap.hasNonNull("milestone")
+                                            ? oldSnap.get("milestone").asText()
+                                            : null;
+                                    String newMilestone = newSnap.hasNonNull("milestone")
+                                            ? newSnap.get("milestone").asText()
+                                            : null;
+                                    if (Objects.equals(existingRows, newRows)
+                                            && Objects.equals(oldMilestone, newMilestone)
+                                            && oldSnap.hasNonNull("lastAdvanceAt")) {
+                                        newSnap.set("lastAdvanceAt", oldSnap.get("lastAdvanceAt"));
+                                        toStore = mapper.writeValueAsString(newNode);
+                                    }
+                                }
+                            }
+                        }
+                        if (toStore != null) {
+                            hash.put(field, toStore);
+                        }
+                    }
                     return null;
                 })
                 .when(redis)
-                .putHashAll(anyString(), anyMap(), any(Duration.class));
-        when(redis.getHashField(anyString(), anyString())).thenAnswer(inv -> {
-            Map<String, String> map = backing.get(inv.getArgument(0));
-            return map == null ? null : map.get(inv.getArgument(1));
-        });
+                .putProgressHashMonotonic(anyString(), anyMap(), anyLong(), any(Duration.class));
         when(redis.entriesOrNull(anyString())).thenAnswer(inv -> {
+            if (down.get()) {
+                return null;
+            }
             Map<String, String> map = backing.get(inv.getArgument(0));
             return map == null ? Map.of() : new HashMap<Object, Object>(map);
         });
         when(redis.entriesBatchOrNull(anyList())).thenAnswer(inv -> {
+            if (down.get()) {
+                return null;
+            }
             List<String> keys = inv.getArgument(0);
             return keys.stream()
                     .map(k -> {
