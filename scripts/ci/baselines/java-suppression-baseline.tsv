@@ -1,7 +1,6 @@
 # 已审查的生产 Java @SuppressWarnings 与 YAML IDE 抑制项清单。
 # 仅在核对源码变更并记录原因后更新。
 # 格式：仓库相对路径<TAB>规则<TAB>批准次数。
-batch-common/src/main/java/io/github/pinpols/batch/common/lock/DistributedLockAspect.java	deprecation	1
 batch-common/src/main/java/io/github/pinpols/batch/common/utils/JsonUtils.java	unchecked	1
 batch-console-api/src/main/java/io/github/pinpols/batch/console/application/rbac/ConsoleMetaQueryService.java	unchecked	6
 batch-console-api/src/main/java/io/github/pinpols/batch/console/config/ReadReplicaRoutingDataSource.java	unchecked	1

@@ -67,7 +67,6 @@ class QueryRecordConstructionConventionTest {
             "/domain/workflow/query/WorkflowEdgeQuery.java",
             "/domain/workflow/query/WorkflowRunQuery.java",
             "/domain/workflow/query/WorkflowNodeRunQuery.java",
-            "/domain/workflow/query/WorkflowTopologyQuery.java",
             "/domain/governance/query/DeadLetterTaskQuery.java",
             "/domain/ops/query/RetryScheduleQuery.java",
             "/domain/file/query/FileErrorRecordQuery.java",
