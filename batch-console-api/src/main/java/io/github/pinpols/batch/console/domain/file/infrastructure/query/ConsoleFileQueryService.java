@@ -61,7 +61,14 @@ import io.github.pinpols.batch.console.domain.file.application.contract.response
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileTemplateResponse;
 import io.github.pinpols.batch.console.domain.file.application.progress.PipelineProgressResponse.Pipeline;
 import io.github.pinpols.batch.console.domain.file.entity.FileErrorRecordEntity;
+import io.github.pinpols.batch.console.domain.file.mapper.FileArrivalGroupMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.FileChannelConfigMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FileDispatchRecordMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FileErrorRecordMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FilePipelineMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FilePipelineStepRunMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FileRecordMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FileTemplateConfigMapper;
 import io.github.pinpols.batch.console.domain.file.query.FileArrivalGroupQuery;
 import io.github.pinpols.batch.console.domain.file.query.FileChannelConfigQuery;
 import io.github.pinpols.batch.console.domain.file.query.FileDispatchRecordQuery;
@@ -70,7 +77,6 @@ import io.github.pinpols.batch.console.domain.file.query.FilePipelineQuery;
 import io.github.pinpols.batch.console.domain.file.query.FilePipelineStepRunQuery;
 import io.github.pinpols.batch.console.domain.file.query.FileRecordQuery;
 import io.github.pinpols.batch.console.domain.file.query.FileTemplateConfigQuery;
-import io.github.pinpols.batch.console.domain.file.support.ConsoleFileQueryMappers;
 import io.github.pinpols.batch.console.domain.file.view.FileArrivalGroupView;
 import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryView;
 import io.github.pinpols.batch.console.domain.file.view.FileDispatchRecordQueryView;
@@ -106,7 +112,14 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     private static final String STEP_STATUS_RUNNING = "RUNNING";
 
     private final TenantIdResolver tenantGuard;
-    private final ConsoleFileQueryMappers fileMappers;
+    private final FileRecordMapper fileRecordMapper;
+    private final FileArrivalGroupMapper fileArrivalGroupMapper;
+    private final FileErrorRecordMapper fileErrorRecordMapper;
+    private final FilePipelineMapper filePipelineMapper;
+    private final FilePipelineStepRunMapper filePipelineStepRunMapper;
+    private final FileDispatchRecordMapper fileDispatchRecordMapper;
+    private final FileChannelConfigMapper fileChannelConfigMapper;
+    private final FileTemplateConfigMapper fileTemplateConfigMapper;
     private final BatchSecurityProperties batchSecurityProperties;
     private final LocalizedErrorRenderer localizedErrorRenderer;
     private final ConsoleOrchestratorPort orchestratorProxy;
@@ -118,16 +131,16 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
                 ? new PageRequest(1, request.getPageSize())
                 : new PageRequest(request.getPageNo(), request.getPageSize());
         FileRecordQuery query = fileChainQuery(request, pageRequest);
-        List<FileRecordView> rows = fileMappers.fileRecordMapper.selectByQuery(query);
+        List<FileRecordView> rows = fileRecordMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toFileRecordResponse, FileRecordView::getId);
         }
-        long total = fileMappers.fileRecordMapper.countByQuery(query);
+        long total = fileRecordMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toFileRecordResponse);
     }
 
     private FileRecordQuery fileChainQuery(FileChainQueryRequest request, PageRequest pageRequest) {
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         boolean usePipelineTypeFallback = !EmptyValues.hasText(request.getBizType());
         String bizType = usePipelineTypeFallback ? request.getPipelineType() : request.getBizType();
         Long fileId = parseLong(request.getFileId(), "fileId");
@@ -168,8 +181,8 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
 
     /** 文件列表统计：今日到达、待处理、已处理和失败数量。 */
     public ConsoleFileSummaryResponse fileSummary(String requestTenantId) {
-        String tenantId = resolveTenant(tenantGuard, requestTenantId);
-        FileRecordSummaryView summary = fileMappers.fileRecordMapper.selectSummary(tenantId);
+        String tenantId = tenantGuard.resolveTenant(requestTenantId);
+        FileRecordSummaryView summary = fileRecordMapper.selectSummary(tenantId);
         if (summary == null) {
             return new ConsoleFileSummaryResponse(0L, 0L, 0L, 0L);
         }
@@ -186,7 +199,7 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
 
     public PageResponse<ConsoleFilePipelineResponse> filePipelines(FilePipelineQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         FilePipelineQuery.FilePipelineQueryBuilder queryBuilder = FilePipelineQuery.builder()
                 .tenantId(tenantId)
                 .keyword(request.getKeyword())
@@ -200,14 +213,14 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
         Instant toTime = parseInstant(request.getToTime(), KEY_TO_TIME);
         queryBuilder.toTime(toTime);
         FilePipelineQuery q = queryBuilder.pageRequest(pageRequest).build();
-        List<FilePipelineQueryView> rows = fileMappers.filePipelineMapper.selectByQuery(q);
-        long total = fileMappers.filePipelineMapper.countByQuery(q.withoutPage());
+        List<FilePipelineQueryView> rows = filePipelineMapper.selectByQuery(q);
+        long total = filePipelineMapper.countByQuery(q.withoutPage());
         return page(pageRequest, total, rows, this::toFilePipelineResponse);
     }
 
     public PageResponse<ConsoleFilePipelineStepResponse> filePipelineSteps(FilePipelineStepQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         FilePipelineStepRunQuery query = FilePipelineStepRunQuery.builder()
                 .tenantId(tenantId)
                 .keyword(request.getKeyword())
@@ -217,8 +230,8 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
                 .stepStatus(request.getStepStatus())
                 .pageRequest(pageRequest)
                 .build();
-        List<FilePipelineStepRunQueryView> rows = fileMappers.filePipelineStepRunMapper.selectByQuery(query);
-        long total = fileMappers.filePipelineStepRunMapper.countByQuery(query.withoutPage());
+        List<FilePipelineStepRunQueryView> rows = filePipelineStepRunMapper.selectByQuery(query);
+        long total = filePipelineStepRunMapper.countByQuery(query.withoutPage());
         return page(pageRequest, total, rows, this::toFilePipelineStepResponse);
     }
 
@@ -226,13 +239,13 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
         if (pipelineInstanceId == null || pipelineInstanceId <= 0) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.field.must_be_number", "pipelineInstanceId");
         }
-        String tenantId = fileMappers.filePipelineStepRunMapper.selectTenantIdByPipelineInstanceId(pipelineInstanceId);
+        String tenantId = filePipelineStepRunMapper.selectTenantIdByPipelineInstanceId(pipelineInstanceId);
         if (tenantId == null) {
             return new ConsoleFilePipelineProgressResponse(pipelineInstanceId, null, null, List.of());
         }
         tenantGuard.assertTenantAllowed(tenantId);
         List<FilePipelineProgressStepView> rawSteps =
-                fileMappers.filePipelineStepRunMapper.selectProgressByPipelineInstance(tenantId, pipelineInstanceId);
+                filePipelineStepRunMapper.selectProgressByPipelineInstance(tenantId, pipelineInstanceId);
         return assemblePipelineProgress(tenantId, pipelineInstanceId, rawSteps, true);
     }
 
@@ -244,9 +257,9 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
         if (EmptyValues.isEmpty(pipelineInstanceIds)) {
             return List.of();
         }
-        fileMappers.filePipelineStepRunMapper.setTenantContext(tenantId);
+        filePipelineStepRunMapper.setTenantContext(tenantId);
         Map<Long, FilePipelineExecutionView> executionsById =
-                fileMappers.filePipelineStepRunMapper.selectExecutionsByIds(tenantId, pipelineInstanceIds).stream()
+                filePipelineStepRunMapper.selectExecutionsByIds(tenantId, pipelineInstanceIds).stream()
                         .filter(Objects::nonNull)
                         .collect(Collectors.toMap(
                                 FilePipelineExecutionView::getPipelineInstanceId,
@@ -257,17 +270,14 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
                 throw BizException.of(ResultCode.NOT_FOUND, "error.pipeline.instance_not_found", id);
             }
         }
-        Map<Long, List<FilePipelineProgressStepView>> stepsById = fileMappers
-                .filePipelineStepRunMapper
-                .selectLatestProgressByPipelineInstances(tenantId, pipelineInstanceIds)
-                .stream()
-                .filter(Objects::nonNull)
-                .collect(Collectors.groupingBy(FilePipelineProgressStepView::pipelineInstanceId));
-        Map<Long, FilePipelineInfoView> filesById =
-                fileMappers
-                        .filePipelineStepRunMapper
-                        .selectFileInfosByPipelineInstances(tenantId, pipelineInstanceIds)
+        Map<Long, List<FilePipelineProgressStepView>> stepsById =
+                filePipelineStepRunMapper
+                        .selectLatestProgressByPipelineInstances(tenantId, pipelineInstanceIds)
                         .stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.groupingBy(FilePipelineProgressStepView::pipelineInstanceId));
+        Map<Long, FilePipelineInfoView> filesById =
+                filePipelineStepRunMapper.selectFileInfosByPipelineInstances(tenantId, pipelineInstanceIds).stream()
                         .filter(Objects::nonNull)
                         .collect(Collectors.toMap(
                                 FilePipelineInfoBatchView::pipelineInstanceId,
@@ -364,13 +374,11 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     /** 仅供已授权范围的只读事务调用；不依赖请求线程SecurityContext。 */
     public Pipeline pipelineSnapshotAuthorized(String tenantId, Long pipelineInstanceId) {
         TenantScope.requireTenant(tenantId);
-        FilePipelineExecutionView execution =
-                fileMappers.filePipelineStepRunMapper.selectExecution(tenantId, pipelineInstanceId);
+        FilePipelineExecutionView execution = filePipelineStepRunMapper.selectExecution(tenantId, pipelineInstanceId);
         if (execution == null)
             throw BizException.of(ResultCode.NOT_FOUND, "error.pipeline.instance_not_found", pipelineInstanceId);
         List<FilePipelineProgressStepView> rawSteps =
-                fileMappers.filePipelineStepRunMapper.selectLatestProgressByPipelineInstance(
-                        tenantId, pipelineInstanceId);
+                filePipelineStepRunMapper.selectLatestProgressByPipelineInstance(tenantId, pipelineInstanceId);
         boolean terminal = List.of(
                         PipelineRunStatus.SUCCESS.code(),
                         PipelineRunStatus.FAILED.code(),
@@ -431,7 +439,7 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
                 .toList();
         // 文件名属于流水线响应级字段；一个流水线实例至多关联一条文件记录。
         FilePipelineInfoView fileInfo =
-                fileMappers.filePipelineStepRunMapper.selectFileInfoByPipelineInstance(tenantId, pipelineInstanceId);
+                filePipelineStepRunMapper.selectFileInfoByPipelineInstance(tenantId, pipelineInstanceId);
         Long fileId = fileInfo == null ? null : fileInfo.fileId();
         String fileName = fileInfo == null ? null : display(fileInfo.fileName());
         return new ConsoleFilePipelineProgressResponse(pipelineInstanceId, fileId, fileName, steps);
@@ -465,7 +473,7 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
 
     public PageResponse<ConsoleFileDispatchRecordResponse> fileDispatchRecords(FileDispatchRecordQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         Instant fromTime = parseInstant(request.getFromTime(), KEY_FROM_TIME);
         Instant toTime = parseInstant(request.getToTime(), KEY_TO_TIME);
         FileDispatchRecordQuery q = new FileDispatchRecordQuery(
@@ -478,13 +486,13 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
                 fromTime,
                 toTime,
                 pageRequest);
-        List<FileDispatchRecordQueryView> rows = fileMappers.fileDispatchRecordMapper.selectByQuery(q);
-        long total = fileMappers.fileDispatchRecordMapper.countByQuery(q.withoutPage());
+        List<FileDispatchRecordQueryView> rows = fileDispatchRecordMapper.selectByQuery(q);
+        long total = fileDispatchRecordMapper.countByQuery(q.withoutPage());
         return page(pageRequest, total, rows, this::toFileDispatchRecordResponse);
     }
 
     public PageResponse<ConsoleFileChannelResponse> fileChannels(FileChannelQueryRequest request) {
-        return queryFileChannels(tenantGuard, fileMappers.fileChannelConfigMapper, request);
+        return queryFileChannels(tenantGuard, fileChannelConfigMapper, request);
     }
 
     /**
@@ -494,7 +502,7 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     public static PageResponse<ConsoleFileChannelResponse> queryFileChannels(
             TenantIdResolver tenantGuard, FileChannelConfigMapper mapper, FileChannelQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         FileChannelConfigQuery fileChannelConfigQuery = FileChannelConfigQuery.builder()
                 .tenantId(tenantId)
                 .channelCode(request.getChannelCode())
@@ -510,7 +518,7 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
 
     public PageResponse<ConsoleFileTemplateResponse> fileTemplates(FileTemplateQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         FileTemplateConfigQuery q = FileTemplateConfigQuery.builder()
                 .tenantId(tenantId)
                 .keyword(request.getKeyword())
@@ -521,26 +529,26 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
                 .enabled(request.getEnabled())
                 .pageRequest(pageRequest)
                 .build();
-        List<FileTemplateConfigQueryView> rows = fileMappers.fileTemplateConfigMapper.selectByQuery(q);
-        long total = fileMappers.fileTemplateConfigMapper.countByQuery(q);
+        List<FileTemplateConfigQueryView> rows = fileTemplateConfigMapper.selectByQuery(q);
+        long total = fileTemplateConfigMapper.countByQuery(q);
         return page(pageRequest, total, rows, ConsoleFileProjectionMapper::templateView);
     }
 
     public PageResponse<ConsoleFileArrivalGroupResponse> fileArrivalGroups(FileArrivalGroupQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String resolvedTenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String resolvedTenantId = tenantGuard.resolveTenant(request.getTenantId());
         String requiredTenantId = TenantScope.requireTenant(resolvedTenantId);
         LocalDate bizDate = parseLocalDate(request.getBizDate(), "bizDate");
         FileArrivalGroupQuery query = FileArrivalGroupQuery.ofState(
                 requiredTenantId, request.getFileGroupCode(), bizDate, request.getArrivalState(), pageRequest);
-        List<FileArrivalGroupView> rows = fileMappers.fileArrivalGroupMapper.selectByQuery(query);
-        long total = fileMappers.fileArrivalGroupMapper.countByQuery(query);
+        List<FileArrivalGroupView> rows = fileArrivalGroupMapper.selectByQuery(query);
+        long total = fileArrivalGroupMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toFileArrivalGroupResponse);
     }
 
     public PageResponse<ConsoleFileErrorRecordResponse> fileErrorRecords(FileErrorRecordQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String resolvedTenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String resolvedTenantId = tenantGuard.resolveTenant(request.getTenantId());
         FileErrorRecordQuery query = new FileErrorRecordQuery(
                 resolvedTenantId,
                 request.getKeyword(),
@@ -549,8 +557,8 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
                 request.getErrorCode(),
                 request.getSkipped(),
                 pageRequest);
-        List<FileErrorRecordEntity> rows = fileMappers.fileErrorRecordMapper.selectByQuery(query);
-        long total = fileMappers.fileErrorRecordMapper.countByQuery(query);
+        List<FileErrorRecordEntity> rows = fileErrorRecordMapper.selectByQuery(query);
+        long total = fileErrorRecordMapper.countByQuery(query);
         Map<Long, Optional<FileTemplateSecurityFlagsView>> policies = new HashMap<>();
         return page(pageRequest, total, rows, row -> {
             FileTemplateSecurityFlagsView policy =
@@ -560,8 +568,8 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     }
 
     public ConsoleFileChannelResponse fileChannelDetail(String tenantId, String channelCode) {
-        String resolved = resolveTenant(tenantGuard, tenantId);
-        FileChannelConfigQueryView row = fileMappers.fileChannelConfigMapper.selectByUniqueKey(resolved, channelCode);
+        String resolved = tenantGuard.resolveTenant(tenantId);
+        FileChannelConfigQueryView row = fileChannelConfigMapper.selectByUniqueKey(resolved, channelCode);
         if (row == null) {
             throw BizException.of(
                     ResultCode.NOT_FOUND, ResultCode.NOT_FOUND.detailKey(), "file channel not found: " + channelCode);
@@ -570,10 +578,9 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     }
 
     public ConsoleFileTemplateResponse fileTemplateDetail(String tenantId, String templateCode, Integer version) {
-        String resolved = resolveTenant(tenantGuard, tenantId);
+        String resolved = tenantGuard.resolveTenant(tenantId);
         Integer ver = version != null ? version : 1;
-        FileTemplateConfigQueryView row =
-                fileMappers.fileTemplateConfigMapper.selectByUniqueKey(resolved, templateCode, ver);
+        FileTemplateConfigQueryView row = fileTemplateConfigMapper.selectByUniqueKey(resolved, templateCode, ver);
         if (row == null) {
             throw BizException.of(
                     ResultCode.NOT_FOUND, ResultCode.NOT_FOUND.detailKey(), "file template not found: " + templateCode);
@@ -582,8 +589,8 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     }
 
     public ConsoleFileRecordDetailResponse fileRecordDetail(String tenantId, Long fileId) {
-        String resolved = resolveTenant(tenantGuard, tenantId);
-        FileRecordStorageView fileRecord = fileMappers.fileRecordMapper.selectFileRecordById(resolved, fileId);
+        String resolved = tenantGuard.resolveTenant(tenantId);
+        FileRecordStorageView fileRecord = fileRecordMapper.selectFileRecordById(resolved, fileId);
         if (fileRecord == null) {
             throw BizException.of(ResultCode.NOT_FOUND, "error.file.record_not_found", fileId);
         }
@@ -591,10 +598,10 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     }
 
     public ConsoleFilePipelineResponse filePipelineDetail(String tenantId, Long id) {
-        String resolved = resolveTenant(tenantGuard, tenantId);
+        String resolved = tenantGuard.resolveTenant(tenantId);
         PageRequest pageSingle = new PageRequest(1, 1);
         FilePipelineQuery detailQuery = FilePipelineQuery.ofPipeline(resolved, id, pageSingle);
-        List<FilePipelineQueryView> rows = fileMappers.filePipelineMapper.selectByQuery(detailQuery);
+        List<FilePipelineQueryView> rows = filePipelineMapper.selectByQuery(detailQuery);
         if (EmptyValues.isEmpty(rows) || rows.get(0) == null) {
             throw BizException.of(ResultCode.NOT_FOUND, "error.pipeline.instance_not_found", id);
         }
@@ -623,11 +630,11 @@ public class ConsoleFileQueryService implements FilePipelineProgressSnapshotServ
     }
 
     private FileTemplateSecurityFlagsView findFileContentPolicy(String tenantId, Long fileId) {
-        String templateCode = fileMappers.fileRecordMapper.selectTemplateCodeByFileId(tenantId, fileId);
+        String templateCode = fileRecordMapper.selectTemplateCodeByFileId(tenantId, fileId);
         if (!EmptyValues.hasText(templateCode)) {
             return null;
         }
-        return fileMappers.fileTemplateConfigMapper.selectSecurityFlagsByTemplateCode(tenantId, templateCode);
+        return fileTemplateConfigMapper.selectSecurityFlagsByTemplateCode(tenantId, templateCode);
     }
 
     private ConsoleFileRecordResponse toFileRecordResponse(FileRecordView entity) {

@@ -132,6 +132,11 @@
             <artifactId>bcpg-jdk18on</artifactId>
             <optional>true</optional>
         </dependency>
+        <!-- ThrottledLogger 使用有界 Caffeine 缓存，避免高基数节流键无限占用堆内存。 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>

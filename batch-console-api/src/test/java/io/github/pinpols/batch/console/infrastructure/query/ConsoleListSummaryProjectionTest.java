@@ -21,12 +21,10 @@ import io.github.pinpols.batch.console.application.ops.ConsoleOrchestratorPort;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFileRecordResponse;
 import io.github.pinpols.batch.console.domain.file.infrastructure.query.ConsoleFileQueryService;
 import io.github.pinpols.batch.console.domain.file.mapper.FileRecordMapper;
-import io.github.pinpols.batch.console.domain.file.support.ConsoleFileQueryMappers;
 import io.github.pinpols.batch.console.domain.file.view.FileRecordView;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.ConsoleJobInstanceResponse;
 import io.github.pinpols.batch.console.domain.job.entity.JobInstanceEntity;
 import io.github.pinpols.batch.console.domain.job.mapper.JobInstanceMapper;
-import io.github.pinpols.batch.console.domain.job.support.ConsoleJobQueryMappers;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
 
@@ -39,8 +37,6 @@ class ConsoleListSummaryProjectionTest {
         TenantIdResolver tenantGuard = mock(TenantIdResolver.class);
         when(tenantGuard.resolveTenant("t1")).thenReturn("t1");
         FileRecordMapper fileRecordMapper = mock(FileRecordMapper.class);
-        ConsoleFileQueryMappers fileMappers =
-                new ConsoleFileQueryMappers(fileRecordMapper, null, null, null, null, null, null, null);
 
         FileRecordView row = new FileRecordView();
         row.setId(101L);
@@ -60,7 +56,14 @@ class ConsoleListSummaryProjectionTest {
 
         ConsoleFileQueryService service = new ConsoleFileQueryService(
                 tenantGuard,
-                fileMappers,
+                fileRecordMapper,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 mock(BatchSecurityProperties.class),
                 mock(LocalizedErrorRenderer.class),
                 mock(ConsoleOrchestratorPort.class),
@@ -97,7 +100,6 @@ class ConsoleListSummaryProjectionTest {
         ConsoleTenantGuard tenantGuard = mock(ConsoleTenantGuard.class);
         when(tenantGuard.resolveTenant("t1")).thenReturn("t1");
         JobInstanceMapper jobInstanceMapper = mock(JobInstanceMapper.class);
-        ConsoleJobQueryMappers jobMappers = new ConsoleJobQueryMappers(null, jobInstanceMapper, null, null, null);
 
         JobInstanceEntity entity = new JobInstanceEntity();
         entity.setId(201L);
@@ -112,7 +114,14 @@ class ConsoleListSummaryProjectionTest {
         when(jobInstanceMapper.selectById("t1", 201L)).thenReturn(entity);
 
         ConsoleJobQueryService service = new ConsoleJobQueryService(
-                tenantGuard, jobMappers, mock(LocalizedErrorRenderer.class), mock(BatchTimezoneProvider.class));
+                tenantGuard,
+                null,
+                jobInstanceMapper,
+                null,
+                null,
+                null,
+                mock(LocalizedErrorRenderer.class),
+                mock(BatchTimezoneProvider.class));
 
         ConsoleJobInstanceResponse response = service.jobInstance("t1", 201L);
         assertThat(response.totalPartitions()).isEqualTo(100);

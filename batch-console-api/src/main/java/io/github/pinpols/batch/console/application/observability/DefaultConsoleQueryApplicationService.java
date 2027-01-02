@@ -23,7 +23,10 @@ import io.github.pinpols.batch.console.application.contract.query.OutboxRetryLog
 import io.github.pinpols.batch.console.application.contract.query.PageQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.RetryScheduleQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.WorkerRegistryQueryRequest;
-import io.github.pinpols.batch.console.application.ops.ConsoleOpsQueryPort;
+import io.github.pinpols.batch.console.application.ops.ConsoleAuditQueryService;
+import io.github.pinpols.batch.console.application.ops.ConsoleBatchDayQueryService;
+import io.github.pinpols.batch.console.application.ops.ConsoleGovernanceQueryService;
+import io.github.pinpols.batch.console.application.ops.ConsoleOutboxQueryService;
 import io.github.pinpols.batch.console.domain.audit.application.OperationAuditQueryService;
 import io.github.pinpols.batch.console.domain.audit.application.contract.query.ConsoleAiAuditLogQueryRequest;
 import io.github.pinpols.batch.console.domain.audit.application.contract.query.OperationAuditQueryRequest;
@@ -106,19 +109,22 @@ public class DefaultConsoleQueryApplicationService implements ConsoleQueryApplic
     private final ConsoleJobQueryService jobQueryService;
     private final ConsoleFileQueryService fileQueryService;
     private final ConsoleWorkflowQueryService workflowQueryService;
-    private final ConsoleOpsQueryPort opsQueryService;
+    private final ConsoleAuditQueryService auditQueryService;
+    private final ConsoleOutboxQueryService outboxQueryService;
+    private final ConsoleBatchDayQueryService batchDayQueryService;
+    private final ConsoleGovernanceQueryService governanceQueryService;
     private final OperationAuditQueryService operationAuditQueryService;
     private final JobDefinitionMapper jobDefinitionMapper;
     private final TenantIdResolver tenantGuard;
 
     @Override
     public PageResponse<ConsoleAuditLogResponse> auditLogs(AuditLogQueryRequest request) {
-        return opsQueryService.auditLogs(request);
+        return auditQueryService.auditLogs(request);
     }
 
     @Override
     public PageResponse<ConsoleAuditLogResponse> executionLogs(AuditLogQueryRequest request) {
-        return opsQueryService.executionLogs(request);
+        return auditQueryService.executionLogs(request);
     }
 
     @Override
@@ -504,67 +510,67 @@ public class DefaultConsoleQueryApplicationService implements ConsoleQueryApplic
 
     @Override
     public PageResponse<ConsoleOutboxEventResponse> outboxEvents(OutboxEventQueryRequest request) {
-        return opsQueryService.outboxEvents(request);
+        return outboxQueryService.outboxEvents(request);
     }
 
     @Override
     public PageResponse<ConsoleOutboxRetryLogResponse> outboxRetries(OutboxRetryLogQueryRequest request) {
-        return opsQueryService.outboxRetries(request);
+        return outboxQueryService.outboxRetries(request);
     }
 
     @Override
     public PageResponse<ConsoleOutboxDeliveryLogResponse> outboxDeliveries(OutboxDeliveryLogQueryRequest request) {
-        return opsQueryService.outboxDeliveries(request);
+        return outboxQueryService.outboxDeliveries(request);
     }
 
     @Override
     public PageResponse<AiAuditLogResponse> aiAuditLogs(ConsoleAiAuditLogQueryRequest request) {
-        return opsQueryService.aiAuditLogs(request);
+        return auditQueryService.aiAuditLogs(request);
     }
 
     @Override
     public PageResponse<ConsoleDeadLetterTaskResponse> deadLetters(DeadLetterQueryRequest request) {
-        return opsQueryService.deadLetters(request);
+        return governanceQueryService.deadLetters(request);
     }
 
     @Override
     public ConsoleDeadLetterTaskResponse deadLetter(String tenantId, Long id) {
-        return opsQueryService.deadLetter(tenantId, id);
+        return governanceQueryService.deadLetter(tenantId, id);
     }
 
     @Override
     public PageResponse<ConsoleRetryScheduleResponse> retries(RetryScheduleQueryRequest request) {
-        return opsQueryService.retries(request);
+        return governanceQueryService.retries(request);
     }
 
     @Override
     public PageResponse<ConsolePendingCatchUpResponse> pendingCatchUps(PendingCatchUpQueryRequest request) {
-        return opsQueryService.pendingCatchUps(request);
+        return governanceQueryService.pendingCatchUps(request);
     }
 
     @Override
     public PageResponse<ConsoleWorkerRegistryResponse> workers(WorkerRegistryQueryRequest request) {
-        return opsQueryService.workers(request);
+        return governanceQueryService.workers(request);
     }
 
     @Override
     public PageResponse<ConsoleAlertEventResponse> alertEvents(AlertEventQueryRequest request) {
-        return opsQueryService.alertEvents(request);
+        return auditQueryService.alertEvents(request);
     }
 
     @Override
     public PageResponse<ConsoleBatchDayResponse> batchDays(BatchDayQueryRequest request) {
-        return opsQueryService.batchDays(request);
+        return batchDayQueryService.batchDays(request);
     }
 
     @Override
     public ConsoleBatchDayWindowResponse batchDayWindow(String bizDate, BatchDayWindowQueryRequest request) {
-        return opsQueryService.batchDayWindow(bizDate, request);
+        return batchDayQueryService.batchDayWindow(bizDate, request);
     }
 
     @Override
     public PageResponse<ConsoleApprovalCommandResponse> approvals(ApprovalCommandQueryRequest request) {
-        return opsQueryService.approvals(request);
+        return governanceQueryService.approvals(request);
     }
 
     @Override

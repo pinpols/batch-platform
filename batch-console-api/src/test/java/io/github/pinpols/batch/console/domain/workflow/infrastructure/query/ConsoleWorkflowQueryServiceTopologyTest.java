@@ -40,7 +40,6 @@ import io.github.pinpols.batch.console.domain.workflow.query.WorkflowEdgeQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowNodeQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowNodeRunQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowRunQuery;
-import io.github.pinpols.batch.console.domain.workflow.support.ConsoleWorkflowQueryMappers;
 import io.github.pinpols.batch.console.shared.security.ConsolePrincipal;
 import io.github.pinpols.batch.console.support.persistence.TenantDatabaseContext;
 import io.github.pinpols.batch.console.support.web.ConsoleRequestMetadataResolver;
@@ -52,14 +51,14 @@ class ConsoleWorkflowQueryServiceTopologyTest {
     @DisplayName("运行列表将编码和定义 ID 同时传给列表及计数查询")
     void shouldPassWorkflowCodeAndDefinitionIdToRunQueries() {
         WorkflowRunMapper runMapper = mock(WorkflowRunMapper.class);
-        ConsoleWorkflowQueryMappers mappers = new ConsoleWorkflowQueryMappers(
+        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
+                requestedTenantId -> requestedTenantId,
                 mock(WorkflowDefinitionMapper.class),
                 mock(WorkflowNodeMapper.class),
                 mock(WorkflowEdgeMapper.class),
                 runMapper,
-                mock(WorkflowNodeRunMapper.class));
-        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
-                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+                mock(WorkflowNodeRunMapper.class),
+                mock(LocalizedErrorRenderer.class));
         when(runMapper.selectByQuery(any())).thenReturn(List.of());
         WorkflowRunQueryRequest request = new WorkflowRunQueryRequest();
         request.setTenantId("tenant-a");
@@ -82,17 +81,17 @@ class ConsoleWorkflowQueryServiceTopologyTest {
     @DisplayName("按请求标识查询前仍执行真实租户守卫")
     void shouldRejectOtherTenantBeforeQueryingRequestId() {
         WorkflowRunMapper runMapper = mock(WorkflowRunMapper.class);
-        ConsoleWorkflowQueryMappers mappers = new ConsoleWorkflowQueryMappers(
+        ConsoleRequestMetadataResolver metadata = mock(ConsoleRequestMetadataResolver.class);
+        when(metadata.current()).thenThrow(new IllegalStateException("request scope missing"));
+        ConsoleTenantGuard guard = new ConsoleTenantGuard(metadata, mock(TenantDatabaseContext.class));
+        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
+                guard,
                 mock(WorkflowDefinitionMapper.class),
                 mock(WorkflowNodeMapper.class),
                 mock(WorkflowEdgeMapper.class),
                 runMapper,
-                mock(WorkflowNodeRunMapper.class));
-        ConsoleRequestMetadataResolver metadata = mock(ConsoleRequestMetadataResolver.class);
-        when(metadata.current()).thenThrow(new IllegalStateException("request scope missing"));
-        ConsoleTenantGuard guard = new ConsoleTenantGuard(metadata, mock(TenantDatabaseContext.class));
-        ConsoleWorkflowQueryService service =
-                new ConsoleWorkflowQueryService(guard, mappers, mock(LocalizedErrorRenderer.class));
+                mock(WorkflowNodeRunMapper.class),
+                mock(LocalizedErrorRenderer.class));
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(
                         new ConsolePrincipal("tester", "tenant-a", Set.of("ROLE_TENANT_USER")), "ignored"));
@@ -114,14 +113,14 @@ class ConsoleWorkflowQueryServiceTopologyTest {
     @DisplayName("作业详情关联查询按租户内 Job 编码筛选工作流")
     void shouldFilterWorkflowDefinitionsByRelatedJobCode() {
         WorkflowDefinitionMapper definitionMapper = mock(WorkflowDefinitionMapper.class);
-        ConsoleWorkflowQueryMappers mappers = new ConsoleWorkflowQueryMappers(
+        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
+                requestedTenantId -> requestedTenantId,
                 definitionMapper,
                 mock(WorkflowNodeMapper.class),
                 mock(WorkflowEdgeMapper.class),
                 mock(WorkflowRunMapper.class),
-                mock(WorkflowNodeRunMapper.class));
-        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
-                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+                mock(WorkflowNodeRunMapper.class),
+                mock(LocalizedErrorRenderer.class));
         when(definitionMapper.selectByQuery(any())).thenReturn(List.of());
         when(definitionMapper.countByQuery(any())).thenReturn(0L);
         WorkflowDefinitionQueryRequest request = new WorkflowDefinitionQueryRequest();
@@ -143,14 +142,14 @@ class ConsoleWorkflowQueryServiceTopologyTest {
     @DisplayName("工作流列表未显式指定单作业过滤时默认排除内部托管壳，显式 false 时放行")
     void shouldDefaultExcludeSystemShellUnlessExplicitlyDisabled() {
         WorkflowDefinitionMapper definitionMapper = mock(WorkflowDefinitionMapper.class);
-        ConsoleWorkflowQueryMappers mappers = new ConsoleWorkflowQueryMappers(
+        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
+                requestedTenantId -> requestedTenantId,
                 definitionMapper,
                 mock(WorkflowNodeMapper.class),
                 mock(WorkflowEdgeMapper.class),
                 mock(WorkflowRunMapper.class),
-                mock(WorkflowNodeRunMapper.class));
-        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
-                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+                mock(WorkflowNodeRunMapper.class),
+                mock(LocalizedErrorRenderer.class));
         when(definitionMapper.selectByQuery(any())).thenReturn(List.of());
         when(definitionMapper.countByQuery(any())).thenReturn(0L);
 
@@ -174,14 +173,14 @@ class ConsoleWorkflowQueryServiceTopologyTest {
     void shouldForwardExactWorkflowCodeRunStatusesAndBizDate() {
         WorkflowDefinitionMapper definitionMapper = mock(WorkflowDefinitionMapper.class);
         WorkflowRunMapper runMapper = mock(WorkflowRunMapper.class);
-        ConsoleWorkflowQueryMappers mappers = new ConsoleWorkflowQueryMappers(
+        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
+                requestedTenantId -> requestedTenantId,
                 definitionMapper,
                 mock(WorkflowNodeMapper.class),
                 mock(WorkflowEdgeMapper.class),
                 runMapper,
-                mock(WorkflowNodeRunMapper.class));
-        ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
-                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+                mock(WorkflowNodeRunMapper.class),
+                mock(LocalizedErrorRenderer.class));
         when(definitionMapper.selectByQuery(any())).thenReturn(List.of());
         when(definitionMapper.countByQuery(any())).thenReturn(0L);
         when(runMapper.selectByQuery(any())).thenReturn(List.of());
@@ -219,10 +218,14 @@ class ConsoleWorkflowQueryServiceTopologyTest {
         WorkflowEdgeMapper edgeMapper = mock(WorkflowEdgeMapper.class);
         WorkflowRunMapper runMapper = mock(WorkflowRunMapper.class);
         WorkflowNodeRunMapper nodeRunMapper = mock(WorkflowNodeRunMapper.class);
-        ConsoleWorkflowQueryMappers mappers =
-                new ConsoleWorkflowQueryMappers(definitionMapper, nodeMapper, edgeMapper, runMapper, nodeRunMapper);
         ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
-                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+                requestedTenantId -> requestedTenantId,
+                definitionMapper,
+                nodeMapper,
+                edgeMapper,
+                runMapper,
+                nodeRunMapper,
+                mock(LocalizedErrorRenderer.class));
 
         WorkflowDefinitionEntity definition = new WorkflowDefinitionEntity();
         definition.setId(7L);
@@ -269,10 +272,14 @@ class ConsoleWorkflowQueryServiceTopologyTest {
         WorkflowEdgeMapper edgeMapper = mock(WorkflowEdgeMapper.class);
         WorkflowRunMapper runMapper = mock(WorkflowRunMapper.class);
         WorkflowNodeRunMapper nodeRunMapper = mock(WorkflowNodeRunMapper.class);
-        ConsoleWorkflowQueryMappers mappers =
-                new ConsoleWorkflowQueryMappers(definitionMapper, nodeMapper, edgeMapper, runMapper, nodeRunMapper);
         ConsoleWorkflowQueryService service = new ConsoleWorkflowQueryService(
-                requestedTenantId -> requestedTenantId, mappers, mock(LocalizedErrorRenderer.class));
+                requestedTenantId -> requestedTenantId,
+                definitionMapper,
+                nodeMapper,
+                edgeMapper,
+                runMapper,
+                nodeRunMapper,
+                mock(LocalizedErrorRenderer.class));
 
         WorkflowDefinitionEntity definition = new WorkflowDefinitionEntity();
         definition.setId(7L);

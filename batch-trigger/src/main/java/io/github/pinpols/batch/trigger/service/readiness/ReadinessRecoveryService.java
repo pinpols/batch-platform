@@ -11,8 +11,8 @@ import io.github.pinpols.batch.common.dto.LaunchResponse;
 import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.IdGenerator;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledTriggerCommand;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.TriggerService;
 import io.github.pinpols.batch.trigger.service.UpstreamNotReadyException;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
@@ -28,7 +28,7 @@ import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 @RequiredArgsConstructor
 public class ReadinessRecoveryService {
 
-    private final TriggerDefinitionLoader triggerDefinitionLoader;
+    private final TriggerDefinitionMapper triggerDefinitionLoader;
     private final TriggerService triggerService;
 
     /**

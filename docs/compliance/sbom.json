@@ -4509,6 +4509,129 @@
     },
     {
       "type" : "library",
+      "bom-ref" : "pkg:maven/com.github.ben-manes.caffeine/caffeine@3.3.1?type=jar",
+      "group" : "com.github.ben-manes.caffeine",
+      "name" : "caffeine",
+      "version" : "3.3.1",
+      "description" : "A high performance caching library",
+      "scope" : "required",
+      "hashes" : [
+        {
+          "alg" : "MD5",
+          "content" : "a3e4b1a786869a2c6f840a9f341bd1d0"
+        },
+        {
+          "alg" : "SHA-1",
+          "content" : "5a27a5d1b7bf7e796b4d90644c53c6c8336bfb09"
+        },
+        {
+          "alg" : "SHA-256",
+          "content" : "1f916d052a3f8c0c10951f343f043f176ff2d3c2f9e380e15f0be673c5e67c48"
+        },
+        {
+          "alg" : "SHA-512",
+          "content" : "6cd5efc3f2d4aa58b1f0f68503347a730594a9d308290e94a1cd2a01a1ab0755447e305b08370ed6b66311583e6728c6358c139808cd0a3db4801db7311f9675"
+        },
+        {
+          "alg" : "SHA-384",
+          "content" : "a2e11cf101a2c9b7dfdbb52931f20abb88a73825ecc51519f10ea15988d537df8d9e0ec3425c76545e7692b203a9bb02"
+        },
+        {
+          "alg" : "SHA3-384",
+          "content" : "30e62dd97bb68761ea50656699564cfb15b4bddead8fcbb446cb02df19309c7ad89366c2d0be56276f7eebce87e50ce5"
+        },
+        {
+          "alg" : "SHA3-256",
+          "content" : "1271090fb51f73b66ab8bd2567a92b3a28ff3ebd7b88b215ebfaef584ac873db"
+        },
+        {
+          "alg" : "SHA3-512",
+          "content" : "8954f39878ac43b450cd41f310bc55405b984bf29060bdb0cefcf35e688fc76865ee9db232c59e9c079ee45e7714c56e7545f03f440e4b4f080cc2406056f32c"
+        }
+      ],
+      "licenses" : [
+        {
+          "license" : {
+            "id" : "Apache-2.0"
+          }
+        }
+      ],
+      "purl" : "pkg:maven/com.github.ben-manes.caffeine/caffeine@3.3.1?type=jar",
+      "externalReferences" : [
+        {
+          "type" : "website",
+          "url" : "https://github.com/ben-manes/caffeine"
+        },
+        {
+          "type" : "vcs",
+          "url" : "https://github.com/ben-manes/caffeine"
+        }
+      ]
+    },
+    {
+      "type" : "library",
+      "bom-ref" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
+      "publisher" : "Google LLC",
+      "group" : "com.google.errorprone",
+      "name" : "error_prone_annotations",
+      "version" : "2.50.0",
+      "description" : "Error Prone is a static analysis tool for Java that catches common programming mistakes at compile-time.",
+      "scope" : "required",
+      "hashes" : [
+        {
+          "alg" : "MD5",
+          "content" : "1ded1848cfd4f5167e00824faf9c4d3b"
+        },
+        {
+          "alg" : "SHA-1",
+          "content" : "74ba43e49ab1184d41634af2ef0047e82c4064b0"
+        },
+        {
+          "alg" : "SHA-256",
+          "content" : "4667724877f1d37a689202da191e23efa7657c62eef93ccdac406eccfe5cdd0a"
+        },
+        {
+          "alg" : "SHA-512",
+          "content" : "f867b1a1fbc057fcfc37c2fa86082f5965ad6a1c45373eac6cfa6ec058cedbf7b348ab4f3d4fea2d4d105ecc401c14f24d9b16f344507e126a221d50532cb8b2"
+        },
+        {
+          "alg" : "SHA-384",
+          "content" : "2986b161379c30e9805f3bcff197d7861b8c0690a021e2d7464707e57028b1953d24eefd1a36722f3c04665190b3cb48"
+        },
+        {
+          "alg" : "SHA3-384",
+          "content" : "597fe452ff7e21149da3c537b61d8e1b17df792f67bcd80fbccd6647acca571a94fa8bbcf4840826a37814bb2ef0249a"
+        },
+        {
+          "alg" : "SHA3-256",
+          "content" : "5447d9786f79d7dc20e8f75ac93f3a05181f3707faf6e91696dd326cdd5f5754"
+        },
+        {
+          "alg" : "SHA3-512",
+          "content" : "b51065218c88f5ce0b94e6607dee42d6c01aeb69a87b6e1c656dd406f2196cc999150ce87f56fbeeecbed7e1e354ed285589fa560012e9fb5858a97dc17d2129"
+        }
+      ],
+      "licenses" : [
+        {
+          "license" : {
+            "id" : "Apache-2.0"
+          }
+        }
+      ],
+      "purl" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
+      "externalReferences" : [
+        {
+          "type" : "website",
+          "url" : "https://errorprone.info/error_prone_annotations"
+        },
+        {
+          "type" : "vcs",
+          "url" : "https://github.com/google/error-prone/error_prone_annotations"
+        }
+      ]
+    },
+    {
+      "type" : "library",
       "bom-ref" : "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.21.9?type=jar",
       "publisher" : "FasterXML",
       "group" : "com.fasterxml.jackson.core",
@@ -13982,68 +14105,6 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.48.0?type=jar",
-      "publisher" : "Google LLC",
-      "group" : "com.google.errorprone",
-      "name" : "error_prone_annotations",
-      "version" : "2.48.0",
-      "description" : "Error Prone is a static analysis tool for Java that catches common programming mistakes at compile-time.",
-      "scope" : "required",
-      "hashes" : [
-        {
-          "alg" : "MD5",
-          "content" : "5eba47749e8c9d5335cbbc5963300607"
-        },
-        {
-          "alg" : "SHA-1",
-          "content" : "bbe30942a31d1778c74cb272321267eca82dc708"
-        },
-        {
-          "alg" : "SHA-256",
-          "content" : "b49c5c958316ed67a09c699dda9aa749caf434d51d863dea599ef36a49b9c855"
-        },
-        {
-          "alg" : "SHA-512",
-          "content" : "1692b210d2b4c1d446da1d86ee787be1c3be56ee8c5f4274f20ef126b57c444a403464df7b9dfdf10bccbe7e0432247ecffe615fbc30d16be7a3282cb2556d34"
-        },
-        {
-          "alg" : "SHA-384",
-          "content" : "efea2f0806b5bb5cb92ed9f8988e76fbd643868d4d722eca33973c84630ea0f388448c4045534f6216804ac4e71ff5da"
-        },
-        {
-          "alg" : "SHA3-384",
-          "content" : "1f65eda335a3f951f586df57e9f40040c9bfc3a864a1121441de4fd990de7cc12aec90bedc5dffcf722fb3a69f7300d6"
-        },
-        {
-          "alg" : "SHA3-256",
-          "content" : "b8d212a5aa490597dfc742a2d230fc089761ab28ef6498496ed3343103317fe1"
-        },
-        {
-          "alg" : "SHA3-512",
-          "content" : "dd19d297d326c72c3a0285cba46b88946e2c1700cb1d992b3d5ce182bc9aa3722206c8c74ba14768140b6148c8656b5b500517eb201ba270d46a3fb2020d04dd"
-        }
-      ],
-      "licenses" : [
-        {
-          "license" : {
-            "id" : "Apache-2.0"
-          }
-        }
-      ],
-      "purl" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.48.0?type=jar",
-      "externalReferences" : [
-        {
-          "type" : "website",
-          "url" : "https://errorprone.info/error_prone_annotations"
-        },
-        {
-          "type" : "vcs",
-          "url" : "https://github.com/google/error-prone/error_prone_annotations"
-        }
-      ]
-    },
-    {
-      "type" : "library",
       "bom-ref" : "pkg:maven/com.tngtech.archunit/archunit@1.5.1?type=jar",
       "publisher" : "TNG Technology Consulting GmbH",
       "group" : "com.tngtech.archunit",
@@ -16362,129 +16423,6 @@
         {
           "type" : "vcs",
           "url" : "https://github.com/quartz-scheduler/quartz"
-        }
-      ]
-    },
-    {
-      "type" : "library",
-      "bom-ref" : "pkg:maven/com.github.ben-manes.caffeine/caffeine@3.3.1?type=jar",
-      "group" : "com.github.ben-manes.caffeine",
-      "name" : "caffeine",
-      "version" : "3.3.1",
-      "description" : "A high performance caching library",
-      "scope" : "required",
-      "hashes" : [
-        {
-          "alg" : "MD5",
-          "content" : "a3e4b1a786869a2c6f840a9f341bd1d0"
-        },
-        {
-          "alg" : "SHA-1",
-          "content" : "5a27a5d1b7bf7e796b4d90644c53c6c8336bfb09"
-        },
-        {
-          "alg" : "SHA-256",
-          "content" : "1f916d052a3f8c0c10951f343f043f176ff2d3c2f9e380e15f0be673c5e67c48"
-        },
-        {
-          "alg" : "SHA-512",
-          "content" : "6cd5efc3f2d4aa58b1f0f68503347a730594a9d308290e94a1cd2a01a1ab0755447e305b08370ed6b66311583e6728c6358c139808cd0a3db4801db7311f9675"
-        },
-        {
-          "alg" : "SHA-384",
-          "content" : "a2e11cf101a2c9b7dfdbb52931f20abb88a73825ecc51519f10ea15988d537df8d9e0ec3425c76545e7692b203a9bb02"
-        },
-        {
-          "alg" : "SHA3-384",
-          "content" : "30e62dd97bb68761ea50656699564cfb15b4bddead8fcbb446cb02df19309c7ad89366c2d0be56276f7eebce87e50ce5"
-        },
-        {
-          "alg" : "SHA3-256",
-          "content" : "1271090fb51f73b66ab8bd2567a92b3a28ff3ebd7b88b215ebfaef584ac873db"
-        },
-        {
-          "alg" : "SHA3-512",
-          "content" : "8954f39878ac43b450cd41f310bc55405b984bf29060bdb0cefcf35e688fc76865ee9db232c59e9c079ee45e7714c56e7545f03f440e4b4f080cc2406056f32c"
-        }
-      ],
-      "licenses" : [
-        {
-          "license" : {
-            "id" : "Apache-2.0"
-          }
-        }
-      ],
-      "purl" : "pkg:maven/com.github.ben-manes.caffeine/caffeine@3.3.1?type=jar",
-      "externalReferences" : [
-        {
-          "type" : "website",
-          "url" : "https://github.com/ben-manes/caffeine"
-        },
-        {
-          "type" : "vcs",
-          "url" : "https://github.com/ben-manes/caffeine"
-        }
-      ]
-    },
-    {
-      "type" : "library",
-      "bom-ref" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
-      "publisher" : "Google LLC",
-      "group" : "com.google.errorprone",
-      "name" : "error_prone_annotations",
-      "version" : "2.50.0",
-      "description" : "Error Prone is a static analysis tool for Java that catches common programming mistakes at compile-time.",
-      "scope" : "required",
-      "hashes" : [
-        {
-          "alg" : "MD5",
-          "content" : "1ded1848cfd4f5167e00824faf9c4d3b"
-        },
-        {
-          "alg" : "SHA-1",
-          "content" : "74ba43e49ab1184d41634af2ef0047e82c4064b0"
-        },
-        {
-          "alg" : "SHA-256",
-          "content" : "4667724877f1d37a689202da191e23efa7657c62eef93ccdac406eccfe5cdd0a"
-        },
-        {
-          "alg" : "SHA-512",
-          "content" : "f867b1a1fbc057fcfc37c2fa86082f5965ad6a1c45373eac6cfa6ec058cedbf7b348ab4f3d4fea2d4d105ecc401c14f24d9b16f344507e126a221d50532cb8b2"
-        },
-        {
-          "alg" : "SHA-384",
-          "content" : "2986b161379c30e9805f3bcff197d7861b8c0690a021e2d7464707e57028b1953d24eefd1a36722f3c04665190b3cb48"
-        },
-        {
-          "alg" : "SHA3-384",
-          "content" : "597fe452ff7e21149da3c537b61d8e1b17df792f67bcd80fbccd6647acca571a94fa8bbcf4840826a37814bb2ef0249a"
-        },
-        {
-          "alg" : "SHA3-256",
-          "content" : "5447d9786f79d7dc20e8f75ac93f3a05181f3707faf6e91696dd326cdd5f5754"
-        },
-        {
-          "alg" : "SHA3-512",
-          "content" : "b51065218c88f5ce0b94e6607dee42d6c01aeb69a87b6e1c656dd406f2196cc999150ce87f56fbeeecbed7e1e354ed285589fa560012e9fb5858a97dc17d2129"
-        }
-      ],
-      "licenses" : [
-        {
-          "license" : {
-            "id" : "Apache-2.0"
-          }
-        }
-      ],
-      "purl" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
-      "externalReferences" : [
-        {
-          "type" : "website",
-          "url" : "https://errorprone.info/error_prone_annotations"
-        },
-        {
-          "type" : "vcs",
-          "url" : "https://github.com/google/error-prone/error_prone_annotations"
         }
       ]
     },
@@ -26417,6 +26355,7 @@
         "pkg:maven/org.springframework.kafka/spring-kafka@4.2.1?type=jar",
         "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.87?type=jar",
         "pkg:maven/org.bouncycastle/bcpg-jdk18on@1.87?type=jar",
+        "pkg:maven/com.github.ben-manes.caffeine/caffeine@3.3.1?type=jar",
         "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.21.9?type=jar",
         "pkg:maven/com.fasterxml.jackson.datatype/jackson-datatype-jsr310@2.21.9?type=jar",
         "pkg:maven/org.springframework.boot/spring-boot-jackson@4.2.1?type=jar",
@@ -26990,6 +26929,17 @@
       "dependsOn" : [
         "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.87?type=jar"
       ]
+    },
+    {
+      "ref" : "pkg:maven/com.github.ben-manes.caffeine/caffeine@3.3.1?type=jar",
+      "dependsOn" : [
+        "pkg:maven/org.jspecify/jspecify@1.0.1?type=jar",
+        "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar"
+      ]
+    },
+    {
+      "ref" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
+      "dependsOn" : [ ]
     },
     {
       "ref" : "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.21.9?type=jar",
@@ -27934,12 +27884,8 @@
     {
       "ref" : "pkg:maven/com.google.code.gson/gson@2.14.0?type=jar",
       "dependsOn" : [
-        "pkg:maven/com.google.errorprone/error_prone_annotations@2.48.0?type=jar"
+        "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar"
       ]
-    },
-    {
-      "ref" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.48.0?type=jar",
-      "dependsOn" : [ ]
     },
     {
       "ref" : "pkg:maven/org.apache.poi/poi-ooxml@5.5.1?type=jar",
@@ -28256,17 +28202,6 @@
         "pkg:maven/org.slf4j/slf4j-api@2.0.20?type=jar",
         "pkg:maven/jakarta.xml.bind/jakarta.xml.bind-api@4.0.5?type=jar"
       ]
-    },
-    {
-      "ref" : "pkg:maven/com.github.ben-manes.caffeine/caffeine@3.3.1?type=jar",
-      "dependsOn" : [
-        "pkg:maven/org.jspecify/jspecify@1.0.1?type=jar",
-        "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar"
-      ]
-    },
-    {
-      "ref" : "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
-      "dependsOn" : [ ]
     },
     {
       "ref" : "pkg:maven/org.postgresql/postgresql@42.7.15?type=jar",

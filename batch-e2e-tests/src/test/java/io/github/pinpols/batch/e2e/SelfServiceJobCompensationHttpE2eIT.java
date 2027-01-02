@@ -83,7 +83,7 @@ import io.github.pinpols.batch.orchestrator.application.service.version.ResultVe
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowRunLaunchService;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorConfigCacheService;
 import io.github.pinpols.batch.orchestrator.infrastructure.scheduler.BatchDayReplayDispatcher;
-import io.github.pinpols.batch.orchestrator.service.WorkerRegistryServerService;
+import io.github.pinpols.batch.orchestrator.service.DefaultWorkerRegistryService;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 
 /** 通过真实认证的 Console 自助审批完成 Workflow 与 Worker 重跑。 */
@@ -499,7 +499,7 @@ class SelfServiceJobCompensationHttpE2eIT extends AbstractIntegrationTest {
 
     private final BatchDayReplayDispatcher batchDayReplayDispatcher;
 
-    private final WorkerRegistryServerService workerRegistryService;
+    private final DefaultWorkerRegistryService workerRegistryService;
 
     private final DataSource businessDataSource;
 
@@ -520,7 +520,7 @@ class SelfServiceJobCompensationHttpE2eIT extends AbstractIntegrationTest {
             OrchestratorConfigCacheService configCacheService,
             BatchDayReplayService batchDayReplayService,
             BatchDayReplayDispatcher batchDayReplayDispatcher,
-            WorkerRegistryServerService workerRegistryService,
+            DefaultWorkerRegistryService workerRegistryService,
             @Qualifier("importBusinessDataSource") DataSource businessDataSource,
             @Qualifier("e2eBusinessDataSource") DataSource e2eBusinessDataSource,
             ObjectMapper objectMapper) {

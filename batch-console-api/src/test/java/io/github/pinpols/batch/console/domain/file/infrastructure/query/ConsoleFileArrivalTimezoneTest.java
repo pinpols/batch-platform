@@ -32,7 +32,6 @@ import io.github.pinpols.batch.console.domain.file.mapper.FileArrivalGroupMapper
 import io.github.pinpols.batch.console.domain.file.mapper.FileRecordMapper;
 import io.github.pinpols.batch.console.domain.file.query.FileArrivalGroupQuery;
 import io.github.pinpols.batch.console.domain.file.query.FileRecordQuery;
-import io.github.pinpols.batch.console.domain.file.support.ConsoleFileQueryMappers;
 import io.github.pinpols.batch.console.domain.file.view.FileArrivalGroupView;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
 
@@ -51,11 +50,17 @@ class ConsoleFileArrivalTimezoneTest {
                 Clock.fixed(Instant.parse(now), ZoneOffset.UTC), new BatchTimezoneProvider(properties));
         FileRecordMapper mapper = mock(FileRecordMapper.class);
         when(mapper.selectByQuery(any())).thenReturn(List.of());
-        ConsoleFileQueryMappers mappers = new ConsoleFileQueryMappers(mapper, null, null, null, null, null, null, null);
         TenantIdResolver tenantResolver = ignored -> "tenant-a";
         ConsoleFileQueryService service = new ConsoleFileQueryService(
                 tenantResolver,
-                mappers,
+                mapper,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 mock(BatchSecurityProperties.class),
                 mock(LocalizedErrorRenderer.class),
                 mock(ConsoleOrchestratorPort.class),
@@ -94,13 +99,18 @@ class ConsoleFileArrivalTimezoneTest {
         when(arrivalMapper.selectByQuery(any())).thenReturn(List.of(view));
         when(arrivalMapper.countByQuery(any())).thenReturn(1L);
 
-        ConsoleFileQueryMappers mappers =
-                new ConsoleFileQueryMappers(null, arrivalMapper, null, null, null, null, null, null);
         BatchTimezoneProperties properties = new BatchTimezoneProperties();
         BatchDateTimeSupport clock = new BatchDateTimeSupport(Clock.systemUTC(), new BatchTimezoneProvider(properties));
         ConsoleFileQueryService service = new ConsoleFileQueryService(
                 ignored -> "tenant-a",
-                mappers,
+                null,
+                arrivalMapper,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 mock(BatchSecurityProperties.class),
                 mock(LocalizedErrorRenderer.class),
                 mock(ConsoleOrchestratorPort.class),

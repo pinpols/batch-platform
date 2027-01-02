@@ -138,6 +138,129 @@ class ThrottledLoggerTest {
     }
 
     @Test
+    @DisplayName("高基数动态键状态有界回收")
+    void shouldBoundTrackedKeysUnderHighCardinality() {
+        Logger delegate = mock(Logger.class);
+        when(delegate.isWarnEnabled()).thenReturn(true);
+        ThrottledLogger t = ThrottledLogger.create(delegate, Duration.ofSeconds(60));
+        for (int i = 0; i < 3000; i++) {
+            t.warn("dynamic-key-" + i, "msg {}", i);
+        }
+
+        assertThat(t.trackedKeyCount()).isLessThanOrEqualTo(1024).isPositive();
+    }
+
+    @Test
+    @DisplayName("超限时优先回收已离窗键并保留窗口内活跃键")
+    void shouldEvictExpiredKeysBeforeActiveKeys() {
+        Logger delegate = mock(Logger.class);
+        when(delegate.isWarnEnabled()).thenReturn(true);
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        Clock clock = new Clock() {
+            @Override
+            public ZoneOffset getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
+        ThrottledLogger t = ThrottledLogger.create(delegate, Duration.ofSeconds(10), clock);
+
+        for (int i = 0; i < 600; i++) {
+            t.warn("expired-" + i, "old {}", i);
+        }
+        now.set(now.get().plusSeconds(15));
+        t.warn("active-hot", "hot");
+        for (int i = 0; i < 500; i++) {
+            t.warn("fresh-" + i, "new {}", i);
+        }
+
+        assertThat(t.trackedKeyCount()).isLessThanOrEqualTo(1024);
+        // 活跃键仍在窗口内，再次调用应被抑制
+        t.warn("active-hot", "hot-again");
+        verify(delegate, times(1 + 600 + 500)).warn(any(String.class), any(Object[].class));
+    }
+
+    @Test
+    @DisplayName("高并发裁剪下窗口内热键不重复放行")
+    void shouldNotDoubleEmitHotKey_underConcurrentHighCardinalityTrim() throws Exception {
+        Logger delegate = mock(Logger.class);
+        when(delegate.isWarnEnabled()).thenReturn(true);
+        AtomicInteger hotEmitted = new AtomicInteger();
+        doAnswer(inv -> {
+                    if ("hot-msg".equals(inv.getArgument(0))) {
+                        hotEmitted.incrementAndGet();
+                    }
+                    return null;
+                })
+                .when(delegate)
+                .warn(any(String.class), any(Object[].class));
+
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-29T00:00:00Z"));
+        Clock clock = new Clock() {
+            @Override
+            public ZoneOffset getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
+        ThrottledLogger t = ThrottledLogger.create(delegate, Duration.ofSeconds(60), clock);
+        // 先写入热键并在略晚时间点压入大量动态键，触发并发裁剪
+        now.set(now.get().plusSeconds(5));
+        t.warn("hot-key", "hot-msg");
+
+        int threads = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        try {
+            for (int i = 0; i < threads; i++) {
+                int workerId = i;
+                pool.submit(() -> {
+                    try {
+                        start.await();
+                        for (int j = 0; j < 400; j++) {
+                            if (workerId == 0) {
+                                t.warn("hot-key", "hot-msg");
+                            } else {
+                                t.warn("flood-" + workerId + "-" + j, "flood {}", j);
+                            }
+                        }
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            start.countDown();
+            assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(t.trackedKeyCount()).isLessThanOrEqualTo(1024);
+        assertThat(hotEmitted.get()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("高并发下同一键恰好只放行一次")
     void shouldNeverDoubleEmit_underConcurrentSameKey() throws Exception {
         Logger delegate = mock(Logger.class);

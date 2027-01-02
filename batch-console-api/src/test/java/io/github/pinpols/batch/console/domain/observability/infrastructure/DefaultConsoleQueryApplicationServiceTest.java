@@ -18,7 +18,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.pinpols.batch.common.model.PageResponse;
 import io.github.pinpols.batch.console.application.observability.DefaultConsoleQueryApplicationService;
-import io.github.pinpols.batch.console.application.ops.ConsoleOpsQueryPort;
+import io.github.pinpols.batch.console.application.ops.ConsoleAuditQueryService;
+import io.github.pinpols.batch.console.application.ops.ConsoleBatchDayQueryService;
+import io.github.pinpols.batch.console.application.ops.ConsoleGovernanceQueryService;
+import io.github.pinpols.batch.console.application.ops.ConsoleOutboxQueryService;
 import io.github.pinpols.batch.console.domain.audit.application.OperationAuditQueryService;
 import io.github.pinpols.batch.console.domain.audit.application.contract.query.OperationAuditQueryRequest;
 import io.github.pinpols.batch.console.domain.file.infrastructure.query.ConsoleFileQueryService;
@@ -46,7 +49,16 @@ class DefaultConsoleQueryApplicationServiceTest {
     private ConsoleWorkflowQueryService workflowQueryService;
 
     @Mock
-    private ConsoleOpsQueryPort opsQueryService;
+    private ConsoleAuditQueryService auditQueryService;
+
+    @Mock
+    private ConsoleOutboxQueryService outboxQueryService;
+
+    @Mock
+    private ConsoleBatchDayQueryService batchDayQueryService;
+
+    @Mock
+    private ConsoleGovernanceQueryService governanceQueryService;
 
     @Mock
     private OperationAuditQueryService operationAuditQueryService;
@@ -65,7 +77,10 @@ class DefaultConsoleQueryApplicationServiceTest {
                 jobQueryService,
                 fileQueryService,
                 workflowQueryService,
-                opsQueryService,
+                auditQueryService,
+                outboxQueryService,
+                batchDayQueryService,
+                governanceQueryService,
                 operationAuditQueryService,
                 jobDefinitionMapper,
                 tenantGuard);
@@ -135,7 +150,7 @@ class DefaultConsoleQueryApplicationServiceTest {
         when(jobQueryService.jobInstances(any()))
                 .thenReturn(new PageResponse<>(
                         2, 1, 200, List.of(jobInstanceAt(9L, sameTime), jobInstanceAt(3L, sameTime))));
-        when(opsQueryService.alertEvents(any()))
+        when(auditQueryService.alertEvents(any()))
                 .thenReturn(new PageResponse<>(
                         1,
                         1,
@@ -190,12 +205,12 @@ class DefaultConsoleQueryApplicationServiceTest {
         when(workflowQueryService.workflowNodeRuns(any())).thenReturn(empty);
         when(fileQueryService.fileChains(any())).thenReturn(empty);
         when(fileQueryService.filePipelines(any())).thenReturn(empty);
-        when(opsQueryService.auditLogs(any())).thenReturn(empty);
+        when(auditQueryService.auditLogs(any())).thenReturn(empty);
         when(operationAuditQueryService.query(any(OperationAuditQueryRequest.class)))
                 .thenReturn(empty);
         when(jobQueryService.jobExecutionLogs(any())).thenReturn(empty);
-        when(opsQueryService.outboxDeliveries(any())).thenReturn(empty);
-        when(opsQueryService.alertEvents(any())).thenReturn(empty);
-        when(opsQueryService.deadLetters(any())).thenReturn(empty);
+        when(outboxQueryService.outboxDeliveries(any())).thenReturn(empty);
+        when(auditQueryService.alertEvents(any())).thenReturn(empty);
+        when(governanceQueryService.deadLetters(any())).thenReturn(empty);
     }
 }

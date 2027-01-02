@@ -33,7 +33,7 @@ public record MaintenanceAlertWindow(Instant startsAt, Instant endsAt, Set<Strin
         if (start == null) {
             return new MaintenanceAlertWindow(Instant.EPOCH, Instant.EPOCH, Set.of());
         }
-        long boundedMinutes = Math.max(1L, Math.min(MAX_WINDOW_MINUTES, defaultMinutes));
+        long boundedMinutes = Math.clamp(defaultMinutes, 1L, MAX_WINDOW_MINUTES);
         Instant maximumEnd = start.plus(Duration.ofMinutes(MAX_WINDOW_MINUTES));
         Instant end = state.etaAt();
         if (end == null) {

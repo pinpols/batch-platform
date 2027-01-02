@@ -38,8 +38,8 @@ import lombok.extern.slf4j.Slf4j;
 import io.github.pinpols.batch.common.enums.ScheduleType;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.common.utils.EmptyValues;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.TriggerRegistrationService;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -70,18 +70,18 @@ public class TriggerSchedulerFacade implements TriggerRegistrationService {
     public static final String JOB_GROUP = "batch-trigger";
     private static final Duration DEFAULT_MANAGEMENT_LOCK_TIMEOUT = Duration.ofSeconds(5);
 
-    private final TriggerDefinitionLoader triggerDefinitionLoader;
+    private final TriggerDefinitionMapper triggerDefinitionLoader;
     private final Scheduler scheduler;
     private final Duration managementLockTimeout;
     private final ReentrantLock managementLock = new ReentrantLock(true);
 
     @Autowired
-    public TriggerSchedulerFacade(TriggerDefinitionLoader triggerDefinitionLoader, Scheduler scheduler) {
+    public TriggerSchedulerFacade(TriggerDefinitionMapper triggerDefinitionLoader, Scheduler scheduler) {
         this(triggerDefinitionLoader, scheduler, DEFAULT_MANAGEMENT_LOCK_TIMEOUT);
     }
 
     TriggerSchedulerFacade(
-            TriggerDefinitionLoader triggerDefinitionLoader, Scheduler scheduler, Duration managementLockTimeout) {
+            TriggerDefinitionMapper triggerDefinitionLoader, Scheduler scheduler, Duration managementLockTimeout) {
         this.triggerDefinitionLoader = triggerDefinitionLoader;
         this.scheduler = scheduler;
         this.managementLockTimeout = managementLockTimeout;

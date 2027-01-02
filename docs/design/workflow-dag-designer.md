@@ -97,12 +97,14 @@ state = {
 | START / END | 持久化控制节点，不派 Worker | 支持 |
 | JOB | `related_job_code` 引用同租户 Job，按需生成实例 | 支持 |
 | GATEWAY | 分支/汇聚；joinMode 为 ALL/ANY/N_OF | 支持 |
-| WAIT | 持久化 Sensor 等待，按 ADR-028 处理超时 | 后端支持；当前 `DesignerNodeType` 未列入，不宣称画布可编辑 |
-| TASK / FILE_STEP / APPROVAL | TASK 为旧根实现；FILE_STEP 已退役；没有独立 APPROVAL 节点 | 不作为新图节点配置 |
+| WAIT | 持久化 Sensor 等待，按 ADR-028 处理超时 | 后端支持；当前 `DesignerNodeType` 未列入，`WF-END-02` 补齐画布只读透传展示与无损回存（新建面板暂不开放表单） |
+| TASK / FILE_STEP / APPROVAL | TASK 为旧根实现；FILE_STEP 已退役；没有独立 APPROVAL 节点 | 不作为新图节点配置（存量 `TASK` 按只读透传兼容） |
 
 WAIT 的 `timeout_seconds` 和 `poll_interval_seconds` 必须是可表示为 64 位整数的正整数秒，且超时必须大于轮询间隔。小数和超范围数值会被拒绝，运行时对已存配置也执行相同的整数校验。需要继续探测时，下次时间取探测或退避时间与超时截止时间中较早且可表示者，避免因退避推迟超时处理；两者均无法表示时，节点以传感器配置错误结束。探针已经匹配或达到失败阈值时无需计算下次探测时间。实际处理时间仍受调度间隔及系统负载影响。
 
-客户端 `dagValidators.ts` 校验唯一 START、至少一个 END、START 无入边、END 无出边、非 END 有出边、可达性、无环、边引用、JOB 编码与条件表达式。GATEWAY 可用于单出边汇聚，入度≥2 时必须配置 joinMode；单入边网关可省略，但显式配置时也必须有效。N_OF 阈值必须为 1 至入边数之间的整数，不截断小数或溢出值。非 GATEWAY 节点可省略汇聚配置并默认 ALL；显式配置时同样必须使用有效模式，多个入边的 N_OF 阈值也按上述范围验证。服务端静态校验是权威，前端即时校验不能替代它。
+**设计决策与显式汇聚规范（已定稿，待实施）** 新画布默认预置唯一 `START`（`nodeCode='START'`，入 0 出 1）和唯一 `END`（`nodeCode='END'`，入 1 出 0）；未完稿半成品仅存浏览器本地草稿（`useDesignerLocalDraft`），所有服务端持久化与运行入口强制单 `START`、单 `END` 与显式分叉/汇聚度数契约（`JOB`/`WAIT`/存量 `TASK` 入度=1；分叉 `GATEWAY` 入 1 出 ≥2 禁配 `joinMode`；汇聚 `GATEWAY` 入 ≥2 出 1 必填 `joinMode`，禁止混合/空转网关；非 `CONDITION` 边禁写 `conditionExpr`）。第二条入边连向普通节点或 `END` 时提示插入汇聚 `GATEWAY`，默认预选 `ALL` 并显式写入载荷；含 `WAIT` / 存量 `TASK` 的已存工作流在画布按只读透传节点加载与无损保存，不抛未知类型异常。六个内置模板整改与四套后端校验统一见[工作流单入口、单出口与显式分叉汇聚实施方案](../plans/workflow-single-end-plan-2027-01-02.md)。
+
+当前客户端 `dagValidators.ts` 校验唯一 START、至少一个 END、START 无入边、END 无出边、非 END 有出边、可达性、无环、边引用、JOB 编码与条件表达式。GATEWAY 可用于单出边汇聚，入度≥2 时必须配置 joinMode；单入边网关可省略，但显式配置时也必须有效。N_OF 阈值必须为 1 至入边数之间的整数，不截断小数或溢出值。非 GATEWAY 节点可省略汇聚配置并默认 ALL；显式配置时同样必须使用有效模式，多个入边的 N_OF 阈值也按上述范围验证。服务端静态校验是权威，前端即时校验不能替代它。
 
 启用定义或日程时，JOB 引用必须在同租户存在且已启用；未启用草稿可以按后端规则保留暂不可用引用。全量保存需编辑锁及 expectedVersion，运行准入再由 Orchestrator 校验；停用动作不应被坏引用阻止。不能通过图配置嵌套 Workflow，也不能用审批节点代替操作审批。
 

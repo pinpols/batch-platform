@@ -33,7 +33,6 @@ import io.github.pinpols.batch.console.domain.job.mapper.JobInstanceMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobPartitionMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobStepInstanceMapper;
 import io.github.pinpols.batch.console.domain.job.query.JobExecutionLogQuery;
-import io.github.pinpols.batch.console.domain.job.support.ConsoleJobQueryMappers;
 import io.github.pinpols.batch.console.domain.job.view.JobStepInstanceView;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 import io.github.pinpols.batch.console.shared.query.CursorCodec;
@@ -70,13 +69,15 @@ class ConsoleJobExecutionLogQueryTest {
 
     @BeforeEach
     void setUp() {
-        ConsoleJobQueryMappers mappers = new ConsoleJobQueryMappers(
+        service = new ConsoleJobQueryService(
+                tenantGuard,
                 jobDefinitionMapper,
                 jobInstanceMapper,
                 jobStepInstanceMapper,
                 jobPartitionMapper,
-                jobExecutionLogMapper);
-        service = new ConsoleJobQueryService(tenantGuard, mappers, localizedErrorRenderer, timezoneProvider);
+                jobExecutionLogMapper,
+                localizedErrorRenderer,
+                timezoneProvider);
     }
 
     private JobExecutionLogEntity log(long id) {

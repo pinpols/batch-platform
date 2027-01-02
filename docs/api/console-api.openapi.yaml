@@ -7421,6 +7421,7 @@ paths:
         '404':
           description: No receipt currently visible for this exact identity; keep the client outcome unknown
   /api/console/workflow-definitions/{id}/scheduled-occurrences/catch-up:
+    # Java 响应 DTO 命名为 ConsoleScheduledOccurrenceCatchUpResponse；wire schema 保持 ScheduledOccurrenceCatchUpResponse 不变。
     post:
       tags: [WorkflowDefinitions]
       summary: Request catch-up for one rejected scheduled occurrence

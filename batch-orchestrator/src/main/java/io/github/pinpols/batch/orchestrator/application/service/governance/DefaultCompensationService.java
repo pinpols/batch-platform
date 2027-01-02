@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-import java.util.function.Function;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -442,38 +441,25 @@ public class DefaultCompensationService implements CompensationService {
         appendCompensationLog(logContext);
     }
 
-    /**
-     * R7-A5-P2 / docs/agent-baseline.md §分支消除：把 JOB/STEP/PARTITION 三种 target 类型抽成 Map 路由表， 每种类型只描述"如何拿到归属
-     * jobInstanceId"，公共的"按 jobInstanceId → JobInstanceEntity → traceId"模板共用。 通过方法返回（而非 field
-     * initializer），避免与 {@code @RequiredArgsConstructor} 注入字段 {@code jobMappers} 的初始化顺序冲突。
-     */
-    private Map<String, Function<CompensationSubmitCommand, Long>> jobInstanceIdResolvers() {
-        return Map.of(
-                "JOB", cmd -> cmd.targetId(),
-                "STEP",
-                        cmd -> {
-                            JobStepInstanceEntity step =
-                                    jobMappers.jobStepInstanceMapper.selectById(cmd.tenantId(), cmd.targetId());
-                            return step == null ? null : step.getJobInstanceId();
-                        },
-                "PARTITION",
-                        cmd -> {
-                            JobPartitionEntity partition =
-                                    jobMappers.jobPartitionMapper.selectById(cmd.tenantId(), cmd.targetId());
-                            return partition == null ? null : partition.getJobInstanceId();
-                        });
-    }
-
     private String resolveTraceIdFromTarget(CompensationSubmitCommand command, String normalizedType) {
         if (!EmptyValues.hasText(command.tenantId()) || command.targetId() == null) {
             return null;
         }
-        Function<CompensationSubmitCommand, Long> resolver =
-                jobInstanceIdResolvers().get(normalizedType);
-        if (resolver == null) {
-            return null;
-        }
-        Long jobInstanceId = resolver.apply(command);
+        Long jobInstanceId =
+                switch (normalizedType) {
+                    case "JOB" -> command.targetId();
+                    case "STEP" -> {
+                        JobStepInstanceEntity step =
+                                jobMappers.jobStepInstanceMapper.selectById(command.tenantId(), command.targetId());
+                        yield step == null ? null : step.getJobInstanceId();
+                    }
+                    case "PARTITION" -> {
+                        JobPartitionEntity partition =
+                                jobMappers.jobPartitionMapper.selectById(command.tenantId(), command.targetId());
+                        yield partition == null ? null : partition.getJobInstanceId();
+                    }
+                    default -> null;
+                };
         if (jobInstanceId == null) {
             return null;
         }

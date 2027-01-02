@@ -349,14 +349,13 @@ public class GenerateStep implements ExportStageStep {
         String failureCode = configError ? "EXPORT_GENERATE_CONFIG_INVALID" : "EXPORT_GENERATE_FAILED";
         String failureMessageKey =
                 configError ? "error.export.generate.config_invalid" : "error.export.generate.failed";
-        String localizedMessageArgument = ex.getMessage();
-        String fallbackMessage = ex.getMessage();
+        String failureMessage = ex.getMessage();
         return ExportStageResult.failure(
                 failureStage,
                 failureCode,
                 failureMessageKey,
-                new Object[] {localizedMessageArgument},
-                fallbackMessage,
+                new Object[] {failureMessage},
+                failureMessage,
                 objectMapper);
     }
 

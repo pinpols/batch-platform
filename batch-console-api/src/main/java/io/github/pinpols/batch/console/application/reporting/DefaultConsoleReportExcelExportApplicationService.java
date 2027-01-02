@@ -38,13 +38,12 @@ import io.github.pinpols.batch.console.domain.workflow.application.contract.resp
  */
 @Service
 @RequiredArgsConstructor
-public class DefaultConsoleReportExcelExportApplicationService implements ConsoleReportExcelExportApplicationService {
+public class DefaultConsoleReportExcelExportApplicationService {
 
     private final ConsoleQueryApplicationService queryApplicationService;
     private final OperationAuditQueryService operationAuditQueryService;
     private final ConsoleReportExcelApplicationService reportExcelApplicationService;
 
-    @Override
     public ExcelDownload exportJobInstances(ConsoleReportExportQueryRequest request) {
         JobInstanceQueryRequest query = new JobInstanceQueryRequest();
         query.setTenantId(request.getTenantId());
@@ -58,7 +57,6 @@ public class DefaultConsoleReportExcelExportApplicationService implements Consol
         return reportExcelApplicationService.exportTable("job_instances", "job-instances", "job instances", tableRows);
     }
 
-    @Override
     public ExcelDownload exportWorkflowRuns(ConsoleReportExportQueryRequest request) {
         WorkflowRunQueryRequest query = new WorkflowRunQueryRequest();
         query.setTenantId(request.getTenantId());
@@ -72,7 +70,6 @@ public class DefaultConsoleReportExcelExportApplicationService implements Consol
         return reportExcelApplicationService.exportTable("workflow_runs", "workflow-runs", "workflow runs", tableRows);
     }
 
-    @Override
     public ExcelDownload exportOperationAudits(ConsoleReportExportQueryRequest request) {
         OperationAuditQueryRequest query = new OperationAuditQueryRequest();
         query.setTenantId(request.getTenantId());
@@ -87,7 +84,6 @@ public class DefaultConsoleReportExcelExportApplicationService implements Consol
                 "operation_audits", "operation-audits", "operation audits", tableRows);
     }
 
-    @Override
     public ExcelDownload exportAlertEvents(ConsoleReportExportQueryRequest request) {
         AlertEventQueryRequest query = new AlertEventQueryRequest();
         query.setTenantId(request.getTenantId());

@@ -50,7 +50,6 @@ import io.github.pinpols.batch.trigger.domain.TriggerDrainService;
 import io.github.pinpols.batch.trigger.domain.TriggerLaunchStatus;
 import io.github.pinpols.batch.trigger.domain.command.ExternalEventLaunchCommand;
 import io.github.pinpols.batch.trigger.domain.command.TriggerLaunchCommand;
-import io.github.pinpols.batch.trigger.infrastructure.TriggerDrainAdapter;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerGracefulShutdown;
 import io.github.pinpols.batch.trigger.service.TriggerApiApplicationService;
 import io.github.pinpols.batch.trigger.service.TriggerLaunchAdmissionService;
@@ -76,10 +75,10 @@ class TriggerControllerTest {
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(new TriggerController(new TriggerApiApplicationService(
                         triggerService,
-                        new TriggerDrainService(new TriggerDrainAdapter(triggerGracefulShutdown)),
+                        new TriggerDrainService(triggerGracefulShutdown),
                         new TriggerLaunchAdmissionService(
                                 new TriggerApiAdmissionGuard(new TriggerRuntimeProperties()),
-                                new TriggerDrainService(new TriggerDrainAdapter(triggerGracefulShutdown))),
+                                new TriggerDrainService(triggerGracefulShutdown)),
                         new TriggerRequestPolicy(apiKeyVerifier))))
                 .setControllerAdvice(TriggerApiExceptionHandler.forStandaloneTest())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter())

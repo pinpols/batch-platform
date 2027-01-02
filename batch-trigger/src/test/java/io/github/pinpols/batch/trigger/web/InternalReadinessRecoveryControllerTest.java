@@ -16,7 +16,7 @@ import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.TriggerService;
 import io.github.pinpols.batch.trigger.service.readiness.ReadinessRecoveryService;
 
@@ -25,7 +25,7 @@ import io.github.pinpols.batch.trigger.service.readiness.ReadinessRecoveryServic
 class InternalReadinessRecoveryControllerTest {
 
     @Mock
-    private TriggerDefinitionLoader definitionLoader;
+    private TriggerDefinitionMapper definitionLoader;
 
     @Mock
     private TriggerService triggerService;

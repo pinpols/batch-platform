@@ -3,6 +3,8 @@ package io.github.pinpols.batch.console.application.contract.query;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -26,10 +28,25 @@ class ApprovalTypeExclusionsTest {
     }
 
     @Test
-    @DisplayName("小写或超过 8 个类型直接拒绝")
+    @DisplayName("小写、非法段或第 9 个不同值直接拒绝")
     void shouldRejectInvalidCodes() {
         assertThatThrownBy(() -> ApprovalTypeExclusions.parse("catch_up")).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> ApprovalTypeExclusions.parse("A,B,C,D,E,F,G,H,I"))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> ApprovalTypeExclusions.parse("A,B,_,C")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> ApprovalTypeExclusions.parse("A" + "0".repeat(64)))
+                .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("保序去重后最多 8 项,重复放在首中尾结果一致")
+    void shouldDeduplicateInOrderRegardlessOfDuplicatePosition() {
+        List<String> expected = List.of("A", "B", "C", "D", "E", "F", "G", "H");
+        assertThat(ApprovalTypeExclusions.parse("A,A,B,C,D,E,F,G,H")).containsExactlyElementsOf(expected);
+        assertThat(ApprovalTypeExclusions.parse("A,B,C,D,A,E,F,G,H")).containsExactlyElementsOf(expected);
+        assertThat(ApprovalTypeExclusions.parse("A,B,C,D,E,F,G,H,H")).containsExactlyElementsOf(expected);
+        assertThat(ApprovalTypeExclusions.parse("A,B,C,D,E,F,G,H,A")).containsExactlyElementsOf(expected);
+        assertThatThrownBy(() -> ApprovalTypeExclusions.parse("A,B,C,D,E,F,G,H,I,A"))
                 .isInstanceOf(BizException.class);
     }
 }

@@ -44,8 +44,8 @@ flowchart TB
 |---|---|---|
 | 单上游 | `from→to` 直接配 SUCCESS / FAILURE 边 | 串行链路 |
 | 多上游全部 | GATEWAY 节点 + `joinMode=ALL` | 等齐所有数据源（"日终全部数据准备完才汇总"）|
-| 多上游 N 个 | GATEWAY 节点 + `joinMode=N_OF, joinThreshold=N` | 容忍部分失败（"3 个国家分支 2 个成功就发 EOD"）|
-| 多上游任一 | GATEWAY 节点 + `joinMode=ANY` | 抢先触发（任何一个完就跑下游）|
+| 多上游 N 个 | GATEWAY 节点 + `joinMode=N_OF, joinThreshold=N` | 达到阈值即可放行，未命中分支的失败仍参与全局终态判定|
+| 多上游任一 | GATEWAY 节点 + `joinMode=ANY` | 任一入边命中后放行下游|
 
 ---
 
@@ -293,7 +293,7 @@ INSERT INTO batch.workflow_edge ... VALUES
   (..., 'JOIN_GATE', 'JOB_D', 'ALWAYS', true);
 ```
 
-> **小问题**：GATEWAY 节点不配 `joinMode` 时 `DefaultWorkflowDagService` 默认按 `ALL` 处理（保守，等齐所有上游）。所以"全部成功"其实可以省略 `node_params`，但**显式写出来更可读**。
+> 多入边 GATEWAY 必须显式配置 `joinMode`。运行时对缺省值回退到 ALL，写入校验仍要求明确模式。ALL 判断全部入边命中，只有各边均按 SUCCESS 判定时才表达全成功依赖，并须考虑人工跳过。
 
 ### 4.3 多上游 N 个成功 — 3 个里 2 个就触发
 
@@ -324,10 +324,10 @@ FROM batch.workflow_definition WHERE workflow_code='WF_2OF3';
 
 | edge_type | 触发条件 | 典型用法 |
 |---|---|---|
-| `SUCCESS` | 上游 node_status = SUCCESS | 主流程串行 |
+| `SUCCESS` | 上游成功或人工跳过 | 主流程串行 |
 | `FAILURE` | 上游 FAILED | 错误分支：发告警 / 跑补偿作业 / 跳过下游 |
 | `CONDITION` | 上游 SUCCESS **且** `condition_expr` 评估为 true（基于 sourcePayload）| 业务条件分支：走 A 还是走 B |
-| `ALWAYS` | 上游进入终态（不管成败）就走 | START→FORK 等无条件流转 |
+| `ALWAYS` | 上游成功、失败或人工跳过时命中，普通级联跳过不命中 | START→FORK 等无条件流转 |
 
 ### 5.1 condition_expr 表达式语法
 
@@ -379,18 +379,20 @@ related_job_code = 'job_a'   →  独立子 job_instance
 
 新部署不接收此节点，也不把它转换成另一个Workflow。文件处理通过JOB类型映射系统Pipeline。
 
-### `GATEWAY` — 路由 / 汇聚
+### `GATEWAY` — 显式分叉 / 显式汇聚（目标约束已定稿，待实施）
 
-- 入度=1 时通常是 fork（一进多出，配多条出边）
-- 入度≥2 时是 join，按 `joinMode` 等待
+- **分叉网关（有效入度 = 1，有效出度 ≥ 2）**：由出边类型与 `condition_expr` 决定路由，禁止配置 `joinMode` / `joinThreshold`
+- **汇聚网关（有效入度 ≥ 2，有效出度 = 1）**：必须显式配置 `joinMode`（`ALL` / `ANY` / `N_OF`）；若汇聚后仍需分叉，拆为“汇聚网关 → 分叉网关”两级节点，禁止单网关同时汇聚又分叉或 `1 进 1 出` 空转
 
 ### `WAIT` — 等待外部条件（谨慎使用）
 
 WAIT表示等待文件到达、HTTP条件、Kafka offset或业务库信号。SensorPolicy、持久化轮询和超时状态推进按ADR-028执行；FAIL与SKIP_DOWNSTREAM不等价。源码实现不替代目标环境验收。
 
-### `START` / `END` — 边界
+### `START` / `END` — 边界（目标约束已定稿，待实施）
 
-每个 workflow 必须有且仅有一个 START 和至少一个 END。
+**单入口、单出口与显式汇聚规范（待实施）** 所有工作流（含存量与冻结快照）必须按 `nodeType` 具有且仅有一个启用 `START`（入 0 出 1）和一个启用 `END`（入 1 出 0），且至少包含一个启用可执行节点；每个启用节点均须位于从 `START` 到 `END` 的有效路径上。串行可直连；两条及以上路径合流必须先进入显式汇聚 `GATEWAY`（入 ≥2 出 1），再以单路接业务节点或 `END`（`JOB`/`WAIT`/存量 `TASK` 有效入度固定为 1）。运行期按 `nodeType` 识别起止边界，单个分支到达 `END` 不得提前终结整个实例，`GATEWAY` 不承担数据合并。
+
+当前主干 4 套图校验器尚未统一收紧，且运行推进仍存在按大写 `nodeCode` 识别起止的历史逻辑。完整度数矩阵、条件缺值保护、补偿汇合语义、存量资产迁移与切换规则见[工作流单入口、单出口与显式分叉汇聚实施方案](../plans/workflow-single-end-plan-2027-01-02.md)。
 
 ---
 
@@ -472,12 +474,12 @@ return switch (joinRule.joinMode()) {
 
 跑前过一遍这几条能少遇到问题：
 
-- [ ] **每个 GATEWAY 节点都显式写 `joinMode`**——别让默认值 ALL 把"任一即触发"的意图悄悄改了语义
+- [ ] **每个汇聚 GATEWAY 节点都显式写 `joinMode`**——别让默认值 ALL 把"任一即触发"的意图悄悄改了语义
 - [ ] **`joinMode=N_OF` 必须带 `joinThreshold`**，且 `0 < threshold ≤ 入度`
 - [ ] **每个非 START 节点都有至少一条入边**——否则 worker 永远等不到触发（昨天 TC_WF_RISK_PIPELINE 就因为缺 `START→NODE_IMPORT` 边导致 workflow 直接跳到 END）
 - [ ] **每个非 END 节点都有至少一条出边**——否则成 dead end
 - [ ] **JOB 节点的 `related_job_code` 在同 tenant 的 `job_definition` 里能查到 + enabled=true**
-- [ ] **CONDITION 边一定要配 `condition_expr`**（空字符串等价 ALWAYS，可能不是你的本意）
+- [ ] **`CONDITION` 边必须配非空 `condition_expr`，非 `CONDITION` 边禁止填写 `condition_expr`**（空条件表达式运行期已 fail-closed 报错；目标方案还将修复有序比较 `<`/`<=`/`>`/`>=` 在参数缺值 `null` 时误判的问题）
 - [ ] **不要循环**——A→B→A 启动期校验会拒
 - [ ] **`enabled=true`** 别忘了打开
 

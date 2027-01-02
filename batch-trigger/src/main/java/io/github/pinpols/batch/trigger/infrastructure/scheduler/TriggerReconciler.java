@@ -29,12 +29,12 @@ import lombok.extern.slf4j.Slf4j;
 import io.github.pinpols.batch.common.enums.ScheduleType;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.common.utils.EmptyValues;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.TriggerRegistrationService;
 import io.github.pinpols.batch.trigger.infrastructure.QuartzMisfireRecoveryListener;
 import io.github.pinpols.batch.trigger.infrastructure.QuartzScheduledFireEnumerator;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerGracefulShutdown;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerSchedulerFacade;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.TriggerScheduledOccurrencePlanner;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 
@@ -67,7 +67,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 @RequiredArgsConstructor
 public class TriggerReconciler {
 
-    private final TriggerDefinitionLoader triggerDefinitionLoader;
+    private final TriggerDefinitionMapper triggerDefinitionLoader;
     private final TriggerRegistrationService triggerRegistrationService;
     private final Scheduler scheduler;
     private final TriggerGracefulShutdown gracefulShutdown;

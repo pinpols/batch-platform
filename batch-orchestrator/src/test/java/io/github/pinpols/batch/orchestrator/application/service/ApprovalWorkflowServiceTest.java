@@ -16,18 +16,17 @@ import org.mockito.ArgumentCaptor;
 import io.github.pinpols.batch.common.enums.ApprovalCommandStatus;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.orchestrator.application.service.governance.ApprovalWorkflowService;
-import io.github.pinpols.batch.orchestrator.application.service.governance.DefaultApprovalWorkflowService;
 import io.github.pinpols.batch.orchestrator.domain.entity.ApprovalCommandEntity;
 import io.github.pinpols.batch.orchestrator.domain.param.ApproveCommandDecisionParam;
 import io.github.pinpols.batch.orchestrator.domain.param.RejectCommandDecisionParam;
 import io.github.pinpols.batch.orchestrator.mapper.ApprovalCommandMapper;
 
 /**
- * 单元测试：{@link DefaultApprovalWorkflowService} 状态流转。 覆盖
+ * 单元测试：{@link ApprovalWorkflowService} 状态流转。 覆盖
  * submit→PENDING、approve→APPROVED、reject→REJECTED、markExecuted→EXECUTED。
  */
 @DisplayName("审批流服务: 提交, 审批, 驳回与执行标记的状态流转口径")
-class DefaultApprovalWorkflowServiceTest {
+class ApprovalWorkflowServiceTest {
 
     private static final class ApprovalSubmissionSpec {
         private String tenantId = "t1";
@@ -92,12 +91,12 @@ class DefaultApprovalWorkflowServiceTest {
     }
 
     private ApprovalCommandMapper approvalCommandMapper;
-    private DefaultApprovalWorkflowService service;
+    private ApprovalWorkflowService service;
 
     @BeforeEach
     void setUp() {
         approvalCommandMapper = mock(ApprovalCommandMapper.class);
-        service = new DefaultApprovalWorkflowService(approvalCommandMapper);
+        service = new ApprovalWorkflowService(approvalCommandMapper);
     }
 
     // ── submit ────────────────────────────────────────────────────────────────

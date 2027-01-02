@@ -2,8 +2,10 @@ package io.github.pinpols.batch.common.utils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +16,7 @@ import org.slf4j.Logger;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.HeadBucketResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 @DisplayName("S3 Bucket 初始化:托管后端跳过探测,自建后端兼容通用 404 并创建 Bucket")
@@ -29,6 +32,31 @@ class S3BucketSupportTest {
         assertThat(ready).isTrue();
         verify(s3Client, never()).headBucket(any(HeadBucketRequest.class));
         verify(s3Client, never()).createBucket(any(CreateBucketRequest.class));
+    }
+
+    @Test
+    @DisplayName("同桶连续失败压制告警,成功重置冷却后再次失败立即记录")
+    void shouldResetFailureLogCooldownAfterSuccess() {
+        S3Client s3Client = mock(S3Client.class);
+        Logger logger = mock(Logger.class);
+        when(s3Client.headBucket(any(HeadBucketRequest.class)))
+                .thenThrow(S3Exception.builder().statusCode(500).message("down").build())
+                .thenThrow(S3Exception.builder().statusCode(500).message("down").build())
+                .thenReturn(HeadBucketResponse.builder().build())
+                .thenThrow(S3Exception.builder().statusCode(500).message("down").build());
+        String bucket = "s3-reset-cooldown-test";
+
+        assertThat(S3BucketSupport.ensureBucket(s3Client, bucket, logger, "test-reset", true))
+                .isFalse();
+        assertThat(S3BucketSupport.ensureBucket(s3Client, bucket, logger, "test-reset", true))
+                .isFalse();
+        verify(logger, times(1)).warn(anyString(), any(Object[].class));
+
+        assertThat(S3BucketSupport.ensureBucket(s3Client, bucket, logger, "test-reset", true))
+                .isTrue();
+        assertThat(S3BucketSupport.ensureBucket(s3Client, bucket, logger, "test-reset", true))
+                .isFalse();
+        verify(logger, times(2)).warn(anyString(), any(Object[].class));
     }
 
     @Test

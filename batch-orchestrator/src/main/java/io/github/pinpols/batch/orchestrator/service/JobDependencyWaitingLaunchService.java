@@ -83,7 +83,7 @@ public class JobDependencyWaitingLaunchService {
             throw new IllegalArgumentException("Unsupported job dependency wait status");
         }
         String normalizedJobCode = EmptyValues.isBlank(jobCode) ? null : jobCode.trim();
-        int pageSize = Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
+        int pageSize = Math.clamp(limit, 1, MAX_PAGE_SIZE);
         return RlsTenantContextHolder.runWithTenant(tenantId, () -> {
             TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
             return transactionTemplate.execute(tx -> {

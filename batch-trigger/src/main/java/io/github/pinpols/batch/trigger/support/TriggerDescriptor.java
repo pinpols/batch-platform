@@ -9,7 +9,7 @@ import io.github.pinpols.batch.common.utils.EmptyValues;
 
 /**
  * 触发器描述符，承载调度器注册一个触发器所需的全部配置信息。 由 {@link
- * io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader} 从数据库加载， 并传递给 {@link
+ * io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper} 从数据库加载， 并传递给 {@link
  * io.github.pinpols.batch.trigger.domain.TriggerRegistrationService} 完成注册； {@code enabled}
  * 字段决定该触发器是否参与全量注册（Workflow、Job 和单独的 schedule_enabled 均需启用），{@code scheduleExpression} 支持 CRON 和固定频率两种格式。
  */

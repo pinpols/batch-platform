@@ -34,11 +34,11 @@ import io.github.pinpols.batch.orchestrator.application.readiness.TriggerReadine
 import io.github.pinpols.batch.orchestrator.application.service.readiness.ReadinessService;
 import io.github.pinpols.batch.orchestrator.mapper.ReadinessWaitMapper;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerGracefulShutdown;
 import io.github.pinpols.batch.trigger.infrastructure.readiness.ReadinessWaitHandoverClient;
 import io.github.pinpols.batch.trigger.infrastructure.scheduler.ReadinessWaitSweeper;
 import io.github.pinpols.batch.trigger.mapper.ScheduledOccurrenceMapper;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.ScheduledOccurrenceRecorder;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -253,7 +253,7 @@ class ReadinessHandoverE2eIT extends AbstractIntegrationTest {
                 Timestamp.from(fire),
                 Timestamp.from(deadline),
                 seed.workflowDefinitionId());
-        TriggerDescriptor descriptor = trigger.getBean(TriggerDefinitionLoader.class)
+        TriggerDescriptor descriptor = trigger.getBean(TriggerDefinitionMapper.class)
                 .loadByWorkflowDefinitionId("t1", seed.workflowDefinitionId());
         return new Scenario(seed.workflowDefinitionId(), upstream, fire, deadline, bizDate, descriptor);
     }

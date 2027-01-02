@@ -42,7 +42,6 @@ class LegacyServicePackageFreezeArchTest {
             "LaunchRequestIdentityGuard",
             "LaunchService",
             "LaunchValidationService",
-            "WorkerRegistryServerService",
             "failure.FailureClassifier");
 
     private static final JavaClasses CLASSES = new ClassFileImporter()

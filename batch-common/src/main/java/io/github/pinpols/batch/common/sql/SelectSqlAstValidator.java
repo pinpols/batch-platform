@@ -5,6 +5,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -145,14 +146,17 @@ public final class SelectSqlAstValidator {
     public static SchemaViolation findSchemaViolation(Statement statement, List<String> allowedSchemas) {
         TablesNamesFinder<Void> tablesNamesFinder = new TablesNamesFinder<>();
         Set<String> discoveredTableNames = tablesNamesFinder.getTables(statement);
-        List<String> tableNames = List.copyOf(discoveredTableNames);
-        for (String name : tableNames) {
+        Set<String> normalizedAllowedSchemas = allowedSchemas.stream()
+                .filter(Objects::nonNull)
+                .map(schema -> schema.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        for (String name : discoveredTableNames) {
             int dot = name.indexOf('.');
             if (dot <= 0) {
                 return new SchemaViolation(name, true);
             }
             String schema = name.substring(0, dot).toLowerCase(Locale.ROOT);
-            if (!allowedSchemas.contains(schema)) {
+            if (!normalizedAllowedSchemas.contains(schema)) {
                 return new SchemaViolation(schema, false);
             }
         }

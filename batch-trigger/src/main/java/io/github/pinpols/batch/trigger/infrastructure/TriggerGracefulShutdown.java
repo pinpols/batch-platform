@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import io.github.pinpols.batch.common.exception.SystemException;
 import io.github.pinpols.batch.common.lifecycle.BatchLifecyclePhases;
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 
@@ -172,6 +173,33 @@ public class TriggerGracefulShutdown
         String schedulerStatus = schedulerStatus();
         return new TriggerDrainStatus(
                 drainState.isDraining(), drainState.getDrainingSince(), drainState.getReason(), schedulerStatus);
+    }
+
+    /** 供应用层排水用例读取状态；屏蔽 Quartz 受检异常并统一归为系统错误。 */
+    public TriggerDrainStatus manualStatus() {
+        try {
+            return status();
+        } catch (SchedulerException error) {
+            throw new SystemException("读取调度器排水状态失败", error);
+        }
+    }
+
+    /** 人工开启排水；保留 manual-enable 来源并统一异常翻译。 */
+    public void enableManualDrain() {
+        try {
+            startDraining("manual-enable");
+        } catch (SchedulerException error) {
+            throw new SystemException("调度器排水操作失败", error);
+        }
+    }
+
+    /** 人工取消排水；保留 manual-disable 来源并统一异常翻译。 */
+    public void disableManualDrain() {
+        try {
+            stopDraining("manual-disable");
+        } catch (SchedulerException error) {
+            throw new SystemException("调度器排水操作失败", error);
+        }
     }
 
     private String schedulerStatus() throws SchedulerException {

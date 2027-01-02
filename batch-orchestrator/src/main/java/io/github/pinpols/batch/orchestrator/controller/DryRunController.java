@@ -8,9 +8,9 @@ import org.springframework.web.bind.annotation.RestController;
 import lombok.RequiredArgsConstructor;
 
 import io.github.pinpols.batch.common.dto.CommonResponse;
+import io.github.pinpols.batch.orchestrator.application.service.dryrun.DefaultDryRunPlanService;
 import io.github.pinpols.batch.orchestrator.application.service.dryrun.DryRunPlanRequest;
 import io.github.pinpols.batch.orchestrator.application.service.dryrun.DryRunPlanResult;
-import io.github.pinpols.batch.orchestrator.application.service.dryrun.DryRunPlanService;
 
 /**
  * ADR-026 演练计划内部控制器：{@code POST /internal/orchestrator/dry-run/plan}
@@ -23,7 +23,7 @@ import io.github.pinpols.batch.orchestrator.application.service.dryrun.DryRunPla
 @RequiredArgsConstructor
 public class DryRunController {
 
-    private final DryRunPlanService dryRunPlanService;
+    private final DefaultDryRunPlanService dryRunPlanService;
 
     @PostMapping("/plan")
     public CommonResponse<DryRunPlanResult> plan(@RequestBody DryRunPlanRequest request) {

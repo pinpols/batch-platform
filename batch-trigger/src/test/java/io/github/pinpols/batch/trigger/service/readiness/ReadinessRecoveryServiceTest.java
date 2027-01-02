@@ -17,7 +17,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.TriggerService;
 import io.github.pinpols.batch.trigger.service.readiness.ReadinessRecoveryService.RecoveryLaunchOutcome;
 
@@ -26,7 +26,7 @@ import io.github.pinpols.batch.trigger.service.readiness.ReadinessRecoveryServic
 class ReadinessRecoveryServiceTest {
 
     @Mock
-    private TriggerDefinitionLoader definitionLoader;
+    private TriggerDefinitionMapper definitionLoader;
 
     @Mock
     private TriggerService triggerService;

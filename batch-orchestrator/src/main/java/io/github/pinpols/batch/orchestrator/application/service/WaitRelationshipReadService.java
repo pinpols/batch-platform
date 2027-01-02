@@ -23,7 +23,7 @@ public class WaitRelationshipReadService {
 
     @Transactional(readOnly = true)
     public WaitRelationshipPage list(WaitRelationshipQuery query) {
-        int size = query.pageSize() == null ? MAX_PAGE_SIZE : Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize()));
+        int size = query.pageSize() == null ? MAX_PAGE_SIZE : Math.clamp(query.pageSize(), 1, MAX_PAGE_SIZE);
         mapper.setTenantContext(query.tenantId());
         List<WaitRelationshipRow> rows = mapper.selectPage(query, size + 1);
         boolean hasMore = rows.size() > size;

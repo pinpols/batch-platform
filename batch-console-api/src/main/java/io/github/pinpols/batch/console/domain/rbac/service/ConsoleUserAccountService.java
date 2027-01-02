@@ -45,6 +45,9 @@ public class ConsoleUserAccountService {
     private static final Set<String> TENANT_ADMIN_GRANTABLE_ROLES =
             Set.of(ConsoleRoles.TENANT_ADMIN, ConsoleRoles.TENANT_USER);
 
+    private static final Set<String> PLATFORM_ROLES = Set.of(ConsoleRoles.ADMIN, ConsoleRoles.AUDITOR);
+    private static final Set<String> TENANT_ROLES = Set.of(ConsoleRoles.TENANT_ADMIN, ConsoleRoles.TENANT_USER);
+
     private final ConsoleUserAccountMapper userAccountMapper;
     private final TenantMapper tenantMapper;
     private final ConsolePasswordHasher passwordHasher;
@@ -306,12 +309,8 @@ public class ConsoleUserAccountService {
      */
     private void enforceRoleTenantBinding(String tenantId, String authoritiesCsv) {
         Set<String> requested = parseAuthorities(authoritiesCsv);
-        boolean hasPlatformRole = requested.stream()
-                .anyMatch(
-                        role -> Set.of(ConsoleRoles.ADMIN, ConsoleRoles.AUDITOR).contains(role));
-        boolean hasTenantRole = requested.stream()
-                .anyMatch(role -> Set.of(ConsoleRoles.TENANT_ADMIN, ConsoleRoles.TENANT_USER)
-                        .contains(role));
+        boolean hasPlatformRole = requested.stream().anyMatch(PLATFORM_ROLES::contains);
+        boolean hasTenantRole = requested.stream().anyMatch(TENANT_ROLES::contains);
         if (hasPlatformRole && hasTenantRole) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.account.mixed_role_scope");
         }

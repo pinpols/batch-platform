@@ -21,7 +21,6 @@ import io.github.pinpols.batch.common.redis.BatchRedisKeys;
 import io.github.pinpols.batch.orchestrator.config.OrchestratorConfigCacheProperties;
 import io.github.pinpols.batch.orchestrator.domain.view.JobDefinitionView;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorConfigCacheService;
-import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorConfigMappers;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorRedisSupport;
 import io.github.pinpols.batch.orchestrator.mapper.*;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
@@ -39,12 +38,7 @@ class OrchestratorConfigCacheServiceIntegrationTest extends AbstractIntegrationT
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @EnableConfigurationProperties(OrchestratorConfigCacheProperties.class)
-    @Import({
-        BatchClockConfig.class,
-        OrchestratorRedisSupport.class,
-        OrchestratorConfigMappers.class,
-        OrchestratorConfigCacheService.class
-    })
+    @Import({BatchClockConfig.class, OrchestratorRedisSupport.class, OrchestratorConfigCacheService.class})
     static class TestApplication {}
 
     @MockitoBean

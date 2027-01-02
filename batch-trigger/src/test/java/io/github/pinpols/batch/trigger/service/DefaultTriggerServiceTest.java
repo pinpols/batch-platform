@@ -49,7 +49,6 @@ import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.trigger.application.UpstreamReadinessPort;
 import io.github.pinpols.batch.trigger.config.TriggerRuntimeProperties;
 import io.github.pinpols.batch.trigger.domain.ExternalEventLaunchStatus;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.TriggerLaunchStatus;
 import io.github.pinpols.batch.trigger.domain.command.ExternalEventLaunchCommand;
 import io.github.pinpols.batch.trigger.domain.command.PendingCatchUpApprovalCommand;
@@ -60,6 +59,7 @@ import io.github.pinpols.batch.trigger.domain.entity.ExternalEventDeliveryEntity
 import io.github.pinpols.batch.trigger.event.TriggerOutboxDomainEventPublisher;
 import io.github.pinpols.batch.trigger.mapper.ExternalEventDeliveryMapper;
 import io.github.pinpols.batch.trigger.mapper.TenantStatusMapper;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.mapper.TriggerMisfirePendingMapper;
 import io.github.pinpols.batch.trigger.mapper.TriggerRequestMapper;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
@@ -105,7 +105,7 @@ class DefaultTriggerServiceTest {
     private UpstreamReadinessPort upstreamReadiness;
 
     @Mock
-    private TriggerDefinitionLoader triggerDefinitionLoader;
+    private TriggerDefinitionMapper triggerDefinitionLoader;
 
     private DefaultTriggerService service;
 

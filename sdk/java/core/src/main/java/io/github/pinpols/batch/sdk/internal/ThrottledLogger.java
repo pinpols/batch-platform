@@ -3,6 +3,9 @@ package io.github.pinpols.batch.sdk.internal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -17,8 +20,13 @@ import org.slf4j.Logger;
  *
  * <p>线程安全:状态用 {@link ConcurrentHashMap} + {@link AtomicLong},compute 原子判定窗口归位 / 抑制计数, 高并发同 key
  * 不会丢日志也不会重复 "first" 输出。
+ *
+ * <p>状态键最多保留 1,024 个：超出后先回收已离窗的键，再按最近输出时间淘汰最旧键，避免高基数动态键导致常驻内存增长。
  */
 public final class ThrottledLogger {
+
+    private static final int MAX_KEYS = 1024;
+    private static final int TRIM_TARGET_KEYS = MAX_KEYS * 3 / 4;
 
     private final Logger delegate;
     private final Duration throttleWindow;
@@ -67,22 +75,28 @@ public final class ThrottledLogger {
         long windowMillis = throttleWindow.toMillis();
         long[] decisionHolder = new long[] {-1L}; // [0] = -1 抑制,≥0 放行(数值为本轮 suppressed 计数)
         states.compute(key, (k, state) -> {
+            long nowMillis = now.toEpochMilli();
             if (state == null) {
                 State fresh = new State();
-                fresh.lastEmittedEpochMillis = now.toEpochMilli();
+                fresh.lastEmittedEpochMillis = nowMillis;
+                fresh.lastAccessEpochMillis = nowMillis;
                 decisionHolder[0] = 0L; // 首次放行,无 suppressed
                 return fresh;
             }
-            long elapsed = now.toEpochMilli() - state.lastEmittedEpochMillis;
+            state.lastAccessEpochMillis = nowMillis;
+            long elapsed = nowMillis - state.lastEmittedEpochMillis;
             if (elapsed >= windowMillis) {
                 decisionHolder[0] = state.suppressed.getAndSet(0L);
-                state.lastEmittedEpochMillis = now.toEpochMilli();
+                state.lastEmittedEpochMillis = nowMillis;
             } else {
                 state.suppressed.incrementAndGet();
                 decisionHolder[0] = -1L;
             }
             return state;
         });
+        if (states.size() > MAX_KEYS) {
+            trimStates(now.toEpochMilli());
+        }
         long suppressed = decisionHolder[0];
         if (suppressed < 0) {
             // 被抑制 — 不输出,仅累加计数
@@ -101,6 +115,53 @@ public final class ThrottledLogger {
         }
     }
 
+    int trackedKeyCount() {
+        return states.size();
+    }
+
+    private void trimStates(long nowMillis) {
+        long windowMillis = throttleWindow.toMillis();
+        synchronized (states) {
+            if (states.size() <= MAX_KEYS) {
+                return;
+            }
+            // 先按原子 computeIfPresent 回收已离窗键，与 states.compute 串行，避免误删刚刷新的热键
+            for (String key : states.keySet()) {
+                states.computeIfPresent(
+                        key, (k, state) -> nowMillis - state.lastEmittedEpochMillis >= windowMillis ? null : state);
+            }
+            if (states.size() <= MAX_KEYS) {
+                return;
+            }
+            // 仍超限时优先淘汰最冷键（最久未访问且抑制计数最低）至水位线，避免误伤持续命中的热键
+            List<KeyEvictionCandidate> snapshot = new ArrayList<>(states.size());
+            for (Map.Entry<String, State> entry : states.entrySet()) {
+                State state = entry.getValue();
+                snapshot.add(
+                        new KeyEvictionCandidate(entry.getKey(), state.lastAccessEpochMillis, state.suppressed.get()));
+            }
+            snapshot.sort(Comparator.comparingLong(KeyEvictionCandidate::lastAccessEpochMillis)
+                    .thenComparingLong(KeyEvictionCandidate::suppressedCount));
+            int toRemove = snapshot.size() - TRIM_TARGET_KEYS;
+            int removed = 0;
+            for (KeyEvictionCandidate candidate : snapshot) {
+                if (removed >= toRemove || states.size() <= TRIM_TARGET_KEYS) {
+                    break;
+                }
+                long observedAccess = candidate.lastAccessEpochMillis();
+                long observedSuppressed = candidate.suppressedCount();
+                State remaining = states.computeIfPresent(candidate.key(), (k, state) -> {
+                    boolean unchanged = state.lastAccessEpochMillis == observedAccess
+                            && state.suppressed.get() == observedSuppressed;
+                    return unchanged ? null : state;
+                });
+                if (remaining == null) {
+                    removed++;
+                }
+            }
+        }
+    }
+
     private static Object[] appendArgs(Object[] base, Object... extras) {
         Object[] merged = new Object[base.length + extras.length];
         System.arraycopy(base, 0, merged, 0, base.length);
@@ -114,9 +175,12 @@ public final class ThrottledLogger {
         ERROR
     }
 
+    private record KeyEvictionCandidate(String key, long lastAccessEpochMillis, long suppressedCount) {}
+
     /** 每 key 一份的状态。决策结果走 compute 闭包外的局部 holder 传出,避免跨线程读写。 */
     private static final class State {
-        long lastEmittedEpochMillis;
+        volatile long lastEmittedEpochMillis;
+        volatile long lastAccessEpochMillis;
         final AtomicLong suppressed = new AtomicLong(0L);
     }
 }

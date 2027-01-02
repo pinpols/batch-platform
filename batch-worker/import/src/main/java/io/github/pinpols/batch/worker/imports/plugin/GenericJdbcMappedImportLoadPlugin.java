@@ -14,10 +14,12 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.sql.DataSource;
@@ -252,19 +254,13 @@ public class GenericJdbcMappedImportLoadPlugin implements ImportLoadPlugin {
     }
 
     private List<String> orderedInsertColumns(JdbcMappedImportSpec spec) {
-        List<String> cols = new ArrayList<>();
+        Set<String> cols = new LinkedHashSet<>();
         cols.add(spec.tenantColumn());
         for (JdbcMappedImportSpec.ColumnMapping m : spec.columnMappings()) {
-            if (!cols.contains(m.to())) {
-                cols.add(m.to());
-            }
+            cols.add(m.to());
         }
-        for (String k : spec.systemBindings().keySet()) {
-            if (!cols.contains(k)) {
-                cols.add(k);
-            }
-        }
-        return cols;
+        cols.addAll(spec.systemBindings().keySet());
+        return List.copyOf(cols);
     }
 
     private static Object[] buildArgs(
@@ -448,7 +444,7 @@ public class GenericJdbcMappedImportLoadPlugin implements ImportLoadPlugin {
         colPart.setLength(colPart.length() - 1);
         ph.setLength(ph.length() - 1);
         String insert = "INSERT INTO " + fq + " (" + colPart + ") VALUES (" + ph + ")";
-        List<String> conflicts = spec.conflictColumns();
+        Set<String> conflicts = new LinkedHashSet<>(spec.conflictColumns());
         if (EmptyValues.isEmpty(conflicts)) {
             return insert;
         }

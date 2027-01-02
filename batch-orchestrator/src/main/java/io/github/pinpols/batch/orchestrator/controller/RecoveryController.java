@@ -8,14 +8,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.RequiredArgsConstructor;
 
-import io.github.pinpols.batch.orchestrator.application.service.governance.ManualReplayApplicationService;
+import io.github.pinpols.batch.orchestrator.application.service.governance.RetryGovernanceService;
 
 @RestController
 @RequestMapping("/internal/recoveries")
 @RequiredArgsConstructor
 public class RecoveryController {
 
-    private final ManualReplayApplicationService manualReplayApplicationService;
+    private final RetryGovernanceService retryGovernanceService;
 
     /**
      * 任务重放（按 job_task 粒度重排队）。
@@ -25,7 +25,7 @@ public class RecoveryController {
     @PostMapping("/tasks/{taskId}/replay")
     public RecoveryResponse replayTask(@PathVariable Long taskId, @RequestBody TaskReplayRequest request) {
         String tenantId = request == null ? null : request.tenantId();
-        String operationNo = manualReplayApplicationService.replayTask(tenantId, taskId);
+        String operationNo = retryGovernanceService.replayTask(tenantId, taskId);
         return new RecoveryResponse(operationNo);
     }
 
@@ -38,7 +38,7 @@ public class RecoveryController {
     public RecoveryResponse replayPartition(
             @PathVariable Long partitionId, @RequestBody PartitionReplayRequest request) {
         String tenantId = request == null ? null : request.tenantId();
-        String operationNo = manualReplayApplicationService.replayPartition(tenantId, partitionId);
+        String operationNo = retryGovernanceService.replayPartition(tenantId, partitionId);
         return new RecoveryResponse(operationNo);
     }
 

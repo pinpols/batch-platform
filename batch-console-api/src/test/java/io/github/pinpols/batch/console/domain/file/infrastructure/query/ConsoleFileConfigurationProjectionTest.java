@@ -27,7 +27,6 @@ import io.github.pinpols.batch.console.domain.file.mapper.FileChannelConfigMappe
 import io.github.pinpols.batch.console.domain.file.mapper.FilePipelineStepRunMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.FileTemplateConfigMapper;
 import io.github.pinpols.batch.console.domain.file.query.FilePipelineStepRunQuery;
-import io.github.pinpols.batch.console.domain.file.support.ConsoleFileQueryMappers;
 import io.github.pinpols.batch.console.domain.file.view.FileChannelConfigQueryView;
 import io.github.pinpols.batch.console.domain.file.view.FilePipelineStepRunQueryView;
 import io.github.pinpols.batch.console.domain.file.view.FileTemplateConfigQueryView;
@@ -48,13 +47,18 @@ class ConsoleFileConfigurationProjectionTest {
         channelMapper = mock(FileChannelConfigMapper.class);
         templateMapper = mock(FileTemplateConfigMapper.class);
         stepRunMapper = mock(FilePipelineStepRunMapper.class);
-        ConsoleFileQueryMappers mappers =
-                new ConsoleFileQueryMappers(null, null, null, null, stepRunMapper, null, channelMapper, templateMapper);
         tenantResolver = mock(TenantIdResolver.class);
         when(tenantResolver.resolveTenant(any())).thenReturn("tenant-a");
         service = new ConsoleFileQueryService(
                 tenantResolver,
-                mappers,
+                null,
+                null,
+                null,
+                null,
+                stepRunMapper,
+                null,
+                channelMapper,
+                templateMapper,
                 mock(BatchSecurityProperties.class),
                 mock(LocalizedErrorRenderer.class),
                 mock(ConsoleOrchestratorPort.class),

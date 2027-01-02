@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import io.github.pinpols.batch.console.application.contract.response.ExcelDownload;
-import io.github.pinpols.batch.console.application.reporting.ConsoleReportExcelExportApplicationService;
+import io.github.pinpols.batch.console.application.reporting.DefaultConsoleReportExcelExportApplicationService;
 import io.github.pinpols.batch.console.domain.observability.application.ConsoleReportExcelApplicationService;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,7 +34,7 @@ class ConsoleReportExcelControllerTest {
     private ConsoleReportExcelApplicationService reportService;
 
     @Mock
-    private ConsoleReportExcelExportApplicationService reportExportService;
+    private DefaultConsoleReportExcelExportApplicationService reportExportService;
 
     private MockMvc mockMvc;
 

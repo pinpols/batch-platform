@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.EmptyValues;
+import io.github.pinpols.batch.common.validation.WorkflowGraphs;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDefinitionService.DagValidationResult;
@@ -51,11 +52,13 @@ public final class WorkflowDefinitionDagInspector {
             String tenantId, List<WorkflowNodeEntity> nodes, List<WorkflowEdgeEntity> edges) {
         List<DagValidationResult.Finding> findings = new ArrayList<>();
         Set<String> nodeCodes = new HashSet<>();
+        Map<String, String> nodeTypeByCode = new HashMap<>();
         List<String> startNodes = new ArrayList<>();
         List<String> endNodes = new ArrayList<>();
 
         for (WorkflowNodeEntity node : nodes) {
             nodeCodes.add(node.getNodeCode());
+            nodeTypeByCode.put(node.getNodeCode(), node.getNodeType());
             if ("START".equalsIgnoreCase(node.getNodeType())) {
                 startNodes.add(node.getNodeCode());
             }
@@ -69,7 +72,7 @@ public final class WorkflowDefinitionDagInspector {
         validateConditionEdges(findings, edges);
         DagAdjacency dag = buildAdjacency(nodeCodes, edges);
         detectCycles(findings, dag, nodeCodes);
-        validateReachability(findings, nodes, nodeCodes, startNodes, endNodes, dag);
+        validateReachability(findings, nodeTypeByCode, nodeCodes, startNodes, endNodes, dag);
         return findings;
     }
 
@@ -142,11 +145,6 @@ public final class WorkflowDefinitionDagInspector {
 
         if (EmptyValues.isEmpty(endNodes)) {
             findings.add(DagValidationResult.Finding.error("MISSING_END", "Missing END node", null, null));
-        } else if (endNodes.size() > 1) {
-            for (int i = 1; i < endNodes.size(); i++) {
-                findings.add(DagValidationResult.Finding.error(
-                        "MULTIPLE_END", "Multiple END nodes found: " + endNodes, endNodes.get(i), null));
-            }
         }
 
         for (WorkflowEdgeEntity edge : edges) {
@@ -225,55 +223,30 @@ public final class WorkflowDefinitionDagInspector {
 
     private void validateReachability(
             List<DagValidationResult.Finding> findings,
-            List<WorkflowNodeEntity> nodes,
+            Map<String, String> nodeTypeByCode,
             Set<String> nodeCodes,
             List<String> startNodes,
             List<String> endNodes,
             DagAdjacency dag) {
-        if (startNodes.size() == 1) {
-            Set<String> reachableFromStart = new HashSet<>();
-            bfs(startNodes.get(0), dag.adjacency(), reachableFromStart);
+        if (EmptyValues.isNotEmpty(startNodes)) {
+            Set<String> reachableFromStart = WorkflowGraphs.reachableFrom(startNodes, dag.adjacency());
             for (String code : nodeCodes) {
-                if (!"START".equalsIgnoreCase(nodeTypeByCode(nodes, code)) && !reachableFromStart.contains(code)) {
+                if (!"START".equalsIgnoreCase(nodeTypeByCode.get(code)) && !reachableFromStart.contains(code)) {
                     findings.add(DagValidationResult.Finding.error(
                             "UNREACHABLE_FROM_START", "Node not reachable from START: " + code, code, null));
                 }
             }
         }
 
-        if (endNodes.size() == 1) {
-            Set<String> reachableToEnd = new HashSet<>();
-            bfs(endNodes.get(0), dag.reverseAdjacency(), reachableToEnd);
+        if (EmptyValues.isNotEmpty(endNodes)) {
+            Set<String> reachableToEnd = WorkflowGraphs.reachableFrom(endNodes, dag.reverseAdjacency());
             for (String code : nodeCodes) {
-                if (!"END".equalsIgnoreCase(nodeTypeByCode(nodes, code)) && !reachableToEnd.contains(code)) {
+                if (!"END".equalsIgnoreCase(nodeTypeByCode.get(code)) && !reachableToEnd.contains(code)) {
                     findings.add(DagValidationResult.Finding.error(
                             "CANNOT_REACH_END", "Node cannot reach END: " + code, code, null));
                 }
             }
         }
-    }
-
-    private void bfs(String start, Map<String, List<String>> adjacency, Set<String> visited) {
-        Deque<String> queue = new ArrayDeque<>();
-        queue.add(start);
-        visited.add(start);
-        while (EmptyValues.isNotEmpty(queue)) {
-            String current = queue.poll();
-            for (String next : adjacency.getOrDefault(current, List.of())) {
-                if (visited.add(next)) {
-                    queue.add(next);
-                }
-            }
-        }
-    }
-
-    private String nodeTypeByCode(List<WorkflowNodeEntity> nodes, String code) {
-        for (WorkflowNodeEntity node : nodes) {
-            if (node.getNodeCode().equals(code)) {
-                return node.getNodeType();
-            }
-        }
-        return null;
     }
 
     private record DagAdjacency(

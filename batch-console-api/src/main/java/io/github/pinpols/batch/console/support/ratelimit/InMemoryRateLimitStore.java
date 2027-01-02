@@ -1,15 +1,17 @@
 package io.github.pinpols.batch.console.support.ratelimit;
 
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-
-import io.github.pinpols.batch.common.utils.EmptyValues;
 
 /**
  * 进程内滑动窗口限流存储（B2 端口第二实现）：用于单实例或无 Redis 测试场景。
@@ -24,9 +26,12 @@ public class InMemoryRateLimitStore implements RateLimitStore {
 
     private static final int CLEANUP_INTERVAL_OPS = 256;
     private static final int CLEANUP_SIZE_THRESHOLD = 1024;
+    private static final long HIGH_CARDINALITY_CLEANUP_INTERVAL_MILLIS = 1_000L;
 
     private final ConcurrentHashMap<String, WindowBucket> buckets = new ConcurrentHashMap<>();
     private final AtomicInteger opsSinceCleanup = new AtomicInteger(0);
+    private final AtomicLong lastCleanupAt = new AtomicLong(Long.MIN_VALUE);
+    private final AtomicLong cleanupRuns = new AtomicLong(0);
 
     @Override
     public boolean tryAcquire(String key, long now, long windowStart, int limit, String member, long ttlSeconds) {
@@ -57,6 +62,8 @@ public class InMemoryRateLimitStore implements RateLimitStore {
 
     /** 主动清理全部已过期或空桶（供周期触发与单测验证）。 */
     public int evictExpiredBuckets(long now) {
+        lastCleanupAt.set(now);
+        cleanupRuns.incrementAndGet();
         int removed = 0;
         for (Map.Entry<String, WindowBucket> entry : buckets.entrySet()) {
             String key = entry.getKey();
@@ -78,14 +85,28 @@ public class InMemoryRateLimitStore implements RateLimitStore {
 
     private void maybeCleanupExpired(long now) {
         int count = opsSinceCleanup.incrementAndGet();
-        if (count >= CLEANUP_INTERVAL_OPS || buckets.size() >= CLEANUP_SIZE_THRESHOLD) {
-            opsSinceCleanup.set(0);
-            evictExpiredBuckets(now);
+        long previousCleanupAt = lastCleanupAt.get();
+        boolean intervalElapsed = count >= CLEANUP_INTERVAL_OPS;
+        boolean highCardinalityDue = buckets.size() >= CLEANUP_SIZE_THRESHOLD
+                && (previousCleanupAt == Long.MIN_VALUE
+                        || now - previousCleanupAt >= HIGH_CARDINALITY_CLEANUP_INTERVAL_MILLIS);
+        if (!intervalElapsed && !highCardinalityDue) {
+            return;
         }
+        if (highCardinalityDue && !intervalElapsed && !lastCleanupAt.compareAndSet(previousCleanupAt, now)) {
+            return;
+        }
+        opsSinceCleanup.set(0);
+        evictExpiredBuckets(now);
+    }
+
+    long cleanupRunCount() {
+        return cleanupRuns.get();
     }
 
     private static final class WindowBucket {
-        private final ConcurrentSkipListMap<Long, Map<String, Boolean>> entries = new ConcurrentSkipListMap<>();
+        private final NavigableMap<Long, Set<String>> entries = new TreeMap<>();
+        private int totalEntries;
         private long expiresAt;
 
         private WindowBucket(long expiresAt) {
@@ -93,11 +114,16 @@ public class InMemoryRateLimitStore implements RateLimitStore {
         }
 
         void evictBefore(long windowStart) {
-            entries.headMap(windowStart, true).clear();
+            Iterator<Map.Entry<Long, Set<String>>> it =
+                    entries.headMap(windowStart, true).entrySet().iterator();
+            while (it.hasNext()) {
+                totalEntries -= it.next().getValue().size();
+                it.remove();
+            }
         }
 
         boolean hasNoEntries() {
-            return EmptyValues.isEmpty(entries);
+            return totalEntries == 0;
         }
 
         boolean isExpired(long now) {
@@ -111,17 +137,13 @@ public class InMemoryRateLimitStore implements RateLimitStore {
         }
 
         int size() {
-            int total = 0;
-            Iterator<Map<String, Boolean>> it = entries.values().iterator();
-            while (it.hasNext()) {
-                total += it.next().size();
-            }
-            return total;
+            return totalEntries;
         }
 
         void add(long timestamp, String member) {
-            entries.computeIfAbsent(timestamp, ignored -> new ConcurrentHashMap<>())
-                    .put(member, Boolean.TRUE);
+            if (entries.computeIfAbsent(timestamp, ignored -> new HashSet<>()).add(member)) {
+                totalEntries++;
+            }
         }
     }
 }

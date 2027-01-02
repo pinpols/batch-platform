@@ -36,12 +36,16 @@ import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowDefinition
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowEdgeEntity;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeEntity;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeRunEntity;
+import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionMapper;
+import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
+import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowNodeMapper;
+import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowNodeRunMapper;
+import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowRunMapper;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowDefinitionQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowEdgeQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowNodeQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowNodeRunQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowRunQuery;
-import io.github.pinpols.batch.console.domain.workflow.support.ConsoleWorkflowQueryMappers;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
 import io.github.pinpols.batch.console.shared.query.TenantScope;
 
@@ -52,12 +56,16 @@ import io.github.pinpols.batch.console.shared.query.TenantScope;
 public class ConsoleWorkflowQueryService {
 
     private final TenantIdResolver tenantGuard;
-    private final ConsoleWorkflowQueryMappers workflowMappers;
+    private final WorkflowDefinitionMapper workflowDefinitionMapper;
+    private final WorkflowNodeMapper workflowNodeMapper;
+    private final WorkflowEdgeMapper workflowEdgeMapper;
+    private final WorkflowRunMapper workflowRunMapper;
+    private final WorkflowNodeRunMapper workflowNodeRunMapper;
     private final LocalizedErrorRenderer localizedErrorRenderer;
 
     public PageResponse<ConsoleWorkflowDefinitionResponse> workflowDefinitions(WorkflowDefinitionQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         Boolean excludeSystemShell = request.getExcludeSystemShell();
         if (excludeSystemShell == null && request.getSingleJobWorkflow() == null) {
             excludeSystemShell = Boolean.TRUE;
@@ -75,14 +83,14 @@ public class ConsoleWorkflowQueryService {
                 .enabled(request.getEnabled())
                 .pageRequest(pageRequest)
                 .build();
-        List<WorkflowDefinitionEntity> rows = workflowMappers.workflowDefinitionMapper.selectByQuery(query);
-        long total = workflowMappers.workflowDefinitionMapper.countByQuery(query);
+        List<WorkflowDefinitionEntity> rows = workflowDefinitionMapper.selectByQuery(query);
+        long total = workflowDefinitionMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toWorkflowDefinitionResponse);
     }
 
     public PageResponse<ConsoleWorkflowNodeResponse> workflowNodes(WorkflowNodeQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         String requiredTenantId = TenantScope.requireTenant(tenantId);
         WorkflowNodeQuery query = new WorkflowNodeQuery(
                 requiredTenantId,
@@ -92,14 +100,14 @@ public class ConsoleWorkflowQueryService {
                 request.getNodeType(),
                 request.getEnabled(),
                 pageRequest);
-        List<WorkflowNodeEntity> rows = workflowMappers.workflowNodeMapper.selectByQuery(query);
-        long total = workflowMappers.workflowNodeMapper.countByQuery(query);
+        List<WorkflowNodeEntity> rows = workflowNodeMapper.selectByQuery(query);
+        long total = workflowNodeMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toWorkflowNodeResponse);
     }
 
     public PageResponse<ConsoleWorkflowEdgeResponse> workflowEdges(WorkflowEdgeQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         String requiredTenantId = TenantScope.requireTenant(tenantId);
         WorkflowEdgeQuery query = new WorkflowEdgeQuery(
                 requiredTenantId,
@@ -110,8 +118,8 @@ public class ConsoleWorkflowQueryService {
                 request.getEdgeType(),
                 request.getEnabled(),
                 pageRequest);
-        List<WorkflowEdgeEntity> rows = workflowMappers.workflowEdgeMapper.selectByQuery(query);
-        long total = workflowMappers.workflowEdgeMapper.countByQuery(query);
+        List<WorkflowEdgeEntity> rows = workflowEdgeMapper.selectByQuery(query);
+        long total = workflowEdgeMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toWorkflowEdgeResponse);
     }
 
@@ -120,7 +128,7 @@ public class ConsoleWorkflowQueryService {
         PageRequest pageRequest = cursorMode
                 ? new PageRequest(1, request.getPageSize())
                 : new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         Long decodedCursorId = decodeCursorId(request.getCursor());
         StatusFilter statusFilter = resolveStatusFilter(request.getRunStatus(), request.getRunStatuses());
         LocalDate bizDate = parseLocalDate(trimToNull(request.getBizDate()), "bizDate");
@@ -138,11 +146,11 @@ public class ConsoleWorkflowQueryService {
                 .pageRequest(pageRequest)
                 .cursorId(decodedCursorId)
                 .build();
-        List<WorkflowRunEntity> rows = workflowMappers.workflowRunMapper.selectByQuery(query);
+        List<WorkflowRunEntity> rows = workflowRunMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toWorkflowRunResponse, WorkflowRunEntity::getId);
         }
-        long total = workflowMappers.workflowRunMapper.countByQuery(query);
+        long total = workflowRunMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toWorkflowRunResponse);
     }
 
@@ -183,8 +191,8 @@ public class ConsoleWorkflowQueryService {
     }
 
     public ConsoleWorkflowRunResponse workflowRun(String tenantId, Long id) {
-        String resolvedTenantId = resolveTenant(tenantGuard, tenantId);
-        WorkflowRunEntity entity = workflowMappers.workflowRunMapper.selectById(resolvedTenantId, id);
+        String resolvedTenantId = tenantGuard.resolveTenant(tenantId);
+        WorkflowRunEntity entity = workflowRunMapper.selectById(resolvedTenantId, id);
         WorkflowRunEntity existingRun = requireNotNull(entity, "workflow run not found");
         return toWorkflowRunResponse(existingRun);
     }
@@ -194,7 +202,7 @@ public class ConsoleWorkflowQueryService {
         PageRequest pageRequest = cursorMode
                 ? new PageRequest(1, request.getPageSize())
                 : new PageRequest(request.getPageNo(), request.getPageSize());
-        String tenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String tenantId = tenantGuard.resolveTenant(request.getTenantId());
         Long decodedCursorId = decodeCursorId(request.getCursor());
         WorkflowNodeRunQuery query = new WorkflowNodeRunQuery(
                 tenantId,
@@ -205,17 +213,17 @@ public class ConsoleWorkflowQueryService {
                 pageRequest,
                 decodedCursorId,
                 cursorMode);
-        List<WorkflowNodeRunEntity> rows = workflowMappers.workflowNodeRunMapper.selectByQuery(query);
+        List<WorkflowNodeRunEntity> rows = workflowNodeRunMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toWorkflowNodeRunResponse, WorkflowNodeRunEntity::getId);
         }
-        long total = workflowMappers.workflowNodeRunMapper.countByQuery(query);
+        long total = workflowNodeRunMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toWorkflowNodeRunResponse);
     }
 
     public ConsoleWorkflowNodeRunResponse workflowNodeRun(String tenantId, Long id) {
-        String resolvedTenantId = resolveTenant(tenantGuard, tenantId);
-        WorkflowNodeRunEntity entity = workflowMappers.workflowNodeRunMapper.selectById(resolvedTenantId, id);
+        String resolvedTenantId = tenantGuard.resolveTenant(tenantId);
+        WorkflowNodeRunEntity entity = workflowNodeRunMapper.selectById(resolvedTenantId, id);
         WorkflowNodeRunEntity existingNodeRun = requireNotNull(entity, "workflow node run not found");
         return toWorkflowNodeRunResponse(existingNodeRun);
     }
@@ -223,35 +231,34 @@ public class ConsoleWorkflowQueryService {
     public ConsoleWorkflowTopologyResponse workflowTopology(WorkflowTopologyQueryRequest request) {
         WorkflowDefinitionQuery.WorkflowDefinitionQueryBuilder definitionQueryBuilder =
                 WorkflowDefinitionQuery.builder();
-        String definitionTenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String definitionTenantId = tenantGuard.resolveTenant(request.getTenantId());
         WorkflowDefinitionQuery definitionQuery = definitionQueryBuilder
                 .tenantId(definitionTenantId)
                 .workflowCode(request.getWorkflowCode())
                 .version(request.getVersion())
                 .enabled(true)
                 .build();
-        List<WorkflowDefinitionEntity> definitions =
-                workflowMappers.workflowDefinitionMapper.selectByQuery(definitionQuery);
+        List<WorkflowDefinitionEntity> definitions = workflowDefinitionMapper.selectByQuery(definitionQuery);
         WorkflowDefinitionEntity selectedDefinition = definitions.isEmpty() ? null : definitions.get(0);
         if (selectedDefinition == null) {
             return new ConsoleWorkflowTopologyResponse(null, List.of(), List.of(), List.of(), List.of());
         }
-        String nodeResolvedTenantId = resolveTenant(tenantGuard, request.getTenantId());
+        String nodeResolvedTenantId = tenantGuard.resolveTenant(request.getTenantId());
         String nodeTenantId = TenantScope.requireTenant(nodeResolvedTenantId);
         WorkflowNodeQuery nodeQuery = WorkflowNodeQuery.builder()
                 .tenantId(nodeTenantId)
                 .workflowDefinitionId(selectedDefinition.getId())
                 .enabled(true)
                 .build();
-        List<WorkflowNodeEntity> nodes = workflowMappers.workflowNodeMapper.selectByQuery(nodeQuery);
-        String edgeResolvedTenantId = resolveTenant(tenantGuard, request.getTenantId());
+        List<WorkflowNodeEntity> nodes = workflowNodeMapper.selectByQuery(nodeQuery);
+        String edgeResolvedTenantId = tenantGuard.resolveTenant(request.getTenantId());
         String edgeTenantId = TenantScope.requireTenant(edgeResolvedTenantId);
         WorkflowEdgeQuery edgeQuery = WorkflowEdgeQuery.builder()
                 .tenantId(edgeTenantId)
                 .workflowDefinitionId(selectedDefinition.getId())
                 .enabled(true)
                 .build();
-        List<WorkflowEdgeEntity> edges = workflowMappers.workflowEdgeMapper.selectByQuery(edgeQuery);
+        List<WorkflowEdgeEntity> edges = workflowEdgeMapper.selectByQuery(edgeQuery);
         TopologyRun topologyRun = loadTopologyRun(request, selectedDefinition);
         return assembleTopology(selectedDefinition, nodes, edges, topologyRun);
     }
@@ -261,9 +268,8 @@ public class ConsoleWorkflowQueryService {
         List<WorkflowRunEntity> workflowRuns = List.of();
         List<WorkflowNodeRunEntity> nodeRuns = List.of();
         if (request.getWorkflowRunId() != null) {
-            String runTenantId = TenantScope.requireTenant(resolveTenant(tenantGuard, request.getTenantId()));
-            WorkflowRunEntity candidate =
-                    workflowMappers.workflowRunMapper.selectById(runTenantId, request.getWorkflowRunId());
+            String runTenantId = TenantScope.requireTenant(tenantGuard.resolveTenant(request.getTenantId()));
+            WorkflowRunEntity candidate = workflowRunMapper.selectById(runTenantId, request.getWorkflowRunId());
             WorkflowRunEntity run =
                     candidate != null && selectedDefinition.getId().equals(candidate.getWorkflowDefinitionId())
                             ? candidate
@@ -272,7 +278,7 @@ public class ConsoleWorkflowQueryService {
                 workflowRuns = List.of(run);
                 WorkflowNodeRunQuery nodeRunQuery =
                         WorkflowNodeRunQuery.ofWorkflowRun(runTenantId, request.getWorkflowRunId());
-                nodeRuns = workflowMappers.workflowNodeRunMapper.selectByQuery(nodeRunQuery);
+                nodeRuns = workflowNodeRunMapper.selectByQuery(nodeRunQuery);
             }
         }
         return new TopologyRun(workflowRuns, nodeRuns);

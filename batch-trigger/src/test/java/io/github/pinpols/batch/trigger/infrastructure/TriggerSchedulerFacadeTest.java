@@ -58,10 +58,10 @@ import io.github.pinpols.batch.common.enums.CatchUpPolicyType;
 import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.trigger.config.TriggerRuntimeProperties;
 import io.github.pinpols.batch.trigger.domain.MisfireHandler;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledTriggerCommand;
 import io.github.pinpols.batch.trigger.infrastructure.readiness.ReadinessWaitHandoverClient;
 import io.github.pinpols.batch.trigger.infrastructure.scheduler.TriggerReconciler;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.ScheduledOccurrenceRecorder;
 import io.github.pinpols.batch.trigger.service.TriggerScheduledOccurrencePlanner;
 import io.github.pinpols.batch.trigger.service.TriggerService;
@@ -75,7 +75,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 class TriggerSchedulerFacadeTest {
 
     @Mock
-    private TriggerDefinitionLoader triggerDefinitionLoader;
+    private TriggerDefinitionMapper triggerDefinitionLoader;
 
     @Mock
     private Scheduler scheduler;

@@ -531,11 +531,6 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
                 joinRule, terminalCount, matchedCount, incoming.size());
     }
 
-    private boolean isJoinSatisfied(
-            WorkflowNodeJoinAndDispatchDecisionPolicy.JoinRule joinRule, int matchedCount, int incomingEdgeCount) {
-        return WorkflowNodeJoinAndDispatchDecisionPolicy.isJoinSatisfied(joinRule, matchedCount, incomingEdgeCount);
-    }
-
     private boolean insertSkippedNodeRunIfAbsent(
             Long workflowRunId, String nodeCode, WorkflowRunExecutionSnapshot snapshot, SkipReason skipReason) {
         WorkflowNodeRunEntity existing =

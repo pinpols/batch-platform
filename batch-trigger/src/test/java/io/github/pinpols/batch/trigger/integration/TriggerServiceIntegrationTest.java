@@ -64,13 +64,13 @@ import io.github.pinpols.batch.trigger.BatchTriggerApplication;
 import io.github.pinpols.batch.trigger.auth.TriggerApiKeyVerifier;
 import io.github.pinpols.batch.trigger.domain.ExternalEventLaunchResponse;
 import io.github.pinpols.batch.trigger.domain.ExternalEventLaunchStatus;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.command.ExternalEventLaunchCommand;
 import io.github.pinpols.batch.trigger.domain.command.PendingCatchUpApprovalCommand;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledOccurrenceCatchUpCommand;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledTriggerCommand;
 import io.github.pinpols.batch.trigger.domain.command.TriggerLaunchCommand;
 import io.github.pinpols.batch.trigger.mapper.ScheduledOccurrenceMapper;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.mapper.TriggerRequestMapper;
 import io.github.pinpols.batch.trigger.service.ScheduledOccurrenceRecorder;
 import io.github.pinpols.batch.trigger.service.TriggerCatchUpQueryTestHarness;
@@ -102,7 +102,7 @@ class TriggerServiceIntegrationTest extends AbstractIntegrationTest {
 
     private final JdbcTemplate jdbcTemplate;
 
-    private final TriggerDefinitionLoader triggerDefinitionLoader;
+    private final TriggerDefinitionMapper triggerDefinitionLoader;
     private final TriggerApiKeyVerifier triggerApiKeyVerifier;
     private final TriggerRequestMapper triggerRequestMapper;
     private final PlatformTransactionManager transactionManager;
@@ -110,7 +110,7 @@ class TriggerServiceIntegrationTest extends AbstractIntegrationTest {
     TriggerServiceIntegrationTest(
             TriggerService triggerService,
             JdbcTemplate jdbcTemplate,
-            TriggerDefinitionLoader triggerDefinitionLoader,
+            TriggerDefinitionMapper triggerDefinitionLoader,
             TriggerApiKeyVerifier triggerApiKeyVerifier,
             TriggerRequestMapper triggerRequestMapper,
             PlatformTransactionManager transactionManager,

@@ -391,20 +391,21 @@ public class WaitingPartitionDispatchScheduler {
         ResourceSchedulingRequest request = new ResourceSchedulingRequest();
         request.setTenantId(jobInstance.getTenantId());
         request.setJobCode(jobInstance.getJobCode());
+        Map<?, ?> inputSnapshot = parseInputSnapshot(partition);
         // workflow TASK 节点的 partition 由 SchedulePlanBuilder 按 sub-job 的 job_definition 填
         // input_snapshot.queueCode（如 DISPATCH 节点 → dispatch_queue），与 jobInstance.queue_code
         // （workflow 自己的 workflow_queue）不一致。优先用 partition input_snapshot 里写的 queueCode，
         // 否则 selector 按 workflow_queue 的 resource_tag=workflow 去找 DISPATCH worker，永远不会匹配到
         // capability_tags=[delivery] 的分发 worker → NO_AVAILABLE_WORKER 无限循环。
-        String partitionQueueCode = extractInputField(partition, "queueCode");
+        String partitionQueueCode = inputField(inputSnapshot, "queueCode");
         request.setQueueCode(
                 EmptyValues.isNotBlank(partitionQueueCode) ? partitionQueueCode : jobInstance.getQueueCode());
         request.setWorkerGroup(
                 partition.getWorkerGroup() == null ? jobInstance.getWorkerGroup() : partition.getWorkerGroup());
         request.setWorkerType(task.getTaskType());
-        request.setResourceProfile(extractInputField(partition, "resourceProfile"));
+        request.setResourceProfile(inputField(inputSnapshot, "resourceProfile"));
         request.setDownstreamChannelCode(firstInputField(
-                partition, "downstreamChannelCode", "channelCode", "dispatchChannelCode", "targetChannelCode"));
+                inputSnapshot, "downstreamChannelCode", "channelCode", "dispatchChannelCode", "targetChannelCode"));
         request.setRequiredCapability(
                 Boolean.TRUE.equals(partition.getDryRun()) ? WorkerCapabilities.DRY_RUN_SAFE : null);
         request.setPriority(jobInstance.getPriority());
@@ -412,7 +413,7 @@ public class WaitingPartitionDispatchScheduler {
         request.setNewJobAdmission(JobInstanceStatus.WAITING.code().equals(jobInstance.getInstanceStatus()));
         request.setWaitingSince(partition.getUpdatedAt() == null ? partition.getCreatedAt() : partition.getUpdatedAt());
         // windowCode 同理：优先读 partition（sub-job 的 window），否则回退到 workflow 的 job_definition
-        String partitionWindowCode = extractInputField(partition, "windowCode");
+        String partitionWindowCode = inputField(inputSnapshot, "windowCode");
         request.setWindowCode(
                 EmptyValues.isNotBlank(partitionWindowCode)
                         ? partitionWindowCode
@@ -420,9 +421,9 @@ public class WaitingPartitionDispatchScheduler {
         return request;
     }
 
-    private static String firstInputField(JobPartitionEntity partition, String... fields) {
+    private static String firstInputField(Map<?, ?> inputSnapshot, String... fields) {
         for (String field : fields) {
-            String value = extractInputField(partition, field);
+            String value = inputField(inputSnapshot, field);
             if (EmptyValues.isNotBlank(value)) {
                 return value;
             }
@@ -430,24 +431,26 @@ public class WaitingPartitionDispatchScheduler {
         return null;
     }
 
-    /** 从 partition.input_snapshot（JSON 字符串）里抽一个顶层字符串字段。畸形 JSON 返回 null。 */
-    private static String extractInputField(JobPartitionEntity partition, String field) {
-        if (partition == null || partition.getInputSnapshot() == null) {
-            return null;
+    private static String inputField(Map<?, ?> inputSnapshot, String field) {
+        Object value = inputSnapshot.get(field);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    /** 单次解析 partition.input_snapshot；空值或畸形 JSON 返回空 Map，不阻断调度。 */
+    private static Map<?, ?> parseInputSnapshot(JobPartitionEntity partition) {
+        if (partition == null || EmptyValues.isBlank(partition.getInputSnapshot())) {
+            return Map.of();
         }
         try {
             Object parsed = JsonUtils.fromJson(partition.getInputSnapshot(), Object.class);
             if (parsed instanceof Map<?, ?> map) {
-                Object v = map.get(field);
-                return v == null ? null : String.valueOf(v);
+                return map;
             }
         } catch (IllegalArgumentException ignored) {
             SwallowedExceptionLogger.info(
                     WaitingPartitionDispatchScheduler.class, "catch:IllegalArgumentException", ignored);
-
-            // 畸形 snapshot 不阻断调度
         }
-        return null;
+        return Map.of();
     }
 
     private record WaitingDispatchCandidate(

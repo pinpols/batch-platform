@@ -21,6 +21,11 @@ import io.github.pinpols.batch.orchestrator.domain.entity.BusinessCalendarEntity
 import io.github.pinpols.batch.orchestrator.domain.entity.TenantQuotaPolicyEntity;
 import io.github.pinpols.batch.orchestrator.domain.view.JobDefinitionView;
 import io.github.pinpols.batch.orchestrator.domain.view.WorkflowDefinitionView;
+import io.github.pinpols.batch.orchestrator.mapper.BatchWindowMapper;
+import io.github.pinpols.batch.orchestrator.mapper.BusinessCalendarMapper;
+import io.github.pinpols.batch.orchestrator.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.orchestrator.mapper.TenantQuotaPolicyMapper;
+import io.github.pinpols.batch.orchestrator.mapper.WorkflowDefinitionMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
 
@@ -32,8 +37,7 @@ import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
  * 闸门，不能为同一策略重复访问 Redis 和反序列化。短 TTL 将跨进程配置变更的最大陈旧窗口限制在亚秒级。仅缓存已启用记录，并由
  * {@code evict*} 同时失效本地与 Redis 缓存。
  *
- * <p>五类配置均通过 {@link OrchestratorConfigMappers} 中的 MyBatis mapper 读取，缓存服务只负责缓存层级、TTL
- * 和失效语义。
+ * <p>五类配置均通过 MyBatis mapper 读取，缓存服务只负责缓存层级、TTL 和失效语义。
  * 共享缓存键包含租户类型通配版本和配置项版本；对应版本成功推进后，迟到回填只会写入旧版本键。
  * 显式固定快照事务直接访问数据库；其他活跃事务可读取已有缓存，但不把本事务回源结果写入缓存。
  */
@@ -63,29 +67,67 @@ public class OrchestratorConfigCacheService {
     private final Map<String, Cache<String, ?>> localPositiveCachesByType;
 
     private final OrchestratorRedisSupport redis;
-    private final OrchestratorConfigMappers configMappers;
+    private final JobDefinitionMapper jobDefinitionMapper;
+    private final WorkflowDefinitionMapper workflowDefinitionMapper;
+    private final BusinessCalendarMapper businessCalendarMapper;
+    private final BatchWindowMapper batchWindowMapper;
+    private final TenantQuotaPolicyMapper tenantQuotaPolicyMapper;
     private volatile long localInvalidationEpoch;
 
     @Autowired
     public OrchestratorConfigCacheService(
             OrchestratorRedisSupport redis,
-            OrchestratorConfigMappers configMappers,
+            JobDefinitionMapper jobDefinitionMapper,
+            WorkflowDefinitionMapper workflowDefinitionMapper,
+            BusinessCalendarMapper businessCalendarMapper,
+            BatchWindowMapper batchWindowMapper,
+            TenantQuotaPolicyMapper tenantQuotaPolicyMapper,
             OrchestratorConfigCacheProperties properties,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
-        this(redis, configMappers, properties, meterRegistryProvider.getIfAvailable());
+        this(
+                redis,
+                jobDefinitionMapper,
+                workflowDefinitionMapper,
+                businessCalendarMapper,
+                batchWindowMapper,
+                tenantQuotaPolicyMapper,
+                properties,
+                meterRegistryProvider.getIfAvailable());
     }
 
-    OrchestratorConfigCacheService(OrchestratorRedisSupport redis, OrchestratorConfigMappers configMappers) {
-        this(redis, configMappers, new OrchestratorConfigCacheProperties(), (MeterRegistry) null);
+    OrchestratorConfigCacheService(
+            OrchestratorRedisSupport redis,
+            JobDefinitionMapper jobDefinitionMapper,
+            WorkflowDefinitionMapper workflowDefinitionMapper,
+            BusinessCalendarMapper businessCalendarMapper,
+            BatchWindowMapper batchWindowMapper,
+            TenantQuotaPolicyMapper tenantQuotaPolicyMapper) {
+        this(
+                redis,
+                jobDefinitionMapper,
+                workflowDefinitionMapper,
+                businessCalendarMapper,
+                batchWindowMapper,
+                tenantQuotaPolicyMapper,
+                new OrchestratorConfigCacheProperties(),
+                (MeterRegistry) null);
     }
 
     private OrchestratorConfigCacheService(
             OrchestratorRedisSupport redis,
-            OrchestratorConfigMappers configMappers,
+            JobDefinitionMapper jobDefinitionMapper,
+            WorkflowDefinitionMapper workflowDefinitionMapper,
+            BusinessCalendarMapper businessCalendarMapper,
+            BatchWindowMapper batchWindowMapper,
+            TenantQuotaPolicyMapper tenantQuotaPolicyMapper,
             OrchestratorConfigCacheProperties properties,
             MeterRegistry meterRegistry) {
         this.redis = redis;
-        this.configMappers = configMappers;
+        this.jobDefinitionMapper = jobDefinitionMapper;
+        this.workflowDefinitionMapper = workflowDefinitionMapper;
+        this.businessCalendarMapper = businessCalendarMapper;
+        this.batchWindowMapper = batchWindowMapper;
+        this.tenantQuotaPolicyMapper = tenantQuotaPolicyMapper;
         this.negativeCache = Caffeine.newBuilder()
                 .expireAfterWrite(NEGATIVE_TTL)
                 .maximumSize(NEGATIVE_CACHE_MAX)
@@ -157,7 +199,7 @@ public class OrchestratorConfigCacheService {
         return readThrough(
                 new ConfigCacheSlot<>(tenantId, JOB_DEFINITION_CACHE_TYPE, jobCode, JobDefinitionView.class),
                 jobDefinitionLocalCache,
-                () -> configMappers.jobDefinition().selectFirstByTenantAndCodeAndEnabled(tenantId, jobCode, true));
+                () -> jobDefinitionMapper.selectFirstByTenantAndCodeAndEnabled(tenantId, jobCode, true));
     }
 
     public WorkflowDefinitionView findEnabledWorkflowDefinition(String tenantId, String workflowCode) {
@@ -168,9 +210,7 @@ public class OrchestratorConfigCacheService {
                 new ConfigCacheSlot<>(
                         tenantId, WORKFLOW_DEFINITION_CACHE_TYPE, workflowCode, WorkflowDefinitionView.class),
                 workflowDefinitionLocalCache,
-                () -> configMappers
-                        .workflowDefinition()
-                        .selectFirstByTenantAndCodeAndEnabled(tenantId, workflowCode, true));
+                () -> workflowDefinitionMapper.selectFirstByTenantAndCodeAndEnabled(tenantId, workflowCode, true));
     }
 
     /**
@@ -183,9 +223,8 @@ public class OrchestratorConfigCacheService {
             return null;
         }
         if (usesFixedTransactionSnapshot()) {
-            return configMappers
-                    .workflowDefinition()
-                    .selectFirstByTenantAndSingleJobDefinitionIdAndEnabled(tenantId, jobDefinitionId, true);
+            return workflowDefinitionMapper.selectFirstByTenantAndSingleJobDefinitionIdAndEnabled(
+                    tenantId, jobDefinitionId, true);
         }
         String key = tenantId + ":" + jobDefinitionId;
         WorkflowDefinitionView cached = singleJobWorkflowLocalCache.getIfPresent(key);
@@ -193,9 +232,8 @@ public class OrchestratorConfigCacheService {
             return cached;
         }
         long epoch = localInvalidationEpoch;
-        WorkflowDefinitionView loaded = configMappers
-                .workflowDefinition()
-                .selectFirstByTenantAndSingleJobDefinitionIdAndEnabled(tenantId, jobDefinitionId, true);
+        WorkflowDefinitionView loaded = workflowDefinitionMapper.selectFirstByTenantAndSingleJobDefinitionIdAndEnabled(
+                tenantId, jobDefinitionId, true);
         if (loaded != null && !TransactionSynchronizationManager.isActualTransactionActive()) {
             putLocalIfUnchanged(singleJobWorkflowLocalCache, key, loaded, epoch);
         }
@@ -210,9 +248,7 @@ public class OrchestratorConfigCacheService {
                 new ConfigCacheSlot<>(
                         tenantId, BUSINESS_CALENDAR_CACHE_TYPE, calendarCode, BusinessCalendarEntity.class),
                 null,
-                () -> configMappers
-                        .businessCalendar()
-                        .selectFirstByTenantAndCodeAndEnabled(tenantId, calendarCode, true));
+                () -> businessCalendarMapper.selectFirstByTenantAndCodeAndEnabled(tenantId, calendarCode, true));
     }
 
     public BatchWindowEntity findEnabledBatchWindow(String tenantId, String windowCode) {
@@ -222,7 +258,7 @@ public class OrchestratorConfigCacheService {
         return readThrough(
                 new ConfigCacheSlot<>(tenantId, BATCH_WINDOW_CACHE_TYPE, windowCode, BatchWindowEntity.class),
                 null,
-                () -> configMappers.batchWindow().selectFirstByTenantAndCodeAndEnabled(tenantId, windowCode, true));
+                () -> batchWindowMapper.selectFirstByTenantAndCodeAndEnabled(tenantId, windowCode, true));
     }
 
     public TenantQuotaPolicyEntity findEnabledQuotaPolicy(String tenantId) {
@@ -236,7 +272,7 @@ public class OrchestratorConfigCacheService {
                         QUOTA_POLICY_CACHE_CODE,
                         TenantQuotaPolicyEntity.class),
                 quotaPolicyLocalCache,
-                () -> configMappers.tenantQuotaPolicy().selectFirstEnabledByTenantId(tenantId, true));
+                () -> tenantQuotaPolicyMapper.selectFirstEnabledByTenantId(tenantId, true));
     }
 
     /**

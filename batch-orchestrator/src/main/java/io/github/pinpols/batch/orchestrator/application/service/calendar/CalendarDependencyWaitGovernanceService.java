@@ -49,7 +49,7 @@ public class CalendarDependencyWaitGovernanceService {
                         .contains(normalizedStatus)) {
             throw new IllegalArgumentException("Unsupported calendar dependency wait status");
         }
-        int pageSize = Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
+        int pageSize = Math.clamp(limit, 1, MAX_PAGE_SIZE);
         return RlsTenantContextHolder.runWithTenant(tenantId, () -> {
             TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
             return transactionTemplate.execute(status -> {

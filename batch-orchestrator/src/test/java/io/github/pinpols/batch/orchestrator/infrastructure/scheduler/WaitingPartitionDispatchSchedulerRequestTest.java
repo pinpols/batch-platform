@@ -56,4 +56,75 @@ class WaitingPartitionDispatchSchedulerRequestTest {
         assertThat(request.getDownstreamChannelCode()).isEqualTo("sftp-primary");
         assertThat(request.getWindowCode()).isEqualTo("night-window");
     }
+
+    @Test
+    @DisplayName("空或畸形快照不影响调度,队列与窗口回退到作业定义")
+    void shouldFallbackToJobDefaults_whenSnapshotMissingOrMalformed() {
+        JobInstanceEntity instance = baseInstance();
+        JobTaskEntity task = dispatchTask();
+        JobDefinitionView definition = definition();
+
+        for (String raw : new String[] {null, "{bad-json", "[]", "42"}) {
+            JobPartitionEntity partition = new JobPartitionEntity();
+            partition.setInputSnapshot(raw);
+
+            ResourceSchedulingRequest request =
+                    WaitingPartitionDispatchScheduler.buildRequest(instance, partition, task, definition);
+
+            assertThat(request.getQueueCode()).isEqualTo("workflow-queue");
+            assertThat(request.getResourceProfile()).isNull();
+            assertThat(request.getDownstreamChannelCode()).isNull();
+            assertThat(request.getWindowCode()).isEqualTo("fallback-window");
+        }
+    }
+
+    @Test
+    @DisplayName("通道别名按优先级取首个非空值,非字符串值转字符串")
+    void shouldResolveChannelAliasPriorityAndNonStringValues() {
+        JobInstanceEntity instance = baseInstance();
+        JobPartitionEntity partition = new JobPartitionEntity();
+        partition.setInputSnapshot(JsonUtils.toJson(Map.of(
+                "downstreamChannelCode", "  ",
+                "channelCode", "channel-second",
+                "dispatchChannelCode", "channel-third",
+                "queueCode", 42,
+                "resourceProfile", true)));
+        JobTaskEntity task = dispatchTask();
+        JobDefinitionView definition = definition();
+
+        ResourceSchedulingRequest request =
+                WaitingPartitionDispatchScheduler.buildRequest(instance, partition, task, definition);
+
+        assertThat(request.getQueueCode()).isEqualTo("42");
+        assertThat(request.getResourceProfile()).isEqualTo("true");
+        assertThat(request.getDownstreamChannelCode()).isEqualTo("channel-second");
+        assertThat(request.getWindowCode()).isEqualTo("fallback-window");
+    }
+
+    private static JobInstanceEntity baseInstance() {
+        JobInstanceEntity instance = new JobInstanceEntity();
+        instance.setTenantId("ta");
+        instance.setJobCode("dispatch-job");
+        instance.setQueueCode("workflow-queue");
+        instance.setWorkerGroup("DISPATCH");
+        instance.setPriority(8);
+        return instance;
+    }
+
+    private static JobTaskEntity dispatchTask() {
+        JobTaskEntity task = new JobTaskEntity();
+        task.setTaskType("DISPATCH");
+        return task;
+    }
+
+    private static JobDefinitionView definition() {
+        return JobDefinitionView.builder()
+                .id(1L)
+                .tenantId("ta")
+                .jobCode("dispatch-job")
+                .jobName("dispatch-job")
+                .jobType("DISPATCH")
+                .windowCode("fallback-window")
+                .build();
+    }
 }

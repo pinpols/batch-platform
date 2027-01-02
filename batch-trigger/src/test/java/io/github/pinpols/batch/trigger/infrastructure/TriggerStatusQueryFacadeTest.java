@@ -17,7 +17,7 @@ import org.quartz.JobKey;
 import org.quartz.Scheduler;
 import org.quartz.impl.matchers.GroupMatcher;
 
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 
 @DisplayName("触发器状态查询：按租户隔离 Workflow 调度")
@@ -95,7 +95,7 @@ class TriggerStatusQueryFacadeTest {
                 .thenReturn(Set.of(scheduledKey));
         when(scheduler.getJobDetail(scheduledKey)).thenReturn(detail);
         when(scheduler.getTriggersOfJob(scheduledKey)).thenReturn(List.of());
-        TriggerDefinitionLoader loader = mock(TriggerDefinitionLoader.class);
+        TriggerDefinitionMapper loader = mock(TriggerDefinitionMapper.class);
         when(loader.loadUnscheduledDefinitions("tenant-a"))
                 .thenReturn(List.of(descriptor("tenant-a", "FLOW_A"), descriptor("tenant-a", "FLOW_PAUSED")));
 
@@ -111,8 +111,8 @@ class TriggerStatusQueryFacadeTest {
         });
     }
 
-    private static TriggerDefinitionLoader emptyLoader() {
-        TriggerDefinitionLoader loader = mock(TriggerDefinitionLoader.class);
+    private static TriggerDefinitionMapper emptyLoader() {
+        TriggerDefinitionMapper loader = mock(TriggerDefinitionMapper.class);
         when(loader.loadUnscheduledDefinitions(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of());
         return loader;

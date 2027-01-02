@@ -3,12 +3,18 @@ package io.github.pinpols.batch.console.application.audit.diagnosis;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.RemovalCause;
+
+import lombok.extern.slf4j.Slf4j;
+
+import io.github.pinpols.batch.common.logging.LogSanitizer;
+import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
+import io.github.pinpols.batch.common.logging.ThrottledLogger;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.console.domain.audit.diagnosis.contract.DiagnosisOutcome;
 
@@ -17,7 +23,12 @@ import io.github.pinpols.batch.console.domain.audit.diagnosis.contract.Diagnosis
  *
  * <p>在服务端产出诊断快照时按 {@code tenantId + snapshotRef} 登记权威的 {@code modelInvoked} 与 {@code degraded}
  * 标志；用户提交反馈时由服务端按快照引用关联真实执行事实，防止客户端伪造执行标志污染治理聚合统计。
+ *
+ * <p>保留策略：本地按 {@code maxEntries} 限制容量、按 {@code retention} 到期失效；满容时由 Caffeine 近似驱逐并节流输出容量告警，
+ * 被本地驱逐的事实不再保证可找回，反馈仍由服务端校验拒绝。配置共享存储时先写共享再写本地，共享写/读异常降级到本地并记录告警；
+ * 从共享回填时沿用原 {@code expiresAt}，不延长有效期。
  */
+@Slf4j
 public final class ConsoleAiDiagnosisSnapshotRegistry {
 
     public static final ConsoleAiDiagnosisSnapshotRegistry NOOP =
@@ -25,14 +36,13 @@ public final class ConsoleAiDiagnosisSnapshotRegistry {
 
     private static final Duration DEFAULT_RETENTION = Duration.ofHours(24);
     private static final int DEFAULT_MAX_ENTRIES = 20_000;
-    private static final int CLEANUP_INTERVAL_OPS = 256;
 
     private final Clock clock;
     private final Duration retention;
     private final int maxEntries;
     private final SharedStore sharedStore;
-    private final ConcurrentHashMap<String, ExecutionFact> entries = new ConcurrentHashMap<>();
-    private final AtomicInteger opsSinceCleanup = new AtomicInteger(0);
+    private final Cache<String, ExecutionFact> entries;
+    private final ThrottledLogger capacityWarnThrottle = new ThrottledLogger(Duration.ofMinutes(1));
 
     public ConsoleAiDiagnosisSnapshotRegistry(Clock clock) {
         this(clock, DEFAULT_RETENTION, DEFAULT_MAX_ENTRIES, null);
@@ -53,6 +63,24 @@ public final class ConsoleAiDiagnosisSnapshotRegistry {
                 retention == null || retention.isNegative() || retention.isZero() ? DEFAULT_RETENTION : retention;
         this.maxEntries = Math.max(0, maxEntries);
         this.sharedStore = sharedStore;
+        this.entries = Caffeine.newBuilder()
+                .maximumSize(this.maxEntries)
+                .expireAfterWrite(this.retention)
+                .ticker(() -> this.clock.instant().toEpochMilli() * 1_000_000L)
+                .executor(Runnable::run)
+                .removalListener((String key, ExecutionFact fact, RemovalCause cause) -> {
+                    if (cause == RemovalCause.SIZE) {
+                        ThrottledLogger.Decision decision = this.capacityWarnThrottle.evaluate("capacity");
+                        if (decision.shouldLog()) {
+                            log.warn(
+                                    "Diagnosis snapshot local registry capacity reached; evicting entries: maxEntries={}, evictedKey={}, suppressedSincePrevious={}",
+                                    this.maxEntries,
+                                    LogSanitizer.value(key),
+                                    decision.suppressedSincePrevious());
+                        }
+                    }
+                })
+                .build();
     }
 
     public boolean isEnabled() {
@@ -69,13 +97,19 @@ public final class ConsoleAiDiagnosisSnapshotRegistry {
             return;
         }
         Instant now = Instant.now(clock);
-        maybeCleanup(now);
         String key = entryKey(tenantId, outcome.snapshot().snapshotRef());
         ExecutionFact fact = new ExecutionFact(outcome.modelInvoked(), outcome.degraded(), now.plus(retention));
         if (sharedStore != null) {
-            sharedStore.save(key, fact, retention);
+            try {
+                sharedStore.save(key, fact, retention);
+            } catch (RuntimeException ex) {
+                log.warn(
+                        "Failed to persist diagnosis snapshot execution fact to shared store: key={}, cause={}",
+                        LogSanitizer.value(key),
+                        SwallowedExceptionLogger.summary(ex));
+            }
         }
-        putLocal(key, fact, now);
+        entries.put(key, fact);
     }
 
     public Optional<ExecutionFact> find(String tenantId, String snapshotRef) {
@@ -84,50 +118,38 @@ public final class ConsoleAiDiagnosisSnapshotRegistry {
         }
         String key = entryKey(tenantId, snapshotRef);
         Instant now = Instant.now(clock);
-        ExecutionFact fact = entries.get(key);
+        ExecutionFact fact = entries.getIfPresent(key);
         if (fact != null) {
             if (now.isAfter(fact.expiresAt())) {
-                entries.remove(key, fact);
+                entries.invalidate(key);
             } else {
                 return Optional.of(fact);
             }
         }
         if (sharedStore != null) {
-            Optional<ExecutionFact> shared = sharedStore.find(key);
-            if (shared.isPresent()) {
-                ExecutionFact remoteFact = shared.get();
-                if (!now.isAfter(remoteFact.expiresAt())) {
-                    putLocal(key, remoteFact, now);
-                    return Optional.of(remoteFact);
+            try {
+                Optional<ExecutionFact> shared = sharedStore.find(key);
+                if (shared != null && shared.isPresent()) {
+                    ExecutionFact remoteFact = shared.get();
+                    if (!now.isAfter(remoteFact.expiresAt())) {
+                        entries.put(key, remoteFact);
+                        return Optional.of(remoteFact);
+                    }
                 }
+            } catch (RuntimeException ex) {
+                log.warn(
+                        "Failed to read diagnosis snapshot execution fact from shared store: key={}, cause={}",
+                        LogSanitizer.value(key),
+                        SwallowedExceptionLogger.summary(ex));
             }
         }
         return Optional.empty();
     }
 
-    private void putLocal(String key, ExecutionFact fact, Instant now) {
-        if (entries.size() >= maxEntries && !entries.containsKey(key)) {
-            evictExpired(now);
-            if (entries.size() >= maxEntries) {
-                return;
-            }
-        }
-        entries.put(key, fact);
-    }
-
-    private void maybeCleanup(Instant now) {
-        if (opsSinceCleanup.incrementAndGet() >= CLEANUP_INTERVAL_OPS) {
-            opsSinceCleanup.set(0);
-            evictExpired(now);
-        }
-    }
-
-    private void evictExpired(Instant now) {
-        for (Map.Entry<String, ExecutionFact> entry : entries.entrySet()) {
-            if (now.isAfter(entry.getValue().expiresAt())) {
-                entries.remove(entry.getKey(), entry.getValue());
-            }
-        }
+    /** 当前本地保留的执行事实条目数（测试与诊断用）。 */
+    int localEntryCount() {
+        entries.cleanUp();
+        return Math.toIntExact(entries.estimatedSize());
     }
 
     private static String entryKey(String tenantId, String snapshotRef) {

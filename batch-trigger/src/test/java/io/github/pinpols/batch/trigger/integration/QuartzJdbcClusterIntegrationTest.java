@@ -28,10 +28,10 @@ import org.springframework.scheduling.quartz.SchedulerFactoryBean;
 import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.trigger.BatchTriggerApplication;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.TriggerRegistrationService;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledTriggerCommand;
 import io.github.pinpols.batch.trigger.infrastructure.QuartzLaunchJob;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.TriggerService;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 
@@ -48,7 +48,7 @@ class QuartzJdbcClusterIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private TriggerRegistrationService triggerRegistrationService;
 
-    private final TriggerDefinitionLoader triggerDefinitionLoader;
+    private final TriggerDefinitionMapper triggerDefinitionLoader;
 
     private final TriggerService triggerService;
 
@@ -59,7 +59,7 @@ class QuartzJdbcClusterIntegrationTest extends AbstractIntegrationTest {
     private DataSource dataSource;
 
     @Autowired
-    QuartzJdbcClusterIntegrationTest(TriggerDefinitionLoader triggerDefinitionLoader, TriggerService triggerService) {
+    QuartzJdbcClusterIntegrationTest(TriggerDefinitionMapper triggerDefinitionLoader, TriggerService triggerService) {
         this.triggerDefinitionLoader = triggerDefinitionLoader;
         this.triggerService = triggerService;
     }

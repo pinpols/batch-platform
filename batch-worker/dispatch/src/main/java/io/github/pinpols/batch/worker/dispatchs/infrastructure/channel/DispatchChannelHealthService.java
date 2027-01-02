@@ -312,7 +312,7 @@ public class DispatchChannelHealthService {
         if (rows.isEmpty() || stopping.get()) {
             return;
         }
-        long roundBudgetMillis = Math.min(PROBE_ROUND_BUDGET_MILLIS, Math.max(1L, properties.getProbeIntervalMillis()));
+        long roundBudgetMillis = Math.clamp(properties.getProbeIntervalMillis(), 1L, PROBE_ROUND_BUDGET_MILLIS);
         long roundDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(roundBudgetMillis);
         // 每批最多占满线程池；同批共享 5s 截止时间，避免逐个 get(5s) 把阻塞时间累加到渠道数。
         // 每次只提交一批；取消不响应中断的 I/O 仍可能留下未结束的线程，需由客户端超时兜底。

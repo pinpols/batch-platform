@@ -38,7 +38,7 @@ import io.github.pinpols.batch.console.domain.workflow.application.contract.requ
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowScheduleUpdateRequest;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowTriggerRequest;
-import io.github.pinpols.batch.console.domain.workflow.application.contract.response.ScheduledOccurrenceCatchUpResponse;
+import io.github.pinpols.batch.console.domain.workflow.application.contract.response.ConsoleScheduledOccurrenceCatchUpResponse;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.WorkflowDefinitionDetailResponse;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.WorkflowDefinitionVersionSummaryResponse;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.WorkflowDesignLockResponse;
@@ -95,11 +95,11 @@ public class ConsoleWorkflowDefinitionController {
 
     @PostMapping("/{id}/scheduled-occurrences/catch-up")
     @PreAuthorize(ConsoleSecurityExpressions.ADMIN_OR_TENANT_ADMIN)
-    public CommonResponse<ScheduledOccurrenceCatchUpResponse> catchUpRejectedOccurrence(
+    public CommonResponse<ConsoleScheduledOccurrenceCatchUpResponse> catchUpRejectedOccurrence(
             @PathVariable Long id,
             @RequestHeader(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER) String idempotencyKey,
             @Valid @RequestBody ScheduledOccurrenceCatchUpRequest request) {
-        ScheduledOccurrenceCatchUpResponse catchUpResponse =
+        ConsoleScheduledOccurrenceCatchUpResponse catchUpResponse =
                 triggerService.catchUpRejectedOccurrence(id, request, currentUsername(), idempotencyKey);
         return responseFactory.success(catchUpResponse);
     }

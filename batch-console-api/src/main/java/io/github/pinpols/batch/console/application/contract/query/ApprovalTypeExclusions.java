@@ -1,7 +1,8 @@
 package io.github.pinpols.batch.console.application.contract.query;
 
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import io.github.pinpols.batch.common.enums.ResultCode;
@@ -20,18 +21,14 @@ public final class ApprovalTypeExclusions {
         if (EmptyValues.isBlank(raw)) {
             return List.of();
         }
-        List<String> types = new ArrayList<>();
+        Set<String> types = new LinkedHashSet<>();
         for (String part : raw.split(",", -1)) {
             String code = part.trim();
             if (EmptyValues.isEmpty(code)) {
                 continue;
             }
-            boolean tooMany = types.size() == MAX_TYPES;
-            if (tooMany || !CODE.matcher(code).matches()) {
+            if (!CODE.matcher(code).matches() || (types.add(code) && types.size() > MAX_TYPES)) {
                 throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.approval.exclude_type_invalid");
-            }
-            if (!types.contains(code)) {
-                types.add(code);
             }
         }
         return List.copyOf(types);

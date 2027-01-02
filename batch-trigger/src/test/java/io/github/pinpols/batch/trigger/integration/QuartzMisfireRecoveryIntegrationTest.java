@@ -72,13 +72,13 @@ import org.springframework.test.util.AopTestUtils;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.trigger.BatchTriggerApplication;
 import io.github.pinpols.batch.trigger.config.TriggerRuntimeProperties;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.TriggerRegistrationService;
 import io.github.pinpols.batch.trigger.infrastructure.QuartzLaunchJob;
 import io.github.pinpols.batch.trigger.infrastructure.QuartzMisfireRecoveryListener;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerGracefulShutdown;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerSchedulerFacade;
 import io.github.pinpols.batch.trigger.infrastructure.scheduler.TriggerReconciler;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.ScheduledOccurrenceRecorder;
 import io.github.pinpols.batch.trigger.service.TriggerScheduledOccurrencePlanner;
 
@@ -398,8 +398,8 @@ class QuartzMisfireRecoveryIntegrationTest extends AbstractIntegrationTest {
 
         // 不同于 Worker REPORT，此处不得再次改写
         // JobInstance；只复用标准 DAG 失败传播和 Workflow 收尾逻辑。
-        var definitionLoader = beanFactory.getBean(TriggerDefinitionLoader.class);
-        var scopedDefinitions = mock(TriggerDefinitionLoader.class);
+        var definitionLoader = beanFactory.getBean(TriggerDefinitionMapper.class);
+        var scopedDefinitions = mock(TriggerDefinitionMapper.class);
         when(scopedDefinitions.loadAll())
                 .thenReturn(List.of(definitionLoader.loadByWorkflowCode(tenantId, workflowCode)));
         when(scopedDefinitions.loadPendingMisfireDefinitions()).thenReturn(List.of());
@@ -1242,7 +1242,7 @@ class QuartzMisfireRecoveryIntegrationTest extends AbstractIntegrationTest {
     }
 
     private TriggerReconciler reconcilerForCurrentScheduler() {
-        var definitionLoader = beanFactory.getBean(TriggerDefinitionLoader.class);
+        var definitionLoader = beanFactory.getBean(TriggerDefinitionMapper.class);
         return new TriggerReconciler(
                 definitionLoader,
                 new TriggerSchedulerFacade(definitionLoader, scheduler),

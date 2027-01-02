@@ -201,7 +201,7 @@ public class ConsoleSystemStatusService {
                 shared = querySharedWorkerCapacity(mapper, resolvedTenant, fallbackTenant);
             }
 
-            // 与 ConsoleOpsQueryService / ConsoleTenantReadinessService / DefaultWorkerSelector 口径一致：
+            // 与 ConsoleGovernanceQueryService / ConsoleTenantReadinessService / DefaultWorkerSelector 口径一致：
             // 当平台配置了默认共享池且当前租户允许共享回退时，共享池 ONLINE 执行器共同承担当前租户可执行容量。
             long effectiveOnline = dedicated.online() + shared.online();
             long effectiveTotal = dedicated.total() + shared.online();

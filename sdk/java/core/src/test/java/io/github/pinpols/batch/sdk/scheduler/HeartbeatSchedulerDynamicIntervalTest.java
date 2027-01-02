@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import io.github.pinpols.batch.sdk.client.BatchPlatformClientConfig;
 import io.github.pinpols.batch.sdk.dispatcher.HeartbeatDirective;
@@ -34,6 +35,10 @@ import io.github.pinpols.batch.sdk.internal.PlatformHttpClient;
 class HeartbeatSchedulerDynamicIntervalTest {
 
     private static BatchPlatformClientConfig cfg(Duration heartbeat) {
+        return cfg(heartbeat, true);
+    }
+
+    private static BatchPlatformClientConfig cfg(Duration heartbeat, boolean strictTimingValidation) {
         return BatchPlatformClientConfig.builder()
                 .baseUrl("http://x")
                 .tenantId("tx")
@@ -42,6 +47,7 @@ class HeartbeatSchedulerDynamicIntervalTest {
                 .kafkaTopicPattern("t.*")
                 .kafkaGroupId("g")
                 .heartbeatInterval(heartbeat)
+                .strictTimingValidation(strictTimingValidation)
                 .build();
     }
 
@@ -132,6 +138,42 @@ class HeartbeatSchedulerDynamicIntervalTest {
             verify(exec)
                     .scheduleWithFixedDelay(any(Runnable.class), eq(100_000L), eq(100_000L), eq(TimeUnit.MILLISECONDS));
             assertThat(s.currentIntervalMs()).isEqualTo(100_000L);
+        }
+    }
+
+    @Test
+    @DisplayName("非严格短周期 50/99/100ms 收到调频提示后按 1s 下限继续发心跳")
+    void shouldContinueHeartbeatForShortBaseline_whenHintExceedsCeiling() throws Exception {
+        for (long baselineMs : new long[] {50L, 99L, 100L}) {
+            BatchPlatformClientConfig shortCfg = cfg(Duration.ofMillis(baselineMs), false);
+            shortCfg.validate();
+            PlatformHttpClient http = mock(PlatformHttpClient.class);
+            when(http.heartbeat(any(), any())).thenReturn(respWithHint(1));
+            TaskDispatcher dispatcher = mock(TaskDispatcher.class);
+            ScheduledExecutorService exec = mock(ScheduledExecutorService.class);
+            ScheduledFuture<?> firstFuture = mock(ScheduledFuture.class);
+            ScheduledFuture<?> secondFuture = mock(ScheduledFuture.class);
+            when(exec.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any()))
+                    .thenAnswer(inv -> firstFuture)
+                    .thenAnswer(inv -> secondFuture);
+            try (HeartbeatScheduler s = new HeartbeatScheduler(shortCfg, http, dispatcher, null, exec)) {
+                s.start();
+                s.tick();
+
+                verify(exec)
+                        .scheduleWithFixedDelay(
+                                any(Runnable.class), eq(baselineMs), eq(baselineMs), eq(TimeUnit.MILLISECONDS));
+                ArgumentCaptor<Runnable> rescheduled = ArgumentCaptor.forClass(Runnable.class);
+                verify(exec)
+                        .scheduleWithFixedDelay(
+                                rescheduled.capture(), eq(1_000L), eq(1_000L), eq(TimeUnit.MILLISECONDS));
+                assertThat(s.currentIntervalMs()).isEqualTo(1_000L);
+                verify(firstFuture).cancel(false);
+
+                rescheduled.getValue().run();
+                verify(http, times(2)).heartbeat(any(), any());
+                assertThat(s.currentIntervalMs()).isEqualTo(1_000L);
+            }
         }
     }
 

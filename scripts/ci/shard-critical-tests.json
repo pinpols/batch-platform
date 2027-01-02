@@ -55,7 +55,7 @@
       "reason": "租户就绪自检"
     },
     {
-      "class": "io.github.pinpols.batch.console.application.ops.ConsoleOpsQueryServiceTest",
+      "class": "io.github.pinpols.batch.console.application.ops.ConsoleGovernanceQueryServiceSharedFallbackTest",
       "reason": "运维查询共享池回退"
     },
     {

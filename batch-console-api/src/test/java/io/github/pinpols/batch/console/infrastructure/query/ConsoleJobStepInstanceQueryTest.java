@@ -22,7 +22,6 @@ import io.github.pinpols.batch.console.domain.job.mapper.JobExecutionLogMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobInstanceMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobPartitionMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobStepInstanceMapper;
-import io.github.pinpols.batch.console.domain.job.support.ConsoleJobQueryMappers;
 import io.github.pinpols.batch.console.domain.job.view.JobStepInstanceView;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 
@@ -63,14 +62,15 @@ class ConsoleJobStepInstanceQueryTest {
         entity.setResultSummary(JsonUtils.toJson(Map.of("taskPayload", taskPayload, "outputs", Map.of("rows", 1))));
         when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
         when(jobStepInstanceMapper.selectById("tenant-a", 7L)).thenReturn(entity);
-        ConsoleJobQueryMappers mappers = new ConsoleJobQueryMappers(
+        ConsoleJobQueryService service = new ConsoleJobQueryService(
+                tenantGuard,
                 jobDefinitionMapper,
                 jobInstanceMapper,
                 jobStepInstanceMapper,
                 jobPartitionMapper,
-                jobExecutionLogMapper);
-        ConsoleJobQueryService service =
-                new ConsoleJobQueryService(tenantGuard, mappers, localizedErrorRenderer, timezoneProvider);
+                jobExecutionLogMapper,
+                localizedErrorRenderer,
+                timezoneProvider);
 
         ConsoleJobStepInstanceResponse response = service.jobStepInstance("tenant-a", 7L);
 
@@ -93,14 +93,15 @@ class ConsoleJobStepInstanceQueryTest {
                 Map.of("statusCode", 200, "responseBody", "{\"accessToken\":\"probe-secret\",\"rows\":3}"))));
         when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
         when(jobStepInstanceMapper.selectById("tenant-a", 12L)).thenReturn(entity);
-        ConsoleJobQueryMappers mappers = new ConsoleJobQueryMappers(
+        ConsoleJobQueryService service = new ConsoleJobQueryService(
+                tenantGuard,
                 jobDefinitionMapper,
                 jobInstanceMapper,
                 jobStepInstanceMapper,
                 jobPartitionMapper,
-                jobExecutionLogMapper);
-        ConsoleJobQueryService service =
-                new ConsoleJobQueryService(tenantGuard, mappers, localizedErrorRenderer, timezoneProvider);
+                jobExecutionLogMapper,
+                localizedErrorRenderer,
+                timezoneProvider);
 
         ConsoleJobStepInstanceResponse response = service.jobStepInstance("tenant-a", 12L);
         JsonNode summary = JsonUtils.newDefaultMapper().readTree(response.resultSummary());
@@ -122,14 +123,15 @@ class ConsoleJobStepInstanceQueryTest {
         when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
         when(jobStepInstanceMapper.selectById("tenant-a", 13L)).thenReturn(malformed);
         when(jobStepInstanceMapper.selectById("tenant-a", 14L)).thenReturn(plain);
-        ConsoleJobQueryMappers mappers = new ConsoleJobQueryMappers(
+        ConsoleJobQueryService service = new ConsoleJobQueryService(
+                tenantGuard,
                 jobDefinitionMapper,
                 jobInstanceMapper,
                 jobStepInstanceMapper,
                 jobPartitionMapper,
-                jobExecutionLogMapper);
-        ConsoleJobQueryService service =
-                new ConsoleJobQueryService(tenantGuard, mappers, localizedErrorRenderer, timezoneProvider);
+                jobExecutionLogMapper,
+                localizedErrorRenderer,
+                timezoneProvider);
 
         JsonNode masked = JsonUtils.newDefaultMapper()
                 .readTree(service.jobStepInstance("tenant-a", 13L).resultSummary());
@@ -148,14 +150,15 @@ class ConsoleJobStepInstanceQueryTest {
                 Map.of("taskPayload", "{\"password\":\"probe-secret\",", "outputs", Map.of("rows", 2))));
         when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
         when(jobStepInstanceMapper.selectById("tenant-a", 8L)).thenReturn(entity);
-        ConsoleJobQueryMappers mappers = new ConsoleJobQueryMappers(
+        ConsoleJobQueryService service = new ConsoleJobQueryService(
+                tenantGuard,
                 jobDefinitionMapper,
                 jobInstanceMapper,
                 jobStepInstanceMapper,
                 jobPartitionMapper,
-                jobExecutionLogMapper);
-        ConsoleJobQueryService service =
-                new ConsoleJobQueryService(tenantGuard, mappers, localizedErrorRenderer, timezoneProvider);
+                jobExecutionLogMapper,
+                localizedErrorRenderer,
+                timezoneProvider);
 
         ConsoleJobStepInstanceResponse response = service.jobStepInstance("tenant-a", 8L);
 
@@ -174,14 +177,15 @@ class ConsoleJobStepInstanceQueryTest {
         entity.setResultSummary(JsonUtils.toJson(Map.of("resultSummary", workerSummary, "outputs", Map.of("rows", 3))));
         when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
         when(jobStepInstanceMapper.selectById("tenant-a", 9L)).thenReturn(entity);
-        ConsoleJobQueryMappers mappers = new ConsoleJobQueryMappers(
+        ConsoleJobQueryService service = new ConsoleJobQueryService(
+                tenantGuard,
                 jobDefinitionMapper,
                 jobInstanceMapper,
                 jobStepInstanceMapper,
                 jobPartitionMapper,
-                jobExecutionLogMapper);
-        ConsoleJobQueryService service =
-                new ConsoleJobQueryService(tenantGuard, mappers, localizedErrorRenderer, timezoneProvider);
+                jobExecutionLogMapper,
+                localizedErrorRenderer,
+                timezoneProvider);
 
         ConsoleJobStepInstanceResponse response = service.jobStepInstance("tenant-a", 9L);
 
@@ -208,14 +212,15 @@ class ConsoleJobStepInstanceQueryTest {
         when(tenantGuard.resolveTenant("tenant-a")).thenReturn("tenant-a");
         when(jobStepInstanceMapper.selectById("tenant-a", 10L)).thenReturn(malformed);
         when(jobStepInstanceMapper.selectById("tenant-a", 11L)).thenReturn(plain);
-        ConsoleJobQueryMappers mappers = new ConsoleJobQueryMappers(
+        ConsoleJobQueryService service = new ConsoleJobQueryService(
+                tenantGuard,
                 jobDefinitionMapper,
                 jobInstanceMapper,
                 jobStepInstanceMapper,
                 jobPartitionMapper,
-                jobExecutionLogMapper);
-        ConsoleJobQueryService service =
-                new ConsoleJobQueryService(tenantGuard, mappers, localizedErrorRenderer, timezoneProvider);
+                jobExecutionLogMapper,
+                localizedErrorRenderer,
+                timezoneProvider);
 
         ConsoleJobStepInstanceResponse malformedResponse = service.jobStepInstance("tenant-a", 10L);
         ConsoleJobStepInstanceResponse plainResponse = service.jobStepInstance("tenant-a", 11L);

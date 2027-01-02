@@ -28,14 +28,14 @@ import io.github.pinpols.batch.orchestrator.config.InternalAuthFilter;
 import io.github.pinpols.batch.orchestrator.controller.OrchestratorApiExceptionHandler;
 import io.github.pinpols.batch.orchestrator.controller.WorkerController;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkerRegistryEntity;
-import io.github.pinpols.batch.orchestrator.service.WorkerRegistryServerService;
+import io.github.pinpols.batch.orchestrator.service.DefaultWorkerRegistryService;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("工作节点注册与心跳接口的控制器行为,覆盖租户归一,进度保留与下线指令下发")
 class WorkerControllerTest {
 
     @Mock
-    private WorkerRegistryServerService workerRegistryService;
+    private DefaultWorkerRegistryService workerRegistryService;
 
     @Mock
     private WorkerDrainGovernanceService workerDrainGovernanceService;

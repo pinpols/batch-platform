@@ -257,7 +257,7 @@ public class ConsoleTrustedDeviceService {
 
     private int effectiveTtlDays() {
         int raw = securityProperties.getAuthCapabilities().getTrustedDeviceTtlDays();
-        return Math.max(1, Math.min(raw, 90));
+        return Math.clamp(raw, 1, 90);
     }
 
     private int effectiveIdleDays() {
@@ -269,7 +269,7 @@ public class ConsoleTrustedDeviceService {
 
     private int effectiveMaxDevices() {
         int raw = securityProperties.getAuthCapabilities().getTrustedDeviceMaxPerAccount();
-        return Math.max(1, Math.min(raw, 50));
+        return Math.clamp(raw, 1, 50);
     }
 
     private OffsetDateTime utcNowOffset() {

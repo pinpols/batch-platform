@@ -121,12 +121,12 @@ import io.github.pinpols.batch.orchestrator.infrastructure.scheduler.BatchDaySet
 import io.github.pinpols.batch.orchestrator.infrastructure.scheduler.ResultVersionRetentionScheduler;
 import io.github.pinpols.batch.orchestrator.mapper.JobPartitionMapper;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledTriggerCommand;
 import io.github.pinpols.batch.trigger.infrastructure.QuartzLaunchJob;
 import io.github.pinpols.batch.trigger.infrastructure.QuartzScheduledFireEnumerator;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerSchedulerFacade;
 import io.github.pinpols.batch.trigger.infrastructure.scheduler.TriggerReconciler;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.CalendarBizDateResolver;
 import io.github.pinpols.batch.trigger.service.TriggerCalendarDefinitionProvider;
 import io.github.pinpols.batch.trigger.service.TriggerScheduledOccurrencePlanner;
@@ -1941,7 +1941,7 @@ class WorkflowOccurrenceCatchUpApprovalE2eIT extends AbstractIntegrationTest {
             if (entry == ScheduledAdmissionEntry.TRIGGER_SERVICE) {
                 TriggerService triggerService = triggerContext.getBean(TriggerService.class);
                 TriggerDescriptor descriptor = triggerContext
-                        .getBean(TriggerDefinitionLoader.class)
+                        .getBean(TriggerDefinitionMapper.class)
                         .loadByWorkflowDefinitionId(TENANT, seed.workflowDefinitionId());
                 admission = executor.submit(() -> triggerService.launchScheduled(new ScheduledTriggerCommand(
                         descriptor, fireTime, TriggerType.SCHEDULED, serviceRequestId, "trace-" + serviceRequestId)));
@@ -6528,7 +6528,7 @@ class WorkflowOccurrenceCatchUpApprovalE2eIT extends AbstractIntegrationTest {
                 .isTrue();
         if ("MISFIRE_PENDING".equals(occurrenceStatusBeforeRestart)) {
             boolean stillPending =
-                    triggerContext.getBean(TriggerDefinitionLoader.class).loadPendingMisfireDefinitions().stream()
+                    triggerContext.getBean(TriggerDefinitionMapper.class).loadPendingMisfireDefinitions().stream()
                             .map(TriggerDescriptor::getWorkflowDefinitionId)
                             .anyMatch(seed.workflowDefinitionId()::equals);
             if (stillPending) {

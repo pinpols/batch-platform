@@ -285,7 +285,7 @@ public class FileDispatchRepository {
 
     /** 领取第一步：按到期顺序锁定候选行；必须与 {@link #claimReceiptPollByIds} 在同一事务内调用。 */
     public List<Long> selectReceiptPollCandidateIds(int limit, long maxAgeSeconds) {
-        int safeLimit = Math.max(1, Math.min(limit, MAX_DISPATCH_BATCH_SIZE));
+        int safeLimit = Math.clamp(limit, 1, MAX_DISPATCH_BATCH_SIZE);
         return fileDispatchMapper.selectReceiptPollCandidateIds(safeLimit, maxAgeSeconds);
     }
 
