@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.TaskScheduler;
@@ -12,9 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.application.ops.ConsoleOpsSummaryPort;
@@ -28,7 +25,8 @@ import jakarta.annotation.PreDestroy;
 /**
  * 控制台运维摘要实时流。
  *
- * <p>负责订阅首屏摘要，并在关键写操作后推送最新快照。
+ * <p>负责订阅首屏摘要，并在关键写操作后推送最新快照。等待期内的多次触发合并为单次读取；
+ * 若在快照查询或发布执行期间再次收到变更，当前轮结束后自动补刷一次，避免遗漏最新状态。
  */
 @Service
 public class ConsoleOpsSummaryRealtimeStream implements ConsoleOpsSummaryRealtimePort {
@@ -36,13 +34,6 @@ public class ConsoleOpsSummaryRealtimeStream implements ConsoleOpsSummaryRealtim
     private static final String STREAM = "ops-summary";
     private static final String EVENT_TYPE = "ops-summary-updated";
     private static final long REFRESH_DEBOUNCE_MILLIS = 300L;
-    private static final long SUMMARY_CACHE_TTL_MILLIS = 1_000L;
-
-    /** 摘要缓存条目写入后保留的秒数。 */
-    private static final int SUMMARY_CACHE_EXPIRE_SECONDS = 10;
-
-    /** 摘要缓存最多保留的租户条目数。 */
-    private static final int SUMMARY_CACHE_MAX_ENTRIES = 1000;
 
     private final ConsoleOpsSummaryPort opsApplicationService;
     private final ConsoleRealtimeEventHub realtimeEventHub;
@@ -50,16 +41,10 @@ public class ConsoleOpsSummaryRealtimeStream implements ConsoleOpsSummaryRealtim
     private final ConsoleRealtimeCursorFactory cursorFactory;
     private final TenantIdResolver tenantGuard;
     private final BatchDateTimeSupport dateTimeSupport;
-    // P0:scheduledRefreshes 在 finally 里有 remove,但异常 / cancel 路径下仍可能漏删,
-    // 加 maximumSize 回退防止租户基数增长后无界堆积。
-    private final ConcurrentHashMap<String, ScheduledFuture<?>> scheduledRefreshes = new ConcurrentHashMap<>();
-    // P0:summaryCache 原裸 ConcurrentHashMap 仅在读路径判 TTL,从不删除,租户基数大时永久驻留。
-    // 改 Caffeine expireAfterWrite(10s) + maximumSize(1000),与 SUMMARY_CACHE_TTL_MILLIS 对齐。
-    private final Cache<String, CachedSummary> summaryCache = Caffeine.newBuilder()
-            .expireAfterWrite(SUMMARY_CACHE_EXPIRE_SECONDS, TimeUnit.SECONDS)
-            .maximumSize(SUMMARY_CACHE_MAX_ENTRIES)
-            .build();
+    // 按租户维护防抖排队/执行中/执行期变脏状态；每轮结束在 finally 中按身份清理或补排一次。
+    private final ConcurrentHashMap<String, RefreshSlot> refreshSlots = new ConcurrentHashMap<>();
     private final TaskScheduler scheduler;
+    private volatile boolean shuttingDown;
 
     public ConsoleOpsSummaryRealtimeStream(
             ConsoleOpsSummaryPort opsApplicationService,
@@ -86,7 +71,7 @@ public class ConsoleOpsSummaryRealtimeStream implements ConsoleOpsSummaryRealtim
         String resolvedTenantId = tenantGuard.resolveTenant(tenantId);
         Runnable publish = () -> {
             if (force) {
-                publishSummarySnapshot(resolvedTenantId, true);
+                publishSummarySnapshot(resolvedTenantId);
                 return;
             }
             scheduleCoalescedRefresh(resolvedTenantId);
@@ -118,36 +103,96 @@ public class ConsoleOpsSummaryRealtimeStream implements ConsoleOpsSummaryRealtim
 
     @PreDestroy
     void shutdown() {
+        shuttingDown = true;
         // scheduler 由 Spring 容器管理 (consoleRealtimeScheduler bean) — 这里只取消未触发的 debounce 任务。
-        for (ScheduledFuture<?> future : scheduledRefreshes.values()) {
+        for (RefreshSlot slot : refreshSlots.values()) {
+            ScheduledFuture<?> future = slot.future.getAndSet(null);
             if (future != null) {
                 future.cancel(true);
             }
         }
+        refreshSlots.clear();
     }
 
     private void scheduleCoalescedRefresh(String tenantId) {
-        scheduledRefreshes.compute(tenantId, (key, existing) -> {
-            if (existing != null && !existing.isDone()) {
-                return existing;
+        if (shuttingDown) {
+            return;
+        }
+        refreshSlots.compute(tenantId, (key, existing) -> {
+            if (shuttingDown) {
+                return null;
             }
-            Instant scheduledNow = Instant.now();
-            Duration debounceDelay = Duration.ofMillis(REFRESH_DEBOUNCE_MILLIS);
-            Instant scheduledAt = scheduledNow.plus(debounceDelay);
-            return scheduler.schedule(
-                    () -> {
-                        try {
-                            publishSummarySnapshot(tenantId, true);
-                        } finally {
-                            scheduledRefreshes.remove(tenantId);
-                        }
-                    },
-                    scheduledAt);
+            if (existing != null) {
+                if (existing.phase == RefreshPhase.QUEUED) {
+                    ScheduledFuture<?> scheduled = existing.future.get();
+                    if (scheduled == null || !scheduled.isDone()) {
+                        return existing;
+                    }
+                } else {
+                    existing.phase = RefreshPhase.RUNNING_DIRTY;
+                    return existing;
+                }
+            }
+            return createAndScheduleSlot(tenantId);
         });
     }
 
-    private void publishSummarySnapshot(String tenantId, boolean forceRefresh) {
-        ConsoleOpsSummaryResponse summary = loadSummary(tenantId, forceRefresh);
+    private RefreshSlot createAndScheduleSlot(String tenantId) {
+        RefreshSlot slot = new RefreshSlot(RefreshPhase.QUEUED);
+        Instant scheduledAt = Instant.now().plus(Duration.ofMillis(REFRESH_DEBOUNCE_MILLIS));
+        ScheduledFuture<?> future = scheduler.schedule(() -> executeRefreshSlot(tenantId, slot), scheduledAt);
+        slot.future.set(future);
+        if (shuttingDown) {
+            ScheduledFuture<?> raced = slot.future.getAndSet(null);
+            if (raced != null) {
+                raced.cancel(true);
+            }
+        }
+        return slot;
+    }
+
+    private void executeRefreshSlot(String tenantId, RefreshSlot slot) {
+        boolean started = transitionToRunning(tenantId, slot);
+        if (!started) {
+            return;
+        }
+        try {
+            publishSummarySnapshot(tenantId);
+        } finally {
+            completeOrReschedule(tenantId, slot);
+        }
+    }
+
+    private boolean transitionToRunning(String tenantId, RefreshSlot slot) {
+        AtomicReference<Boolean> started = new AtomicReference<>(Boolean.FALSE);
+        refreshSlots.computeIfPresent(tenantId, (key, current) -> {
+            if (current != slot || shuttingDown) {
+                return current;
+            }
+            current.phase = RefreshPhase.RUNNING;
+            started.set(Boolean.TRUE);
+            return current;
+        });
+        return Boolean.TRUE.equals(started.get());
+    }
+
+    private void completeOrReschedule(String tenantId, RefreshSlot slot) {
+        refreshSlots.computeIfPresent(tenantId, (key, current) -> {
+            if (current != slot) {
+                return current;
+            }
+            if (shuttingDown) {
+                return null;
+            }
+            if (current.phase == RefreshPhase.RUNNING_DIRTY) {
+                return createAndScheduleSlot(tenantId);
+            }
+            return null;
+        });
+    }
+
+    private void publishSummarySnapshot(String tenantId) {
+        ConsoleOpsSummaryResponse summary = opsApplicationService.summary(tenantId);
         if (summary == null) {
             return;
         }
@@ -159,23 +204,21 @@ public class ConsoleOpsSummaryRealtimeStream implements ConsoleOpsSummaryRealtim
     }
 
     public void publishSnapshot(String tenantId) {
-        publishSummarySnapshot(tenantId, true);
+        publishSummarySnapshot(tenantId);
     }
 
-    private ConsoleOpsSummaryResponse loadSummary(String tenantId, boolean forceRefresh) {
-        long now = dateTimeSupport.currentEpochMillis();
-        CachedSummary cached = summaryCache.getIfPresent(tenantId);
-        // 双重 TTL 控制:Caffeine expireAfterWrite 回退 10s,业务侧再用 cachedAtMillis 精确判过期
-        // —— 保留原逻辑等价语义,改动只是把无界存储换成有界 Caffeine。
-        boolean cachedSummaryIsReusable =
-                !forceRefresh && cached != null && now - cached.cachedAtMillis() <= SUMMARY_CACHE_TTL_MILLIS;
-        if (cachedSummaryIsReusable) {
-            return cached.summary();
+    private enum RefreshPhase {
+        QUEUED,
+        RUNNING,
+        RUNNING_DIRTY
+    }
+
+    private static final class RefreshSlot {
+        private RefreshPhase phase;
+        private final AtomicReference<ScheduledFuture<?>> future = new AtomicReference<>();
+
+        private RefreshSlot(RefreshPhase phase) {
+            this.phase = phase;
         }
-        ConsoleOpsSummaryResponse summary = opsApplicationService.summary(tenantId);
-        summaryCache.put(tenantId, new CachedSummary(summary, now));
-        return summary;
     }
-
-    private record CachedSummary(ConsoleOpsSummaryResponse summary, long cachedAtMillis) {}
 }

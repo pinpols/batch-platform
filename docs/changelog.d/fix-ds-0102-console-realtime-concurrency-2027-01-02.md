@@ -1,0 +1,4 @@
+- **DS-0102-A/B/C/G（Console 实时订阅、内存回放与摘要流并发修复）**：
+  - `ConsoleRealtimeEventHub`：短临界区原子校验上限与登记（保留心跳/发送/回放在锁外），初始化失败主动走幂等 `close` 释放名额/指标/心跳并处理关闭早于心跳句柄写入的竞态；
+  - `InMemoryRealtimeReplayStore`：改用 `ConcurrentHashMap.compute` / `computeIfPresent` 按 `(tenantId, stream)` 串行化创建、追加、过期淘汰与空队列摘除，消除向游离队列写入导致新游标丢失；
+  - `ConsoleOpsSummaryRealtimeStream`：按租户拆分 `QUEUED / RUNNING / RUNNING_DIRTY` 状态机实现等待期合并与执行期变脏自动补刷，并移除无命中路径的死代码 `summaryCache`。
