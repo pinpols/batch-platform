@@ -144,8 +144,8 @@ class ConsoleDashboardSlaMapperIntegrationTest extends AbstractIntegrationTest {
                 currentSample2.plusSeconds(60),
                 currentSample2.plusSeconds(180),
                 currentSample2);
-        // 昨日样本严格落在 previousStartDay = today - 1 内，避免跨日/夏令时漂移。
-        Instant yesterday = todayStart.minusSeconds(3600);
+        // 昨日样本严格落在 previousStartDay = today - 1 内且距今超过 6 小时（00:00–05:00 亦不落入近 6 小时分桶窗口）。
+        Instant yesterday = todayStart.minusSeconds(7L * 3600L);
         insertInstanceAt(
                 tenantId,
                 definitionId,

@@ -80,7 +80,7 @@
          where tenant_id = #{tenantId}
            and enabled = #{enabled}
         <choose>
-            <when test="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(jobCodes)">
+            <when test="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(jobCodes, 'jobCodes')">
                 and job_code in
                 <foreach collection="jobCodes" item="code" open="(" separator="," close=")">
                     #{code}

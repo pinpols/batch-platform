@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,7 +28,6 @@ import io.github.pinpols.batch.console.domain.job.mapper.BusinessCalendarMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.support.JobResourceAssignmentGuard;
 import io.github.pinpols.batch.console.domain.job.view.ConsoleJobConfigViews.ActiveCalendarRow;
-import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDesignLockService;
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDesignLockService.LockHolder;
@@ -255,10 +255,8 @@ class WorkflowDefinitionMutationValidationTest {
     @Test
     @DisplayName("受管单作业 Workflow 允许修改固定 JOB 节点的执行窗口")
     void fullUpdate_allowsWindowOverrideOnManagedJobNode() {
-        JobDefinitionView job = new JobDefinitionView();
-        job.setJobCode("job_7");
-        job.setEnabled(true);
-        when(jobDefinitionMapper.selectByUniqueKey(TENANT, "job_7")).thenReturn(job);
+        when(jobDefinitionMapper.selectCodeStatusesByTenantAndJobCodes(TENANT, Set.of("job_7")))
+                .thenReturn(List.of(new JobDefinitionMapper.JobDefinitionCodeStatus("job_7", true)));
         WorkflowDefinitionEntity def = new WorkflowDefinitionEntity();
         def.setId(DEF_ID);
         def.setTenantId(TENANT);
