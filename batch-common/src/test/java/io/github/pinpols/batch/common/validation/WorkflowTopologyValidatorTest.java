@@ -288,6 +288,38 @@ class WorkflowTopologyValidatorTest {
     }
 
     @Test
+    @DisplayName("仅可执行节点（JOB/WAIT/TASK）允许拉出 FAILURE 边，START 与 GATEWAY 出边禁止 FAILURE")
+    void shouldForbidFailureEdgeFromStartAndGateway_andAllowFromExecutableNodes() {
+        List<NodeSpec> linear = List.of(node("START", "START"), node("J1", "JOB"), node("END", "END"));
+        assertThat(codesOf(
+                        linear,
+                        List.of(edge(0, "START", "J1", "FAILURE", null), edge(1, "J1", "END", "SUCCESS", null))))
+                .contains(ViolationCode.FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE);
+        assertThat(codesOf(
+                        linear, List.of(edge(0, "START", "J1", "ALWAYS", null), edge(1, "J1", "END", "FAILURE", null))))
+                .doesNotContain(ViolationCode.FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE);
+
+        List<NodeSpec> joinGraph = List.of(
+                node("START", "START"),
+                node("FORK", "GATEWAY"),
+                node("J1", "JOB"),
+                node("J2", "JOB"),
+                node("JOIN", "GATEWAY", "{\"joinMode\":\"ALL\"}", true),
+                node("SUMMARY", "JOB"),
+                node("END", "END"));
+        List<EdgeSpec> gatewayFailureOut = List.of(
+                edge(0, "START", "FORK", "ALWAYS", null),
+                edge(1, "FORK", "J1", "ALWAYS", null),
+                edge(2, "FORK", "J2", "ALWAYS", null),
+                edge(3, "J1", "JOIN", "SUCCESS", null),
+                edge(4, "J2", "JOIN", "SUCCESS", null),
+                edge(5, "JOIN", "SUMMARY", "FAILURE", null),
+                edge(6, "SUMMARY", "END", "SUCCESS", null));
+        assertThat(codesOf(joinGraph, gatewayFailureOut))
+                .contains(ViolationCode.FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE);
+    }
+
+    @Test
     @DisplayName("多 END 存量图依然诊断无法到达任何 END 的死路节点")
     void shouldStillDiagnoseDeadEnds_onMultiEndLegacyGraph() {
         List<NodeSpec> nodes = List.of(

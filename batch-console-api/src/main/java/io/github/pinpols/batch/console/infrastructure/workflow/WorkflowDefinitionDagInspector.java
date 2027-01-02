@@ -207,6 +207,13 @@ public final class WorkflowDefinitionDagInspector {
                                 + v.toNodeCode(),
                         null,
                         edgeId);
+            case FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE ->
+                DagValidationResult.Finding.error(
+                        "EDGE_FAILURE_SOURCE_INVALID",
+                        "FAILURE edge is only allowed from executable nodes (JOB/WAIT/TASK): " + v.fromNodeCode()
+                                + " -> " + v.toNodeCode(),
+                        null,
+                        edgeId);
             case SELF_LOOP ->
                 DagValidationResult.Finding.error(
                         "CYCLE_DETECTED", "Self-loop detected on node: " + v.nodeCode(), v.nodeCode(), edgeId);

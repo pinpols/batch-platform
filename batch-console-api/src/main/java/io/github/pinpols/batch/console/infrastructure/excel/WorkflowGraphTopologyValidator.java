@@ -278,6 +278,14 @@ final class WorkflowGraphTopologyValidator {
                         COL_CONDITION_EXPR,
                         "non-CONDITION edge must not carry condition_expr: " + v.fromNodeCode() + " -> "
                                 + v.toNodeCode());
+            case FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE ->
+                addEdgeIssue(
+                        issues,
+                        edgeRow,
+                        edgeFallbackRow,
+                        COL_EDGE_TYPE,
+                        "FAILURE edge is only allowed from executable nodes (JOB/WAIT/TASK): " + v.fromNodeCode()
+                                + " -> " + v.toNodeCode());
             case SELF_LOOP ->
                 addEdgeIssue(
                         issues, edgeRow, edgeFallbackRow, COL_TO_NODE_CODE, "self-loop edge on node: " + v.nodeCode());

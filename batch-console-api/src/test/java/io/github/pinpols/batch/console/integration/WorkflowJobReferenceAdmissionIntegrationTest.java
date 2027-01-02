@@ -386,7 +386,7 @@ class WorkflowJobReferenceAdmissionIntegrationTest extends AbstractMutationInteg
         select char_length(n.node_name) as node_length, char_length(e.condition_expr) as edge_length
         from batch.workflow_definition d
         join batch.workflow_node n on n.workflow_definition_id = d.id and n.node_code = 'start'
-        join batch.workflow_edge e on e.workflow_definition_id = d.id
+        join batch.workflow_edge e on e.workflow_definition_id = d.id and e.from_node_code = 'start'
         where d.tenant_id = ? and d.workflow_code = ?
         """;
         Map<String, Object> lengths =
@@ -483,7 +483,7 @@ class WorkflowJobReferenceAdmissionIntegrationTest extends AbstractMutationInteg
             request.setPreviewToken(preview.previewToken());
             assertThatThrownBy(() -> excelService.apply(token, request)).hasMessage("error.excel.invalid_rows");
             assertThat(definitionCount()).isEqualTo(existing ? 1 : 0);
-            assertThat(nodeCount()).isEqualTo(existing ? 2 : 0);
+            assertThat(nodeCount()).isEqualTo(existing ? 3 : 0);
         } finally {
             excelStore.remove(token);
         }
@@ -499,17 +499,25 @@ class WorkflowJobReferenceAdmissionIntegrationTest extends AbstractMutationInteg
         start.setNodeCode("start");
         start.setNodeName(nodeName);
         start.setNodeType("START");
+        NodeSpec wait = new NodeSpec();
+        wait.setNodeCode("wait");
+        wait.setNodeName("Wait");
+        wait.setNodeType("WAIT");
         NodeSpec end = new NodeSpec();
         end.setNodeCode("end");
         end.setNodeName("End");
         end.setNodeType("END");
-        spec.setNodes(List.of(start, end));
-        EdgeSpec edge = new EdgeSpec();
-        edge.setFromNodeCode("start");
-        edge.setToNodeCode("end");
-        edge.setEdgeType("SUCCESS");
-        edge.setConditionExpr(condition);
-        spec.setEdges(List.of(edge));
+        spec.setNodes(List.of(start, wait, end));
+        EdgeSpec edgeToWait = new EdgeSpec();
+        edgeToWait.setFromNodeCode("start");
+        edgeToWait.setToNodeCode("wait");
+        edgeToWait.setEdgeType("CONDITION");
+        edgeToWait.setConditionExpr(condition);
+        EdgeSpec edgeToEnd = new EdgeSpec();
+        edgeToEnd.setFromNodeCode("wait");
+        edgeToEnd.setToNodeCode("end");
+        edgeToEnd.setEdgeType("SUCCESS");
+        spec.setEdges(List.of(edgeToWait, edgeToEnd));
         return spec;
     }
 

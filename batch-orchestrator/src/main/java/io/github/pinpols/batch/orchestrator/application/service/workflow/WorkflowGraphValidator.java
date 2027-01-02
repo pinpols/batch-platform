@@ -296,6 +296,14 @@ public class WorkflowGraphValidator {
                                 + EDGE_ARROW
                                 + v.toNodeCode(),
                         v.fromNodeCode());
+            case FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE ->
+                issue(
+                        CODE_EDGE_CONDITION,
+                        "FAILURE edge is only allowed from executable nodes (JOB/WAIT/TASK): "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
+                                + v.toNodeCode(),
+                        v.fromNodeCode());
             case INVALID_NODE_TYPE ->
                 issue(CODE_TOPOLOGY_STRUCTURE, "unsupported node_type: " + v.detail(), v.nodeCode());
             case INVALID_EDGE_TYPE ->
