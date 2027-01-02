@@ -12,6 +12,9 @@ public interface WorkflowNodeMapper {
 
     List<WorkflowNodeEntity> selectByQuery(WorkflowNodeQuery query);
 
+    List<WorkflowNodeEntity> selectByDefinitionIds(
+            @Param("tenantId") String tenantId, @Param("workflowDefinitionIds") List<Long> workflowDefinitionIds);
+
     long countByQuery(WorkflowNodeQuery query);
 
     WorkflowNodeEntity selectByUniqueKey(Long workflowDefinitionId, String nodeCode);

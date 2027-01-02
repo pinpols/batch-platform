@@ -31,6 +31,15 @@
   - **两工具仓试点与本机全局 Skills 瘦身**：`batch-toolkit` `OT-01`~`OT-04`（4/4，跨 CLI/MCP/Desktop 同一合成文件验签 + 5 项回归，保持 0 项目技能）与 `dev-kit` `DK-01`~`DK-03`（3/3，4 项 PTY/中断/大 JSON/EPIPE 回归 + 冷暖基准分布，保持 0 项目技能）全部收口；本机全局 Skills 已完成单源软链去重（`~/.gemini/config/skills` 55 处物理副本清零、0 断链）与 12 项历史冗余/冲突技能可逆归档至 `~/.cc-switch/skills-archive-2026-12-30/`（76→63）。
   - **剩余外部环境/真机开放项**：前端真实后端 `test:e2e:batch-day:real` 与 iOS/Android 真机、工具仓原生桌面/跨平台及隔离环境单变量压测。
 
+### 1.x 系统减法与架构收敛（2027-01-02）
+
+三维审查依据、四问判定与保留护栏清单见 [`../review/full-stack-simplification-deep-review-2027-01-02.md`](../review/full-stack-simplification-deep-review-2027-01-02.md)，分批实施与回滚边界见 [`system-simplification-1x-plan-2027-01-02.md`](system-simplification-1x-plan-2027-01-02.md)（已与下方 `DS-0102-*` 及上方 `DESIGN-0102`、`BE-ARCH-0101` 严格去重，未修改任何代码，按后续授权分批推进）：
+
+- [ ] P2 · SIMP-1X-0102-A · 后端零消费死抽象与孤儿类净除（`SIMP-BE-DEL-01..05`）：清理零引用的旧 Worker 路由体系（`WorkerRouter` / `WorkerRoutingPolicy` / 5 个 `*WorkerRouteAdapter` / `WorkerRouteModel`）、`batch-common` 死类（`AuditContext` / `ExecutionContext` / `TraceContext` / `PathSanitizer`）、零标注的 `@DistributedLock` AOP 切面与自动配置，以及 `batch-console-api` 未装配的 `InMemoryTenantConfigExcelStore`、`WorkflowExcelColumnMetadata`、`WorkflowTopologyQuery`（同步清理规约测试白名单 `GOV-0102-02`）。
+- [ ] P2 · SIMP-1X-0102-B · 前端改版遗留孤儿组件与死导出净除（`SIMP-FE-DEL-01..03`）：清理 21 个零生产引用孤儿 `.vue` 组件与未挂载桌面旧页 `ExecutionLog.vue`（约 4,230 行）、`types/console-api.ts` 中 25 个零引用 schema 别名、`src/api/` 中已被 `*Page` 替代的零引用无分页全量函数与死运维包装，并裁定 0 页面接入的 `useConsoleQuery`（`@tanstack/vue-query`）及未挂载进度 ETA composable 去留。
+- [ ] P2 · SIMP-1X-0102-C/D · 同构样板合并与运行期缓存平滑化（`SIMP-BE-MRG-01..03`、`SIMP-SYS-01..03`）：收敛零调用方引用的 `ScheduleForwarder` 假接口、3 个同名 `KafkaMqMessagePublisher` 空壳子类与两处 `RedisRateLimitCircuitBreaker` 重复状态机配置（保持指标名不变）；将 `SharedWorkerFallbackPolicy` 与 `ConsoleSystemStatusService.workerCache` 的满容 `.clear()` 升级为有界逐出缓存；去重文件通道查询的二次租户解析并严守双端点 RBAC 差异；继续收窄前端残余 `fetchAllPageItems` 大表调用点。
+- [ ] P3 · SIMP-1X-0102-E/F · 协议/外部消费者取证裁定与轻量死导出巡检（`SIMP-VER-01..05`、`GOV-0102-03`）：`SIMP-VER-01`（对齐内部 OpenAPI 为 `ClaimedTaskSummaryResponse` 并删 `JobTaskResponse`）、`SIMP-VER-02`（取证保留 `kafka-event-schema.golden`）、`SIMP-VER-03`（`/file-pipeline-observability*` 标 `@Deprecated` + `deprecated: true` 并核实 `#1763` 零订阅短路）、`SIMP-VER-04`（53 个 `@Scheduled` 与 5 个只读指标采样器只读盘点）已完成并落档 [`../verifications/simp-ver-evidence-and-deprecations-2027-01-02.md`](../verifications/simp-ver-evidence-and-deprecations-2027-01-02.md)；剩余 `SIMP-VER-05` 路线图对齐、Staging `batch.shedlock` 实测及 Phase B 后前端 `knip` 报告型巡检。
+
 ### 设计模式与数据结构（2027-01-02）
 
 [复现步骤、源码及验收标准](../review/patterns-collections-2027-01-02.md) · 最后核查：2027-01-02 · **A～J 全部 10 项已完成修复与回归测试并提交 4 个独立 PR（`#1771` / `#1772` / `#1773` / `#1774`，等待 CI 合入）**。

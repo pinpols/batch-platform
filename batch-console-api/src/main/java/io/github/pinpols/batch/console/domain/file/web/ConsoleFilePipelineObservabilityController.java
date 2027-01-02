@@ -21,6 +21,13 @@ import io.github.pinpols.batch.console.shared.web.ConsoleResponseFactory;
 
 import jakarta.validation.Valid;
 
+/**
+ * 文件流水线观测兼容别名控制器。
+ *
+ * @deprecated 兼容别名路由，请统一使用 {@code /api/console/queries/file-pipelines} 与
+ *     {@code /api/console/queries/file-pipelines/{id}}。本路由仅标记弃用，运行时行为保持不变。
+ */
+@Deprecated
 @RestController
 @Validated
 @RequestMapping("/api/console")
@@ -31,12 +38,20 @@ public class ConsoleFilePipelineObservabilityController {
     private final ConsoleQueryApplicationService applicationService;
     private final ConsoleResponseFactory responseFactory;
 
+    /**
+     * @deprecated 请改用 {@code GET /api/console/queries/file-pipelines}。
+     */
+    @Deprecated
     @GetMapping("/file-pipeline-observability")
     public CommonResponse<PageResponse<ConsoleFilePipelineResponse>> filePipelineObservability(
             @Valid @ModelAttribute FilePipelineQueryRequest request) {
         return responseFactory.success(applicationService.filePipelines(request));
     }
 
+    /**
+     * @deprecated 请改用 {@code GET /api/console/queries/file-pipelines/{id}}。
+     */
+    @Deprecated
     @GetMapping("/file-pipeline-observability/{id}")
     public CommonResponse<ConsoleFilePipelineResponse> filePipelineObservabilityDetail(
             @PathVariable Long id, @RequestParam("tenantId") String tenantId) {

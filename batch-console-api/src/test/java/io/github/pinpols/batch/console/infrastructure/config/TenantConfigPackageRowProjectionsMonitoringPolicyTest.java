@@ -12,7 +12,7 @@ import static io.github.pinpols.batch.console.infrastructure.excel.ConfigPackage
 import static io.github.pinpols.batch.console.infrastructure.excel.ConfigPackageExcelSchema.COL_START_GRACE_SEVERITY;
 import static io.github.pinpols.batch.console.infrastructure.excel.ConfigPackageExcelSchema.COL_TENANT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -29,7 +29,6 @@ import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowDefinition
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeEntity;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowNodeMapper;
-import io.github.pinpols.batch.console.domain.workflow.query.WorkflowNodeQuery;
 
 @DisplayName("配置包监控策略导出投影:列名与作业策略字段保持一致")
 class TenantConfigPackageRowProjectionsMonitoringPolicyTest {
@@ -139,9 +138,10 @@ class TenantConfigPackageRowProjectionsMonitoringPolicyTest {
         definition.setWorkflowCode("FLOW");
         definition.setVersion(1);
         WorkflowNodeEntity node = new WorkflowNodeEntity();
+        node.setWorkflowDefinitionId(33L);
         node.setNodeCode("NODE");
         node.setNodeParams("{\"nested\":{\"clientSecret\":\"node-secret\"}}");
-        when(nodeMapper.selectByQuery(any(WorkflowNodeQuery.class))).thenReturn(List.of(node));
+        when(nodeMapper.selectByDefinitionIds(eq("tenant-a"), eq(List.of(33L)))).thenReturn(List.of(node));
         List<Map<String, Object>> nodes = projections.collectWorkflowNodes("tenant-a", List.of(definition));
         assertThat(nodes)
                 .singleElement()

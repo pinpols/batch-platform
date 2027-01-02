@@ -1,0 +1,3 @@
+- **DS-0102-I/J（冻结 DAG 邻接索引与配置包导出批量加载）**：
+  - `WorkflowRunExecutionSnapshot` 使用 `weakKeys` 有界缓存懒构建 `nodeByCode` / `outgoingByFrom` / `incomingByTo` 只读索引，将反复全图扫描降至 O(1) 查询，保持原顺序、重复边、禁用边过滤与 JSON 序列化不变；
+  - `WorkflowNodeMapper` / `WorkflowEdgeMapper` 新增按 `(tenantId, workflowDefinitionIds)` 批量查询 `selectByDefinitionIds`，`TenantConfigPackageRowProjections` 改为按 200 定义分批加载并按原定义顺序组装，消除 2N 次 N+1 查询。

@@ -7,6 +7,7 @@
 
 | 文档 | 范围 |
 |---|---|
+| [simp-ver-evidence-and-deprecations-2027-01-02.md](simp-ver-evidence-and-deprecations-2027-01-02.md) | `SIMP-VER-01`～`04` 取证与审慎处置（`origin/main@ee9796327`）：对齐内部 OpenAPI 为 `ClaimedTaskSummaryResponse` 并删除 `JobTaskResponse`；保留 `BatchRetryMessage`/`BatchDeadLetterMessage` 与 `kafka-event-schema.golden`；标弃用 `/api/console/file-pipeline-observability` 并核实 `#1763` 零订阅短路；只读盘点 `batch-orchestrator` 53 个 `@Scheduled` 方法、5 个纯只读 Prometheus 采样器与 `batch.shedlock.*` 指标 |
 | [be-arch-0101-pre20-readiness-2027-01-01.md](be-arch-0101-pre20-readiness-2027-01-01.md) | `BE-ARCH-0101` §4.3 2.0 准入条件 #4 与 #5 本地实测基线（`origin/main@aa0eb970d`，PG 19.0 / JDK 25 / OrbStack）：归档诊断频率探针（3 组配对诊断 `3→1`、墙钟 `-10.8%`~`-32.0%`，并记录 PG 19 默认 `jit=off` 导致的 1 项夹具失败）、首派发 1/8/32 宽度耗时与配额并发（21/21 PASS）、§4.1 关键链路 3 模块 17 类回归（157/157 PASS）、`dr-drill.sh`（RTO `9 s`）及隔离库角色 Expand/Cutover/幂等/Revoke/对账演练（0 漂移）；明确区分本地基线与待 Staging 补验项 |
 | [be-arch-0101-p0-2027-01-01.md](be-arch-0101-p0-2027-01-01.md) | `BE-ARCH-0101` 阶段 1.0 P0：测试数据清理正向白名单+默认关闭条件装配、生产控制面排除 `AdminTestDataCleanupMapper.xml`（5 表全权/27 表 DELETE 撤销）与非生产清理专用角色双轨、跨模块写权限精确棘轮与 Orchestrator/Trigger 后台循环身份清单棘轮；PG19 Testcontainers 角色隔离与清理受限角色验证 |
 | [s3-backend-selection-2026-12-30.md](s3-backend-selection-2026-12-30.md) | MinIO 替代选型（`BE-S3-1230`）：RustFS 1.1.0 与 SeaweedFS 4.59 同条件 S0/S1 6 项契约、S2 65 MiB 性能/内存/启动、重启持久化与隔离 MinIO 迁移实测，锁定 RustFS 1.1.0 为默认自建 S3 后端（多节点 MNMD 生产 HA 留待多宿主 Staging 补验） |

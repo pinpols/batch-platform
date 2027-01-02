@@ -52,6 +52,18 @@
         </if>
     </select>
 
+    <select id="selectByDefinitionIds" resultMap="WorkflowNodeResultMap">
+        select n.*
+        from batch.workflow_node n
+        join batch.workflow_definition d on d.id = n.workflow_definition_id
+        where d.tenant_id = #{tenantId}
+          and n.workflow_definition_id in
+        <foreach collection="workflowDefinitionIds" item="defId" open="(" separator="," close=")">
+            #{defId}
+        </foreach>
+        order by n.node_order asc, n.id asc
+    </select>
+
     <select id="countByQuery" resultType="long">
         select count(1)
         from batch.workflow_node n

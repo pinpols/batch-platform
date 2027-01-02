@@ -5946,9 +5946,10 @@ paths:
                 $ref: '#/components/schemas/CommonResponseObject'
   /api/console/file-pipeline-observability:
     get:
+      deprecated: true
       tags: [Queries]
       summary: File pipeline observability compatibility alias
-      description: Compatibility alias that returns the same file pipeline list as `/api/console/queries/file-pipelines`.
+      description: Deprecated compatibility alias that returns the same file pipeline list as `/api/console/queries/file-pipelines`.
       operationId: filePipelineObservability
       parameters:
         - $ref: '#/components/parameters/TenantIdQuery'
@@ -5964,9 +5965,10 @@ paths:
                 $ref: '#/components/schemas/CommonResponseConsoleFilePipelineList'
   /api/console/file-pipeline-observability/{id}:
     get:
+      deprecated: true
       tags: [Queries]
       summary: File pipeline observability compatibility alias detail
-      description: Compatibility alias that returns the same file pipeline detail as `/api/console/queries/file-pipelines/{id}`.
+      description: Deprecated compatibility alias that returns the same file pipeline detail as `/api/console/queries/file-pipelines/{id}`.
       operationId: filePipelineObservabilityDetail
       parameters:
         - name: id

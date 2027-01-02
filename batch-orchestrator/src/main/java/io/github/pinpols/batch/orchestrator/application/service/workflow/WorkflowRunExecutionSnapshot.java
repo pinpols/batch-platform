@@ -1,6 +1,8 @@
 package io.github.pinpols.batch.orchestrator.application.service.workflow;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -13,6 +15,8 @@ import java.util.Set;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 
 import lombok.Builder;
 
@@ -518,14 +522,19 @@ public record WorkflowRunExecutionSnapshot(
         return BizException.of(ResultCode.STATE_CONFLICT, "error.workflow.execution_snapshot_invalid");
     }
 
+    /** 按冻结快照对象身份缓存只读邻接索引（weakKeys 防止内存滞留，不改变 record 结构与 JSON 序列化）。 */
+    private static final int GRAPH_INDEX_CACHE_MAX_SIZE = 256;
+
+    private static final Cache<WorkflowRunExecutionSnapshot, GraphIndex> GRAPH_INDEX_CACHE = Caffeine.newBuilder()
+            .weakKeys()
+            .maximumSize(GRAPH_INDEX_CACHE_MAX_SIZE)
+            .build();
+
     public WorkflowNodeEntity node(String nodeCode) {
         if (nodes == null || nodeCode == null) {
             return null;
         }
-        return nodes.stream()
-                .filter(node -> nodeCode.equals(node.getNodeCode()))
-                .findFirst()
-                .orElse(null);
+        return graphIndex().nodeByCode().get(nodeCode);
     }
 
     public JobDefinitionView jobDefinition(String nodeCode) {
@@ -571,22 +580,66 @@ public record WorkflowRunExecutionSnapshot(
     }
 
     public List<WorkflowEdgeEntity> outgoing(String nodeCode) {
-        return edges == null
-                ? List.of()
-                : edges.stream()
-                        .filter(edge -> Boolean.TRUE.equals(edge.getEnabled()))
-                        .filter(edge -> Objects.equals(nodeCode, edge.getFromNodeCode()))
-                        .toList();
+        if (edges == null || nodeCode == null) {
+            return List.of();
+        }
+        return graphIndex().outgoingByFrom().getOrDefault(nodeCode, List.of());
     }
 
     public List<WorkflowEdgeEntity> incoming(String nodeCode) {
-        return edges == null
-                ? List.of()
-                : edges.stream()
-                        .filter(edge -> Boolean.TRUE.equals(edge.getEnabled()))
-                        .filter(edge -> Objects.equals(nodeCode, edge.getToNodeCode()))
-                        .toList();
+        if (edges == null || nodeCode == null) {
+            return List.of();
+        }
+        return graphIndex().incomingByTo().getOrDefault(nodeCode, List.of());
     }
+
+    private GraphIndex graphIndex() {
+        return GRAPH_INDEX_CACHE.get(this, WorkflowRunExecutionSnapshot::buildGraphIndex);
+    }
+
+    private static GraphIndex buildGraphIndex(WorkflowRunExecutionSnapshot snapshot) {
+        Map<String, WorkflowNodeEntity> nodeByCode = new HashMap<>();
+        if (snapshot.nodes != null) {
+            for (WorkflowNodeEntity node : snapshot.nodes) {
+                if (node != null && node.getNodeCode() != null) {
+                    nodeByCode.putIfAbsent(node.getNodeCode(), node);
+                }
+            }
+        }
+        Map<String, List<WorkflowEdgeEntity>> outgoingMutable = new HashMap<>();
+        Map<String, List<WorkflowEdgeEntity>> incomingMutable = new HashMap<>();
+        if (snapshot.edges != null) {
+            for (WorkflowEdgeEntity edge : snapshot.edges) {
+                if (edge == null || !Boolean.TRUE.equals(edge.getEnabled())) {
+                    continue;
+                }
+                if (edge.getFromNodeCode() != null) {
+                    outgoingMutable
+                            .computeIfAbsent(edge.getFromNodeCode(), ignored -> new ArrayList<>())
+                            .add(edge);
+                }
+                if (edge.getToNodeCode() != null) {
+                    incomingMutable
+                            .computeIfAbsent(edge.getToNodeCode(), ignored -> new ArrayList<>())
+                            .add(edge);
+                }
+            }
+        }
+        Map<String, List<WorkflowEdgeEntity>> outgoingByFrom = new HashMap<>(outgoingMutable.size() * 2);
+        for (Map.Entry<String, List<WorkflowEdgeEntity>> entry : outgoingMutable.entrySet()) {
+            outgoingByFrom.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        Map<String, List<WorkflowEdgeEntity>> incomingByTo = new HashMap<>(incomingMutable.size() * 2);
+        for (Map.Entry<String, List<WorkflowEdgeEntity>> entry : incomingMutable.entrySet()) {
+            incomingByTo.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        return new GraphIndex(nodeByCode, outgoingByFrom, incomingByTo);
+    }
+
+    private record GraphIndex(
+            Map<String, WorkflowNodeEntity> nodeByCode,
+            Map<String, List<WorkflowEdgeEntity>> outgoingByFrom,
+            Map<String, List<WorkflowEdgeEntity>> incomingByTo) {}
 
     private static <T> List<T> readList(Object value, Class<T> type) {
         if (value == null) {
