@@ -2,6 +2,9 @@ package io.github.pinpols.batch.orchestrator.application.service.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -359,8 +362,8 @@ class WorkflowGraphValidatorTest {
         seed(
                 List.of(start, loadFile, downstream, end),
                 edges(edge("START", "LOAD_FILE"), edge("LOAD_FILE", "DOWNSTREAM"), edge("DOWNSTREAM", "END")));
-        when(jobDefMapper.selectFirstByTenantAndCodeAndEnabled(null, "import_daily", true))
-                .thenReturn(jobDef("import_daily", "IMPORT", null, null));
+        when(jobDefMapper.selectByTenantAndCodesAndEnabled(isNull(), any(), eq(true)))
+                .thenReturn(List.of(jobDef("import_daily", "IMPORT", null, null)));
 
         var result = validator.validate(1L);
 
@@ -400,8 +403,8 @@ class WorkflowGraphValidatorTest {
         seed(
                 List.of(start, src, downstream, end),
                 edges(edge("START", "SRC"), edge("SRC", "DOWN"), edge("DOWN", "END")));
-        when(jobDefMapper.selectFirstByTenantAndCodeAndEnabled(null, "import_daily", true))
-                .thenReturn(jobDef("import_daily", "IMPORT", null, null));
+        when(jobDefMapper.selectByTenantAndCodesAndEnabled(isNull(), any(), eq(true)))
+                .thenReturn(List.of(jobDef("import_daily", "IMPORT", null, null)));
 
         var result = validator.validate(1L);
 
@@ -420,10 +423,10 @@ class WorkflowGraphValidatorTest {
         seed(
                 List.of(start, hk, us, end),
                 edges(edge("START", "HK_JOB"), edge("HK_JOB", "US_JOB"), edge("US_JOB", "END")));
-        when(jobDefMapper.selectFirstByTenantAndCodeAndEnabled(null, "hk_pnl", true))
-                .thenReturn(jobDef("hk_pnl", "GENERAL", "CAL_HK", "Asia/Hong_Kong"));
-        when(jobDefMapper.selectFirstByTenantAndCodeAndEnabled(null, "us_pnl", true))
-                .thenReturn(jobDef("us_pnl", "GENERAL", "CAL_US", "America/New_York"));
+        when(jobDefMapper.selectByTenantAndCodesAndEnabled(isNull(), any(), eq(true)))
+                .thenReturn(List.of(
+                        jobDef("hk_pnl", "GENERAL", "CAL_HK", "Asia/Hong_Kong"),
+                        jobDef("us_pnl", "GENERAL", "CAL_US", "America/New_York")));
 
         var result = validator.validate(1L);
 
@@ -553,7 +556,7 @@ class WorkflowGraphValidatorTest {
         seed(
                 List.of(node("START", "START"), job, node("END", "END")),
                 edges(edge("START", "JOB1"), edge("JOB1", "END")));
-        when(jobDefMapper.selectFirstByTenantAndCodeAndEnabled("tenant-a", "job_a", true))
+        when(jobDefMapper.selectByTenantAndCodesAndEnabled(eq("tenant-a"), any(), eq(true)))
                 .thenThrow(new IllegalStateException("fixture lookup unavailable"));
 
         assertThatThrownBy(() -> validator.validate(1L))

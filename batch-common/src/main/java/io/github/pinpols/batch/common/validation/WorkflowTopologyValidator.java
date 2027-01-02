@@ -90,7 +90,8 @@ public final class WorkflowTopologyValidator {
         JOIN_THRESHOLD_FORBIDDEN_ON_NON_JOIN,
         JOIN_THRESHOLD_INVALID,
         CONDITION_EXPR_REQUIRED,
-        CONDITION_EXPR_FORBIDDEN_ON_NON_CONDITION
+        CONDITION_EXPR_FORBIDDEN_ON_NON_CONDITION,
+        FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE
     }
 
     public record Violation(
@@ -227,7 +228,7 @@ public final class WorkflowTopologyValidator {
             if (toNode == null) {
                 violations.add(Violation.onEdge(ViolationCode.EDGE_TO_UNKNOWN, edge));
             }
-            validateEdgeConditionExpr(edge, violations);
+            validateEdgeConditionExpr(edge, fromNode, violations);
             if (fromNode == null || toNode == null || !edge.enabled()) {
                 continue;
             }
@@ -244,10 +245,15 @@ public final class WorkflowTopologyValidator {
         return activeEdges;
     }
 
-    private static void validateEdgeConditionExpr(EdgeSpec edge, List<Violation> violations) {
+    private static void validateEdgeConditionExpr(EdgeSpec edge, NodeSpec fromNode, List<Violation> violations) {
         String edgeType = normalizeUpper(edge.edgeType());
         if (EmptyValues.hasText(edgeType) && !VALID_EDGE_TYPES.contains(edgeType)) {
             violations.add(Violation.onEdge(ViolationCode.INVALID_EDGE_TYPE, edge));
+        }
+        if (fromNode != null
+                && WorkflowEdgeType.FAILURE.code().equals(edgeType)
+                && !EXECUTABLE_NODE_TYPES.contains(normalizeUpper(fromNode.nodeType()))) {
+            violations.add(Violation.onEdge(ViolationCode.FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE, edge));
         }
         boolean hasExpr = EmptyValues.hasText(edge.conditionExpr());
         if (WorkflowEdgeType.CONDITION.code().equals(edgeType)) {

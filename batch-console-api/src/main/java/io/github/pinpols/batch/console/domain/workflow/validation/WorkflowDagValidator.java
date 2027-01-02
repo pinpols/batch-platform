@@ -1,7 +1,10 @@
 package io.github.pinpols.batch.console.domain.workflow.validation;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
@@ -9,6 +12,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.enums.WorkflowEdgeType;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.EmptyValues;
@@ -29,8 +33,11 @@ import io.github.pinpols.batch.console.domain.workflow.application.contract.requ
 @RequiredArgsConstructor
 public class WorkflowDagValidator {
 
-    /** 节点数硬上限,防恶意大输入耗尽遍历资源。 */
-    public static final int MAX_NODES = 200;
+    /** 单流程作业节点上限（不含 START / END / GATEWAY / WAIT 等控制节点）。 */
+    public static final int MAX_JOB_NODES = 300;
+
+    /** 总节点数安全上限（为 300 个作业节点预留充足分叉/汇聚网关与边界节点空间，防恶意超大输入）。 */
+    public static final int MAX_NODES = 650;
 
     /**
      * 校验全量替换请求的 DAG 拓扑 + 引用完整性（不限制存量 TASK 节点，供拓扑契约复用）。
@@ -59,6 +66,13 @@ public class WorkflowDagValidator {
         List<NodeItem> nodes = request.getNodes() == null ? List.of() : request.getNodes();
         List<EdgeItem> edges = request.getEdges() == null ? List.of() : request.getEdges();
 
+        long jobNodeCount = nodes.stream()
+                .filter(n -> WorkflowNodeType.JOB.code().equalsIgnoreCase(n.getNodeType()))
+                .count();
+        if (jobNodeCount > MAX_JOB_NODES) {
+            throw BizException.of(
+                    ResultCode.VALIDATION_ERROR, "error.workflow.dag.too_many_job_nodes", jobNodeCount, MAX_JOB_NODES);
+        }
         if (nodes.size() > MAX_NODES) {
             throw BizException.of(
                     ResultCode.VALIDATION_ERROR, "error.workflow.dag.too_many_nodes", nodes.size(), MAX_NODES);
@@ -73,7 +87,37 @@ public class WorkflowDagValidator {
             throw toBizException(violations.getFirst());
         }
 
+        validateExecutableNonFailureOutgoing(nodeSpecs, edgeSpecs);
         validateJobReferences(nodes);
+    }
+
+    private void validateExecutableNonFailureOutgoing(List<NodeSpec> nodes, List<EdgeSpec> edges) {
+        Map<String, Integer> nonFailureOut = new LinkedHashMap<>();
+        for (EdgeSpec edge : edges) {
+            if (!edge.enabled()) {
+                continue;
+            }
+            String edgeType =
+                    edge.edgeType() == null ? "" : edge.edgeType().trim().toUpperCase(Locale.ROOT);
+            if (!WorkflowEdgeType.FAILURE.code().equals(edgeType)) {
+                nonFailureOut.merge(edge.fromNodeCode(), 1, Integer::sum);
+            }
+        }
+        for (NodeSpec node : nodes) {
+            if (!node.enabled()) {
+                continue;
+            }
+            String type = node.nodeType() == null ? "" : node.nodeType().trim().toUpperCase(Locale.ROOT);
+            boolean executable = WorkflowNodeType.JOB.code().equals(type)
+                    || WorkflowNodeType.WAIT.code().equals(type)
+                    || WorkflowNodeType.TASK.code().equals(type);
+            if (executable && nonFailureOut.getOrDefault(node.nodeCode(), 0) < 1) {
+                throw BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.executable_requires_non_failure_outgoing",
+                        node.nodeCode());
+            }
+        }
     }
 
     private void validateRetiredNodeTypes(List<NodeItem> nodes, Set<String> retainedLegacyTaskCodes) {
@@ -205,6 +249,12 @@ public class WorkflowDagValidator {
                 BizException.of(
                         ResultCode.VALIDATION_ERROR,
                         "error.workflow.dag.condition_expr_forbidden_on_non_condition",
+                        violation.fromNodeCode(),
+                        violation.toNodeCode());
+            case FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.failure_edge_forbidden_from_non_executable",
                         violation.fromNodeCode(),
                         violation.toNodeCode());
             case SELF_LOOP, CYCLE_DETECTED ->

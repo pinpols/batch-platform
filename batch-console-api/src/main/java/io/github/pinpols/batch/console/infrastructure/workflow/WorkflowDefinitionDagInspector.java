@@ -1,7 +1,11 @@
 package io.github.pinpols.batch.console.infrastructure.workflow;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
@@ -16,7 +20,6 @@ import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.EdgeS
 import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.NodeSpec;
 import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.Violation;
 import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
-import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDefinitionService.DagValidationResult;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowEdgeEntity;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeEntity;
@@ -71,11 +74,10 @@ public final class WorkflowDefinitionDagInspector {
     // 仅对启用中的 JOB 节点校验关联 job_definition（禁用业务节点不参与执行，但禁用边界与悬空边已由拓扑内核阻断）。
     private void validateJobNodeReferences(
             List<DagValidationResult.Finding> findings, String tenantId, List<WorkflowNodeEntity> nodes) {
+        List<WorkflowNodeEntity> enabledJobNodes = new ArrayList<>();
+        Set<String> jobCodes = new LinkedHashSet<>();
         for (WorkflowNodeEntity node : nodes) {
-            if (Boolean.FALSE.equals(node.getEnabled())) {
-                continue;
-            }
-            if (!"JOB".equalsIgnoreCase(node.getNodeType())) {
+            if (Boolean.FALSE.equals(node.getEnabled()) || !"JOB".equalsIgnoreCase(node.getNodeType())) {
                 continue;
             }
             String jobCode = node.getRelatedJobCode();
@@ -87,8 +89,25 @@ public final class WorkflowDefinitionDagInspector {
                         null));
                 continue;
             }
-            JobDefinitionView jobDefinition = jobDefinitionMapper.selectByUniqueKey(tenantId, jobCode);
-            if (jobDefinition == null) {
+            enabledJobNodes.add(node);
+            jobCodes.add(jobCode);
+        }
+        if (EmptyValues.isEmpty(jobCodes)) {
+            return;
+        }
+        Map<String, Boolean> enabledByCode = new HashMap<>();
+        List<JobDefinitionMapper.JobDefinitionCodeStatus> statuses =
+                jobDefinitionMapper.selectCodeStatusesByTenantAndJobCodes(tenantId, jobCodes);
+        if (statuses != null) {
+            for (JobDefinitionMapper.JobDefinitionCodeStatus status : statuses) {
+                if (status != null && status.jobCode() != null) {
+                    enabledByCode.put(status.jobCode(), status.enabled());
+                }
+            }
+        }
+        for (WorkflowNodeEntity node : enabledJobNodes) {
+            String jobCode = node.getRelatedJobCode();
+            if (!enabledByCode.containsKey(jobCode)) {
                 findings.add(DagValidationResult.Finding.error(
                         "JOB_REF_NOT_FOUND",
                         "JOB node " + node.getNodeCode() + " references non-existent job_definition: " + jobCode,
@@ -96,7 +115,7 @@ public final class WorkflowDefinitionDagInspector {
                         null));
                 continue;
             }
-            if (!Boolean.TRUE.equals(jobDefinition.getEnabled())) {
+            if (!Boolean.TRUE.equals(enabledByCode.get(jobCode))) {
                 findings.add(DagValidationResult.Finding.error(
                         "JOB_REF_DISABLED",
                         "JOB node " + node.getNodeCode() + " references disabled job_definition: " + jobCode,
@@ -205,6 +224,13 @@ public final class WorkflowDefinitionDagInspector {
                         "EDGE_CONDITION_EXPR_FORBIDDEN",
                         "Non-CONDITION edge must not carry condition_expr: " + v.fromNodeCode() + " -> "
                                 + v.toNodeCode(),
+                        null,
+                        edgeId);
+            case FAILURE_EDGE_FORBIDDEN_FROM_NON_EXECUTABLE ->
+                DagValidationResult.Finding.error(
+                        "EDGE_FAILURE_SOURCE_INVALID",
+                        "FAILURE edge is only allowed from executable nodes (JOB/WAIT/TASK): " + v.fromNodeCode()
+                                + " -> " + v.toNodeCode(),
                         null,
                         edgeId);
             case SELF_LOOP ->

@@ -294,6 +294,7 @@ def mapper_files(root: Path, candidates: list[str] | None = None) -> list[Path]:
         and "main" in path.parts
         and "resources" in path.parts
         and "mapper" in path.parts
+        and ".git" not in path.parts
         and "target" not in path.parts
         and "test" not in path.parts
     )

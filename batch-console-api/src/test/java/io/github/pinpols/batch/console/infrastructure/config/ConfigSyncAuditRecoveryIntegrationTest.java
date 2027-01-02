@@ -1087,9 +1087,12 @@ class ConfigSyncAuditRecoveryIntegrationTest extends AbstractIntegrationTest {
                 "nodes",
                 List.of(
                         Map.of("nodeCode", "start", "nodeName", "Start", "nodeType", "START"),
+                        Map.of("nodeCode", "wait", "nodeName", "Wait", "nodeType", "WAIT"),
                         Map.of("nodeCode", "end", "nodeName", "End", "nodeType", "END")),
                 "edges",
-                List.of(Map.of("fromNodeCode", "start", "toNodeCode", "end", "edgeType", "SUCCESS")));
+                List.of(
+                        Map.of("fromNodeCode", "start", "toNodeCode", "wait", "edgeType", "ALWAYS"),
+                        Map.of("fromNodeCode", "wait", "toNodeCode", "end", "edgeType", "SUCCESS")));
 
         FluxExchangeResult<String> response = post(
                         client,
