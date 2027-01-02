@@ -23,6 +23,29 @@ final class InMemoryImportIngressScanRepository extends ImportIngressScanReposit
     private final Map<String, Entry> entries = new HashMap<>();
     private final Map<String, ImportIngressOwnershipRepository.Scope> ownership = new HashMap<>();
     private long nextId;
+    private boolean rejectApplyFenced;
+
+    void rejectApplyFenced() {
+        this.rejectApplyFenced = true;
+    }
+
+    long applyAfterId(String scopeId) {
+        State state = states.get(scopeId);
+        return state == null ? 0L : state.progress.applyAfterId();
+    }
+
+    boolean hasObservedKey(String scopeId, String objectKey) {
+        return entries.values().stream()
+                .anyMatch(e -> e.scope.equals(scopeId) && e.object.key().equals(objectKey));
+    }
+
+    String observedEtag(String scopeId, String objectKey) {
+        return entries.values().stream()
+                .filter(e -> e.scope.equals(scopeId) && e.object.key().equals(objectKey))
+                .map(e -> e.object.etag())
+                .findFirst()
+                .orElse(null);
+    }
 
     InMemoryImportIngressScanRepository() {
         super(
@@ -72,6 +95,9 @@ final class InMemoryImportIngressScanRepository extends ImportIngressScanReposit
 
     @Override
     public boolean fenced(Lease lease, Runnable action) {
+        if (rejectApplyFenced && "APPLY".equals(lease.phase()) && lease.applyUpperId() > 0) {
+            return false;
+        }
         action.run();
         return true;
     }

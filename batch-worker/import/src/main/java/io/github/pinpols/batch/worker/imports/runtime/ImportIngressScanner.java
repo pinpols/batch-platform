@@ -427,11 +427,27 @@ public class ImportIngressScanner {
         return nestedScopes.stream().anyMatch(scope -> scope.protects(s3StorageProperties.getBucket(), objectKey));
     }
 
+    /**
+     * 复核后统一就绪判定，供登记路径与等待统计共用，避免两处重复组合完成标记、权威清单与版本条件。
+     *
+     * <ul>
+     *   <li>{@link #NOT_APPLICABLE}：协议对象、未稳定、消失或换版（不登记、不计等待）
+     *   <li>{@link #WAITING}：当前版本有效，但缺完成标记、权威清单未就绪或复核变化（不登记、计入等待）
+     *   <li>{@link #READY}：当前版本有效且所需标记与清单均就绪（进入登记、不计等待）
+     * </ul>
+     */
+    private enum ReadinessOutcome {
+        NOT_APPLICABLE,
+        WAITING,
+        READY
+    }
+
     private boolean applyObject(Lease lease, Observed observed, EffectiveBindings bindings) {
         PreparedObject prepared = prepareObject(lease, observed, bindings);
-        boolean committed =
-                scanRepository.fenced(lease, () -> commitPreparedObject(lease, observed, prepared, bindings));
-        if (committed && isWaitingForReadiness(prepared)) {
+        ReadinessOutcome readiness = evaluateReadiness(prepared);
+        boolean committed = scanRepository.fenced(
+                lease, () -> commitPreparedObject(lease, observed, prepared, readiness, bindings));
+        if (committed && readiness == ReadinessOutcome.WAITING) {
             pendingCountInSweep++;
             Instant modified = observed.lastModified();
             if (modified != null && (oldestPendingInSweep == null || modified.isBefore(oldestPendingInSweep))) {
@@ -449,14 +465,14 @@ public class ImportIngressScanner {
         return committed;
     }
 
-    private boolean isWaitingForReadiness(PreparedObject prepared) {
+    private ReadinessOutcome evaluateReadiness(PreparedObject prepared) {
         if (!prepared.eligible() || prepared.verified() == null || !prepared.verifiedVersion()) {
-            return false;
+            return ReadinessOutcome.NOT_APPLICABLE;
         }
-        boolean readyToRegister = prepared.verifiedDone()
+        boolean ready = prepared.verifiedDone()
                 && prepared.verifiedManifest()
                 && (!scannerProperties.isBatchManifestEnabled() || prepared.batchManifest() != null);
-        return !readyToRegister;
+        return ready ? ReadinessOutcome.READY : ReadinessOutcome.WAITING;
     }
 
     /** 登记前按原顺序完成观察。存在性查询仍放在短路链内，提交阶段只消费这里的结果。 */
@@ -526,7 +542,11 @@ public class ImportIngressScanner {
     }
 
     private void commitPreparedObject(
-            Lease lease, Observed observed, PreparedObject prepared, EffectiveBindings bindings) {
+            Lease lease,
+            Observed observed,
+            PreparedObject prepared,
+            ReadinessOutcome readiness,
+            EffectiveBindings bindings) {
         ManifestResolution resolution = prepared.resolution();
         ObjectSummary verifiedAuthority = prepared.verifiedAuthority();
         boolean authorityDisappeared =
@@ -552,17 +572,10 @@ public class ImportIngressScanner {
             ImportIngressScanRepository repository = scanRepository;
             String objectDigest = sha256(verified.key());
             repository.observe(lease, objectDigest, verified, prepared.batchManifestObject());
-        } else {
-            boolean readyToRegister = prepared.eligible()
-                    && prepared.verifiedDone()
-                    && prepared.verifiedManifest()
-                    && prepared.verifiedVersion()
-                    && (!scannerProperties.isBatchManifestEnabled() || prepared.batchManifest() != null);
-            if (readyToRegister) {
-                List<BatchManifest> manifests =
-                        prepared.batchManifest() == null ? List.of() : List.of(prepared.batchManifest());
-                tryRegisterPrepared(snapshot(observed), manifests, prepared.sidecar(), bindings);
-            }
+        } else if (readiness == ReadinessOutcome.READY) {
+            List<BatchManifest> manifests =
+                    prepared.batchManifest() == null ? List.of() : List.of(prepared.batchManifest());
+            tryRegisterPrepared(snapshot(observed), manifests, prepared.sidecar(), bindings);
         }
         scanRepository.saveProgress(
                 lease.toBuilder().applyAfterId(observed.id()).build());
