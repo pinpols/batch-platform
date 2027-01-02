@@ -684,6 +684,48 @@ class FileDispatchMapperTenantReferenceIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("A 失联 → B 接管后也失败 → A 迟到 beginAttempt 被单调 pipeline_instance_id 护栏拒绝，防止逆向抢占")
+    void shouldRejectStaleWorkerReverseHijackOnBeginAttempt_whenNewerInstanceAlreadyOwnedAndFailed() {
+        final String insertFileSql = "insert into batch.file_record(id, tenant_id) values (10, 't1')";
+        jdbcTemplate.update(insertFileSql);
+        final String insertPipelinesSql = """
+        insert into batch.pipeline_instance(id, tenant_id)
+        values (100, 't1'), (101, 't1'), (102, 't1')
+        """;
+        jdbcTemplate.update(insertPipelinesSql);
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            FileDispatchRepository repository = new FileDispatchRepository(session.getMapper(FileDispatchMapper.class));
+            FileDispatchRepository.InsertDispatchParam initial = new FileDispatchRepository.InsertDispatchParam(
+                    "t1", 10L, 100L, "CH_TEST", "target", null, "NONE", null);
+            assertThat(repository.insertDispatchRecord(initial)).isEqualTo(1);
+
+            FileDispatchRepository.DispatchAttemptTarget workerA =
+                    new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH_TEST", 100L);
+            FileDispatchRepository.DispatchAttemptTarget workerB =
+                    new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH_TEST", 101L);
+            FileDispatchRepository.DispatchAttemptTarget workerC =
+                    new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH_TEST", 102L);
+
+            // 1. A(100) 失败 -> B(101) 接管 -> B(101) 也失败
+            assertThat(repository.markAttemptFailed(workerA, "TEMP_A", "worker A failed"))
+                    .isEqualTo(1);
+            assertThat(repository.beginAttempt(workerB)).isEqualTo(1);
+            assertThat(repository.markAttemptFailed(workerB, "TEMP_B", "worker B failed"))
+                    .isEqualTo(1);
+
+            // 2. A(100) 迟到重试调用 beginAttempt -> 必须被单调归属护栏拒绝（0 行），绝不逆向抢占 B(101)
+            assertThat(repository.beginAttempt(workerA)).isZero();
+
+            // 3. B(101) 本身重试或更新代次 C(102) 接管仍正常放行
+            assertThat(repository.beginAttempt(workerB)).isEqualTo(1);
+            assertThat(repository.markAttemptFailed(workerB, "TEMP_B2", "worker B retry failed"))
+                    .isEqualTo(1);
+            assertThat(repository.beginAttempt(workerC)).isEqualTo(1);
+        }
+    }
+
     private static DispatchJobContext dispatchContext() {
         return dispatchContext(null, 100L);
     }

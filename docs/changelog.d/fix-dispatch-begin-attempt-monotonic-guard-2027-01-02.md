@@ -1,0 +1,3 @@
+- **Dispatch `beginAttempt` 单调 `pipeline_instance_id` 归属护栏与真 PG 19 反例测试**：
+  - 在 `FileDispatchMapper.xml#beginAttempt` 增加 `pipeline_instance_id IS NULL OR pipeline_instance_id <= #{pipelineInstanceId}` 单调归属条件，允许同代次重试与更新代次接管，拒绝旧执行者迟到逆向抢占；
+  - 在 `FileDispatchMapperTenantReferenceIntegrationTest` 新增真 PG 19 反例测试覆盖「A(100) 失联失败 → B(101) 接管后失败 → A(100) 迟到 `beginAttempt` 返回 0 行 → B(101)/C(102) 正常放行」。
