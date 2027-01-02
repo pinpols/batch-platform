@@ -182,16 +182,16 @@ class WorkflowDefinitionValidationTest {
     }
 
     @Test
-    @DisplayName("合法双终点 DAG 诊断通过且不报 MULTIPLE_END")
-    void shouldAllowMultipleEndNodes() {
+    @DisplayName("双终点存量 DAG 诊断报 MULTIPLE_END")
+    void shouldRejectMultipleEndNodes() {
         stub(
                 List.of(node("n1", "START"), node("n2", "WAIT"), node("e1", "END"), node("e2", "END")),
                 List.of(edge("n1", "n2", "ALWAYS"), edge("n2", "e1", "ALWAYS"), edge("n2", "e2", "ALWAYS")));
 
         DagValidationResult result = service.validate(DEF_ID, TENANT);
 
-        assertThat(result.valid()).isTrue();
-        assertThat(result.errors()).isEmpty();
+        assertThat(result.valid()).isFalse();
+        assertThat(result.findings()).anyMatch(f -> "MULTIPLE_END".equals(f.code()));
     }
 
     @Test

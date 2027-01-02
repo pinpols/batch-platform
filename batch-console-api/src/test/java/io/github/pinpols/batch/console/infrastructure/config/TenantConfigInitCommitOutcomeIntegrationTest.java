@@ -51,6 +51,7 @@ import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinition
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionVersionMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowNodeMapper;
+import io.github.pinpols.batch.console.domain.workflow.validation.WorkflowDagValidator;
 import io.github.pinpols.batch.console.infrastructure.workflow.DefaultSingleJobWorkflowProvisioner;
 import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitionDagInspector;
 import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitionWriteSupport;
@@ -147,8 +148,8 @@ class TenantConfigInitCommitOutcomeIntegrationTest extends AbstractIntegrationTe
                 new JobDefinitionVersionRecorder(
                         mock(JobDefinitionVersionMapper.class), new JobExecutionConfigCanonicalizer()));
         WorkflowDefinitionDagInspector inspector = new WorkflowDefinitionDagInspector(jobs);
-        TenantWorkflowDefinitionApplySupport workflowSupport =
-                new TenantWorkflowDefinitionApplySupport(jobs, workflows, nodes, edges, snapshots, inspector);
+        TenantWorkflowDefinitionApplySupport workflowSupport = new TenantWorkflowDefinitionApplySupport(
+                jobs, workflows, nodes, edges, snapshots, inspector, new WorkflowDagValidator());
         return new TenantConfigInitApplyHandlers(jobSupport, manager, files, operational, workflowSupport);
     }
 

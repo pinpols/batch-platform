@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component;
 
 import lombok.Builder;
 
-import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeRunStatus;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
@@ -114,7 +113,7 @@ final class TaskOutcomeDagProgressor {
         if (nextNode == null) {
             return;
         }
-        if (WorkflowNodeCode.END.code().equals(nextNode.nodeCode())) {
+        if (WorkflowNodeType.END.code().equalsIgnoreCase(nextNode.nodeType())) {
             completeEndNodeIfReady(ctx, nextNode, sourcePayload);
             return;
         }

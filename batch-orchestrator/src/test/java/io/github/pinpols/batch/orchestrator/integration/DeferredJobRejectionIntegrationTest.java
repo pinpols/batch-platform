@@ -74,19 +74,25 @@ class DeferredJobRejectionIntegrationTest extends AbstractIntegrationTest {
         values (?,?,?,0)
         """;
         final String updateWorkflowNodeSql = """
-        update batch.workflow_node set node_order=3 where workflow_definition_id=? and node_code='END'
+        update batch.workflow_node set node_order=4 where workflow_definition_id=? and node_code='END'
     """;
         final String insertWorkflowNodeSql = """
-          insert into batch.workflow_node(tenant_id,workflow_definition_id,node_code,node_name,node_type,node_order,enabled)
-          values (?,?,'REJECTION_HANDLER','Rejection handler','GATEWAY',2,true)
+          insert into batch.workflow_node(tenant_id,workflow_definition_id,node_code,node_name,node_type,related_job_code,node_order,enabled)
+          values (?,?,'OK_BRANCH','Ok branch','JOB',?,2,true)
+          """;
+        final String insertJoinNodeSql = """
+          insert into batch.workflow_node(tenant_id,workflow_definition_id,node_code,node_name,node_type,node_params,node_order,enabled)
+          values (?,?,'REJECTION_HANDLER','Rejection handler','GATEWAY','{"joinMode":"ANY"}'::jsonb,3,true)
           """;
         final String updateWorkflowEdgeSql = """
-          update batch.workflow_edge set to_node_code='REJECTION_HANDLER',edge_type='FAILURE'
+          update batch.workflow_edge set to_node_code='OK_BRANCH',edge_type='SUCCESS'
           where workflow_definition_id=? and from_node_code='JOB' and to_node_code='END'
           """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge(tenant_id,workflow_definition_id,from_node_code,to_node_code,edge_type,enabled)
-          values (?,?,'REJECTION_HANDLER','END','ALWAYS',true)
+          values (?,?,'JOB','REJECTION_HANDLER','FAILURE',true),
+                 (?,?,'OK_BRANCH','REJECTION_HANDLER','SUCCESS',true),
+                 (?,?,'REJECTION_HANDLER','END','ALWAYS',true)
           """;
         final String selectRequestIdSql = """
         select request_id from batch.trigger_request where tenant_id=? and parent_workflow_run_id=?
@@ -107,9 +113,17 @@ class DeferredJobRejectionIntegrationTest extends AbstractIntegrationTest {
         jdbc.update(insertJobDependencySql, tenant, downstream.jobCode(), upstream.jobCode());
         if (failureHandler) {
             jdbc.update(updateWorkflowNodeSql, downstream.workflowDefinitionId());
-            jdbc.update(insertWorkflowNodeSql, tenant, downstream.workflowDefinitionId());
+            jdbc.update(insertWorkflowNodeSql, tenant, downstream.workflowDefinitionId(), downstream.jobCode());
+            jdbc.update(insertJoinNodeSql, tenant, downstream.workflowDefinitionId());
             jdbc.update(updateWorkflowEdgeSql, downstream.workflowDefinitionId());
-            jdbc.update(insertWorkflowEdgeSql, tenant, downstream.workflowDefinitionId());
+            jdbc.update(
+                    insertWorkflowEdgeSql,
+                    tenant,
+                    downstream.workflowDefinitionId(),
+                    tenant,
+                    downstream.workflowDefinitionId(),
+                    tenant,
+                    downstream.workflowDefinitionId());
         }
         LaunchRequest request = LaunchRequest.builder()
                 .tenantId(tenant)

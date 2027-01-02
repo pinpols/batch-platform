@@ -58,14 +58,28 @@ INSERT INTO batch.workflow_node (
     id, tenant_id, workflow_definition_id, node_code, node_name, node_type, related_job_code, worker_group,
     window_code, node_order, retry_policy, retry_max_count, timeout_seconds, node_params, enabled, created_at, updated_at
 ) VALUES
+    (2207, 'default-tenant', 2102, 'START', 'Start', 'START', NULL, NULL, NULL, 0, 'NONE', 0, 0, jsonb_build_object('entry', true), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2208, 'default-tenant', 2102, 'IMPORT_STEP', 'Import Step', 'JOB', 'general_fixed_rate_job', 'dispatch', 'business_hours', 1, 'NONE', 0, 1800, jsonb_build_object('stage', 'import'), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2209, 'default-tenant', 2102, 'END', 'End', 'END', NULL, NULL, NULL, 2, 'NONE', 0, 0, jsonb_build_object('entry', false), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2210, 'default-tenant', 2103, 'START', 'Start', 'START', NULL, NULL, NULL, 0, 'NONE', 0, 0, jsonb_build_object('entry', true), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
     (2205, 'default-tenant', 2103, 'GATEWAY_SPLIT', 'Gateway Split', 'GATEWAY', NULL, NULL, NULL, 1, 'NONE', 0, 0, jsonb_build_object('branch', 'split'), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
-    (2206, 'default-tenant', 2103, 'PIPELINE_TASK', 'Pipeline Task', 'JOB', 'dispatch_event_job', 'dispatch', 'night_continue', 2, 'FIXED', 1, 900, jsonb_build_object('branch', 'task'), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08')
+    (2206, 'default-tenant', 2103, 'PIPELINE_TASK', 'Pipeline Task', 'JOB', 'dispatch_event_job', 'dispatch', 'night_continue', 2, 'FIXED', 1, 900, jsonb_build_object('branch', 'task'), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2211, 'default-tenant', 2103, 'FALLBACK_TASK', 'Fallback Task', 'JOB', 'manual_backfill_job', 'import', 'business_hours', 3, 'NONE', 0, 900, jsonb_build_object('branch', 'fallback'), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2212, 'default-tenant', 2103, 'GATEWAY_JOIN', 'Gateway Join', 'GATEWAY', NULL, NULL, NULL, 4, 'NONE', 0, 0, jsonb_build_object('joinMode', 'ANY'), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2213, 'default-tenant', 2103, 'END', 'End', 'END', NULL, NULL, NULL, 5, 'NONE', 0, 0, jsonb_build_object('entry', false), TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO batch.workflow_edge (
     id, tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, condition_expr, enabled, created_at, updated_at
 ) VALUES
-    (2304, 'default-tenant', 2103, 'GATEWAY_SPLIT', 'PIPELINE_TASK', 'CONDITION', '$.branch == "task"', TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08')
+    (2305, 'default-tenant', 2102, 'START', 'IMPORT_STEP', 'ALWAYS', NULL, TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2306, 'default-tenant', 2102, 'IMPORT_STEP', 'END', 'SUCCESS', NULL, TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2307, 'default-tenant', 2103, 'START', 'GATEWAY_SPLIT', 'ALWAYS', NULL, TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2304, 'default-tenant', 2103, 'GATEWAY_SPLIT', 'PIPELINE_TASK', 'CONDITION', '$.branch == "task"', TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2308, 'default-tenant', 2103, 'GATEWAY_SPLIT', 'FALLBACK_TASK', 'CONDITION', '$.branch != "task"', TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2309, 'default-tenant', 2103, 'PIPELINE_TASK', 'GATEWAY_JOIN', 'SUCCESS', NULL, TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2310, 'default-tenant', 2103, 'FALLBACK_TASK', 'GATEWAY_JOIN', 'SUCCESS', NULL, TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08'),
+    (2311, 'default-tenant', 2103, 'GATEWAY_JOIN', 'END', 'ALWAYS', NULL, TRUE, TIMESTAMPTZ '2026-03-22 09:00:00+08', TIMESTAMPTZ '2026-03-22 09:00:00+08')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO batch.trigger_request (

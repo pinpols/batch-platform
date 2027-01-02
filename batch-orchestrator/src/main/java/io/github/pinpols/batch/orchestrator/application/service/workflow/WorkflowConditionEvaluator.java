@@ -96,19 +96,23 @@ public class WorkflowConditionEvaluator {
             }
             case GT -> {
                 Object rightValue = resolveRightOperand(rightToken, payload);
-                yield compareComparable(leftValue, rightValue) > 0;
+                Integer cmp = compareComparable(leftValue, rightValue);
+                yield cmp != null && cmp > 0;
             }
             case GE -> {
                 Object rightValue = resolveRightOperand(rightToken, payload);
-                yield compareComparable(leftValue, rightValue) >= 0;
+                Integer cmp = compareComparable(leftValue, rightValue);
+                yield cmp != null && cmp >= 0;
             }
             case LT -> {
                 Object rightValue = resolveRightOperand(rightToken, payload);
-                yield compareComparable(leftValue, rightValue) < 0;
+                Integer cmp = compareComparable(leftValue, rightValue);
+                yield cmp != null && cmp < 0;
             }
             case LE -> {
                 Object rightValue = resolveRightOperand(rightToken, payload);
-                yield compareComparable(leftValue, rightValue) <= 0;
+                Integer cmp = compareComparable(leftValue, rightValue);
+                yield cmp != null && cmp <= 0;
             }
             case IN -> evaluateIn(leftValue, rightToken, payload, false);
             case NOT_IN -> evaluateIn(leftValue, rightToken, payload, true);
@@ -148,15 +152,22 @@ public class WorkflowConditionEvaluator {
         return false;
     }
 
-    private int compareComparable(Object leftValue, Object rightValue) {
+    private Integer compareComparable(Object leftValue, Object rightValue) {
+        if (leftValue == null || rightValue == null) {
+            return null;
+        }
         BigDecimal leftNumber = toNumber(leftValue);
         BigDecimal rightNumber = toNumber(rightValue);
         if (leftNumber != null && rightNumber != null) {
             return leftNumber.compareTo(rightNumber);
         }
-        String leftText = stringify(leftValue);
-        String rightText = stringify(rightValue);
-        return leftText.compareTo(rightText);
+        if (leftNumber != null || rightNumber != null) {
+            return null;
+        }
+        if (leftValue instanceof String leftText && rightValue instanceof String rightText) {
+            return leftText.compareTo(rightText);
+        }
+        return null;
     }
 
     private boolean compareEquals(Object leftValue, Object rightValue) {

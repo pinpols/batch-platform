@@ -64,6 +64,8 @@ import io.github.pinpols.batch.console.domain.notification.mapper.AlertRoutingCo
 import io.github.pinpols.batch.console.domain.ops.mapper.ResourceQueueMapper;
 import io.github.pinpols.batch.console.domain.rbac.mapper.TenantQuotaPolicyMapper;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowDefinitionEntity;
+import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowEdgeEntity;
+import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeEntity;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionVersionMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
@@ -72,6 +74,7 @@ import io.github.pinpols.batch.console.domain.workflow.param.WorkflowDefinitionU
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowDefinitionVersionInsertParam;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowEdgeQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowNodeQuery;
+import io.github.pinpols.batch.console.domain.workflow.validation.WorkflowDagValidator;
 import io.github.pinpols.batch.console.infrastructure.workflow.DefaultSingleJobWorkflowProvisioner;
 import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitionDagInspector;
 import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitionWriteSupport;
@@ -176,7 +179,8 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
                 workflowNodeMapper,
                 workflowEdgeMapper,
                 snapshots,
-                inspector);
+                inspector,
+                new WorkflowDagValidator());
         PlatformTransactionManager manager = new PlatformTransactionManager() {
             @Override
             public TransactionStatus getTransaction(TransactionDefinition definition) {
@@ -738,12 +742,29 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
     void batchInit_acceptsWorkflowTextsAtCodePointLimit_whenDryRun() {
         TenantConfigBatchInitRequest request = requestWithWorkflow("wf-1", List.of("t1"));
         request.setDryRun(true);
-        WorkflowDefinitionSpec.NodeSpec node = new WorkflowDefinitionSpec.NodeSpec();
-        node.setNodeName("😀".repeat(256));
-        WorkflowDefinitionSpec.EdgeSpec edge = new WorkflowDefinitionSpec.EdgeSpec();
-        edge.setConditionExpr("😀".repeat(1024));
-        request.getWorkflowDefinitions().getFirst().setNodes(List.of(node));
-        request.getWorkflowDefinitions().getFirst().setEdges(List.of(edge));
+        WorkflowDefinitionSpec.NodeSpec start = new WorkflowDefinitionSpec.NodeSpec();
+        start.setNodeCode("START");
+        start.setNodeName("😀".repeat(256));
+        start.setNodeType("START");
+        WorkflowDefinitionSpec.NodeSpec waitNode = new WorkflowDefinitionSpec.NodeSpec();
+        waitNode.setNodeCode("W1");
+        waitNode.setNodeName("Wait");
+        waitNode.setNodeType("WAIT");
+        WorkflowDefinitionSpec.NodeSpec end = new WorkflowDefinitionSpec.NodeSpec();
+        end.setNodeCode("END");
+        end.setNodeName("End");
+        end.setNodeType("END");
+        WorkflowDefinitionSpec.EdgeSpec edge1 = new WorkflowDefinitionSpec.EdgeSpec();
+        edge1.setFromNodeCode("START");
+        edge1.setToNodeCode("W1");
+        edge1.setEdgeType("CONDITION");
+        edge1.setConditionExpr("😀".repeat(1024));
+        WorkflowDefinitionSpec.EdgeSpec edge2 = new WorkflowDefinitionSpec.EdgeSpec();
+        edge2.setFromNodeCode("W1");
+        edge2.setToNodeCode("END");
+        edge2.setEdgeType("SUCCESS");
+        request.getWorkflowDefinitions().getFirst().setNodes(List.of(start, waitNode, end));
+        request.getWorkflowDefinitions().getFirst().setEdges(List.of(edge1, edge2));
 
         TenantConfigBatchInitResponse response = service.batchInit(request, "admin", "batch-test-001");
 
@@ -793,11 +814,28 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
     void batchInit_acceptsWorkflowNodeWithName_whenDryRun() {
         TenantConfigBatchInitRequest request = requestWithWorkflow("wf-1", List.of("t1"));
         request.setDryRun(true);
-        WorkflowDefinitionSpec.NodeSpec node = new WorkflowDefinitionSpec.NodeSpec();
-        node.setNodeCode("start");
-        node.setNodeName("Start");
-        node.setNodeType("START");
-        request.getWorkflowDefinitions().getFirst().setNodes(List.of(node));
+        WorkflowDefinitionSpec.NodeSpec start = new WorkflowDefinitionSpec.NodeSpec();
+        start.setNodeCode("START");
+        start.setNodeName("Start");
+        start.setNodeType("START");
+        WorkflowDefinitionSpec.NodeSpec waitNode = new WorkflowDefinitionSpec.NodeSpec();
+        waitNode.setNodeCode("W1");
+        waitNode.setNodeName("Wait");
+        waitNode.setNodeType("WAIT");
+        WorkflowDefinitionSpec.NodeSpec end = new WorkflowDefinitionSpec.NodeSpec();
+        end.setNodeCode("END");
+        end.setNodeName("End");
+        end.setNodeType("END");
+        WorkflowDefinitionSpec.EdgeSpec edge1 = new WorkflowDefinitionSpec.EdgeSpec();
+        edge1.setFromNodeCode("START");
+        edge1.setToNodeCode("W1");
+        edge1.setEdgeType("ALWAYS");
+        WorkflowDefinitionSpec.EdgeSpec edge2 = new WorkflowDefinitionSpec.EdgeSpec();
+        edge2.setFromNodeCode("W1");
+        edge2.setToNodeCode("END");
+        edge2.setEdgeType("SUCCESS");
+        request.getWorkflowDefinitions().getFirst().setNodes(List.of(start, waitNode, end));
+        request.getWorkflowDefinitions().getFirst().setEdges(List.of(edge1, edge2));
 
         TenantConfigBatchInitResponse response = service.batchInit(request, "admin", "batch-test-001");
 
@@ -810,12 +848,34 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
     @DisplayName("工作流定义不存在时,新建并计入创建数")
     void batchInit_createsWorkflowWhenNotExists() {
         TenantConfigBatchInitRequest request = requestWithWorkflow("wf-1", List.of("t1"));
+        WorkflowNodeEntity startNode = new WorkflowNodeEntity();
+        startNode.setNodeCode("START");
+        startNode.setNodeType("START");
+        startNode.setEnabled(true);
+        WorkflowNodeEntity waitNode = new WorkflowNodeEntity();
+        waitNode.setNodeCode("W1");
+        waitNode.setNodeType("WAIT");
+        waitNode.setEnabled(true);
+        WorkflowNodeEntity endNode = new WorkflowNodeEntity();
+        endNode.setNodeCode("END");
+        endNode.setNodeType("END");
+        endNode.setEnabled(true);
+        WorkflowEdgeEntity firstEdge = new WorkflowEdgeEntity();
+        firstEdge.setFromNodeCode("START");
+        firstEdge.setToNodeCode("W1");
+        firstEdge.setEdgeType("ALWAYS");
+        firstEdge.setEnabled(true);
+        WorkflowEdgeEntity secondEdge = new WorkflowEdgeEntity();
+        secondEdge.setFromNodeCode("W1");
+        secondEdge.setToNodeCode("END");
+        secondEdge.setEdgeType("SUCCESS");
+        secondEdge.setEnabled(true);
         lenient()
                 .when(workflowNodeMapper.selectByQuery(any(WorkflowNodeQuery.class)))
-                .thenReturn(List.of());
+                .thenReturn(List.of(startNode, waitNode, endNode));
         lenient()
                 .when(workflowEdgeMapper.selectByQuery(any(WorkflowEdgeQuery.class)))
-                .thenReturn(List.of());
+                .thenReturn(List.of(firstEdge, secondEdge));
         WorkflowDefinitionSpec spec = request.getWorkflowDefinitions().get(0);
         spec.setScheduleType("CRON");
         spec.setScheduleExpr("0 0 2 * * *");
@@ -993,6 +1053,66 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
         spec.setEnabled(true);
         request.setFileTemplates(List.of(spec));
         return request;
+    }
+
+    @Test
+    @DisplayName("batch-init 预检与正式写入均拒绝多 END 不合规工作流拓扑且不落库")
+    void shouldRejectInvalidWorkflowTopologyInBatchInitDryRunAndApply() {
+        TenantConfigBatchInitRequest req = new TenantConfigBatchInitRequest();
+        req.setTargetTenantIds(List.of("t1"));
+        WorkflowDefinitionSpec spec = new WorkflowDefinitionSpec();
+        spec.setWorkflowCode("wf_multi_end");
+        spec.setWorkflowName("Multi End");
+        spec.setWorkflowType("DAG");
+        spec.setEnabled(false);
+
+        WorkflowDefinitionSpec.NodeSpec start = new WorkflowDefinitionSpec.NodeSpec();
+        start.setNodeCode("START");
+        start.setNodeName("Start");
+        start.setNodeType("START");
+        WorkflowDefinitionSpec.NodeSpec waitNode = new WorkflowDefinitionSpec.NodeSpec();
+        waitNode.setNodeCode("W1");
+        waitNode.setNodeName("Wait");
+        waitNode.setNodeType("WAIT");
+        WorkflowDefinitionSpec.NodeSpec end1 = new WorkflowDefinitionSpec.NodeSpec();
+        end1.setNodeCode("END1");
+        end1.setNodeName("End 1");
+        end1.setNodeType("END");
+        WorkflowDefinitionSpec.NodeSpec end2 = new WorkflowDefinitionSpec.NodeSpec();
+        end2.setNodeCode("END2");
+        end2.setNodeName("End 2");
+        end2.setNodeType("END");
+        spec.setNodes(List.of(start, waitNode, end1, end2));
+
+        WorkflowDefinitionSpec.EdgeSpec e1 = new WorkflowDefinitionSpec.EdgeSpec();
+        e1.setFromNodeCode("START");
+        e1.setToNodeCode("W1");
+        e1.setEdgeType("ALWAYS");
+        WorkflowDefinitionSpec.EdgeSpec e2 = new WorkflowDefinitionSpec.EdgeSpec();
+        e2.setFromNodeCode("W1");
+        e2.setToNodeCode("END1");
+        e2.setEdgeType("SUCCESS");
+        WorkflowDefinitionSpec.EdgeSpec e3 = new WorkflowDefinitionSpec.EdgeSpec();
+        e3.setFromNodeCode("W1");
+        e3.setToNodeCode("END2");
+        e3.setEdgeType("FAILURE");
+        spec.setEdges(List.of(e1, e2, e3));
+        req.setWorkflowDefinitions(List.of(spec));
+
+        // 1. dryRun 预检阶段即拦截
+        req.setDryRun(true);
+        TenantConfigBatchInitResponse dryRunResp = service.batchInit(req, "admin", "batch-test-dryrun");
+        assertThat(dryRunResp.results().getFirst().workflowDefinitions().failed())
+                .isEqualTo(1);
+        verify(workflowDefinitionMapper, never()).upsertWorkflowDefinition(any());
+
+        // 2. 正式写入同样拦截且零落库
+        req.setDryRun(false);
+        TenantConfigBatchInitResponse applyResp = service.batchInit(req, "admin", "batch-test-apply");
+        assertThat(applyResp.results().getFirst().workflowDefinitions().failed())
+                .isEqualTo(1);
+        verify(workflowDefinitionMapper, never()).upsertWorkflowDefinition(any());
+        verify(workflowNodeMapper, never()).upsertWorkflowNode(any());
     }
 
     private TenantConfigBatchInitRequest requestWithWorkflow(String workflowCode, List<String> tenants) {

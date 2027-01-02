@@ -100,7 +100,33 @@ class WorkflowRunReplaySourceResolverTest {
         verify(secretPayloadProtector).revealEncrypted(PROTECTED_PARAMS);
     }
 
+    @Test
+    @DisplayName("小写自定义 start/end 编码终态运行按 nodeType=START 解析重放来源")
+    void shouldResolveFrozenGraph_whenStartAndEndUseLowercaseNodeCodes() {
+        WorkflowRunEntity sourceRun = sourceRun("SUCCESS", "start", "end");
+        WorkflowNodeRunEntity startNode = new WorkflowNodeRunEntity();
+        startNode.setWorkflowRunId(WORKFLOW_RUN_ID);
+        startNode.setNodeCode("start");
+        startNode.setNodeType("START");
+        startNode.setNodeStatus("SUCCESS");
+        startNode.setSourcePayloadProtected(PROTECTED_PARAMS);
+        when(workflowRunMapper.selectById(TENANT, WORKFLOW_RUN_ID)).thenReturn(sourceRun);
+        when(workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(WORKFLOW_RUN_ID, "start"))
+                .thenReturn(startNode);
+        when(secretPayloadProtector.revealEncrypted(PROTECTED_PARAMS)).thenReturn("{\"amount\":12000}");
+
+        WorkflowRunReplaySourceResolver.Source source = resolver.resolve(TENANT, WORKFLOW_RUN_ID);
+
+        assertThat(source.run()).isSameAs(sourceRun);
+        assertThat(source.rootParams()).containsEntry("amount", 12000);
+        verify(workflowNodeRunMapper).selectLatestByWorkflowRunIdAndNodeCode(WORKFLOW_RUN_ID, "start");
+    }
+
     private static WorkflowRunEntity sourceRun(String status) {
+        return sourceRun(status, "START", "END");
+    }
+
+    private static WorkflowRunEntity sourceRun(String status, String startCode, String endCode) {
         WorkflowRunEntity run = new WorkflowRunEntity();
         run.setId(WORKFLOW_RUN_ID);
         run.setTenantId(TENANT);
@@ -117,14 +143,70 @@ class WorkflowRunReplaySourceResolverTest {
                 "workflowCalendarCode",
                 "CALENDAR",
                 "nodes",
-                List.of(Map.of(
-                        "nodeCode", "IMPORT_NODE",
-                        "nodeType", "JOB",
-                        "tenantId", TENANT,
-                        "workflowDefinitionId", 701,
-                        "relatedJobCode", "LOAD_CUSTOMERS")),
+                List.of(
+                        Map.of(
+                                "nodeCode",
+                                startCode,
+                                "nodeType",
+                                "START",
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                701,
+                                "enabled",
+                                true),
+                        Map.of(
+                                "nodeCode",
+                                "IMPORT_NODE",
+                                "nodeType",
+                                "JOB",
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                701,
+                                "relatedJobCode",
+                                "LOAD_CUSTOMERS",
+                                "enabled",
+                                true),
+                        Map.of(
+                                "nodeCode",
+                                endCode,
+                                "nodeType",
+                                "END",
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                701,
+                                "enabled",
+                                true)),
                 "edges",
-                List.of(),
+                List.of(
+                        Map.of(
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                701,
+                                "fromNodeCode",
+                                startCode,
+                                "toNodeCode",
+                                "IMPORT_NODE",
+                                "edgeType",
+                                "SUCCESS",
+                                "enabled",
+                                true),
+                        Map.of(
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                701,
+                                "fromNodeCode",
+                                "IMPORT_NODE",
+                                "toNodeCode",
+                                endCode,
+                                "edgeType",
+                                "SUCCESS",
+                                "enabled",
+                                true)),
                 "jobDefinitions",
                 Map.of(
                         "IMPORT_NODE",

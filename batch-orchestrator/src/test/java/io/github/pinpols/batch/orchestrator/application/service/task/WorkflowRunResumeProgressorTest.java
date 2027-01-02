@@ -76,4 +76,67 @@ class WorkflowRunResumeProgressorTest {
         verify(dispatchService).dispatchNode(null, run, alwaysHandler, null, "trace-701");
         verify(dagService).cascadeSkipDownstreamForRun(run, "PROCESS", null);
     }
+
+    @Test
+    @DisplayName("恢复时按 nodeType 识别自定义编码 END 节点且透传 GATEWAY 持久化的源载荷")
+    void shouldRevealGatewayPayloadAndCompleteCustomEndByNodeType_whenResuming() {
+        Long workflowRunId = 702L;
+        String tenantId = "tenant-a";
+        WorkflowRunEntity run = new WorkflowRunEntity();
+        run.setId(workflowRunId);
+        run.setTenantId(tenantId);
+        run.setTraceId("trace-702");
+
+        WorkflowNodeRunEntity gatewaySource = new WorkflowNodeRunEntity();
+        gatewaySource.setWorkflowRunId(workflowRunId);
+        gatewaySource.setNodeCode("router_gw");
+        gatewaySource.setNodeType("GATEWAY");
+        gatewaySource.setNodeStatus(WorkflowNodeRunStatus.SUCCESS.code());
+        gatewaySource.setRunSeq(1);
+        gatewaySource.setSourcePayloadProtected("protected-amount-payload");
+
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        when(workflowRunMapper.selectById(tenantId, workflowRunId)).thenReturn(run);
+        WorkflowNodeRunMapper nodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        when(nodeRunMapper.selectByWorkflowRunId(workflowRunId)).thenReturn(List.of(gatewaySource));
+        OrchestratorWorkflowMappers workflowMappers =
+                new OrchestratorWorkflowMappers(mock(WorkflowNodeMapper.class), workflowRunMapper, nodeRunMapper);
+
+        SecretPayloadProtector protector = mock(SecretPayloadProtector.class);
+        String revealedPayload = "{\"amount\":20000}";
+        when(protector.reveal("protected-amount-payload")).thenReturn(revealedPayload);
+
+        WorkflowDagService dagService = mock(WorkflowDagService.class);
+        WorkflowDagService.DagNodeResolution customEnd = new WorkflowDagService.DagNodeResolution("finish_end", "END");
+        when(dagService.resolveNextNodesForRun(run, "router_gw", true, revealedPayload))
+                .thenReturn(List.of(customEnd));
+        when(dagService.isNodeReadyForRunDispatch(run, "finish_end", revealedPayload))
+                .thenReturn(true);
+
+        WorkflowNodeDispatchService dispatchService = mock(WorkflowNodeDispatchService.class);
+        CountContinuityOutboxService continuityOutbox = mock(CountContinuityOutboxService.class);
+        WorkflowNodeTerminalFinalizer terminalFinalizer = mock(WorkflowNodeTerminalFinalizer.class);
+        WorkflowRunResumeProgressor progressor = new WorkflowRunResumeProgressor(
+                workflowRunMapper,
+                workflowMappers,
+                dagService,
+                dispatchService,
+                new TaskOutcomeNodeRunRecorder(workflowMappers),
+                continuityOutbox,
+                protector,
+                terminalFinalizer);
+
+        progressor.resume(tenantId, workflowRunId);
+
+        verify(dagService).resolveNextNodesForRun(run, "router_gw", true, revealedPayload);
+        verify(dispatchService, org.mockito.Mockito.never())
+                .dispatchNode(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any());
+        verify(continuityOutbox).checkContinuity(workflowRunId, "finish_end", null);
+        verify(terminalFinalizer).finalizeIfAllNodesTerminal(run);
+    }
 }

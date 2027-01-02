@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -330,5 +331,39 @@ class DefaultWorkflowNodeDispatchServiceAllTypesTest {
         verify(workflowNodeRunMapper).insert(nodeRun.capture());
         assertThat(nodeRun.getValue().getSourcePayloadProtected()).isEqualTo("protected-root-payload");
         verify(secretPayloadProtector).protect(sourcePayload);
+    }
+
+    @Test
+    @DisplayName("GATEWAY 节点持久化加密源载荷，且按 nodeType=END 识别自定义小写终点")
+    void shouldPersistSourcePayloadAndCompleteCustomEndByNodeType_whenNodeIsGateway() {
+        String sourcePayload = "{\"amount\":25000}";
+        WorkflowNodeEntity gateway = nodeWithType(WorkflowNodeType.GATEWAY.code());
+        gateway.setNodeCode("router_gw");
+        when(workflowNodeMapper.selectByWorkflowDefinitionIdAndNodeCode(50L, "router_gw"))
+                .thenReturn(gateway);
+        when(secretPayloadProtector.protect(sourcePayload)).thenReturn("protected-gw-payload");
+        when(workflowDagService.resolveNextNodesForRun(
+                        any(),
+                        ArgumentMatchers.eq("router_gw"),
+                        ArgumentMatchers.eq(true),
+                        ArgumentMatchers.eq(sourcePayload)))
+                .thenReturn(List.of(new DagNodeResolution("end", WorkflowNodeType.END.code())));
+
+        service.dispatchNode(
+                instance(),
+                workflowRun(),
+                new DagNodeResolution("router_gw", WorkflowNodeType.GATEWAY.code()),
+                sourcePayload,
+                "trace");
+
+        ArgumentCaptor<WorkflowNodeRunEntity> inserted = ArgumentCaptor.forClass(WorkflowNodeRunEntity.class);
+        verify(workflowNodeRunMapper, times(2)).insert(inserted.capture());
+        List<WorkflowNodeRunEntity> rows = inserted.getAllValues();
+        assertThat(rows.get(0).getNodeCode()).isEqualTo("router_gw");
+        assertThat(rows.get(0).getSourcePayloadProtected()).isEqualTo("protected-gw-payload");
+        assertThat(rows.get(1).getNodeCode()).isEqualTo("end");
+        assertThat(rows.get(1).getNodeType()).isEqualTo(WorkflowNodeType.END.code());
+        assertThat(rows.get(1).getNodeStatus()).isEqualTo("SUCCESS");
+        verify(childJobLaunchSupport, never()).dispatchJobNode(any(), any(), any(), any(), any());
     }
 }

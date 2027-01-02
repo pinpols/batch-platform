@@ -515,11 +515,18 @@ class SensorProbeTransactionExecutorIntegrationTest extends AbstractIntegrationT
             related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
         ) values (?, ?, 'IMPORT_TASK', 'import task', 'JOB', ?, 2, 'NONE', 0, 3600, true)
         """;
+        final String insertWorkflowNodeSql4 = """
+        insert into batch.workflow_node (
+            tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order,
+            retry_policy, retry_max_count, timeout_seconds, enabled
+        ) values (?, ?, 'END', 'end', 'END', 3, 'NONE', 0, 0, true)
+        """;
         final String insertWorkflowEdgeSql = """
           insert into batch.workflow_edge (
               tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled
           ) values (?, ?, 'START', 'WAIT_FILE', 'ALWAYS', true),
-                   (?, ?, 'WAIT_FILE', 'IMPORT_TASK', 'SUCCESS', true)
+                   (?, ?, 'WAIT_FILE', 'IMPORT_TASK', 'SUCCESS', true),
+                   (?, ?, 'IMPORT_TASK', 'END', 'SUCCESS', true)
           """;
         final String insertTriggerRequestSql = """
           insert into batch.trigger_request (
@@ -591,7 +598,8 @@ class SensorProbeTransactionExecutorIntegrationTest extends AbstractIntegrationT
         jdbcTemplate.update(insertWorkflowNodeSql, TENANT, definitionId);
         jdbcTemplate.update(insertWorkflowNodeSql2, TENANT, definitionId, sensorParams);
         jdbcTemplate.update(insertWorkflowNodeSql3, TENANT, definitionId, taskJobCode);
-        jdbcTemplate.update(insertWorkflowEdgeSql, TENANT, definitionId, TENANT, definitionId);
+        jdbcTemplate.update(insertWorkflowNodeSql4, TENANT, definitionId);
+        jdbcTemplate.update(insertWorkflowEdgeSql, TENANT, definitionId, TENANT, definitionId, TENANT, definitionId);
         jdbcTemplate.update(insertTriggerRequestSql, TENANT, requestId, definitionId, bizDate, dedupKey, requestId);
         LaunchRequest launchRequest = LaunchRequest.builder()
                 .tenantId(TENANT)

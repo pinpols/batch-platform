@@ -22,6 +22,7 @@ import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinition
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionVersionMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowNodeMapper;
+import io.github.pinpols.batch.console.domain.workflow.validation.WorkflowDagValidator;
 import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitionDagInspector;
 import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitionWriteSupport;
 
@@ -42,22 +43,41 @@ class TenantWorkflowChannelValidationTest {
                 nodeMapper,
                 edgeMapper,
                 writeSupport,
-                new WorkflowDefinitionDagInspector(jobMapper));
+                new WorkflowDefinitionDagInspector(jobMapper),
+                new WorkflowDagValidator());
         WorkflowDefinitionEntity saved = new WorkflowDefinitionEntity();
         saved.setId(1L);
         saved.setVersion(1);
         when(definitionMapper.selectByUniqueKey("tenant-a", "WF", 1)).thenReturn(saved);
+        WorkflowDefinitionSpec.NodeSpec start = new WorkflowDefinitionSpec.NodeSpec();
+        start.setNodeCode("START");
+        start.setNodeName("Start");
+        start.setNodeType("START");
         WorkflowDefinitionSpec.NodeSpec node = new WorkflowDefinitionSpec.NodeSpec();
         node.setNodeCode("wait-file");
+        node.setNodeName("Wait File");
         node.setNodeType("WAIT");
         node.setNodeParams("""
         {"sensor_type":"FILE_ARRIVAL","sensor_spec":{"channelCode":42}}
         """);
+        WorkflowDefinitionSpec.NodeSpec end = new WorkflowDefinitionSpec.NodeSpec();
+        end.setNodeCode("END");
+        end.setNodeName("End");
+        end.setNodeType("END");
+        WorkflowDefinitionSpec.EdgeSpec edge1 = new WorkflowDefinitionSpec.EdgeSpec();
+        edge1.setFromNodeCode("START");
+        edge1.setToNodeCode("wait-file");
+        edge1.setEdgeType("ALWAYS");
+        WorkflowDefinitionSpec.EdgeSpec edge2 = new WorkflowDefinitionSpec.EdgeSpec();
+        edge2.setFromNodeCode("wait-file");
+        edge2.setToNodeCode("END");
+        edge2.setEdgeType("SUCCESS");
         WorkflowDefinitionSpec spec = new WorkflowDefinitionSpec();
         spec.setWorkflowCode("WF");
         spec.setWorkflowName("Workflow");
         spec.setWorkflowType("DAG");
-        spec.setNodes(List.of(node));
+        spec.setNodes(List.of(start, node, end));
+        spec.setEdges(List.of(edge1, edge2));
 
         assertThatThrownBy(() -> support.upsertWorkflowDefinition("tenant-a", null, spec, "operator"))
                 .isInstanceOf(BizException.class);

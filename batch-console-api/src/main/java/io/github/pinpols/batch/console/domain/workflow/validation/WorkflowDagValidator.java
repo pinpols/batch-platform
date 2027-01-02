@@ -1,13 +1,7 @@
 package io.github.pinpols.batch.console.domain.workflow.validation;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
@@ -17,54 +11,51 @@ import lombok.RequiredArgsConstructor;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.exception.BizException;
-import io.github.pinpols.batch.common.model.WorkflowJoinThreshold;
 import io.github.pinpols.batch.common.utils.EmptyValues;
-import io.github.pinpols.batch.common.utils.JsonUtils;
-import io.github.pinpols.batch.common.validation.WorkflowGraphs;
+import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator;
+import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.EdgeSpec;
+import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.NodeSpec;
+import io.github.pinpols.batch.common.validation.WorkflowTopologyValidator.Violation;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest.EdgeItem;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest.NodeItem;
 
 /**
- * Workflow DAG designer 全量替换的 BE 回退拓扑校验(MVP)。
+ * Workflow DAG designer 全量替换的 BE 回退拓扑校验。
  *
- * <p>FE 已做 client-side validators,但 BE 是数据真相源:防绕过 / 防恶意输入 / 防工具脚本写脏。校验在持久化前同步执行,任何 违反规则直接抛 {@link
- * BizException} (VALIDATION_ERROR),不会进入 nodeMapper / edgeMapper。
- *
- * <p>范围边界:仅做 <b>拓扑 + 引用完整性</b>,不做业务对错(ADR-021)/ 性能优化(N+1,MVP 节点 ≤ 200 量级)/ 高级图分析(关键路径 / 复杂度评分)。
- *
- * <p>规则清单(详见 docs/design/workflow-dag-designer.md):
- *
- * <ol>
- *   <li>节点数 ≤ 200(防恶意大输入,可调)
- *   <li>nodeCode 唯一(同一 workflow 内)
- *   <li>恰好 1 个 START 节点
- *   <li>至少 1 个 END 节点
- *   <li>边 from/to 必须是已知节点
- *   <li>无环(Kahn 拓扑排序)
- *   <li>无孤立节点(每个非 START 节点必须能从 START DFS 到达)
- *   <li>所有节点必须能到达至少一个 END 节点(无死路分支)
- *   <li>JOB.related_job_code 非空
- *   <li>FILE_STEP 类型已退役；新定义只允许 JOB 节点引用作业
- *   <li>GATEWAY 至少 1 条出边；出度 ≥ 2 表示分支，由 edge_type / condition_expr 决定
- *   <li>GATEWAY 入度 ≥ 2 时必须配置 joinMode(ALL / ANY / N_OF)；其他有入边节点可省略，显式配置时必须合法
- *   <li>入度 ≥ 2 且 joinMode 为 N_OF 时，阈值必须为 1 至入度之间的整数
- * </ol>
+ * <p>委托 {@link WorkflowTopologyValidator} 执行单入口/单出口/显式分叉汇聚拓扑与度数校验，并在其前后补充请求规模上限、已退役节点类型与 JOB 关联编码检查。
  */
 @Component
 @RequiredArgsConstructor
 public class WorkflowDagValidator {
 
-    /** 节点数硬上限,防恶意大输入耗尽 BFS 遍历资源。MVP 量级,后续可调。 */
+    /** 节点数硬上限,防恶意大输入耗尽遍历资源。 */
     public static final int MAX_NODES = 200;
 
     /**
-     * 校验全量替换请求的 DAG 拓扑 + 引用完整性。任何规则违反 → 抛 {@link BizException}。
+     * 校验全量替换请求的 DAG 拓扑 + 引用完整性（不限制存量 TASK 节点，供拓扑契约复用）。
      *
      * @param tenantId 已解析的租户 id(由 caller 走 tenantGuard 拿到)
      * @param request 完整的 (definition + nodes + edges)
      */
     public void validate(String tenantId, WorkflowDefinitionSaveRequest request) {
+        validateInternal(request, null);
+    }
+
+    /**
+     * 写入路径专用校验：仅允许保留 {@code retainedLegacyTaskCodes} 中的存量 TASK 节点，禁止新建或复制新增 TASK 节点。
+     *
+     * @param tenantId 已解析的租户 id
+     * @param request 完整的 (definition + nodes + edges)
+     * @param retainedLegacyTaskCodes 当前定义已持久化的存量 TASK 节点编码集合（新建时传空集）
+     */
+    public void validateForWrite(
+            String tenantId, WorkflowDefinitionSaveRequest request, Set<String> retainedLegacyTaskCodes) {
+        Set<String> allowedTaskCodes = retainedLegacyTaskCodes == null ? Set.of() : retainedLegacyTaskCodes;
+        validateInternal(request, allowedTaskCodes);
+    }
+
+    private void validateInternal(WorkflowDefinitionSaveRequest request, Set<String> retainedLegacyTaskCodes) {
         List<NodeItem> nodes = request.getNodes() == null ? List.of() : request.getNodes();
         List<EdgeItem> edges = request.getEdges() == null ? List.of() : request.getEdges();
 
@@ -73,250 +64,204 @@ public class WorkflowDagValidator {
                     ResultCode.VALIDATION_ERROR, "error.workflow.dag.too_many_nodes", nodes.size(), MAX_NODES);
         }
 
-        DagNodes dagNodes = validateNodes(nodes);
-        Set<String> nodeCodes = dagNodes.codes();
-        validateEdgeEndpoints(edges, nodeCodes);
-        DagAdjacency adjacency = buildAdjacency(nodeCodes, edges);
-        detectCycle(nodeCodes, adjacency.links(), adjacency.inDegree());
-        detectUnreachable(dagNodes.startCode(), nodeCodes, adjacency.links());
-        detectCannotReachEnd(dagNodes.endCodes(), nodeCodes, adjacency.reverseLinks());
-        validateNodeReferences(nodes, adjacency.inDegree(), adjacency.outDegree());
-        if (dagNodes.executableNodeCount() == 0) {
-            throw BizException.of(
-                    ResultCode.VALIDATION_ERROR,
-                    "error.common.invalid_argument_detail",
-                    "workflow DAG must contain at least one executable node (JOB/TASK/WAIT)");
+        validateRetiredNodeTypes(nodes, retainedLegacyTaskCodes);
+
+        List<NodeSpec> nodeSpecs = toNodeSpecs(nodes);
+        List<EdgeSpec> edgeSpecs = toEdgeSpecs(edges);
+        List<Violation> violations = WorkflowTopologyValidator.validate(nodeSpecs, edgeSpecs);
+        if (!violations.isEmpty()) {
+            throw toBizException(violations.getFirst());
         }
+
+        validateJobReferences(nodes);
     }
 
-    private DagNodes validateNodes(List<NodeItem> nodes) {
-        Set<String> nodeCodes = new HashSet<>();
-        List<String> startNodes = new ArrayList<>();
-        List<String> endNodes = new ArrayList<>();
-        int executableNodeCount = 0;
-        for (NodeItem n : nodes) {
-            String code = n.getNodeCode();
-            if (!nodeCodes.add(code)) {
-                throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.duplicate_node_code", code);
-            }
-            String type = n.getNodeType();
+    private void validateRetiredNodeTypes(List<NodeItem> nodes, Set<String> retainedLegacyTaskCodes) {
+        for (NodeItem node : nodes) {
+            String type = node.getNodeType();
             if ("APPROVAL".equalsIgnoreCase(type)) {
                 throw BizException.of(
                         ResultCode.VALIDATION_ERROR,
                         "error.common.invalid_argument_detail",
                         "workflow APPROVAL nodes are not supported");
             }
-            if (WorkflowNodeType.START.code().equalsIgnoreCase(type)) {
-                startNodes.add(code);
-            } else if (WorkflowNodeType.END.code().equalsIgnoreCase(type)) {
-                endNodes.add(code);
-            } else if (WorkflowNodeType.JOB.code().equalsIgnoreCase(type)
-                    || WorkflowNodeType.TASK.code().equalsIgnoreCase(type)
-                    || WorkflowNodeType.WAIT.code().equalsIgnoreCase(type)) {
-                executableNodeCount++;
-            }
-        }
-
-        if (startNodes.size() != 1) {
-            throw BizException.of(
-                    ResultCode.VALIDATION_ERROR, "error.workflow.dag.start_count_invalid", startNodes.size());
-        }
-        if (endNodes.isEmpty()) {
-            throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.missing_end");
-        }
-        return new DagNodes(nodeCodes, startNodes.get(0), endNodes, executableNodeCount);
-    }
-
-    private void validateEdgeEndpoints(List<EdgeItem> edges, Set<String> nodeCodes) {
-        for (EdgeItem e : edges) {
-            if (!nodeCodes.contains(e.getFromNodeCode())) {
-                throw BizException.of(
-                        ResultCode.VALIDATION_ERROR,
-                        "error.workflow.dag.edge_from_unknown",
-                        e.getFromNodeCode(),
-                        e.getToNodeCode());
-            }
-            if (!nodeCodes.contains(e.getToNodeCode())) {
-                throw BizException.of(
-                        ResultCode.VALIDATION_ERROR,
-                        "error.workflow.dag.edge_to_unknown",
-                        e.getFromNodeCode(),
-                        e.getToNodeCode());
-            }
-        }
-    }
-
-    private DagAdjacency buildAdjacency(Set<String> nodeCodes, List<EdgeItem> edges) {
-        Map<String, List<String>> adj = new HashMap<>();
-        Map<String, List<String>> reverseAdj = new HashMap<>();
-        Map<String, Integer> inDegree = new HashMap<>();
-        Map<String, Integer> outDegree = new HashMap<>();
-        for (String code : nodeCodes) {
-            adj.put(code, new ArrayList<>());
-            reverseAdj.put(code, new ArrayList<>());
-            inDegree.put(code, 0);
-            outDegree.put(code, 0);
-        }
-        for (EdgeItem e : edges) {
-            adj.get(e.getFromNodeCode()).add(e.getToNodeCode());
-            reverseAdj.get(e.getToNodeCode()).add(e.getFromNodeCode());
-            inDegree.merge(e.getToNodeCode(), 1, Integer::sum);
-            outDegree.merge(e.getFromNodeCode(), 1, Integer::sum);
-        }
-        return new DagAdjacency(adj, reverseAdj, inDegree, outDegree);
-    }
-
-    private record DagNodes(Set<String> codes, String startCode, List<String> endCodes, int executableNodeCount) {}
-
-    private record DagAdjacency(
-            Map<String, List<String>> links,
-            Map<String, List<String>> reverseLinks,
-            Map<String, Integer> inDegree,
-            Map<String, Integer> outDegree) {}
-
-    /** JOB / retired FILE_STEP / GATEWAY 节点字段引用完整性。 */
-    private void validateNodeReferences(
-            List<NodeItem> nodes, Map<String, Integer> inDegree, Map<String, Integer> outDegree) {
-        for (NodeItem n : nodes) {
-            String type = n.getNodeType();
-            int incoming = inDegree.getOrDefault(n.getNodeCode(), 0);
             if ("FILE_STEP".equalsIgnoreCase(type)) {
                 throw BizException.of(
-                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.file_step_retired", n.getNodeCode());
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.file_step_retired", node.getNodeCode());
             }
-            if (WorkflowNodeType.JOB.code().equalsIgnoreCase(type)) {
-                if (EmptyValues.isBlank(n.getRelatedJobCode())) {
-                    throw BizException.of(
-                            ResultCode.VALIDATION_ERROR,
-                            "error.workflow.dag.job_related_code_missing",
-                            n.getNodeCode());
-                }
-            } else if (WorkflowNodeType.GATEWAY.code().equalsIgnoreCase(type)) {
-                int outgoing = outDegree.getOrDefault(n.getNodeCode(), 0);
-                if (outgoing < 1) {
-                    throw BizException.of(
-                            ResultCode.VALIDATION_ERROR, "error.workflow.dag.gateway_out_degree_zero", n.getNodeCode());
-                }
-                if (incoming >= 2) {
-                    validateJoinConfig(n, incoming);
-                } else {
-                    validateOptionalJoinMode(n, incoming);
-                }
-            }
-            if (!WorkflowNodeType.GATEWAY.code().equalsIgnoreCase(type) && incoming > 0) {
-                validateOptionalJoinMode(n, incoming);
+            boolean isNewTaskNode = retainedLegacyTaskCodes != null
+                    && WorkflowNodeType.TASK.code().equalsIgnoreCase(type)
+                    && !retainedLegacyTaskCodes.contains(node.getNodeCode());
+            if (isNewTaskNode) {
+                throw BizException.of(
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.task_retired", node.getNodeCode());
             }
         }
     }
 
-    private void validateOptionalJoinMode(NodeItem node, int incoming) {
-        Map<?, ?> params = parseNodeParams(node.getNodeParams());
-        Object rawMode = params.get("joinMode");
-        if (rawMode == null) return;
-        String rawModeText = rawMode.toString();
-        if (EmptyValues.isBlank(rawModeText)) return;
-        String joinMode = rawModeText.trim().toUpperCase(Locale.ROOT);
-        if (!Set.of("ALL", "ANY", "N_OF").contains(joinMode)) {
-            throw BizException.of(
-                    ResultCode.VALIDATION_ERROR, "error.workflow.dag.gateway_join_mode_missing", node.getNodeCode());
-        }
-        if (incoming >= 2 && "N_OF".equals(joinMode)) {
-            validateJoinThreshold(node, incoming, params.get("joinThreshold"), false);
-        }
-    }
-
-    private void validateJoinConfig(NodeItem node, int incoming) {
-        Map<?, ?> params = parseNodeParams(node.getNodeParams());
-        String joinMode = "";
-        if (params.get("joinMode") != null) {
-            Object rawJoinMode = params.get("joinMode");
-            String joinModeText = String.valueOf(rawJoinMode);
-            String trimmedJoinMode = joinModeText.trim();
-            joinMode = trimmedJoinMode.toUpperCase(Locale.ROOT);
-        }
-        if (!Set.of("ALL", "ANY", "N_OF").contains(joinMode)) {
-            throw BizException.of(
-                    ResultCode.VALIDATION_ERROR, "error.workflow.dag.gateway_join_mode_missing", node.getNodeCode());
-        }
-        if (!"N_OF".equals(joinMode)) {
-            return;
-        }
-        validateJoinThreshold(node, incoming, params.get("joinThreshold"), true);
-    }
-
-    private void validateJoinThreshold(NodeItem node, int incoming, Object rawThreshold, boolean requireNumber) {
-        Integer parsedThreshold =
-                requireNumber && !(rawThreshold instanceof Number) ? null : WorkflowJoinThreshold.parse(rawThreshold);
-        int threshold = parsedThreshold == null ? -1 : parsedThreshold;
-        if (threshold < 1 || threshold > incoming) {
-            throw BizException.of(
-                    ResultCode.VALIDATION_ERROR,
-                    "error.workflow.dag.gateway_join_threshold_invalid",
-                    node.getNodeCode(),
-                    threshold,
-                    incoming);
-        }
-    }
-
-    private Map<?, ?> parseNodeParams(String nodeParams) {
-        if (EmptyValues.isBlank(nodeParams)) {
-            return Map.of();
-        }
-        try {
-            Map<?, ?> params = JsonUtils.fromJson(nodeParams, Map.class);
-            return params == null ? Map.of() : params;
-        } catch (IllegalArgumentException ignored) {
-            return Map.of();
-        }
-    }
-
-    private static void detectCycle(
-            Set<String> nodeCodes, Map<String, List<String>> adj, Map<String, Integer> inDegree) {
-        Deque<String> queue = new ArrayDeque<>();
-        Map<String, Integer> deg = new HashMap<>(inDegree);
-        for (Map.Entry<String, Integer> e : deg.entrySet()) {
-            if (e.getValue() == 0) {
-                queue.add(e.getKey());
+    private void validateJobReferences(List<NodeItem> nodes) {
+        for (NodeItem node : nodes) {
+            if (!WorkflowNodeType.JOB.code().equalsIgnoreCase(node.getNodeType())) {
+                continue;
             }
-        }
-        int visited = 0;
-        while (!queue.isEmpty()) {
-            String cur = queue.poll();
-            visited++;
-            for (String next : adj.get(cur)) {
-                int v = deg.get(next) - 1;
-                deg.put(next, v);
-                if (v == 0) {
-                    queue.add(next);
-                }
-            }
-        }
-        if (visited < nodeCodes.size()) {
-            String stuck = deg.entrySet().stream()
-                    .filter(e -> e.getValue() > 0)
-                    .map(Map.Entry::getKey)
-                    .findFirst()
-                    .orElse("?");
-            throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.cycle_detected", stuck);
-        }
-    }
-
-    private static void detectUnreachable(String startCode, Set<String> nodeCodes, Map<String, List<String>> adj) {
-        Set<String> reachable = WorkflowGraphs.reachableFrom(List.of(startCode), adj);
-        for (String code : nodeCodes) {
-            if (!reachable.contains(code)) {
-                throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.node_unreachable", code);
+            if (EmptyValues.isBlank(node.getRelatedJobCode())) {
+                throw BizException.of(
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.job_related_code_missing", node.getNodeCode());
             }
         }
     }
 
-    private static void detectCannotReachEnd(
-            List<String> endCodes, Set<String> nodeCodes, Map<String, List<String>> reverseAdj) {
-        Set<String> canReachEnd = WorkflowGraphs.reachableFrom(endCodes, reverseAdj);
-        for (String code : nodeCodes) {
-            if (!canReachEnd.contains(code)) {
-                throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.node_cannot_reach_end", code);
-            }
+    private static List<NodeSpec> toNodeSpecs(List<NodeItem> nodes) {
+        List<NodeSpec> specs = new ArrayList<>(nodes.size());
+        for (NodeItem node : nodes) {
+            boolean enabled = !Boolean.FALSE.equals(node.getEnabled());
+            specs.add(new NodeSpec(node.getNodeCode(), node.getNodeType(), node.getNodeParams(), enabled));
         }
+        return specs;
+    }
+
+    private static List<EdgeSpec> toEdgeSpecs(List<EdgeItem> edges) {
+        List<EdgeSpec> specs = new ArrayList<>(edges.size());
+        for (int i = 0; i < edges.size(); i++) {
+            EdgeItem edge = edges.get(i);
+            boolean enabled = !Boolean.FALSE.equals(edge.getEnabled());
+            specs.add(new EdgeSpec(
+                    i,
+                    edge.getFromNodeCode(),
+                    edge.getToNodeCode(),
+                    edge.getEdgeType(),
+                    edge.getConditionExpr(),
+                    enabled));
+        }
+        return specs;
+    }
+
+    private static BizException toBizException(Violation violation) {
+        return switch (violation.code()) {
+            case DUPLICATE_NODE_CODE ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.duplicate_node_code", violation.nodeCode());
+            case INVALID_NODE_TYPE ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.invalid_node_type",
+                        violation.nodeCode(),
+                        violation.detail());
+            case INVALID_EDGE_TYPE ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.invalid_edge_type",
+                        violation.fromNodeCode(),
+                        violation.toNodeCode(),
+                        violation.edgeType());
+            case MISSING_START ->
+                BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.start_count_invalid", 0);
+            case MULTIPLE_START ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.start_count_invalid", violation.actual());
+            case START_DISABLED ->
+                BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.start_disabled", violation.nodeCode());
+            case MISSING_END -> BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.missing_end");
+            case MULTIPLE_END ->
+                BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.multiple_end", violation.actual());
+            case END_DISABLED ->
+                BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.end_disabled", violation.nodeCode());
+            case MISSING_EXECUTABLE_NODE ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.common.invalid_argument_detail",
+                        "workflow DAG must contain at least one executable node (JOB/TASK/WAIT)");
+            case EDGE_FROM_UNKNOWN ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.edge_from_unknown",
+                        violation.fromNodeCode(),
+                        violation.toNodeCode());
+            case EDGE_TO_UNKNOWN ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.edge_to_unknown",
+                        violation.fromNodeCode(),
+                        violation.toNodeCode());
+            case EDGE_FROM_DISABLED_NODE ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.edge_from_disabled_node",
+                        violation.fromNodeCode(),
+                        violation.toNodeCode());
+            case EDGE_TO_DISABLED_NODE ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.edge_to_disabled_node",
+                        violation.fromNodeCode(),
+                        violation.toNodeCode());
+            case CONDITION_EXPR_REQUIRED ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.condition_expr_required",
+                        violation.fromNodeCode(),
+                        violation.toNodeCode());
+            case CONDITION_EXPR_FORBIDDEN_ON_NON_CONDITION ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.condition_expr_forbidden_on_non_condition",
+                        violation.fromNodeCode(),
+                        violation.toNodeCode());
+            case SELF_LOOP, CYCLE_DETECTED ->
+                BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.cycle_detected", violation.nodeCode());
+            case UNREACHABLE_FROM_START ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.node_unreachable", violation.nodeCode());
+            case CANNOT_REACH_END ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.node_cannot_reach_end", violation.nodeCode());
+            case START_IN_DEGREE_INVALID, START_OUT_DEGREE_INVALID ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.start_degree_invalid", violation.nodeCode());
+            case END_IN_DEGREE_INVALID, END_OUT_DEGREE_INVALID ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR, "error.workflow.dag.end_degree_invalid", violation.nodeCode());
+            case EXECUTABLE_IN_DEGREE_INVALID, EXECUTABLE_OUT_DEGREE_INVALID ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.executable_degree_invalid",
+                        violation.nodeCode());
+            case GATEWAY_HYBRID_FORBIDDEN ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.gateway_hybrid_forbidden",
+                        violation.nodeCode(),
+                        violation.actual(),
+                        violation.expected());
+            case GATEWAY_PASSTHROUGH_FORBIDDEN ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.gateway_passthrough_forbidden",
+                        violation.nodeCode());
+            case GATEWAY_DEGREE_INVALID ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.gateway_degree_invalid",
+                        violation.nodeCode(),
+                        violation.actual(),
+                        violation.expected());
+            case JOIN_MODE_REQUIRED, JOIN_MODE_INVALID ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.gateway_join_mode_missing",
+                        violation.nodeCode());
+            case JOIN_MODE_FORBIDDEN_ON_NON_JOIN, JOIN_THRESHOLD_FORBIDDEN_ON_NON_JOIN ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.join_config_forbidden_on_non_join",
+                        violation.nodeCode());
+            case JOIN_THRESHOLD_INVALID ->
+                BizException.of(
+                        ResultCode.VALIDATION_ERROR,
+                        "error.workflow.dag.gateway_join_threshold_invalid",
+                        violation.nodeCode(),
+                        violation.actual(),
+                        violation.expected());
+        };
     }
 }

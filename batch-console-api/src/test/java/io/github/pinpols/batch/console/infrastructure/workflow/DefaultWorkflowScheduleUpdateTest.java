@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,6 +34,8 @@ import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDesignLockService;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowScheduleUpdateRequest;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowDefinitionEntity;
+import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowEdgeEntity;
+import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeEntity;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionVersionMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
@@ -101,6 +104,31 @@ class DefaultWorkflowScheduleUpdateTest {
                 resourceAssignmentGuard,
                 jobDefinitionMapper,
                 businessCalendarMapper);
+
+        WorkflowNodeEntity startNode = new WorkflowNodeEntity();
+        startNode.setNodeCode("START");
+        startNode.setNodeType("START");
+        startNode.setEnabled(true);
+        WorkflowNodeEntity waitNode = new WorkflowNodeEntity();
+        waitNode.setNodeCode("W1");
+        waitNode.setNodeType("WAIT");
+        waitNode.setEnabled(true);
+        WorkflowNodeEntity endNode = new WorkflowNodeEntity();
+        endNode.setNodeCode("END");
+        endNode.setNodeType("END");
+        endNode.setEnabled(true);
+        WorkflowEdgeEntity edge1 = new WorkflowEdgeEntity();
+        edge1.setFromNodeCode("START");
+        edge1.setToNodeCode("W1");
+        edge1.setEdgeType("ALWAYS");
+        edge1.setEnabled(true);
+        WorkflowEdgeEntity edge2 = new WorkflowEdgeEntity();
+        edge2.setFromNodeCode("W1");
+        edge2.setToNodeCode("END");
+        edge2.setEdgeType("SUCCESS");
+        edge2.setEnabled(true);
+        lenient().when(nodeMapper.selectByQuery(any())).thenReturn(List.of(startNode, waitNode, endNode));
+        lenient().when(edgeMapper.selectByQuery(any())).thenReturn(List.of(edge1, edge2));
     }
 
     @DisplayName("更新调度并固定新定义版本快照")
@@ -117,9 +145,6 @@ class DefaultWorkflowScheduleUpdateTest {
         when(definitionMapper.updateScheduleConfiguration(new WorkflowScheduleUpdateParam(
                         "tenant-a", 17L, 4, "CRON", "0 0 2 * * *", "Asia/Shanghai", "SCHEDULED", null, "upstream_job")))
                 .thenReturn(1);
-        when(nodeMapper.selectByQuery(any())).thenReturn(List.of());
-        when(edgeMapper.selectByQuery(any())).thenReturn(List.of());
-
         service.updateSchedule(17L, request, "operator");
 
         verify(definitionMapper)

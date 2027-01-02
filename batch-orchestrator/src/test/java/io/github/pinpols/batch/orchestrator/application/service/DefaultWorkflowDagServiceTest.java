@@ -609,6 +609,34 @@ class DefaultWorkflowDagServiceTest {
         verify(nodeMapper, never()).selectByWorkflowDefinitionIdAndNodeCodesIn(any(), any());
     }
 
+    @Test
+    @DisplayName("按 nodeType=START/END 识别小写与自定义编码起止节点")
+    void shouldResolveCustomStartAndSkipCustomEndByNodeType() {
+        WorkflowNodeEntity customStart = node("entry_start", WorkflowNodeType.START.code());
+        customStart.setEnabled(true);
+        WorkflowNodeEntity jobA = node("JOB_A", WorkflowNodeType.JOB.code());
+        jobA.setEnabled(true);
+        WorkflowNodeEntity customEnd = node("finish_end", WorkflowNodeType.END.code());
+        customEnd.setEnabled(true);
+
+        WorkflowEdgeEntity startToJob = edge("entry_start", "JOB_A", Edge.SUCCESS, null);
+        startToJob.setEnabled(true);
+        WorkflowEdgeEntity jobToEnd = edge("JOB_A", "finish_end", Edge.SUCCESS, null);
+        jobToEnd.setEnabled(true);
+
+        List<WorkflowDagService.DagNodeResolution> initial = dagService.resolveInitialNodes(
+                List.of(customStart, jobA, customEnd), List.of(startToJob, jobToEnd), "{}");
+        assertThat(initial)
+                .containsExactly(new WorkflowDagService.DagNodeResolution("JOB_A", WorkflowNodeType.JOB.code()));
+
+        when(edgeMapper.selectOutgoingEdges(1L, "JOB_A")).thenReturn(List.of(jobToEnd));
+        when(nodeMapper.selectByWorkflowDefinitionIdAndNodeCode(1L, "finish_end"))
+                .thenReturn(customEnd);
+        List<String> skipped = dagService.cascadeSkipDownstream(10L, 1L, "JOB_A");
+        assertThat(skipped).isEmpty();
+        verify(nodeRunMapper, never()).insert(any());
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private static WorkflowEdgeEntity edge(String from, String to, String edgeType, String conditionExpr) {

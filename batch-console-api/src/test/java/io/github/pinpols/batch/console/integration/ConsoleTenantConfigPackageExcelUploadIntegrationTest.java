@@ -2318,7 +2318,7 @@ class ConsoleTenantConfigPackageExcelUploadIntegrationTest extends AbstractInteg
         // 当前布局 7=workflow_definition、8=workflow_node、9=workflow_edge。
         for (Map<String, Object> node : sheets.get(8)) {
             if ("JOB".equals(node.get("node_type"))) {
-                node.put("node_type", "TASK");
+                node.put("node_type", "WAIT");
                 node.put("related_job_code", null);
             }
         }
@@ -2344,7 +2344,8 @@ class ConsoleTenantConfigPackageExcelUploadIntegrationTest extends AbstractInteg
             sheets.get(1).add(defaultCalendar);
         }
         if (sparseUpdate) {
-            sheets.get(8).removeIf(row -> !List.of("START", "END").contains(row.get("node_code")));
+            sheets.get(8)
+                    .removeIf(row -> !List.of("START", "NODE_IMPORT", "END").contains(row.get("node_code")));
         }
         if (sparseUpdate) {
             sheets.get(9).clear();
@@ -2353,6 +2354,15 @@ class ConsoleTenantConfigPackageExcelUploadIntegrationTest extends AbstractInteg
                             "workflow_code", "WF_CUSTOMER_EOD",
                             "workflow_version", "1",
                             "from_node_code", "START",
+                            "to_node_code", "NODE_IMPORT",
+                            "edge_type", "SUCCESS",
+                            "condition_expr", "",
+                            "enabled", "true")));
+            sheets.get(9)
+                    .add(new LinkedHashMap<>(Map.of(
+                            "workflow_code", "WF_CUSTOMER_EOD",
+                            "workflow_version", "1",
+                            "from_node_code", "NODE_IMPORT",
                             "to_node_code", "END",
                             "edge_type", "SUCCESS",
                             "condition_expr", "",
@@ -2375,7 +2385,7 @@ class ConsoleTenantConfigPackageExcelUploadIntegrationTest extends AbstractInteg
                 String nodeCode =
                         node.getCell(columnIndex(nodeHeader, "node_code")).getStringCellValue();
                 if ("NODE_IMPORT".equals(nodeCode) || "NODE_EXPORT".equals(nodeCode)) {
-                    node.getCell(nodeTypeColumn).setCellValue("TASK");
+                    node.getCell(nodeTypeColumn).setCellValue("WAIT");
                     node.getCell(relatedJobColumn).setBlank();
                 }
             }
