@@ -248,13 +248,11 @@ class AdminTestDataCleanupDedicatedDataSourceIntegrationTest extends AbstractInt
                 "io.github.pinpols.batch.common.config.BatchObservabilityAutoConfiguration",
                 "io.github.pinpols.batch.common.config.S3AutoConfiguration",
                 "io.github.pinpols.batch.common.config.BatchObjectStoreAutoConfiguration",
-                "io.github.pinpols.batch.common.config.BatchDistributedLockAutoConfiguration",
                 "io.github.pinpols.batch.common.config.ProductionRuntimeConfigurationGuard",
                 "io.github.pinpols.batch.common.config.ReadReplicaCredentialGuard",
                 "io.github.pinpols.batch.common.config.KafkaConsumerTriangleValidator",
                 "io.github.pinpols.batch.common.health.BatchHealthAutoConfiguration",
-                "io.github.pinpols.batch.common.diagnostics.BatchDiagnosticsAutoConfiguration",
-                "io.github.pinpols.batch.common.lock.BatchDistributedLockAutoConfiguration"
+                "io.github.pinpols.batch.common.diagnostics.BatchDiagnosticsAutoConfiguration"
             })
     @EnableTransactionManagement
     @Import({

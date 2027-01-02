@@ -12,7 +12,7 @@
 |---|---|---|
 | 租户配置、凭据和审批 | 越权读取、明文泄漏、未审计修改 | Console 鉴权、租户守卫、Secret 注入、操作审计 |
 | 作业/任务/分片运行态 | 重复执行、终态复活、跨租户更新 | DB 约束、CAS、幂等键、lease/fence、RLS |
-| 业务文件和对象 | 路径遍历、篡改、半成品误用 | `PathSanitizer`、沙箱、checksum、sidecar、对象存储策略 |
+| 业务文件和对象 | 路径遍历、篡改、半成品误用 | 路径规范化与目录沙箱校验（`FilesystemObjectStore` / `DispatchFileContentResolver` / `RemoteFilesystemDispatchSupport`）、checksum、sidecar、对象存储策略 |
 | Kafka 事件和 Outbox | 重放、乱序、丢失、伪造 | transactional outbox、幂等消费、schema/契约、最小 ACL |
 | Worker 插件和外部执行 | RCE、SSRF、凭据扩散、资源耗尽 | Atomic 隔离、allowlist、响应上限、超时、独立身份和网络策略 |
 | CI、依赖和发布制品 | 恶意 Action/依赖、构建篡改、来源不明 | SHA pin、Dependabot、CodeQL、SBOM、许可证、provenance 目标 |

@@ -1,0 +1,6 @@
+- **SIMP-BE-DEL-01 ~ 05（后端零消费死抽象与死代码净除）**：
+  - `SIMP-BE-DEL-01`：删除废弃旧静态 Worker 路由体系（`WorkerRouter`、`DefaultWorkerRouter`、`WorkerRoutingPolicy`、`DefaultWorkerRoutingPolicy`、`WorkerRouteAdapter` 及 5 个 Worker 子模块的 `*WorkerRouteAdapter` 与 2 个关联单测），更新 `WorkerSelector` 过时 Javadoc；核实 `WorkerRouteModel` 仍被 `WorkerSelector`/`DefaultWorkerSelector`/`DefaultResourceScheduler`/`SchedulePlan` 生产引用并予以保留。
+  - `SIMP-BE-DEL-02`：删除 `batch-common` 零生产引用的 `context/AuditContext`、`context/ExecutionContext`、`context/TraceContext` 与 `validation/PathSanitizer`（含 `PathSanitizerTest`），保留 `batch-worker/core` 的 `ExecutionContext`。
+  - `SIMP-BE-DEL-03`：删除 `batch-common` 零标注且已 `@Deprecated` 的 `@DistributedLock`、`DistributedLockAspect`、`DistributedLockAcquireException`、`BatchDistributedLockAutoConfiguration`，同步清理 `AutoConfiguration.imports`、`java-suppression-baseline.tsv` 及测试排除列表中的引用，保持 `ShedLock` 定时锁体系不受影响。
+  - `SIMP-BE-DEL-04`：删除 `batch-console-api` 零引用的 `WorkflowExcelColumnMetadata` 与 `WorkflowTopologyQuery`，同步清理 `QueryRecordConstructionConventionTest` 对应硬编码白名单与 `messages*.properties` 过时注释。
+  - `SIMP-BE-DEL-05`：删除 `batch-console-api` 未装配的内存实现 `InMemoryTenantConfigExcelStore`（含单测），保留 `TenantConfigPackageExcelImportStore` 接口与生产唯一共享实现 `RedisTenantConfigExcelStore`。
