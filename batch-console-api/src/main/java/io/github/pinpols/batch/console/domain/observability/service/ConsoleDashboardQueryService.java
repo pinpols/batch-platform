@@ -346,14 +346,15 @@ public class ConsoleDashboardQueryService {
                 continue;
             }
             BatchLifecycleStatus lifecycle = status.lifecycle();
+            boolean isActiveLifecycle = lifecycle == BatchLifecycleStatus.RUNNING
+                    || lifecycle == BatchLifecycleStatus.READY
+                    || lifecycle == BatchLifecycleStatus.WAITING
+                    || lifecycle == BatchLifecycleStatus.CREATED;
             if (lifecycle == BatchLifecycleStatus.SUCCESS) {
                 counts[0] += count;
             } else if (lifecycle == BatchLifecycleStatus.FAILED) {
                 counts[2] += count;
-            } else if (lifecycle == BatchLifecycleStatus.RUNNING
-                    || lifecycle == BatchLifecycleStatus.READY
-                    || lifecycle == BatchLifecycleStatus.WAITING
-                    || lifecycle == BatchLifecycleStatus.CREATED) {
+            } else if (isActiveLifecycle) {
                 counts[1] += count;
             } else {
                 counts[3] += count;

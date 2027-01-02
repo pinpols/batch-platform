@@ -127,10 +127,11 @@ public class OrchestratorApprovalClient {
                 .retrieve()
                 .body(ApprovalSourceLookupResponse.class);
         ApprovalSourceRecord record = response == null ? null : response.record();
-        if (record == null
+        boolean invalidApprovalRecord = record == null
                 || !tenantId.equals(record.tenantId())
                 || !sourceIdempotencyKey.equals(record.sourceIdempotencyKey())
-                || !hasText(record.approvalNo())) {
+                || !hasText(record.approvalNo());
+        if (invalidApprovalRecord) {
             throw BizException.of(ResultCode.SYSTEM_ERROR, "error.approval.empty_response");
         }
         return record;

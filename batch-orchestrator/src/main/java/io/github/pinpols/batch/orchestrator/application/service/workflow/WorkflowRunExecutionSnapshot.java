@@ -670,10 +670,10 @@ public record WorkflowRunExecutionSnapshot(
         }
         Map<String, String> snapshots = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : entries.entrySet()) {
-            if (!(entry.getKey() instanceof String templateCode)
-                    || EmptyValues.isBlank(templateCode)
-                    || !(entry.getValue() instanceof String protectedSnapshot)
-                    || EmptyValues.isBlank(protectedSnapshot)) {
+            if (!(entry.getKey() instanceof String templateCode) || EmptyValues.isBlank(templateCode)) {
+                throw invalidSnapshot();
+            }
+            if (!(entry.getValue() instanceof String protectedSnapshot) || EmptyValues.isBlank(protectedSnapshot)) {
                 throw invalidSnapshot();
             }
             snapshots.put(templateCode, protectedSnapshot);

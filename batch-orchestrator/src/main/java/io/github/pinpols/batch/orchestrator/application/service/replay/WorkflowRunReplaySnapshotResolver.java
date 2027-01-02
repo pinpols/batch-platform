@@ -460,7 +460,9 @@ public class WorkflowRunReplaySnapshotResolver {
     }
 
     private long exactLong(Object value) {
-        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+        boolean integralNumber =
+                value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long;
+        if (integralNumber) {
             return ((Number) value).longValue();
         }
         if (value instanceof BigInteger bigInteger) {

@@ -155,7 +155,8 @@ public class ConsoleSystemStatusService {
             Duration age = Duration.between(cached.checkedAt(), now);
             boolean withinTtl = age.compareTo(CACHE_TTL) < 0;
             boolean withinForceGuard = age.compareTo(MIN_FORCE_REFRESH_INTERVAL) < 0;
-            if ((!forceRefresh && withinTtl) || (forceRefresh && withinForceGuard)) {
+            boolean cacheReusable = (!forceRefresh && withinTtl) || (forceRefresh && withinForceGuard);
+            if (cacheReusable) {
                 return cached;
             }
         }
@@ -187,7 +188,8 @@ public class ConsoleSystemStatusService {
             Duration age = Duration.between(cached.checkedAt(), now);
             boolean withinTtl = age.compareTo(CACHE_TTL) < 0;
             boolean withinForceGuard = age.compareTo(MIN_FORCE_REFRESH_INTERVAL) < 0;
-            if ((!forceRefresh && withinTtl) || (forceRefresh && withinForceGuard)) {
+            boolean cacheReusable = (!forceRefresh && withinTtl) || (forceRefresh && withinForceGuard);
+            if (cacheReusable) {
                 return applyMaintenanceOverlay(cached.item(), maintenance);
             }
         }

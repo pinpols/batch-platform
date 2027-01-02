@@ -180,10 +180,11 @@ public class ConsoleAtomicTaskConfigService {
         Set<String> wrongTypes = new TreeSet<>();
         for (ParamSpec spec : schema.parameters()) {
             Object value = parameters.get(spec.name());
-            if (value != null
+            boolean invalidParameterValue = value != null
                     && (!matchesType(spec.type(), value)
                             || invalidTimeout(spec.name(), value)
-                            || invalidShellArguments(schema.taskType(), spec.name(), value))) {
+                            || invalidShellArguments(schema.taskType(), spec.name(), value));
+            if (invalidParameterValue) {
                 wrongTypes.add(spec.name());
             }
         }

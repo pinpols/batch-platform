@@ -27,11 +27,13 @@ public class PipelineProgressQueryService {
     private final ConsoleFileQueryService files;
 
     public static List<Long> normalize(List<Long> ids) {
-        if (EmptyValues.isEmpty(ids)
+        boolean invalidIds = EmptyValues.isEmpty(ids)
                 || ids.size() > MAX_IDS_PER_QUERY
-                || ids.stream().anyMatch(id -> id == null || id <= 0))
+                || ids.stream().anyMatch(id -> id == null || id <= 0);
+        if (invalidIds) {
             throw BizException.of(
                     ResultCode.INVALID_ARGUMENT, ResultCode.INVALID_ARGUMENT.detailKey(), "pipelineInstanceIds");
+        }
         return ids.stream().distinct().sorted().toList();
     }
 

@@ -74,7 +74,9 @@ public class SmsNotificationSender implements NotificationSender {
             return;
         }
         if (!root.has("phoneNumbers")) {
-            if (root.has("phone") || root.has("phones") || root.has("mobile") || root.has("mobiles")) {
+            boolean hasLegacyPhoneKey =
+                    root.has("phone") || root.has("phones") || root.has("mobile") || root.has("mobiles");
+            if (hasLegacyPhoneKey) {
                 throw BizException.of(
                         ResultCode.INVALID_ARGUMENT,
                         ResultCode.INVALID_ARGUMENT.detailKey(),
