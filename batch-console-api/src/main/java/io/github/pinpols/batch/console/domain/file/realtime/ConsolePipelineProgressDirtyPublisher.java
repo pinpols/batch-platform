@@ -72,8 +72,9 @@ public class ConsolePipelineProgressDirtyPublisher {
     private final Map<String, Instant> lastEmittedAtByPipeline = new ConcurrentHashMap<>();
 
     private ScheduledExecutorService scheduler;
-    private volatile Instant lastSeen = Instant.now().minusSeconds(INITIAL_LOOKBACK_SECONDS);
+    volatile Instant lastSeen = Instant.now().minusSeconds(INITIAL_LOOKBACK_SECONDS);
     private DirtyCursor scanCursor;
+    private boolean idleSinceLastPoll;
 
     private long intervalMillis;
     private long initialDelayMillis;
@@ -144,7 +145,17 @@ public class ConsolePipelineProgressDirtyPublisher {
     void pollOnce() {
         // 无活跃旧 dirty 流订阅者时直接短路（零 SQL），避免 7×24 空载扫描 pipeline_progress。
         if (subscriptionPort != null && !subscriptionPort.hasActiveSubscribers(STREAM)) {
+            idleSinceLastPoll = true;
+            scanCursor = null;
             return;
+        }
+        if (idleSinceLastPoll) {
+            idleSinceLastPoll = false;
+            Instant floor = Instant.now().minusSeconds(INITIAL_LOOKBACK_SECONDS);
+            if (lastSeen.isBefore(floor)) {
+                lastSeen = floor;
+            }
+            scanCursor = null;
         }
         Instant since = lastSeen.minusMillis(lookbackOverlapMillis);
         List<PipelineProgressDirtyView> rows = queryUpdatedSinceReadOnly(since);
