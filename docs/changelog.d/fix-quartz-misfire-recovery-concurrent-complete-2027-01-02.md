@@ -1,0 +1,1 @@
+- **Trigger Misfire 并发恢复加固**：`QuartzMisfireRecoveryListener` 改为仅在恢复分组或恢复 Trigger 实际处于暂停态时按需恢复，并隔离 Quartz 2.5.2 同组一次性恢复 Trigger 并发触发完结时 `updateMisfiredTrigger` 的空指针竞态，防止兄弟恢复触发完结中断后续 `MISFIRE_PENDING` 触发的补建注册。

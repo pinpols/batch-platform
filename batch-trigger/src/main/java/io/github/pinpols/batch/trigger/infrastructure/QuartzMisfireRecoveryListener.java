@@ -2,6 +2,7 @@ package io.github.pinpols.batch.trigger.infrastructure;
 
 import java.time.Instant;
 import java.util.Date;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import org.quartz.JobDataMap;
@@ -16,6 +17,7 @@ import org.quartz.Trigger;
 import org.quartz.TriggerBuilder;
 import org.quartz.TriggerKey;
 import org.quartz.TriggerListener;
+import org.quartz.impl.jdbcjobstore.Constants;
 import org.quartz.impl.matchers.GroupMatcher;
 import org.springframework.scheduling.TaskScheduler;
 
@@ -190,13 +192,13 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
                     .startNow()
                     .withSchedule(SimpleScheduleBuilder.simpleSchedule().withMisfireHandlingInstructionFireNow())
                     .build();
-            scheduler.resumeTriggers(GroupMatcher.triggerGroupEquals(RECOVERY_GROUP));
+            ensureRecoveryGroupResumed(scheduler);
             if (resumeExistingRecovery(
                     scheduler, recoveryKey, durableJobKey, recoveryData, workflowDefinitionId, originalFireTime)) {
                 return;
             }
             scheduler.scheduleJob(recovery);
-            scheduler.resumeTrigger(recovery.getKey());
+            resumeRecoveryTriggerIfPaused(scheduler, recovery.getKey());
             log.info(
                     "scheduled Quartz misfire recovery: triggerKey={}, jobKey={}, workflowDefinitionId={},"
                             + " originalFireTime={}",
@@ -213,7 +215,7 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
                 boolean existingMisfireUsesDurableJobKey =
                         durableJobKey != null && existing != null && (durableJobKey.equals(existing.getJobKey()));
                 if (existingMisfireUsesDurableJobKey) {
-                    scheduler.resumeTrigger(recoveryKey);
+                    resumeRecoveryTriggerIfPaused(scheduler, recoveryKey);
                     log.debug(
                             "Quartz misfire recovery already registered by a concurrent reconciler:"
                                     + " triggerKey={}, jobKey={}",
@@ -232,6 +234,47 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
         }
     }
 
+    /**
+     * 仅在恢复分组确因全局暂停而处于暂停集时尝试解除分组暂停。
+     * Quartz 2.5.2 的 {@code resumeTriggers(GroupMatcher)} 会扫描同组全部存量 Trigger 并对过期触发点调用
+     * {@code updateMisfiredTrigger}；若同组另一条一次性恢复 Trigger 恰好并发触发完成、其 {@code nextFireTime}
+     * 在状态读取与实体回读之间变为 {@code null}，Quartz 会抛出 {@code JobPersistenceException(NullPointerException)}。
+     * 按暂停状态按需恢复并隔离该异常，避免同组兄弟触发完结中断当前错失触发注册。
+     */
+    private void ensureRecoveryGroupResumed(Scheduler scheduler) {
+        try {
+            Set<String> pausedGroups = scheduler.getPausedTriggerGroups();
+            boolean recoveryGroupPaused = pausedGroups != null
+                    && (pausedGroups.contains(RECOVERY_GROUP) || pausedGroups.contains(Constants.ALL_GROUPS_PAUSED));
+            if (recoveryGroupPaused) {
+                scheduler.resumeTriggers(GroupMatcher.triggerGroupEquals(RECOVERY_GROUP));
+            }
+        } catch (SchedulerException exception) {
+            log.warn(
+                    "best-effort resume of misfire recovery group hit concurrent trigger transition;"
+                            + " continuing individual recovery registration: group={}",
+                    RECOVERY_GROUP,
+                    exception);
+        }
+    }
+
+    /**
+     * 仅在指定恢复 Trigger 仍处于 {@code PAUSED} 时执行单点恢复，避免对已进入 {@code NORMAL} 或并发完结的一次性
+     * Trigger 重复触发 Quartz {@code updateMisfiredTrigger} 竞态。
+     */
+    private void resumeRecoveryTriggerIfPaused(Scheduler scheduler, TriggerKey recoveryKey) {
+        try {
+            if (scheduler.getTriggerState(recoveryKey) == Trigger.TriggerState.PAUSED) {
+                scheduler.resumeTrigger(recoveryKey);
+            }
+        } catch (SchedulerException exception) {
+            log.warn(
+                    "best-effort resume of misfire recovery trigger hit concurrent transition: triggerKey={}",
+                    recoveryKey,
+                    exception);
+        }
+    }
+
     private boolean resumeExistingRecovery(
             Scheduler scheduler,
             TriggerKey recoveryKey,
@@ -245,7 +288,7 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
             if (existing != null) {
                 JobKey existingJobKey = existing.getJobKey();
                 if (durableJobKey.equals(existingJobKey)) {
-                    scheduler.resumeTrigger(recoveryKey);
+                    resumeRecoveryTriggerIfPaused(scheduler, recoveryKey);
                     return true;
                 }
                 JobDataMap reboundData = new JobDataMap(recoveryData);
@@ -260,7 +303,7 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
                         .build();
                 Date nextFireTime = scheduler.rescheduleJob(recoveryKey, rebound);
                 if (nextFireTime != null) {
-                    scheduler.resumeTrigger(recoveryKey);
+                    resumeRecoveryTriggerIfPaused(scheduler, recoveryKey);
                     log.info(
                             "rebound Quartz misfire recovery to durable JobDetail: triggerKey={},"
                                     + " previousJobKey={}, jobKey={}, workflowDefinitionId={}, originalFireTime={}",
