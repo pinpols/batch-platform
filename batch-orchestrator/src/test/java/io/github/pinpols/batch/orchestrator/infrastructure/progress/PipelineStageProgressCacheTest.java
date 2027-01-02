@@ -371,6 +371,86 @@ class PipelineStageProgressCacheTest {
     }
 
     @Test
+    @DisplayName("DS-0102-E：冷节点重复上报相同进度与里程碑时，写节点与第三只读节点返回一致的 lastAdvanceAt")
+    void shouldKeepConsistentLastAdvanceAtAcrossWriterAndReadOnlyNodeOnRepeatedProgress() {
+        Map<String, Map<String, String>> backing = new HashMap<>();
+        OrchestratorRedisSupport sharedRedis = inMemoryRedis(backing);
+        PipelineStageProgressCache nodeA = new PipelineStageProgressCache(clock, sharedRedis);
+        PipelineStageProgressCache nodeB = new PipelineStageProgressCache(clock, sharedRedis);
+        PipelineStageProgressCache nodeC = new PipelineStageProgressCache(clock, sharedRedis);
+        var claims = List.of(new PipelineProgressClaimView(11L, "worker", "inv-1"));
+        var stages = List.of(new PipelineProgressStageView(700L, "LOAD", 1));
+
+        Instant t0 = clock.instant();
+        nodeA.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 40L, 100L, "inv-1", 700L)));
+
+        // 冷节点 B 在 60 秒后原样重报 40/100，B 与只读节点 C 均须看到 lastAdvanceAt=t0、heartbeatAt=t1
+        clock.advance(Duration.ofSeconds(60));
+        Instant t1 = clock.instant();
+        nodeB.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 40L, 100L, "inv-1", 700L)));
+
+        PipelineSnapshot snapB =
+                nodeB.snapshotByPipeline("ta", 99L, claims, stages).getFirst();
+        PipelineSnapshot snapC =
+                nodeC.snapshotByPipeline("ta", 99L, claims, stages).getFirst();
+        assertThat(snapB.rowsProcessed()).isEqualTo(40L);
+        assertThat(snapB.heartbeatAt()).isEqualTo(t1);
+        assertThat(snapB.lastAdvanceAt()).isEqualTo(t0);
+        assertThat(snapC.rowsProcessed()).isEqualTo(40L);
+        assertThat(snapC.heartbeatAt()).isEqualTo(t1);
+        assertThat(snapC.lastAdvanceAt()).isEqualTo(t0);
+
+        // 真正推进到 50 行时，推进时间更新为 t2
+        clock.advance(Duration.ofSeconds(60));
+        Instant t2 = clock.instant();
+        nodeB.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 50L, 100L, "inv-1", 700L)));
+        assertThat(nodeB.snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .lastAdvanceAt())
+                .isEqualTo(t2);
+        assertThat(nodeC.snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .lastAdvanceAt())
+                .isEqualTo(t2);
+
+        // 相同行数但里程碑变化时，推进时间更新为 t3
+        clock.advance(Duration.ofSeconds(60));
+        Instant t3 = clock.instant();
+        nodeB.publish(
+                "ta",
+                "worker",
+                List.of(new WorkerPipelineProgressDto(
+                        11L, 99L, "LOAD", 50L, 100L, "inv-1", 700L, Milestone.PUBLISHING)));
+        assertThat(nodeB.snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .lastAdvanceAt())
+                .isEqualTo(t3);
+        assertThat(nodeC.snapshotByPipeline("ta", 99L, claims, stages)
+                        .getFirst()
+                        .lastAdvanceAt())
+                .isEqualTo(t3);
+
+        // 新认领 / 新步骤尝试不沿用旧尝试的推进时间
+        clock.advance(Duration.ofSeconds(60));
+        Instant t4 = clock.instant();
+        var nextClaims = List.of(new PipelineProgressClaimView(11L, "worker", "inv-2"));
+        var nextStages = List.of(new PipelineProgressStageView(701L, "LOAD", 2));
+        nodeB.publish(
+                "ta", "worker", List.of(new WorkerPipelineProgressDto(11L, 99L, "LOAD", 40L, 100L, "inv-2", 701L)));
+        assertThat(nodeB.snapshotByPipeline("ta", 99L, nextClaims, nextStages)
+                        .getFirst()
+                        .lastAdvanceAt())
+                .isEqualTo(t4);
+        assertThat(nodeC.snapshotByPipeline("ta", 99L, nextClaims, nextStages)
+                        .getFirst()
+                        .lastAdvanceAt())
+                .isEqualTo(t4);
+    }
+
+    @Test
     @DisplayName("DS-0102-F：1,000 个动态 Worker 空心跳不遗留空索引，且不误删带认领身份的活跃任务")
     void shouldNotLeakWorkerIndexOnEmptyHeartbeats_andPreserveClaimedTasks() {
         for (int i = 0; i < 1_000; i++) {

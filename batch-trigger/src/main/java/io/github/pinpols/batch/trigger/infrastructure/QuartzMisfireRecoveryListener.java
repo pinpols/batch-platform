@@ -9,6 +9,7 @@ import org.quartz.JobDataMap;
 import org.quartz.JobDetail;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobKey;
+import org.quartz.JobPersistenceException;
 import org.quartz.ObjectAlreadyExistsException;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
@@ -224,7 +225,9 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
                     return;
                 }
             } catch (SchedulerException lookupException) {
-                exception.addSuppressed(lookupException);
+                if (lookupException != exception) {
+                    exception.addSuppressed(lookupException);
+                }
             }
             log.error(
                     "failed to schedule Quartz misfire recovery: triggerKey={}, jobKey={}",
@@ -239,19 +242,23 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
      * Quartz 2.5.2 的 {@code resumeTriggers(GroupMatcher)} 会扫描同组全部存量 Trigger 并对过期触发点调用
      * {@code updateMisfiredTrigger}；若同组另一条一次性恢复 Trigger 恰好并发触发完成、其 {@code nextFireTime}
      * 在状态读取与实体回读之间变为 {@code null}，Quartz 会抛出 {@code JobPersistenceException(NullPointerException)}。
-     * 按暂停状态按需恢复并隔离该异常，避免同组兄弟触发完结中断当前错失触发注册。
+     * 仅隔离该并发兄弟完结异常，存储故障仍向上抛出并交由后续单点恢复/重试处理。
      */
-    private void ensureRecoveryGroupResumed(Scheduler scheduler) {
+    private void ensureRecoveryGroupResumed(Scheduler scheduler) throws SchedulerException {
+        Set<String> pausedGroups = scheduler.getPausedTriggerGroups();
+        boolean recoveryGroupPaused = pausedGroups != null
+                && (pausedGroups.contains(RECOVERY_GROUP) || pausedGroups.contains(Constants.ALL_GROUPS_PAUSED));
+        if (!recoveryGroupPaused) {
+            return;
+        }
         try {
-            Set<String> pausedGroups = scheduler.getPausedTriggerGroups();
-            boolean recoveryGroupPaused = pausedGroups != null
-                    && (pausedGroups.contains(RECOVERY_GROUP) || pausedGroups.contains(Constants.ALL_GROUPS_PAUSED));
-            if (recoveryGroupPaused) {
-                scheduler.resumeTriggers(GroupMatcher.triggerGroupEquals(RECOVERY_GROUP));
+            scheduler.resumeTriggers(GroupMatcher.triggerGroupEquals(RECOVERY_GROUP));
+        } catch (JobPersistenceException exception) {
+            if (!isConcurrentMisfireNullTransition(exception)) {
+                throw exception;
             }
-        } catch (SchedulerException exception) {
             log.warn(
-                    "best-effort resume of misfire recovery group hit concurrent trigger transition;"
+                    "best-effort resume of misfire recovery group hit concurrent sibling trigger completion;"
                             + " continuing individual recovery registration: group={}",
                     RECOVERY_GROUP,
                     exception);
@@ -259,20 +266,51 @@ public class QuartzMisfireRecoveryListener implements TriggerListener {
     }
 
     /**
-     * 仅在指定恢复 Trigger 仍处于 {@code PAUSED} 时执行单点恢复，避免对已进入 {@code NORMAL} 或并发完结的一次性
-     * Trigger 重复触发 Quartz {@code updateMisfiredTrigger} 竞态。
+     * 仅在指定恢复 Trigger 仍处于 {@code PAUSED} 时执行单点恢复。若单点恢复抛错，仅在二次核验确认目标
+     * Trigger 已离开 {@code PAUSED}（如并发触发完成或已被移除）时视为正常完结；目标仍停留在 {@code PAUSED}
+     * 或状态核验失败时向上抛出，禁止误报注册成功。
      */
-    private void resumeRecoveryTriggerIfPaused(Scheduler scheduler, TriggerKey recoveryKey) {
-        try {
-            if (scheduler.getTriggerState(recoveryKey) == Trigger.TriggerState.PAUSED) {
-                scheduler.resumeTrigger(recoveryKey);
-            }
-        } catch (SchedulerException exception) {
-            log.warn(
-                    "best-effort resume of misfire recovery trigger hit concurrent transition: triggerKey={}",
-                    recoveryKey,
-                    exception);
+    private void resumeRecoveryTriggerIfPaused(Scheduler scheduler, TriggerKey recoveryKey) throws SchedulerException {
+        if (scheduler.getTriggerState(recoveryKey) != Trigger.TriggerState.PAUSED) {
+            return;
         }
+        try {
+            scheduler.resumeTrigger(recoveryKey);
+        } catch (SchedulerException exception) {
+            try {
+                boolean leftPausedState = !scheduler.checkExists(recoveryKey)
+                        || scheduler.getTriggerState(recoveryKey) != Trigger.TriggerState.PAUSED;
+                if (leftPausedState) {
+                    log.warn(
+                            "misfire recovery trigger left PAUSED concurrently during resume: triggerKey={}",
+                            recoveryKey,
+                            exception);
+                    return;
+                }
+            } catch (SchedulerException verifyException) {
+                if (verifyException != exception) {
+                    exception.addSuppressed(verifyException);
+                }
+            }
+            throw exception;
+        }
+    }
+
+    private static boolean isConcurrentMisfireNullTransition(JobPersistenceException exception) {
+        Throwable cursor = exception;
+        while (cursor != null) {
+            if (cursor instanceof NullPointerException) {
+                return true;
+            }
+            String message = cursor.getMessage();
+            boolean matchesMisfireNullTransition = message != null
+                    && (message.contains("getNextFireTime()") || message.contains("update misfired trigger"));
+            if (matchesMisfireNullTransition) {
+                return true;
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
     }
 
     private boolean resumeExistingRecovery(
