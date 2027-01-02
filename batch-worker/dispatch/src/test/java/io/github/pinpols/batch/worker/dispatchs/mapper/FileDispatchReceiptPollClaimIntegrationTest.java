@@ -79,6 +79,7 @@ class FileDispatchReceiptPollClaimIntegrationTest {
         final String createDispatchRecordSql = """
         create table batch.file_dispatch_record (
           id bigserial primary key,
+          pipeline_instance_id bigint,
           tenant_id varchar(64) not null,
           file_id bigint not null,
           channel_code varchar(128) not null,

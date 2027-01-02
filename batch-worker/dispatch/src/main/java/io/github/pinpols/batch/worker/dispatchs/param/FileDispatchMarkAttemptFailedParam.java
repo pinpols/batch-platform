@@ -8,6 +8,7 @@ public record FileDispatchMarkAttemptFailedParam(
         String tenantId,
         Long fileId,
         String channelCode,
+        Long pipelineInstanceId,
         String dispatchStatus,
         String receiptStatus,
         String expectedDispatchStatus,

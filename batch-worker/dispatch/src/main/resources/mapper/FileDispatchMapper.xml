@@ -134,7 +134,11 @@
     <!-- 仅从已知失败状态 CAS 到 CREATED。CREATED 是持久化外发意图；重领见到它必须按结果未知处理。 -->
     <update id="beginAttempt">
         update batch.file_dispatch_record
-        set dispatch_status = #{dispatchStatus},
+        set
+            <if test="pipelineInstanceId != null">
+            pipeline_instance_id = #{pipelineInstanceId},
+            </if>
+            dispatch_status = #{dispatchStatus},
             dispatch_attempt = dispatch_attempt + 1,
             receipt_status = #{receiptStatus},
             error_code = null,
@@ -256,6 +260,9 @@
           and file_id = #{fileId}
           and channel_code = #{channelCode}
           and dispatch_status = #{expectedDispatchStatus}
+        <if test="pipelineInstanceId != null">
+          and pipeline_instance_id = #{pipelineInstanceId}
+        </if>
     </update>
 
     <update id="markSent">
@@ -275,6 +282,9 @@
           and file_id = #{fileId}
           and channel_code = #{channelCode}
           and dispatch_status = #{expectedDispatchStatus}
+        <if test="pipelineInstanceId != null">
+          and pipeline_instance_id = #{pipelineInstanceId}
+        </if>
     </update>
 
     <update id="markAcked">
@@ -293,6 +303,9 @@
                receipt_status 写成 SUCCESS,随后同步 AckDispatchStep 仍需 ACK;若卡 PENDING 会 0 行→误转 COMPENSATE,
                派发成功路径永不收尾(2026-06-15 #495 引入、e2e 超时回归)。dispatch_status=SENT 已足够防倒流。 -->
           and dispatch_status = #{expectedDispatchStatus}
+        <if test="pipelineInstanceId != null">
+          and pipeline_instance_id = #{pipelineInstanceId}
+        </if>
     </update>
 
     <update id="markFailed">
@@ -308,6 +321,9 @@
         where tenant_id = #{tenantId}
           and file_id = #{fileId}
           and channel_code = #{channelCode}
+        <if test="pipelineInstanceId != null">
+          and pipeline_instance_id = #{pipelineInstanceId}
+        </if>
     </update>
 
     <!-- 显式列清单 + <constructor> 显式映射（约定见 docs/coding-conventions.md §1.2）：

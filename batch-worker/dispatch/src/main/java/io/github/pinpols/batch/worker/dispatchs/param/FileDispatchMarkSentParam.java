@@ -8,6 +8,7 @@ public record FileDispatchMarkSentParam(
         String tenantId,
         Long fileId,
         String channelCode,
+        Long pipelineInstanceId,
         String dispatchStatus,
         String externalRequestId,
         String receiptCode,
