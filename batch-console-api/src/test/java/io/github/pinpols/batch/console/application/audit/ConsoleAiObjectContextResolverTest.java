@@ -138,16 +138,16 @@ class ConsoleAiObjectContextResolverTest {
     void resolve_jobInstanceFailed_returnsStructuredDiagnosisWithRecentLogs() {
         when(queryServiceProvider.getIfAvailable()).thenReturn(queryService);
         ConsoleJobInstanceResponse instance = ConsoleJobInstanceResponse.builder()
-                .id(301L)
+                .id(9876543210L)
                 .tenantId("tenant-a")
                 .jobCode("JOB_SETTLE")
                 .instanceStatus("FAILED")
                 .failureClass("TRANSIENT")
                 .bizDate(LocalDate.of(2026, 12, 10))
                 .queueCode("Q_CORE")
-                .traceId("trace-301")
+                .traceId("trace-9876543210")
                 .build();
-        when(queryService.jobInstance("tenant-a", 301L)).thenReturn(instance);
+        when(queryService.jobInstance("tenant-a", 9876543210L)).thenReturn(instance);
         when(queryService.jobExecutionLogs(any()))
                 .thenReturn(new PageResponse<>(
                         1L,
@@ -160,19 +160,19 @@ class ConsoleAiObjectContextResolverTest {
                                 .build())));
 
         Optional<ConsoleAiObjectContextResolver.ResolvedObjectContext> resolved =
-                resolver.resolve("tenant-a", null, Map.of("objectType", "JOB_INSTANCE", "objectId", "301"));
+                resolver.resolve("tenant-a", null, Map.of("objectType", "JOB_INSTANCE", "objectId", "9876543210"));
 
         assertThat(resolved).isPresent();
         assertThat(resolved.get().diagnosis().category()).isEqualTo("STEP_FAILED");
         assertThat(resolved.get().promptSnapshot())
                 .contains("objectRef=JOB_INST_REF")
                 .contains("SocketTimeoutException")
-                .doesNotContain("301")
+                .doesNotContain("9876543210")
                 .doesNotContain("JOB_SETTLE")
                 .doesNotContain("Q_CORE")
-                .doesNotContain("trace-301");
+                .doesNotContain("trace-9876543210");
         assertThat(resolved.get().diagnosis().evidences())
-                .anyMatch(ev -> "TRACE".equals(ev.kind()) && "trace-301".equals(ev.targetId()));
+                .anyMatch(ev -> "TRACE".equals(ev.kind()) && "trace-9876543210".equals(ev.targetId()));
     }
 
     @Test
