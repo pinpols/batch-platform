@@ -25,7 +25,7 @@ public class JobDefinitionQueryRequest extends PageQueryRequest {
     @Size(max = 128, message = "jobCode too long (max 128)")
     private String jobCode;
 
-    @Size(max = 64, message = "exactJobCode too long (max 64)")
+    @Size(max = 128, message = "exactJobCode too long (max 128)")
     private String exactJobCode;
 
     @Size(max = 64, message = "dependsOnJobCode too long (max 64)")

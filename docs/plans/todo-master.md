@@ -35,24 +35,25 @@
 
 三维审查依据、四问判定与保留护栏清单见 [`../review/full-stack-simplification-deep-review-2027-01-02.md`](../review/full-stack-simplification-deep-review-2027-01-02.md)，分批实施与回滚边界见 [`system-simplification-1x-plan-2027-01-02.md`](system-simplification-1x-plan-2027-01-02.md)（已与下方 `DS-0102-*` 及上方 `DESIGN-0102`、`BE-ARCH-0101` 严格去重，未修改任何代码，按后续授权分批推进）：
 
-- [ ] P2 · SIMP-1X-0102-A · 后端零消费死抽象与孤儿类净除（`SIMP-BE-DEL-01..05`）：清理零引用的旧 Worker 路由体系（`WorkerRouter` / `WorkerRoutingPolicy` / 5 个 `*WorkerRouteAdapter` / `WorkerRouteModel`）、`batch-common` 死类（`AuditContext` / `ExecutionContext` / `TraceContext` / `PathSanitizer`）、零标注的 `@DistributedLock` AOP 切面与自动配置，以及 `batch-console-api` 未装配的 `InMemoryTenantConfigExcelStore`、`WorkflowExcelColumnMetadata`、`WorkflowTopologyQuery`（同步清理规约测试白名单 `GOV-0102-02`）。
+- [ ] P2 · SIMP-1X-0102-A · 后端零消费死抽象与孤儿类净除（`SIMP-BE-DEL-01..05`）：清理零引用的旧 Worker 路由体系（`WorkerRouter` / `WorkerRoutingPolicy` / 5 个 `*WorkerRouteAdapter`；`WorkerRouteModel` 仍被 6 个生产类引用予以保留）、`batch-common` 死类（`AuditContext` / `ExecutionContext` / `TraceContext` / `PathSanitizer`）、零标注的 `@DistributedLock` AOP 切面与自动配置，以及 `batch-console-api` 未装配的 `InMemoryTenantConfigExcelStore`、`WorkflowExcelColumnMetadata`、`WorkflowTopologyQuery`（同步清理规约测试白名单 `GOV-0102-02`）。
 - [ ] P2 · SIMP-1X-0102-B · 前端改版遗留孤儿组件与死导出净除（`SIMP-FE-DEL-01..03`）：清理 21 个零生产引用孤儿 `.vue` 组件与未挂载桌面旧页 `ExecutionLog.vue`（约 4,230 行）、`types/console-api.ts` 中 25 个零引用 schema 别名、`src/api/` 中已被 `*Page` 替代的零引用无分页全量函数与死运维包装，并裁定 0 页面接入的 `useConsoleQuery`（`@tanstack/vue-query`）及未挂载进度 ETA composable 去留。
 - [ ] P2 · SIMP-1X-0102-C/D · 同构样板合并与运行期缓存平滑化（`SIMP-BE-MRG-01..03`、`SIMP-SYS-01..03`）：收敛零调用方引用的 `ScheduleForwarder` 假接口、3 个同名 `KafkaMqMessagePublisher` 空壳子类与两处 `RedisRateLimitCircuitBreaker` 重复状态机配置（保持指标名不变）；将 `SharedWorkerFallbackPolicy` 与 `ConsoleSystemStatusService.workerCache` 的满容 `.clear()` 升级为有界逐出缓存；去重文件通道查询的二次租户解析并严守双端点 RBAC 差异；继续收窄前端残余 `fetchAllPageItems` 大表调用点。
 - [ ] P3 · SIMP-1X-0102-E/F · 协议/外部消费者取证裁定与轻量死导出巡检（`SIMP-VER-01..05`、`GOV-0102-03`）：`SIMP-VER-01`（对齐内部 OpenAPI 为 `ClaimedTaskSummaryResponse` 并删 `JobTaskResponse`）、`SIMP-VER-02`（取证保留 `kafka-event-schema.golden`）、`SIMP-VER-03`（`/file-pipeline-observability*` 标 `@Deprecated` + `deprecated: true` 并核实 `#1763` 零订阅短路）、`SIMP-VER-04`（53 个 `@Scheduled` 与 5 个只读指标采样器只读盘点）已完成并落档 [`../verifications/simp-ver-evidence-and-deprecations-2027-01-02.md`](../verifications/simp-ver-evidence-and-deprecations-2027-01-02.md)；剩余 `SIMP-VER-05` 路线图对齐、Staging `batch.shedlock` 实测及 Phase B 后前端 `knip` 报告型巡检。
+- [ ] P3 · SIMP-1X-0102-G · 双仓控制流、复合条件、嵌套调用与重复属性读取精修（[专项审查](../review/code-readability-control-flow-review-2027-01-02.md)，排在 Phase A/B 删完死代码后分 `PR-G1` 后端 `#1779` / `PR-G2` 前端 `#632` 执行）：收敛枚举穷举 `switch` 与多层嵌套三元（`READ-BR-01..07`）、提取重复单作业调度归属谓词与分层命名 `boolean`（`READ-IF-01..06`）、拍平序列化/图节点/4 处菜单路径嵌套调用（`READ-FLAT-01..05`）、将单方法 12～15 次纯不可变 Record 属性拆包改为非空守卫后单次绑定（`READ-PROP-01..07`），严格保留跨 `await` 租户/会话重读与事务 CAS 后数据库胜出行重读（`READ-KEEP-PROP-01..04`）。
 
 ### 设计模式与数据结构（2027-01-02）
 
-[复现步骤、源码及验收标准](../review/patterns-collections-2027-01-02.md) · 最后核查：2027-01-02 · **A～J 全部 10 项已完成修复与回归测试并提交 4 个独立 PR（`#1771` / `#1772` / `#1773` / `#1774`，等待 CI 合入）**。
+[复现步骤、源码及验收标准](../review/patterns-collections-2027-01-02.md) · 最后核查：2027-01-02 · **A～J 全部 10 项已完成修复与回归测试并合入 `main`（4 个独立 PR：`#1771` / `#1772` / `#1773` / `#1774`）**。
 
-- [ ] P1 · DS-0102-A · Console API（PR `#1772`）：订阅初始化异常时幂等回收名额、指标与心跳，处理关闭早于心跳句柄写入竞态。
-- [ ] P2 · DS-0102-B · Console API（PR `#1772`）：短临界区原子完成订阅容量检查与登记，心跳/发送/回放在锁外。
-- [ ] P2 · DS-0102-C · Console API（PR `#1772`）：内存回放按键 `compute`/`computeIfPresent` 串行协调过期摘除与追加。
-- [ ] P2 · DS-0102-D · Trigger（PR `#1771`）：Quartz 按单次执行 `fireInstanceId` 计时，交错完成和否决互不影响，保持原 `group` 维度。
-- [ ] P2 · DS-0102-E · Orchestrator（PR `#1773`）：Lua 原子单调比较写入 + 读侧合并本地/远端有效样本，已通过真实 Valkey 9.2 Lua 回归（不跨认领/新 `stepRunId` 取最大值）。
-- [ ] P2 · DS-0102-F · Orchestrator（PR `#1773`）：空心跳移除 `workerTasks` 旧索引，1,000 动态 Worker 回归零残留且不误删活跃认领。
-- [ ] P2 · DS-0102-G · Console API（PR `#1772`）：区分 `QUEUED / RUNNING / RUNNING_DIRTY` 自动补刷执行期变更，移除无命中路径的死代码 `summaryCache`。
-- [ ] P2 · DS-0102-H · Orchestrator（PR `#1773`）：移除全局 `synchronized` 内 Redis I/O，写侧零逐条 `getHashField`，批读单次分组与 `ClaimKey`/`StageKey` O(N) 索引匹配。
-- [ ] P3 · DS-0102-I / DS-0102-J · Workflow / Console（PR `#1774`）：`WorkflowRunExecutionSnapshot` 懒建 `weakKeys` O(1) 邻接索引；`TenantConfigPackageRowProjections` 按 200 定义批量加载工作流节点与边消除 2N N+1 查询。
+- [x] P1 · DS-0102-A · Console API（PR `#1772`）：订阅初始化异常时幂等回收名额、指标与心跳，处理关闭早于心跳句柄写入竞态。
+- [x] P2 · DS-0102-B · Console API（PR `#1772`）：短临界区原子完成订阅容量检查与登记，心跳/发送/回放在锁外。
+- [x] P2 · DS-0102-C · Console API（PR `#1772`）：内存回放按键 `compute`/`computeIfPresent` 串行协调过期摘除与追加。
+- [x] P2 · DS-0102-D · Trigger（PR `#1771`）：Quartz 按单次执行 `fireInstanceId` 计时，交错完成和否决互不影响，保持原 `group` 维度。
+- [x] P2 · DS-0102-E · Orchestrator（PR `#1773`）：Lua 原子单调比较写入 + 读侧合并本地/远端有效样本，已通过真实 Valkey 9.2 Lua 回归（不跨认领/新 `stepRunId` 取最大值）。
+- [x] P2 · DS-0102-F · Orchestrator（PR `#1773`）：空心跳移除 `workerTasks` 旧索引，1,000 动态 Worker 回归零残留且不误删活跃认领。
+- [x] P2 · DS-0102-G · Console API（PR `#1772`）：区分 `QUEUED / RUNNING / RUNNING_DIRTY` 自动补刷执行期变更，移除无命中路径的死代码 `summaryCache`。
+- [x] P2 · DS-0102-H · Orchestrator（PR `#1773`）：移除全局 `synchronized` 内 Redis I/O，写侧零逐条 `getHashField`，批读单次分组与 `ClaimKey`/`StageKey` O(N) 索引匹配。
+- [x] P3 · DS-0102-I / DS-0102-J · Workflow / Console（PR `#1774`）：`WorkflowRunExecutionSnapshot` 懒建 `weakKeys` O(1) 邻接索引；`TenantConfigPackageRowProjections` 按 200 定义批量加载工作流节点与边消除 2N N+1 查询。
 
 ### 后端全系统深度审查（2026-12-29）
 

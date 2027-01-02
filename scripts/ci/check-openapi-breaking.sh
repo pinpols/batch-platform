@@ -134,6 +134,7 @@ in API POST /api/console/workflow-definitions the `nodes/items/nodeName` request
 in API POST /api/console/workflow-definitions the `edges/items/conditionExpr` request property's maxLength was set to `1024` [request-property-max-length-set].
 in API PUT /api/console/workflow-definitions/{id}/full the `definition/nodes/items/nodeName` request property's maxLength was set to `256` [request-property-max-length-set].
 in API PUT /api/console/workflow-definitions/{id}/full the `definition/edges/items/conditionExpr` request property's maxLength was set to `1024` [request-property-max-length-set].
+in API GET /api/console/queries/instances for the `query` request parameter `exactJobCode`, the maxLength was set to `128` [request-parameter-max-length-set].
 APPROVED_REQUEST_CONSTRAINTS
     printf '%s\n' \
       'POST /api/console/ai/chat api path removed without deprecation' \
@@ -191,6 +192,11 @@ APPROVED_REQUEST_CONSTRAINTS
     # BE-FILE-0101（投产前前后端同步切换，配对 batch-console#627）：将文件到达组人工处置 action
     # 从无约束字符串收敛为四个显式枚举值（禁用静默 CONFIRM），仅放行该精确路径与字段。
     grep -E 'in API POST /api/console/files/arrival-groups/action .*action.*\[request-property-became-enum\]' "$raw_diff_tmp" \
+      >> "$clarification_ignore_tmp" || true
+  elif [[ "$spec" == "docs/api/orchestrator-internal.openapi.yaml" ]]; then
+    # SIMP-VER-01 契约勘误：ClaimedTaskSummaryResponse.jobPartitionId 运行时对非分片任务始终可为空（Console 侧
+    # ConsoleWorkerClaimedTaskResponse 已声明 nullable: true），仅补录该精确路径与字段的漏标 nullable。
+    grep -F 'in API GET /internal/workers/{workerCode}/claimed-tasks the response property `items/jobPartitionId` became nullable for the status `200` [response-property-became-nullable].' "$raw_diff_tmp" \
       >> "$clarification_ignore_tmp" || true
   fi
   # 仅 ERR 级 breaking 才 fail;成功时静默(该 spec 有重复参数定义,oasdiff 会刷大量

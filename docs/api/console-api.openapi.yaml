@@ -5663,7 +5663,7 @@ paths:
           description: Filter by exact job code (for dependency lookup).
           schema:
             type: string
-            maxLength: 64
+            maxLength: 128
         - name: dependsOnJobCode
           in: query
           required: false
@@ -6179,6 +6179,7 @@ paths:
           required: false
           schema:
             type: string
+            maxLength: 128
           description: Filter by exact job code; takes precedence over the partial jobCode filter.
         - name: instanceNo
           in: query

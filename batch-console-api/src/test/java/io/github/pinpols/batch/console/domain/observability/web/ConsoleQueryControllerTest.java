@@ -651,6 +651,35 @@ class ConsoleQueryControllerTest {
         assertThat(retryRequest.getRelatedType()).isEqualTo("JOB_PARTITION");
     }
 
+    @Test
+    @DisplayName("查询接口:exactJobCode 允许 128 字符并拒绝 129 字符")
+    void shouldValidateExactJobCodeMaxLength128OnJobDefinitionsAndInstances() throws Exception {
+        String maxValidCode = "J".repeat(128);
+        String oversizedCode = "J".repeat(129);
+
+        when(queryApplicationService.jobDefinitions(any())).thenReturn(emptyPage());
+        mockMvc.perform(get("/api/console/queries/job-definitions")
+                        .param("tenantId", "t1")
+                        .param("exactJobCode", maxValidCode))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/console/queries/job-definitions")
+                        .param("tenantId", "t1")
+                        .param("exactJobCode", oversizedCode))
+                .andExpect(status().isBadRequest());
+
+        when(queryApplicationService.jobInstances(any())).thenReturn(emptyPage());
+        mockMvc.perform(get("/api/console/queries/instances")
+                        .param("tenantId", "t1")
+                        .param("exactJobCode", maxValidCode))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/console/queries/instances")
+                        .param("tenantId", "t1")
+                        .param("exactJobCode", oversizedCode))
+                .andExpect(status().isBadRequest());
+    }
+
     private <T> PageResponse<T> emptyPage() {
         return new PageResponse<>(0L, 1, 20, List.of());
     }

@@ -1,5 +1,10 @@
 # 工程基线规范条款变化日志
 
+## 2027-01-02 契约长度与内部 OpenAPI 校准、控制流审查及 1.x 减法方案对账
+
+- 将 `JobDefinitionQueryRequest` 与 `JobInstanceQueryRequest` 的 `exactJobCode` 校验上限统一对齐至 `128` 字符并同步 `docs/api/console-api.openapi.yaml`；补齐 `docs/api/orchestrator-internal.openapi.yaml` 中 `ClaimedTaskSummaryResponse.jobPartitionId` 的 `nullable: true` 与 `taskSeq` 的 `format: int32`。
+- 入库 [前后端代码易读性与控制流深度审查报告](review/code-readability-control-flow-review-2027-01-02.md)，并在保留 `#1776` `SIMP-VER-01..04` 取证记录的前提下，同步对账 [1.x 系统减法与架构收敛实施方案](plans/system-simplification-1x-plan-2027-01-02.md)（新增 Phase G 对应 `#1779`/`#632`、将仍被 6 个生产类引用的 `WorkerRouteModel` 移出删除清单）、[前后端全面深度审查报告](review/full-stack-simplification-deep-review-2027-01-02.md)（校准 `WorkerRouteModel` 保留与 53 个 `@Scheduled` 口径）、[审查目录](review/README.md) 及 [前后端待办总表](plans/todo-master.md)（新增 `SIMP-1X-0102-G` 并勾选已合入的 `DS-0102` `#1771`–`#1774`）。
+
 ## 2027-01-02 BE-ARCH-0101 四项持续治理项工程取舍、访问基线对齐与围栏边界校准
 
 - 更新 [后端架构收敛规划](plans/backend-architecture-convergence-plan-2027-01-01.md)（§3 阶段 1.1、§3 访问基线表与 Phase 2.4 收口项）及 [待办总表](plans/todo-master.md)：① 落盘四项持续治理取舍，明确 `ConsolePipelineProgressDirtyPublisher`（候选 PR `#1763`）不承诺离线历史重放、空闲恢复订阅须钳位重置游标防跨租户积压补扫，以及 `ReadReplicaRoutingDataSource` 真实从库/无从库拓扑分层验收标准；② 将文件齐套候选部分索引标为待真实 PG 19 `EXPLAIN` 验证 `jsonb_exists(...)` 谓词匹配的预案，并将 `500ms`/`300ms` 标为待 `BF-20261120-01` 校准的初始建议参考阈值；③ 同步 §3 访问基线表中 `Atomic` 角色至 `#1760` 合入后实算值 `4 / 3 / 3`（注明目标环境有效权限待签收）；④ 收窄 `#1762` Dispatch 围栏结论（区分 `markSent`/`markAttemptFailed`/`markAcked`/`markFailed` 的 `WHERE` 归属匹配与 `beginAttempt` 的 `SET` 重绑，补充接管失败后迟到 retry 反例核查项）。
