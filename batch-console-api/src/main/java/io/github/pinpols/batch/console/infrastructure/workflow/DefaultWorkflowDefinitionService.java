@@ -68,7 +68,7 @@ import io.github.pinpols.batch.console.domain.workflow.validation.WorkflowDagVal
  * <p>{@link #validate} 执行完整 DAG 健康检查——在发布/前端可视化编辑前使用：
  *
  * <ol>
- *   <li><b>节点引用</b>：唯一 START / 唯一 END；边的 fromNodeCode / toNodeCode 存在于节点集。
+ *   <li><b>节点引用</b>：唯一 START / 至少一个 END；边的 fromNodeCode / toNodeCode 存在于节点集。
  *   <li><b>无环</b>：Kahn 拓扑排序，若遍历数 &lt; 节点数则存在环。
  *   <li><b>可达性</b>：BFS 从 START 正向遍历 / 从 END 逆向遍历，所有非起止节点必须双向可达—— 孤立节点或"到不了 END"的死路都会被标记出来。
  * </ol>

@@ -153,6 +153,28 @@ class WorkflowDagValidatorTest {
     }
 
     @Test
+    @DisplayName("死路节点无法到达 END → node_cannot_reach_end")
+    void shouldFail_whenNodeCannotReachEnd() {
+        WorkflowDefinitionSaveRequest req = baseRequest();
+        req.setNodes(Arrays.asList(
+                node("start", "START"), jobNode("j1", "job_a"), node("dead", "TASK"), node("end", "END")));
+        req.setEdges(Arrays.asList(edge("start", "j1"), edge("j1", "end"), edge("start", "dead")));
+
+        assertBizError(req, "error.workflow.dag.node_cannot_reach_end");
+    }
+
+    @Test
+    @DisplayName("多个 END 节点均可达时通过写入校验")
+    void shouldAllowMultipleEndNodes() {
+        WorkflowDefinitionSaveRequest req = baseRequest();
+        req.setNodes(Arrays.asList(
+                node("start", "START"), jobNode("j1", "job_a"), node("end1", "END"), node("end2", "END")));
+        req.setEdges(Arrays.asList(edge("start", "j1"), edge("j1", "end1"), edge("j1", "end2")));
+
+        assertThatCode(() -> validator.validate(TENANT, req)).doesNotThrowAnyException();
+    }
+
+    @Test
     @DisplayName("JOB 节点 related_job_code 空 → job_related_code_missing")
     void shouldFail_whenJobRelatedCodeMissing() {
         WorkflowDefinitionSaveRequest req = baseRequest();

@@ -29,7 +29,6 @@ import io.github.pinpols.batch.console.domain.file.entity.FileErrorRecordEntity;
 import io.github.pinpols.batch.console.domain.file.mapper.FileErrorRecordMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.FileRecordMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.FileTemplateConfigMapper;
-import io.github.pinpols.batch.console.domain.file.support.ConsoleFileQueryMappers;
 import io.github.pinpols.batch.console.domain.file.view.FileTemplateSecurityFlagsView;
 import io.github.pinpols.batch.console.shared.query.TenantIdResolver;
 
@@ -57,12 +56,17 @@ class ConsoleFilePreviewMaskingTest {
         StaticMessageSource messages = new StaticMessageSource();
         messages.addMessage("test.localized", Locale.getDefault(), "localized account {0}");
         LocalizedErrorRenderer errorRenderer = new LocalizedErrorRenderer(messages, new ObjectMapper());
-        ConsoleFileQueryMappers mappers = new ConsoleFileQueryMappers(
-                fileRecordMapper, null, errorRecordMapper, null, null, null, null, templateConfigMapper);
         TenantIdResolver tenantResolver = ignored -> "tenant-a";
         service = new ConsoleFileQueryService(
                 tenantResolver,
-                mappers,
+                fileRecordMapper,
+                null,
+                errorRecordMapper,
+                null,
+                null,
+                null,
+                null,
+                templateConfigMapper,
                 securityProperties,
                 errorRenderer,
                 mock(ConsoleOrchestratorPort.class),

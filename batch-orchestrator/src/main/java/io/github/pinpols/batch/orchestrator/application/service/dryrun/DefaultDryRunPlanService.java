@@ -30,7 +30,7 @@ import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorCon
  * <p><b>不做（FULL_SIMULATION 红线）</b>：真执行 + 事务回滚 / 真写文件后删 / 真发 Kafka 不消费。
  */
 @Service
-public class DefaultDryRunPlanService implements DryRunPlanService {
+public class DefaultDryRunPlanService {
 
     private static final String SCOPE_JOB = "job";
     private static final String SCOPE_EXECUTION = "execution";
@@ -54,7 +54,6 @@ public class DefaultDryRunPlanService implements DryRunPlanService {
         this.endpointProbe = new DryRunEndpointProbe(httpTransport);
     }
 
-    @Override
     public DryRunPlanResult plan(DryRunPlanRequest request) {
         requireRequest(request);
         DryRunLevel level = request.level() == null ? DryRunLevel.CONFIG_VALIDATE : request.level();

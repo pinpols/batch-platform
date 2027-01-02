@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import lombok.RequiredArgsConstructor;
 
+import io.github.pinpols.batch.common.dto.ScheduledOccurrenceCatchUpResponse;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.common.exception.BizException;
@@ -20,7 +21,7 @@ import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDefin
 import io.github.pinpols.batch.console.domain.workflow.application.WorkflowDefinitionService.DagValidationResult;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.ScheduledOccurrenceCatchUpRequest;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowTriggerRequest;
-import io.github.pinpols.batch.console.domain.workflow.application.contract.response.ScheduledOccurrenceCatchUpResponse;
+import io.github.pinpols.batch.console.domain.workflow.application.contract.response.ConsoleScheduledOccurrenceCatchUpResponse;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.WorkflowDefinitionDetailResponse;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.response.WorkflowTriggerStatusResponse;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowTriggerReceiptMapper;
@@ -81,7 +82,7 @@ public class DefaultConsoleWorkflowTriggerService implements ConsoleWorkflowTrig
     }
 
     @Override
-    public ScheduledOccurrenceCatchUpResponse catchUpRejectedOccurrence(
+    public ConsoleScheduledOccurrenceCatchUpResponse catchUpRejectedOccurrence(
             Long workflowDefinitionId,
             ScheduledOccurrenceCatchUpRequest request,
             String requestedBy,
@@ -106,14 +107,13 @@ public class DefaultConsoleWorkflowTriggerService implements ConsoleWorkflowTrig
                 requestedBy,
                 request.reason().trim(),
                 idempotencyKey);
-        ScheduledOccurrenceCatchUpDelegator.DelegatedCatchUp result =
-                ScheduledOccurrenceCatchUpDelegator.delegate(operations, command);
+        ScheduledOccurrenceCatchUpResponse result = operations.delegateScheduledOccurrenceCatchUp(command);
         String approvalId = null;
         if ("PENDING_APPROVAL".equals(result.status())) {
             approvalId = submitCatchUpApproval(tenantId, workflowDefinitionId, request, result.requestId());
         }
         operations.publishRefresh(tenantId);
-        return new ScheduledOccurrenceCatchUpResponse(result.requestId(), result.status(), approvalId);
+        return new ConsoleScheduledOccurrenceCatchUpResponse(result.requestId(), result.status(), approvalId);
     }
 
     private String submitCatchUpApproval(
@@ -143,9 +143,6 @@ public class DefaultConsoleWorkflowTriggerService implements ConsoleWorkflowTrig
 
     private String approvalIdempotencyKey(String requestId) {
         String keySeed = "scheduled-occurrence-approval:" + requestId;
-        byte[] keySeedBytes = keySeed.getBytes(StandardCharsets.UTF_8);
-        UUID deterministicId = UUID.nameUUIDFromBytes(keySeedBytes);
-        String deterministicIdText = deterministicId.toString();
-        return "scheduled-occurrence-approval:" + deterministicIdText;
+        return "scheduled-occurrence-approval:" + UUID.nameUUIDFromBytes(keySeed.getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -23,6 +23,8 @@ import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.springframework.context.event.ContextClosedEvent;
 
+import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.exception.SystemException;
 import io.github.pinpols.batch.common.lifecycle.BatchLifecyclePhases;
 
 @DisplayName("Trigger 优雅停机协调器:排水状态流转、Quartz standby/start 与生命周期相位契约")
@@ -152,6 +154,35 @@ class TriggerGracefulShutdownTest {
 
         assertThat(shutdown.isDraining()).isTrue();
         assertThat(shutdown.status().reason()).isEqualTo("resume-rollback");
+    }
+
+    @Test
+    @DisplayName("人工排水与状态查询将 Quartz 错误翻译为系统错误")
+    void shouldTranslateSchedulerFailures_forManualDrainControl() throws SchedulerException {
+        SchedulerException statusCause = new SchedulerException("status unavailable");
+        when(scheduler.isShutdown()).thenThrow(statusCause);
+        assertSystemFailure(shutdown::manualStatus, statusCause);
+
+        SchedulerException standbyCause = new SchedulerException("standby unavailable");
+        doThrow(standbyCause).when(scheduler).standby();
+        assertSystemFailure(shutdown::enableManualDrain, standbyCause);
+        assertThat(shutdown.isDraining()).isFalse();
+
+        Scheduler startScheduler = mock(Scheduler.class);
+        TriggerGracefulShutdown stopping = new TriggerGracefulShutdown(startScheduler, new TriggerDrainState());
+        when(startScheduler.isShutdown()).thenReturn(false);
+        stopping.startDraining("setup");
+        SchedulerException startCause = new SchedulerException("start unavailable");
+        doThrow(startCause).when(startScheduler).start();
+        assertSystemFailure(stopping::disableManualDrain, startCause);
+        assertThat(stopping.isDraining()).isTrue();
+    }
+
+    private static void assertSystemFailure(Runnable action, SchedulerException cause) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(SystemException.class, error -> {
+            assertThat(error.getCode()).isEqualTo(ResultCode.SYSTEM_ERROR);
+            assertThat(error).hasCause(cause);
+        });
     }
 
     @Test

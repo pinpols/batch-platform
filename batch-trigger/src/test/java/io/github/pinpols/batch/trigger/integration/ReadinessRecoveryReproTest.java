@@ -20,10 +20,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.trigger.BatchTriggerApplication;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerGracefulShutdown;
 import io.github.pinpols.batch.trigger.infrastructure.scheduler.ReadinessWaitSweeper;
 import io.github.pinpols.batch.trigger.mapper.ScheduledOccurrenceMapper;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.TriggerService;
 import io.github.pinpols.batch.trigger.service.readiness.ReadinessRecoveryService;
 import io.github.pinpols.batch.trigger.web.InternalReadinessRecoveryController;
@@ -49,7 +49,7 @@ class ReadinessRecoveryReproTest extends AbstractIntegrationTest {
 
     private final JdbcTemplate jdbcTemplate;
 
-    private final TriggerDefinitionLoader triggerDefinitionLoader;
+    private final TriggerDefinitionMapper triggerDefinitionLoader;
 
     private final TriggerService triggerService;
 
@@ -66,7 +66,7 @@ class ReadinessRecoveryReproTest extends AbstractIntegrationTest {
     @Autowired
     ReadinessRecoveryReproTest(
             JdbcTemplate jdbcTemplate,
-            TriggerDefinitionLoader triggerDefinitionLoader,
+            TriggerDefinitionMapper triggerDefinitionLoader,
             TriggerService triggerService,
             ScheduledOccurrenceMapper scheduledOccurrenceMapper,
             TriggerGracefulShutdown triggerGracefulShutdown,

@@ -54,7 +54,7 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkerRegistryMapper;
 @Slf4j
 @Service("orchestratorWorkerRegistryService")
 @RequiredArgsConstructor
-public class DefaultWorkerRegistryService implements WorkerRegistryServerService {
+public class DefaultWorkerRegistryService {
 
     /** 租户级最低 SDK 主版本门禁的 system_parameter 键。console 在该键写最低版本字符串(如 {@code "1.0.0"} / {@code "2"})。 */
     private static final String MIN_SDK_VERSION_PARAM_KEY = "worker.min_sdk_version";
@@ -66,7 +66,6 @@ public class DefaultWorkerRegistryService implements WorkerRegistryServerService
     private final WorkerRegistryProperties workerRegistryProperties;
     private final TenantActionRateLimiter tenantActionRateLimiter;
 
-    @Override
     @Transactional
     public WorkerRegistryEntity register(WorkerHeartbeatDto request) {
         if (!tenantActionRateLimiter.tryConsume(
@@ -302,7 +301,6 @@ public class DefaultWorkerRegistryService implements WorkerRegistryServerService
         }
     }
 
-    @Override
     @Transactional
     public WorkerRegistryEntity heartbeat(String workerCode, WorkerHeartbeatDto request) {
         if (request == null) {
@@ -338,13 +336,11 @@ public class DefaultWorkerRegistryService implements WorkerRegistryServerService
         return workerRegistryMapper.selectByTenantAndWorkerCode(request.tenantId(), workerCode);
     }
 
-    @Override
     @Transactional
     public void deactivate(String tenantId, String workerCode) {
         updateStatus(tenantId, workerCode, WorkerRegistryStatus.OFFLINE.code());
     }
 
-    @Override
     @Transactional
     public WorkerRegistryEntity updateStatus(String tenantId, String workerCode, String status) {
         WorkerRegistryEntity registry = workerRegistryMapper.selectByTenantAndWorkerCode(tenantId, workerCode);
@@ -429,7 +425,7 @@ public class DefaultWorkerRegistryService implements WorkerRegistryServerService
         // 防非枚举值(如 "RUNNING")直写违反 ck_worker_registry_status CHECK → 500
         // (契约 fixtures 01/03-06:请求 status=RUNNING → 存储/响应 ONLINE)。
         boolean requestedRegistryStatusIsValid =
-                EmptyValues.isNotBlank(requestedStatus) && isValidRegistryStatus(requestedStatus);
+                EmptyValues.isNotBlank(requestedStatus) && WorkerRegistryStatus.isValidCode(requestedStatus);
         if (requestedRegistryStatusIsValid) {
             return requestedStatus;
         }
@@ -437,14 +433,5 @@ public class DefaultWorkerRegistryService implements WorkerRegistryServerService
             return currentStatus;
         }
         return defaultStatus;
-    }
-
-    private static boolean isValidRegistryStatus(String code) {
-        for (WorkerRegistryStatus status : WorkerRegistryStatus.values()) {
-            if (status.code().equals(code)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

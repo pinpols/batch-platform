@@ -13,11 +13,15 @@ import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.Nullables;
 import io.github.pinpols.batch.console.application.contract.request.config.TenantConfigBatchInitRequest.WorkflowDefinitionSpec;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.workflow.application.command.WorkflowVersionSnapshotCommand;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowDefinitionEntity;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeEntity;
+import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionMapper;
+import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
+import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowNodeMapper;
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowDefinitionUpsertParam;
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowDefinitionVersionUpdateParam;
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowEdgeUpsertParam;
@@ -36,7 +40,10 @@ import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitio
 @RequiredArgsConstructor
 final class TenantWorkflowDefinitionApplySupport {
 
-    private final TenantDefinitionConfigMappers definitionMappers;
+    private final JobDefinitionMapper jobDefinitionMapper;
+    private final WorkflowDefinitionMapper workflowDefinitionMapper;
+    private final WorkflowNodeMapper workflowNodeMapper;
+    private final WorkflowEdgeMapper workflowEdgeMapper;
     private final WorkflowDefinitionWriteSupport workflowWriteSupport;
     private final WorkflowDefinitionDagInspector workflowDagInspector;
 
@@ -59,23 +66,23 @@ final class TenantWorkflowDefinitionApplySupport {
 
     WorkflowDefinitionEntity findWorkflowForImport(String tenantId, WorkflowDefinitionSpec spec) {
         if (EmptyValues.hasText(spec.getSingleJobCode())) {
-            JobDefinitionView job = definitionMappers.jobDefinition.selectByUniqueKey(
+            JobDefinitionView job = jobDefinitionMapper.selectByUniqueKey(
                     tenantId, spec.getSingleJobCode().trim());
             if (job != null) {
                 WorkflowDefinitionEntity managed =
-                        definitionMappers.workflowDefinition.selectBySingleJobDefinitionId(tenantId, job.getId());
+                        workflowDefinitionMapper.selectBySingleJobDefinitionId(tenantId, job.getId());
                 if (managed != null) {
                     return managed;
                 }
             }
         }
-        return definitionMappers.workflowDefinition.selectLatestByCode(tenantId, spec.getWorkflowCode());
+        return workflowDefinitionMapper.selectLatestByCode(tenantId, spec.getWorkflowCode());
     }
 
     void upsertWorkflowDefinition(String tenantId, Long existingId, WorkflowDefinitionSpec spec, String operator) {
         Long singleJobDefinitionId = null;
         if (EmptyValues.hasText(spec.getSingleJobCode())) {
-            JobDefinitionView singleJob = definitionMappers.jobDefinition.selectByUniqueKey(
+            JobDefinitionView singleJob = jobDefinitionMapper.selectByUniqueKey(
                     tenantId, spec.getSingleJobCode().trim());
             if (singleJob == null) {
                 throw BizException.of(
@@ -91,18 +98,17 @@ final class TenantWorkflowDefinitionApplySupport {
         param.setWorkflowName(spec.getWorkflowName());
         param.setWorkflowType(spec.getWorkflowType());
         WorkflowDefinitionEntity current =
-                existingId == null ? null : definitionMappers.workflowDefinition.selectById(tenantId, existingId);
+                existingId == null ? null : workflowDefinitionMapper.selectById(tenantId, existingId);
         if (current == null && singleJobDefinitionId != null) {
-            current =
-                    definitionMappers.workflowDefinition.selectBySingleJobDefinitionId(tenantId, singleJobDefinitionId);
+            current = workflowDefinitionMapper.selectBySingleJobDefinitionId(tenantId, singleJobDefinitionId);
         }
         String workflowCode = current == null ? spec.getWorkflowCode() : current.getWorkflowCode();
         param.setWorkflowCode(workflowCode);
         String scheduleType = populateWorkflowSettings(spec, current, param, singleJobDefinitionId, operator);
-        definitionMappers.workflowDefinition.upsertWorkflowDefinition(param);
+        workflowDefinitionMapper.upsertWorkflowDefinition(param);
 
         WorkflowDefinitionEntity saved = current == null
-                ? definitionMappers.workflowDefinition.selectByUniqueKey(tenantId, workflowCode, param.getVersion())
+                ? workflowDefinitionMapper.selectByUniqueKey(tenantId, workflowCode, param.getVersion())
                 : current;
         if (saved == null) {
             return;
@@ -117,7 +123,7 @@ final class TenantWorkflowDefinitionApplySupport {
         Boolean effectiveScheduleEnabled = resolveEffectiveScheduleEnabled(spec, current, param);
         if (effectiveEnabled || Boolean.TRUE.equals(effectiveScheduleEnabled)) {
             WorkflowNodeQuery workflowNodeQuery = WorkflowNodeQuery.ofDefinition(tenantId, defId, null);
-            List<WorkflowNodeEntity> workflowNodes = definitionMappers.workflowNode.selectByQuery(workflowNodeQuery);
+            List<WorkflowNodeEntity> workflowNodes = workflowNodeMapper.selectByQuery(workflowNodeQuery);
             workflowDagInspector.requireExecutableJobReferences(tenantId, workflowNodes);
         }
 
@@ -210,7 +216,7 @@ final class TenantWorkflowDefinitionApplySupport {
                 .dependsOnJobCode(spec.getDependsOnJobCode())
                 .description(current.getDescription())
                 .build();
-        int rows = definitionMappers.workflowDefinition.updateAndBumpVersion(versionedUpdate);
+        int rows = workflowDefinitionMapper.updateAndBumpVersion(versionedUpdate);
         if (rows == 0) {
             throw BizException.of(
                     ResultCode.CONFLICT,
@@ -261,8 +267,8 @@ final class TenantWorkflowDefinitionApplySupport {
             Map<String, String> existingNodeParams =
                     replaceExistingGraph ? workflowWriteSupport.readNodeParams(tenantId, defId) : Map.of();
             if (replaceExistingGraph) {
-                definitionMappers.workflowNode.deleteByWorkflowDefinitionId(defId);
-                definitionMappers.workflowEdge.deleteByWorkflowDefinitionId(defId);
+                workflowNodeMapper.deleteByWorkflowDefinitionId(defId);
+                workflowEdgeMapper.deleteByWorkflowDefinitionId(defId);
             }
             for (WorkflowDefinitionSpec.NodeSpec nodeSpec : spec.getNodes()) {
                 WorkflowNodeUpsertParam nodeParam = new WorkflowNodeUpsertParam();
@@ -287,7 +293,7 @@ final class TenantWorkflowDefinitionApplySupport {
                 nodeParam.setCrossDayDependencies(nodeSpec.getCrossDayDependencies());
                 nodeParam.setCrossDayDependencyTimeoutSeconds(nodeSpec.getCrossDayDependencyTimeoutSeconds());
                 nodeParam.setEnabled(Nullables.coalesce(nodeSpec.getEnabled(), true));
-                definitionMappers.workflowNode.upsertWorkflowNode(nodeParam);
+                workflowNodeMapper.upsertWorkflowNode(nodeParam);
             }
             if (spec.getEdges() != null) {
                 for (WorkflowDefinitionSpec.EdgeSpec edgeSpec : spec.getEdges()) {
@@ -299,7 +305,7 @@ final class TenantWorkflowDefinitionApplySupport {
                     edgeParam.setEdgeType(Nullables.coalesce(edgeSpec.getEdgeType(), "NORMAL"));
                     edgeParam.setConditionExpr(edgeSpec.getConditionExpr());
                     edgeParam.setEnabled(Nullables.coalesce(edgeSpec.getEnabled(), true));
-                    definitionMappers.workflowEdge.upsertWorkflowEdge(edgeParam);
+                    workflowEdgeMapper.upsertWorkflowEdge(edgeParam);
                 }
             }
         }

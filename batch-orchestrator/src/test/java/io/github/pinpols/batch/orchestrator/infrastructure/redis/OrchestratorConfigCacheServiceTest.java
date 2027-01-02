@@ -65,12 +65,11 @@ class OrchestratorConfigCacheServiceTest {
                 .thenReturn("0:0");
         service = new OrchestratorConfigCacheService(
                 redis,
-                new OrchestratorConfigMappers(
-                        jobDefinitionMapper,
-                        workflowDefinitionMapper,
-                        businessCalendarMapper,
-                        batchWindowMapper,
-                        tenantQuotaPolicyMapper));
+                jobDefinitionMapper,
+                workflowDefinitionMapper,
+                businessCalendarMapper,
+                batchWindowMapper,
+                tenantQuotaPolicyMapper);
     }
 
     @Test

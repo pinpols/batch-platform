@@ -36,6 +36,16 @@ class WorkerRegistryStatusTest {
     }
 
     @Test
+    @DisplayName("合法状态编码校验 O(1) 命中,未知值与 null 均拒绝")
+    void shouldValidateKnownCodesOnly() {
+        assertThat(WorkerRegistryStatus.isValidCode("ONLINE")).isTrue();
+        assertThat(WorkerRegistryStatus.isValidCode("DECOMMISSIONED")).isTrue();
+        assertThat(WorkerRegistryStatus.isValidCode("RUNNING")).isFalse();
+        assertThat(WorkerRegistryStatus.isValidCode("")).isFalse();
+        assertThat(WorkerRegistryStatus.isValidCode(null)).isFalse();
+    }
+
+    @Test
     @DisplayName("在线 / 排空中 / 已下线 的声明顺序体现排空下线流程")
     void shouldKeepDrainLifecycleOrder_whenEnumeratingStatuses() {
         // 验证生命周期顺序：ONLINE → DRAINING → DECOMMISSIONED

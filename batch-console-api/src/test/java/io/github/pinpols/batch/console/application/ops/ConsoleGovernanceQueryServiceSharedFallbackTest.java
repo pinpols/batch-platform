@@ -15,7 +15,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
-import io.github.pinpols.batch.common.config.BatchTimezoneProvider;
 import io.github.pinpols.batch.common.i18n.LocalizedErrorRenderer;
 import io.github.pinpols.batch.common.model.PageResponse;
 import io.github.pinpols.batch.console.application.contract.query.WorkerRegistryQueryRequest;
@@ -30,7 +29,7 @@ import io.github.pinpols.batch.console.shared.view.ConsoleWorkerRegistryResponse
 import io.github.pinpols.batch.console.support.persistence.TenantDatabaseContext;
 
 @DisplayName("运维查询共享 Worker 池回退可见性")
-class ConsoleOpsQueryServiceSharedFallbackTest {
+class ConsoleGovernanceQueryServiceSharedFallbackTest {
 
     @Test
     @DisplayName("租户允许共享池回退时合并展示共享池 ONLINE Worker 并标记 sharedFallback=true，且正确切换/恢复 RLS 上下文")
@@ -51,11 +50,14 @@ class ConsoleOpsQueryServiceSharedFallbackTest {
         });
         when(workerMapper.countByQuery(any(WorkerRegistryQuery.class))).thenReturn(1L);
 
-        ConsoleOpsQueryService service = new ConsoleOpsQueryService(
+        ConsoleGovernanceQueryService service = new ConsoleGovernanceQueryService(
                 tenantResolver,
-                mappersWith(workerMapper),
+                null,
+                null,
+                null,
+                null,
+                workerMapper,
                 mock(LocalizedErrorRenderer.class),
-                mock(BatchTimezoneProvider.class),
                 tenantMapper,
                 dbContext,
                 sharedFallbackProperties("default-tenant"));
@@ -94,11 +96,14 @@ class ConsoleOpsQueryServiceSharedFallbackTest {
         when(workerMapper.selectByQuery(any(WorkerRegistryQuery.class))).thenReturn(List.of(dedicated));
         when(workerMapper.countByQuery(any(WorkerRegistryQuery.class))).thenReturn(1L);
 
-        ConsoleOpsQueryService service = new ConsoleOpsQueryService(
+        ConsoleGovernanceQueryService service = new ConsoleGovernanceQueryService(
                 tenantResolver,
-                mappersWith(workerMapper),
+                null,
+                null,
+                null,
+                null,
+                workerMapper,
                 mock(LocalizedErrorRenderer.class),
-                mock(BatchTimezoneProvider.class),
                 tenantMapper,
                 dbContext,
                 sharedFallbackProperties("default-tenant"));
@@ -114,11 +119,6 @@ class ConsoleOpsQueryServiceSharedFallbackTest {
         assertThat(result.items()).hasSize(1);
         assertThat(result.items().get(0).sharedFallback()).isFalse();
         verify(dbContext, never()).bind("default-tenant");
-    }
-
-    private static ConsoleOpsQueryMappers mappersWith(WorkerRegistryMapper workerMapper) {
-        return new ConsoleOpsQueryMappers(
-                null, null, null, null, null, null, workerMapper, null, null, null, null, null);
     }
 
     private static WorkerRegistryView worker(Long id, String tenantId, String code, String status) {
@@ -150,11 +150,14 @@ class ConsoleOpsQueryServiceSharedFallbackTest {
         when(workerMapper.selectByQuery(any(WorkerRegistryQuery.class))).thenReturn(List.of(dedicated));
         when(workerMapper.countByQuery(any(WorkerRegistryQuery.class))).thenReturn(1L);
 
-        ConsoleOpsQueryService service = new ConsoleOpsQueryService(
+        ConsoleGovernanceQueryService service = new ConsoleGovernanceQueryService(
                 tenantResolver,
-                mappersWith(workerMapper),
+                null,
+                null,
+                null,
+                null,
+                workerMapper,
                 mock(LocalizedErrorRenderer.class),
-                mock(BatchTimezoneProvider.class),
                 tenantMapper,
                 mock(TenantDatabaseContext.class),
                 new ConsoleResourceSchedulerProperties());

@@ -181,6 +181,61 @@ class WorkflowDefinitionValidationTest {
         assertThat(result.valid()).isTrue();
     }
 
+    @Test
+    @DisplayName("合法双终点 DAG 诊断通过且不报 MULTIPLE_END")
+    void shouldAllowMultipleEndNodes() {
+        stub(
+                List.of(node("n1", "START"), node("n2", "WAIT"), node("e1", "END"), node("e2", "END")),
+                List.of(edge("n1", "n2", "ALWAYS"), edge("n2", "e1", "ALWAYS"), edge("n2", "e2", "ALWAYS")));
+
+        DagValidationResult result = service.validate(DEF_ID, TENANT);
+
+        assertThat(result.valid()).isTrue();
+        assertThat(result.errors()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("存在无法到达 END 的死路分支时诊断失败并定位节点")
+    void shouldDetectBranchThatCannotReachEnd() {
+        stub(
+                List.of(node("n1", "START"), node("n2", "WAIT"), node("n3", "WAIT"), node("n4", "END")),
+                List.of(edge("n1", "n2", "ALWAYS"), edge("n2", "n4", "ALWAYS"), edge("n2", "n3", "ALWAYS")));
+
+        DagValidationResult result = service.validate(DEF_ID, TENANT);
+
+        assertThat(result.valid()).isFalse();
+        assertThat(result.errors()).anyMatch(e -> e.contains("Node cannot reach END: n3"));
+    }
+
+    @Test
+    @DisplayName("缺少 END 节点时诊断失败")
+    void shouldFailWhenEndNodeMissing() {
+        stub(List.of(node("n1", "START"), node("n2", "TASK")), List.of(edge("n1", "n2", "ALWAYS")));
+
+        DagValidationResult result = service.validate(DEF_ID, TENANT);
+
+        assertThat(result.valid()).isFalse();
+        assertThat(result.errors()).anyMatch(e -> e.contains("Missing END node"));
+    }
+
+    @Test
+    @DisplayName("断边和环均被诊断识别")
+    void shouldDetectBrokenEdgeAndCycle() {
+        stub(
+                List.of(node("n1", "START"), node("n2", "TASK"), node("n3", "TASK"), node("n4", "END")),
+                List.of(
+                        edge("n1", "n2", "ALWAYS"),
+                        edge("n2", "n3", "ALWAYS"),
+                        edge("n3", "n2", "ALWAYS"),
+                        edge("n4", "missing", "ALWAYS")));
+
+        DagValidationResult result = service.validate(DEF_ID, TENANT);
+
+        assertThat(result.valid()).isFalse();
+        assertThat(result.errors()).anyMatch(e -> e.contains("Cycle detected in workflow DAG"));
+        assertThat(result.errors()).anyMatch(e -> e.contains("Edge references non-existent target node"));
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private void stub(List<WorkflowNodeEntity> nodes, List<WorkflowEdgeEntity> edges) {

@@ -14,17 +14,19 @@ import org.mockito.InOrder;
 
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.exception.BizException;
+import io.github.pinpols.batch.trigger.infrastructure.TriggerGracefulShutdown;
 
 @DisplayName("排水用例操作顺序与准入状态")
 class TriggerDrainServiceTest {
-    private final TriggerDrainPort port = mock(TriggerDrainPort.class);
-    private final TriggerDrainService service = new TriggerDrainService(port);
+    private final TriggerGracefulShutdown shutdown = mock(TriggerGracefulShutdown.class);
+    private final TriggerDrainService service = new TriggerDrainService(shutdown);
 
     @Test
-    @DisplayName("启停操作先执行再读取状态，响应保留端口数据")
-    void shouldApplyOperationBeforeReadingStatus() {
+    @DisplayName("启停操作先执行再读取状态，响应保留调度器状态")
+    void shouldApplyOperationBeforeReadingStatus() throws Exception {
         Instant since = Instant.parse("2026-01-01T00:00:00Z");
-        when(port.status()).thenReturn(new TriggerDrainPort.Status(true, since, "manual", "STANDBY"));
+        when(shutdown.manualStatus())
+                .thenReturn(new TriggerGracefulShutdown.TriggerDrainStatus(true, since, "manual", "STANDBY"));
 
         var enabled = service.enable();
         var disabled = service.disable();
@@ -33,22 +35,22 @@ class TriggerDrainServiceTest {
         assertThat(enabled.drainingSince()).isEqualTo(since);
         assertThat(enabled.reason()).isEqualTo("manual");
         assertThat(disabled.schedulerStatus()).isEqualTo("STANDBY");
-        InOrder order = inOrder(port);
-        order.verify(port).enable();
-        order.verify(port).status();
-        order.verify(port).disable();
-        order.verify(port).status();
+        InOrder order = inOrder(shutdown);
+        order.verify(shutdown).enableManualDrain();
+        order.verify(shutdown).manualStatus();
+        order.verify(shutdown).disableManualDrain();
+        order.verify(shutdown).manualStatus();
     }
 
     @Test
     @DisplayName("排水中仍拒绝新启动")
     void shouldRejectLaunchWhileDraining() {
-        when(port.isDraining()).thenReturn(true);
+        when(shutdown.isDraining()).thenReturn(true);
 
         assertThatThrownBy(service::ensureAcceptingLaunches)
                 .isInstanceOfSatisfying(
                         BizException.class, error -> assertThat(error.getCode()).isEqualTo(ResultCode.STATE_CONFLICT));
-        when(port.isDraining()).thenReturn(false);
+        when(shutdown.isDraining()).thenReturn(false);
         service.ensureAcceptingLaunches();
     }
 }

@@ -1,15 +1,13 @@
 package io.github.pinpols.batch.common.utils;
 
 import java.time.Duration;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 import javax.annotation.Nullable;
 
 import org.slf4j.Logger;
 
 import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
-import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
+import io.github.pinpols.batch.common.logging.ThrottledLogger;
 
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
@@ -24,9 +22,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
  */
 public final class S3BucketSupport {
 
-    private static final long FAILURE_LOG_COOLDOWN_MILLIS =
-            Duration.ofMinutes(5).toMillis();
-    private static final ConcurrentHashMap<String, AtomicLong> LAST_FAILURE_LOG_AT = new ConcurrentHashMap<>();
+    private static final ThrottledLogger FAILURE_LOG_THROTTLE = new ThrottledLogger(Duration.ofMinutes(5));
 
     private S3BucketSupport() {}
 
@@ -59,22 +55,15 @@ public final class S3BucketSupport {
                 s3Client.createBucket(
                         CreateBucketRequest.builder().bucket(bucket).build());
             }
-            LAST_FAILURE_LOG_AT.remove(cacheKey(componentName, bucket));
+            FAILURE_LOG_THROTTLE.reset(cacheKey(componentName, bucket));
             return true;
         } catch (Exception ex) {
-            String key = cacheKey(componentName, bucket);
-            long now = BatchDateTimeSupport.utcEpochMillis();
-            AtomicLong lastLoggedAt = LAST_FAILURE_LOG_AT.computeIfAbsent(key, ignored -> new AtomicLong(0L));
-            long previous = lastLoggedAt.get();
-            if (now - previous >= FAILURE_LOG_COOLDOWN_MILLIS && lastLoggedAt.compareAndSet(previous, now)) {
-                String loggedComponentName = componentName;
-                String loggedBucket = bucket;
-                String causeSummary = SwallowedExceptionLogger.summary(ex);
+            if (FAILURE_LOG_THROTTLE.evaluate(cacheKey(componentName, bucket)).shouldLog()) {
                 log.warn(
                         "{} s3 bucket ensure failed: bucket={}, cause={}",
-                        loggedComponentName,
-                        loggedBucket,
-                        causeSummary);
+                        componentName,
+                        bucket,
+                        SwallowedExceptionLogger.summary(ex));
             }
             return false;
         }

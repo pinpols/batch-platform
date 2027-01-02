@@ -24,10 +24,13 @@ import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.console.BatchConsoleApiApplication;
 import io.github.pinpols.batch.console.domain.file.mapper.FilePipelineStepRunMapper;
 import io.github.pinpols.batch.console.domain.job.application.contract.response.JobExecutionProgressResponse;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobExecutionLogMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobExecutionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobInstanceMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobPartitionMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.JobStepInstanceMapper;
 import io.github.pinpols.batch.console.domain.job.query.JobStepInstanceQuery;
-import io.github.pinpols.batch.console.domain.job.support.ConsoleJobQueryMappers;
 import io.github.pinpols.batch.console.domain.job.view.JobStepInstanceView;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowExecutionMapper;
@@ -44,14 +47,15 @@ import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 class JobStepInstanceRelatedPipelineMapperIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
-    private JobStepInstanceMapper jobStepInstanceMapper;
-
-    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     private final FilePipelineStepRunMapper pipelineSteps;
 
-    private final ConsoleJobQueryMappers queryMappers;
+    private final JobDefinitionMapper jobDefinitionMapper;
+    private final JobInstanceMapper jobInstanceMapper;
+    private final JobStepInstanceMapper jobStepInstanceMapper;
+    private final JobPartitionMapper jobPartitionMapper;
+    private final JobExecutionLogMapper jobExecutionLogMapper;
 
     @Test
     @Transactional
@@ -71,7 +75,14 @@ class JobStepInstanceRelatedPipelineMapperIntegrationTest extends AbstractIntegr
         ConsoleTenantGuard tenantGuard = mock(ConsoleTenantGuard.class);
         when(tenantGuard.resolveTenant(tenant)).thenReturn(tenant);
         ConsoleJobQueryService query = new ConsoleJobQueryService(
-                tenantGuard, queryMappers, mock(LocalizedErrorRenderer.class), mock(BatchTimezoneProvider.class));
+                tenantGuard,
+                jobDefinitionMapper,
+                jobInstanceMapper,
+                jobStepInstanceMapper,
+                jobPartitionMapper,
+                jobExecutionLogMapper,
+                mock(LocalizedErrorRenderer.class),
+                mock(BatchTimezoneProvider.class));
 
         String response = query.jobStepInstance(tenant, step).resultSummary();
 
@@ -197,11 +208,19 @@ class JobStepInstanceRelatedPipelineMapperIntegrationTest extends AbstractIntegr
     @Autowired
     JobStepInstanceRelatedPipelineMapperIntegrationTest(
             FilePipelineStepRunMapper pipelineSteps,
-            ConsoleJobQueryMappers queryMappers,
+            JobDefinitionMapper jobDefinitionMapper,
+            JobInstanceMapper jobInstanceMapper,
+            JobStepInstanceMapper jobStepInstanceMapper,
+            JobPartitionMapper jobPartitionMapper,
+            JobExecutionLogMapper jobExecutionLogMapper,
             JobExecutionMapper execution,
             WorkflowExecutionMapper workflowExecution) {
         this.pipelineSteps = pipelineSteps;
-        this.queryMappers = queryMappers;
+        this.jobDefinitionMapper = jobDefinitionMapper;
+        this.jobInstanceMapper = jobInstanceMapper;
+        this.jobStepInstanceMapper = jobStepInstanceMapper;
+        this.jobPartitionMapper = jobPartitionMapper;
+        this.jobExecutionLogMapper = jobExecutionLogMapper;
         this.execution = execution;
         this.workflowExecution = workflowExecution;
     }

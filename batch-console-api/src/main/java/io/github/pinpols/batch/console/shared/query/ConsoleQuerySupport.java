@@ -87,10 +87,6 @@ public final class ConsoleQuerySupport {
         return value;
     }
 
-    public static String resolveTenant(TenantIdResolver tenantResolver, String requestTenantId) {
-        return tenantResolver.resolveTenant(requestTenantId);
-    }
-
     public static Instant parseInstant(String value, String fieldName) {
         if (EmptyValues.isBlank(value)) {
             return null;
@@ -215,8 +211,8 @@ public final class ConsoleQuerySupport {
             return localDate;
         }
         // 显式类型转换,不依赖 toString() 的隐式格式(coding-conventions §20.1:禁止依赖隐式格式化)。
-        if (ConsoleSqlDateSupport.isSqlDate(value)) {
-            return ConsoleSqlDateSupport.toLocalDate(value);
+        if (value instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
         }
         return LocalDate.parse(String.valueOf(value));
     }

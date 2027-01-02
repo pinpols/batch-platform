@@ -30,11 +30,11 @@ import org.quartz.TriggerBuilder;
 import org.quartz.TriggerKey;
 import org.quartz.impl.matchers.GroupMatcher;
 
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.TriggerRegistrationService;
 import io.github.pinpols.batch.trigger.infrastructure.QuartzMisfireRecoveryListener;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerGracefulShutdown;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerSchedulerFacade;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.service.TriggerScheduledOccurrencePlanner;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 
@@ -43,7 +43,7 @@ import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 class TriggerReconcilerTest {
 
     @Mock
-    private TriggerDefinitionLoader loader;
+    private TriggerDefinitionMapper loader;
 
     @Mock
     private TriggerRegistrationService registration;

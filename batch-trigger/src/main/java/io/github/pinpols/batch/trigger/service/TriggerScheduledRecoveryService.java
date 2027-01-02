@@ -40,11 +40,11 @@ import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.common.utils.Preconditions;
 import io.github.pinpols.batch.trigger.application.UpstreamReadinessPort;
 import io.github.pinpols.batch.trigger.config.TriggerRuntimeProperties;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.domain.command.PendingCatchUpApprovalCommand;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledOccurrenceCatchUpCommand;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledOccurrenceCatchUpInput;
 import io.github.pinpols.batch.trigger.domain.command.ScheduledTriggerCommand;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.mapper.TriggerMisfirePendingMapper;
 import io.github.pinpols.batch.trigger.mapper.TriggerRequestMapper;
 import io.github.pinpols.batch.trigger.support.CalendarBizDateDefinition;
@@ -67,7 +67,7 @@ final class TriggerScheduledRecoveryService {
     private final PlatformTransactionManager transactionManager;
     private final UpstreamReadinessPort upstreamReadiness;
     private final TriggerRuntimeProperties triggerRuntimeProperties;
-    private final TriggerDefinitionLoader triggerDefinitionLoader;
+    private final TriggerDefinitionMapper triggerDefinitionLoader;
     private final TriggerAdmissionRules admissionRules;
     private final TriggerRequestPersistence requestPersistence;
 

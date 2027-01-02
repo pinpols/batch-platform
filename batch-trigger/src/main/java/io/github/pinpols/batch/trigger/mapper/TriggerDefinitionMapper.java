@@ -21,4 +21,29 @@ public interface TriggerDefinitionMapper {
     TriggerDescriptor selectByWorkflowDefinitionId(String tenantId, Long workflowDefinitionId);
 
     int updateWorkflowScheduleEnabled(String tenantId, String workflowCode, boolean enabled);
+
+    default List<TriggerDescriptor> loadAll() {
+        return selectAllScheduledDefinitions();
+    }
+
+    default List<TriggerDescriptor> loadPendingMisfireDefinitions() {
+        return selectDefinitionsWithPendingMisfires();
+    }
+
+    /** tenantId 为空时与 Quartz 全局列表一致，返回全部租户。 */
+    default List<TriggerDescriptor> loadUnscheduledDefinitions(String tenantId) {
+        return tenantId == null ? selectAllUnscheduledDefinitions() : selectUnscheduledDefinitionsByTenant(tenantId);
+    }
+
+    default TriggerDescriptor loadByWorkflowCode(String tenantId, String workflowCode) {
+        return selectByWorkflowCode(tenantId, workflowCode);
+    }
+
+    default TriggerDescriptor loadByWorkflowDefinitionId(String tenantId, Long workflowDefinitionId) {
+        return selectByWorkflowDefinitionId(tenantId, workflowDefinitionId);
+    }
+
+    default int setWorkflowScheduleEnabled(String tenantId, String workflowCode, boolean enabled) {
+        return updateWorkflowScheduleEnabled(tenantId, workflowCode, enabled);
+    }
 }

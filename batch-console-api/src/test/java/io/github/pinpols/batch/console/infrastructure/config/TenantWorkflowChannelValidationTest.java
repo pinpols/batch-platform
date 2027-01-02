@@ -34,12 +34,15 @@ class TenantWorkflowChannelValidationTest {
         WorkflowNodeMapper nodeMapper = mock(WorkflowNodeMapper.class);
         JobDefinitionMapper jobMapper = mock(JobDefinitionMapper.class);
         WorkflowEdgeMapper edgeMapper = mock(WorkflowEdgeMapper.class);
-        TenantDefinitionConfigMappers mappers =
-                new TenantDefinitionConfigMappers(jobMapper, definitionMapper, nodeMapper, edgeMapper);
         WorkflowDefinitionWriteSupport writeSupport = new WorkflowDefinitionWriteSupport(
                 nodeMapper, edgeMapper, mock(WorkflowDefinitionVersionMapper.class), new ObjectMapper());
         TenantWorkflowDefinitionApplySupport support = new TenantWorkflowDefinitionApplySupport(
-                mappers, writeSupport, new WorkflowDefinitionDagInspector(jobMapper));
+                jobMapper,
+                definitionMapper,
+                nodeMapper,
+                edgeMapper,
+                writeSupport,
+                new WorkflowDefinitionDagInspector(jobMapper));
         WorkflowDefinitionEntity saved = new WorkflowDefinitionEntity();
         saved.setId(1L);
         saved.setVersion(1);

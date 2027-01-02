@@ -550,7 +550,7 @@ public class ConsoleAiConversationService {
         ConsoleAiProperties.Share shareConfig = properties.getShare();
         int ttlDays = expireDays == null
                 ? shareConfig.getDefaultExpireDays()
-                : Math.max(shareConfig.getMinExpireDays(), Math.min(expireDays, shareConfig.getMaxExpireDays()));
+                : Math.clamp(expireDays, shareConfig.getMinExpireDays(), shareConfig.getMaxExpireDays());
         OffsetDateTime now = nowUtc();
         OffsetDateTime requestedExpiry = now.plusDays(ttlDays);
         OffsetDateTime conversationExpiry = conversation.getExpiresAt();

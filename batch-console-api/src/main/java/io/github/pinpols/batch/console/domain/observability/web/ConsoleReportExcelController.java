@@ -20,7 +20,7 @@ import io.github.pinpols.batch.console.application.contract.query.OutboxDelivery
 import io.github.pinpols.batch.console.application.contract.query.OutboxRetryLogQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.SecretVersionQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.WorkerRegistryQueryRequest;
-import io.github.pinpols.batch.console.application.reporting.ConsoleReportExcelExportApplicationService;
+import io.github.pinpols.batch.console.application.reporting.DefaultConsoleReportExcelExportApplicationService;
 import io.github.pinpols.batch.console.domain.observability.application.ConsoleReportExcelApplicationService;
 import io.github.pinpols.batch.console.domain.rbac.support.ConsoleSecurityExpressions;
 import io.github.pinpols.batch.console.support.web.ConsoleExcelDownloadResponse;
@@ -36,7 +36,7 @@ import jakarta.validation.Valid;
 public class ConsoleReportExcelController {
 
     private final ConsoleReportExcelApplicationService applicationService;
-    private final ConsoleReportExcelExportApplicationService reportExportService;
+    private final DefaultConsoleReportExcelExportApplicationService reportExportService;
 
     /** 导出配置发布单 Excel。 */
     @GetMapping("/config-releases")

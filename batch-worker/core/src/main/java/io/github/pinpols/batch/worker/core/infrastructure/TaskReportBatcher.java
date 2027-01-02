@@ -36,7 +36,7 @@ final class TaskReportBatcher implements AutoCloseable {
 
     TaskReportBatcher(int maxBatchItems, long waitMillis, Function<List<TaskExecutionReport>, Set<Long>> submitBatch) {
         this.maxBatchItems = Math.max(1, maxBatchItems);
-        long boundedWaitMillis = Math.min(MAX_BATCH_WAIT_MILLIS, Math.max(0L, waitMillis));
+        long boundedWaitMillis = Math.clamp(waitMillis, 0L, MAX_BATCH_WAIT_MILLIS);
         this.waitNanos = TimeUnit.MILLISECONDS.toNanos(boundedWaitMillis);
         this.submitBatch = Objects.requireNonNull(submitBatch);
     }

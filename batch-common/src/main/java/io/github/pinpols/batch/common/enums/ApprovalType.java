@@ -1,5 +1,10 @@
 package io.github.pinpols.batch.common.enums;
 
+import java.util.Arrays;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.Accessors;
@@ -18,19 +23,14 @@ public enum ApprovalType implements DictEnum {
     // 见 docs/archive/audit/deep-scan-be-business-ops-2026-06-03.md P0-1。
     SELF_SERVICE("SELF_SERVICE", "自助补救");
 
+    private static final Map<String, ApprovalType> BY_CODE =
+            Arrays.stream(values()).collect(Collectors.toUnmodifiableMap(ApprovalType::code, Function.identity()));
+
     private final String code;
     private final String label;
 
     /** 反查：用于 ApprovalCommand 写入路径做回退校验，未知 code 返回 null。 */
     public static ApprovalType fromCode(String code) {
-        if (code == null) {
-            return null;
-        }
-        for (ApprovalType type : values()) {
-            if (type.code.equals(code)) {
-                return type;
-            }
-        }
-        return null;
+        return code == null ? null : BY_CODE.get(code);
     }
 }

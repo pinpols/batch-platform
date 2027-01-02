@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -25,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.pinpols.batch.worker.imports.domain.ImportJobContext;
 import io.github.pinpols.batch.worker.imports.infrastructure.ImportRecordGovernanceService;
+import io.github.pinpols.batch.worker.imports.infrastructure.ImportRecordGovernanceService.BadRecordCommand;
 
 /** {@link FixedWidthFormatParser} 单元测试:覆盖正常行、短行、空行、表头/表尾与字段溢出。 */
 @ExtendWith(MockitoExtension.class)
@@ -98,6 +100,42 @@ class FixedWidthFormatParserTest {
 
         assertThat(count).isEqualTo(2L);
         assertThat(sink.toString()).contains("T001").contains("T002").doesNotContain("FOOTER");
+    }
+
+    @Test
+    @DisplayName("footer_rows 大于数据行数时全部作为尾行且不写出记录")
+    void shouldTreatAllRowsAsFooter_whenFooterRowsExceedDataRows() throws Exception {
+        StringWriter sink = new StringWriter();
+
+        long count = parse(template(0, 5, 0), "T001 100\nT002 200\n", sink);
+
+        assertThat(count).isZero();
+        assertThat(sink.toString()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("多行 footer_rows 只保留尾部行并顺序写出数据行")
+    void shouldSkipMultipleFooterRows_inOrder() throws Exception {
+        StringWriter sink = new StringWriter();
+
+        long count = parse(template(0, 2, 0), "T001 100\nT002 200\nT003 300\n", sink);
+
+        assertThat(count).isEqualTo(1L);
+        assertThat(sink.toString()).contains("T001").doesNotContain("T002").doesNotContain("T003");
+    }
+
+    @Test
+    @DisplayName("跳过空行并保持坏行原始记录序号")
+    void shouldKeepOriginalRecordNo_withBlankLinesAndFooter() throws Exception {
+        StringWriter sink = new StringWriter();
+
+        long count = parse(template(0, 1, 0), "T001 100\n\nT002\nT003 300\nFOOTER\n", sink);
+
+        assertThat(count).isEqualTo(3L);
+        ArgumentCaptor<BadRecordCommand> captor = ArgumentCaptor.forClass(BadRecordCommand.class);
+        verify(governanceService, times(1)).recordSkippedRecord(any(), captor.capture());
+        assertThat(captor.getValue().recordNo()).isEqualTo(2L);
+        assertThat(sink.toString()).contains("T001").contains("T003");
     }
 
     @Test

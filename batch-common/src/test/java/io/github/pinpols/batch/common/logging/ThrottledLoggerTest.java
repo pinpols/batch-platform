@@ -4,6 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.DisplayName;
@@ -80,6 +87,65 @@ class ThrottledLoggerTest {
 
         assertThat(d.shouldLog()).isTrue();
         assertThat(d.suppressedSincePrevious()).isZero();
+    }
+
+    @Test
+    @DisplayName("reset 清除冷却与累计抑制计数,下一次立即放行")
+    void shouldResetCooldownAndSuppressedCount() {
+        AtomicLong clock = new AtomicLong(0L);
+        ThrottledLogger logger = new ThrottledLogger(Duration.ofSeconds(10), clock::get);
+        logger.evaluate("k1");
+        clock.addAndGet(Duration.ofSeconds(2).toNanos());
+        logger.evaluate("k1");
+
+        logger.reset("k1");
+        ThrottledLogger.Decision decision = logger.evaluate("k1");
+
+        assertThat(decision.shouldLog()).isTrue();
+        assertThat(decision.suppressedSincePrevious()).isZero();
+    }
+
+    @Test
+    @DisplayName("高基数动态键状态有界,热键仍维持冷却语义")
+    void shouldBoundStatesUnderHighCardinality() {
+        AtomicLong clock = new AtomicLong(0L);
+        ThrottledLogger logger = new ThrottledLogger(Duration.ofSeconds(10), clock::get);
+        for (int i = 0; i < 50_000; i++) {
+            logger.evaluate("tenant-a:instance-" + i);
+        }
+        logger.evaluate("hot-key");
+
+        assertThat(logger.trackedKeyCount()).isLessThanOrEqualTo(4_096);
+        assertThat(logger.evaluate("hot-key").shouldLog()).isFalse();
+    }
+
+    @Test
+    @DisplayName("冷却窗口内同键并发只放行一次")
+    void shouldEmitOnceUnderConcurrentSameKey() throws Exception {
+        ThrottledLogger logger = new ThrottledLogger(Duration.ofSeconds(10), () -> 0L);
+        int threads = 16;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> futures = new ArrayList<>();
+        int emitted = 0;
+        try {
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return logger.evaluate("same-key").shouldLog();
+                }));
+            }
+            start.countDown();
+            for (Future<Boolean> future : futures) {
+                if (future.get(5, TimeUnit.SECONDS)) {
+                    emitted++;
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(emitted).isEqualTo(1);
     }
 
     @Test

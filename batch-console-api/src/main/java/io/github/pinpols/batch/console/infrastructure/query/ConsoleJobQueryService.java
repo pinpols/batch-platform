@@ -41,12 +41,16 @@ import io.github.pinpols.batch.console.domain.job.application.contract.response.
 import io.github.pinpols.batch.console.domain.job.application.contract.response.JobDependencyRuleResponse;
 import io.github.pinpols.batch.console.domain.job.entity.JobExecutionLogEntity;
 import io.github.pinpols.batch.console.domain.job.entity.JobInstanceEntity;
+import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobExecutionLogMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobInstanceMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobPartitionMapper;
+import io.github.pinpols.batch.console.domain.job.mapper.JobStepInstanceMapper;
 import io.github.pinpols.batch.console.domain.job.query.JobDefinitionQuery;
 import io.github.pinpols.batch.console.domain.job.query.JobExecutionLogQuery;
 import io.github.pinpols.batch.console.domain.job.query.JobInstanceQuery;
 import io.github.pinpols.batch.console.domain.job.query.JobPartitionQuery;
 import io.github.pinpols.batch.console.domain.job.query.JobStepInstanceQuery;
-import io.github.pinpols.batch.console.domain.job.support.ConsoleJobQueryMappers;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.job.view.JobPartitionView;
 import io.github.pinpols.batch.console.domain.job.view.JobStepInstanceView;
@@ -59,14 +63,18 @@ import io.github.pinpols.batch.console.domain.rbac.support.ConsoleTenantGuard;
 public class ConsoleJobQueryService {
 
     private final ConsoleTenantGuard tenantGuard;
-    private final ConsoleJobQueryMappers jobMappers;
+    private final JobDefinitionMapper jobDefinitionMapper;
+    private final JobInstanceMapper jobInstanceMapper;
+    private final JobStepInstanceMapper jobStepInstanceMapper;
+    private final JobPartitionMapper jobPartitionMapper;
+    private final JobExecutionLogMapper jobExecutionLogMapper;
     private final LocalizedErrorRenderer localizedErrorRenderer;
     private final BatchTimezoneProvider timezoneProvider;
 
     public PageResponse<ConsoleJobDefinitionResponse> jobDefinitions(JobDefinitionQueryRequest request) {
         PageRequest pageRequest = new PageRequest(request.getPageNo(), request.getPageSize());
         String requestedTenantId = request.getTenantId();
-        String tenantId = resolveTenant(tenantGuard, requestedTenantId);
+        String tenantId = tenantGuard.resolveTenant(requestedTenantId);
         JobDefinitionQuery query = JobDefinitionQuery.builder()
                 .tenantId(tenantId)
                 .jobCode(trimToNull(request.getJobCode()))
@@ -83,8 +91,8 @@ public class ConsoleJobQueryService {
                 .enabled(Boolean.TRUE.equals(request.getIncludeDisabled()) ? null : request.getEnabled())
                 .pageRequest(pageRequest)
                 .build();
-        List<JobDefinitionView> rows = jobMappers.jobDefinitionMapper.selectByQuery(query);
-        long total = jobMappers.jobDefinitionMapper.countByQuery(query);
+        List<JobDefinitionView> rows = jobDefinitionMapper.selectByQuery(query);
+        long total = jobDefinitionMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toJobDefinitionResponse);
     }
 
@@ -105,17 +113,17 @@ public class ConsoleJobQueryService {
                 ? new PageRequest(1, request.getPageSize())
                 : new PageRequest(request.getPageNo(), request.getPageSize());
         JobExecutionLogQuery query = toJobExecutionLogQuery(request, pageRequest);
-        List<JobExecutionLogEntity> rows = jobMappers.jobExecutionLogMapper.selectByQuery(query);
+        List<JobExecutionLogEntity> rows = jobExecutionLogMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toJobExecutionLogResponse, JobExecutionLogEntity::getId);
         }
-        long total = jobMappers.jobExecutionLogMapper.countByQuery(query);
+        long total = jobExecutionLogMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toJobExecutionLogResponse);
     }
 
     private JobExecutionLogQuery toJobExecutionLogQuery(JobExecutionLogQueryRequest request, PageRequest pageRequest) {
         String requestedTenantId = request.getTenantId();
-        String tenantId = resolveTenant(tenantGuard, requestedTenantId);
+        String tenantId = tenantGuard.resolveTenant(requestedTenantId);
         Long jobInstanceId = request.getJobInstanceId();
         Long jobPartitionId = request.getJobPartitionId();
         String logLevel = request.getLogLevel();
@@ -170,18 +178,18 @@ public class ConsoleJobQueryService {
                 ? new PageRequest(1, request.getPageSize())
                 : new PageRequest(request.getPageNo(), request.getPageSize());
         JobInstanceQuery query = toJobInstanceQuery(request, pageRequest);
-        List<JobInstanceEntity> rows = jobMappers.jobInstanceMapper.selectByQuery(query);
+        List<JobInstanceEntity> rows = jobInstanceMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toJobInstanceResponse, JobInstanceEntity::getId);
         }
-        long total = jobMappers.jobInstanceMapper.countByQuery(query);
+        long total = jobInstanceMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toJobInstanceResponse);
     }
 
     private JobInstanceQuery toJobInstanceQuery(JobInstanceQueryRequest request, PageRequest pageRequest) {
         Long cursorId = decodeCursorId(request.getCursor());
         String requestedTenantId = request.getTenantId();
-        String tenantId = resolveTenant(tenantGuard, requestedTenantId);
+        String tenantId = tenantGuard.resolveTenant(requestedTenantId);
         String jobCode = request.getJobCode();
         String instanceStatus = request.getInstanceStatus();
         String instanceStatusesText = request.getInstanceStatuses();
@@ -217,15 +225,15 @@ public class ConsoleJobQueryService {
     }
 
     public ConsoleJobInstanceResponse jobInstance(String tenantId, Long id) {
-        String resolvedTenantId = resolveTenant(tenantGuard, tenantId);
-        JobInstanceEntity entity = jobMappers.jobInstanceMapper.selectById(resolvedTenantId, id);
+        String resolvedTenantId = tenantGuard.resolveTenant(tenantId);
+        JobInstanceEntity entity = jobInstanceMapper.selectById(resolvedTenantId, id);
         JobInstanceEntity existingInstance = requireNotNull(entity, "job instance not found");
         return toJobInstanceResponse(existingInstance);
     }
 
     public List<ConsoleJobInstanceResponse> batchInstanceStatus(String tenantId, List<String> instanceNos) {
-        String resolved = resolveTenant(tenantGuard, tenantId);
-        List<JobInstanceEntity> instances = jobMappers.jobInstanceMapper.selectByInstanceNos(resolved, instanceNos);
+        String resolved = tenantGuard.resolveTenant(tenantId);
+        List<JobInstanceEntity> instances = jobInstanceMapper.selectByInstanceNos(resolved, instanceNos);
         return instances.stream().map(this::toJobInstanceResponse).toList();
     }
 
@@ -235,7 +243,7 @@ public class ConsoleJobQueryService {
                 ? new PageRequest(1, request.getPageSize())
                 : new PageRequest(request.getPageNo(), request.getPageSize());
         String requestedTenantId = request.getTenantId();
-        String tenantId = resolveTenant(tenantGuard, requestedTenantId);
+        String tenantId = tenantGuard.resolveTenant(requestedTenantId);
         Long jobInstanceId = request.getJobInstanceId();
         Long jobPartitionId = request.getJobPartitionId();
         String stepCode = request.getStepCode();
@@ -243,17 +251,17 @@ public class ConsoleJobQueryService {
         Long cursorId = decodeCursorId(request.getCursor());
         JobStepInstanceQuery query = new JobStepInstanceQuery(
                 tenantId, jobInstanceId, jobPartitionId, stepCode, stepStatus, pageRequest, cursorId);
-        List<JobStepInstanceView> rows = jobMappers.jobStepInstanceMapper.selectByQuery(query);
+        List<JobStepInstanceView> rows = jobStepInstanceMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toJobStepInstanceResponse, JobStepInstanceView::getId);
         }
-        long total = jobMappers.jobStepInstanceMapper.countByQuery(query);
+        long total = jobStepInstanceMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toJobStepInstanceResponse);
     }
 
     public ConsoleJobStepInstanceResponse jobStepInstance(String tenantId, Long id) {
-        String resolvedTenantId = resolveTenant(tenantGuard, tenantId);
-        JobStepInstanceView entity = jobMappers.jobStepInstanceMapper.selectById(resolvedTenantId, id);
+        String resolvedTenantId = tenantGuard.resolveTenant(tenantId);
+        JobStepInstanceView entity = jobStepInstanceMapper.selectById(resolvedTenantId, id);
         JobStepInstanceView existingStep = requireNotNull(entity, "job step instance not found");
         return toJobStepInstanceResponse(existingStep);
     }
@@ -264,17 +272,17 @@ public class ConsoleJobQueryService {
                 ? new PageRequest(1, request.getPageSize())
                 : new PageRequest(request.getPageNo(), request.getPageSize());
         String requestedTenantId = request.getTenantId();
-        String tenantId = resolveTenant(tenantGuard, requestedTenantId);
+        String tenantId = tenantGuard.resolveTenant(requestedTenantId);
         Long jobInstanceId = request.getJobInstanceId();
         String partitionStatus = request.getPartitionStatus();
         Long cursorId = decodeCursorId(request.getCursor());
         JobPartitionQuery query =
                 new JobPartitionQuery(tenantId, jobInstanceId, partitionStatus, pageRequest, cursorId, cursorMode);
-        List<JobPartitionView> rows = jobMappers.jobPartitionMapper.selectByQuery(query);
+        List<JobPartitionView> rows = jobPartitionMapper.selectByQuery(query);
         if (cursorMode) {
             return cursorPage(pageRequest, rows, this::toJobPartitionResponse, JobPartitionView::getId);
         }
-        long total = jobMappers.jobPartitionMapper.countByQuery(query);
+        long total = jobPartitionMapper.countByQuery(query);
         return page(pageRequest, total, rows, this::toJobPartitionResponse);
     }
 
@@ -439,12 +447,12 @@ public class ConsoleJobQueryService {
         if (EmptyValues.isBlank(tenantId) || instanceId == null) {
             return Optional.empty();
         }
-        String effectiveTenantId = resolveTenant(tenantGuard, tenantId);
-        JobInstanceEntity entity = jobMappers.jobInstanceMapper.selectById(effectiveTenantId, instanceId);
+        String effectiveTenantId = tenantGuard.resolveTenant(tenantId);
+        JobInstanceEntity entity = jobInstanceMapper.selectById(effectiveTenantId, instanceId);
         if (entity == null || !effectiveTenantId.equals(entity.getTenantId())) {
             return Optional.empty();
         }
-        boolean hasNewerAttempt = jobMappers.jobInstanceMapper.existsNewerAttempt(
+        boolean hasNewerAttempt = jobInstanceMapper.existsNewerAttempt(
                 effectiveTenantId, instanceId, entity.getDedupKey(), entity.getRunAttempt());
         ConsoleQueryApplicationService.JobInstanceAttemptFact fact =
                 new ConsoleQueryApplicationService.JobInstanceAttemptFact(

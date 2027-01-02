@@ -161,8 +161,6 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        TenantDefinitionConfigMappers definitions = new TenantDefinitionConfigMappers(
-                jobDefinitionMapper, workflowDefinitionMapper, workflowNodeMapper, workflowEdgeMapper);
         JobMonitoringDefaultsProperties defaults = new JobMonitoringDefaultsProperties();
         WorkflowDefinitionWriteSupport snapshots = new WorkflowDefinitionWriteSupport(
                 workflowNodeMapper, workflowEdgeMapper, workflowDefinitionVersionMapper, new ObjectMapper());
@@ -172,8 +170,13 @@ class DefaultConsoleTenantConfigInitApplicationServiceTest {
                 defaults,
                 singleJobWorkflowProvisioner,
                 new JobDefinitionVersionRecorder(jobDefinitionVersionMapper, new JobExecutionConfigCanonicalizer()));
-        TenantWorkflowDefinitionApplySupport workflows =
-                new TenantWorkflowDefinitionApplySupport(definitions, snapshots, inspector);
+        TenantWorkflowDefinitionApplySupport workflows = new TenantWorkflowDefinitionApplySupport(
+                jobDefinitionMapper,
+                workflowDefinitionMapper,
+                workflowNodeMapper,
+                workflowEdgeMapper,
+                snapshots,
+                inspector);
         PlatformTransactionManager manager = new PlatformTransactionManager() {
             @Override
             public TransactionStatus getTransaction(TransactionDefinition definition) {

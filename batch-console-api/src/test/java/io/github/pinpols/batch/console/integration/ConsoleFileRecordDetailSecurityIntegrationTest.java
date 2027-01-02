@@ -24,23 +24,47 @@ import io.github.pinpols.batch.console.BatchConsoleApiApplication;
 import io.github.pinpols.batch.console.application.ops.ConsoleOrchestratorPort;
 import io.github.pinpols.batch.console.domain.file.application.contract.query.FileErrorRecordQueryRequest;
 import io.github.pinpols.batch.console.domain.file.infrastructure.query.ConsoleFileQueryService;
+import io.github.pinpols.batch.console.domain.file.mapper.FileArrivalGroupMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FileChannelConfigMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FileDispatchRecordMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FileErrorRecordMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FilePipelineMapper;
+import io.github.pinpols.batch.console.domain.file.mapper.FilePipelineStepRunMapper;
 import io.github.pinpols.batch.console.domain.file.mapper.FileRecordMapper;
-import io.github.pinpols.batch.console.domain.file.support.ConsoleFileQueryMappers;
+import io.github.pinpols.batch.console.domain.file.mapper.FileTemplateConfigMapper;
 
 @SpringBootTest(classes = BatchConsoleApiApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DisplayName("文件详情响应的凭据脱敏和租户隔离")
 class ConsoleFileRecordDetailSecurityIntegrationTest extends AbstractMutationIntegrationTest {
     private final FileRecordMapper fileRecordMapper;
-    private final ConsoleFileQueryMappers fileQueryMappers;
+    private final FileArrivalGroupMapper fileArrivalGroupMapper;
+    private final FileErrorRecordMapper fileErrorRecordMapper;
+    private final FilePipelineMapper filePipelineMapper;
+    private final FilePipelineStepRunMapper filePipelineStepRunMapper;
+    private final FileDispatchRecordMapper fileDispatchRecordMapper;
+    private final FileChannelConfigMapper fileChannelConfigMapper;
+    private final FileTemplateConfigMapper fileTemplateConfigMapper;
     private final LocalizedErrorRenderer localizedErrorRenderer;
 
     @Autowired
     ConsoleFileRecordDetailSecurityIntegrationTest(
             FileRecordMapper fileRecordMapper,
-            ConsoleFileQueryMappers fileQueryMappers,
+            FileArrivalGroupMapper fileArrivalGroupMapper,
+            FileErrorRecordMapper fileErrorRecordMapper,
+            FilePipelineMapper filePipelineMapper,
+            FilePipelineStepRunMapper filePipelineStepRunMapper,
+            FileDispatchRecordMapper fileDispatchRecordMapper,
+            FileChannelConfigMapper fileChannelConfigMapper,
+            FileTemplateConfigMapper fileTemplateConfigMapper,
             LocalizedErrorRenderer localizedErrorRenderer) {
         this.fileRecordMapper = fileRecordMapper;
-        this.fileQueryMappers = fileQueryMappers;
+        this.fileArrivalGroupMapper = fileArrivalGroupMapper;
+        this.fileErrorRecordMapper = fileErrorRecordMapper;
+        this.filePipelineMapper = filePipelineMapper;
+        this.filePipelineStepRunMapper = filePipelineStepRunMapper;
+        this.fileDispatchRecordMapper = fileDispatchRecordMapper;
+        this.fileChannelConfigMapper = fileChannelConfigMapper;
+        this.fileTemplateConfigMapper = fileTemplateConfigMapper;
         this.localizedErrorRenderer = localizedErrorRenderer;
     }
 
@@ -84,7 +108,14 @@ class ConsoleFileRecordDetailSecurityIntegrationTest extends AbstractMutationInt
         security.setBypassMode(false);
         ConsoleFileQueryService queryService = new ConsoleFileQueryService(
                 ignored -> tenant,
-                fileQueryMappers,
+                fileRecordMapper,
+                fileArrivalGroupMapper,
+                fileErrorRecordMapper,
+                filePipelineMapper,
+                filePipelineStepRunMapper,
+                fileDispatchRecordMapper,
+                fileChannelConfigMapper,
+                fileTemplateConfigMapper,
                 security,
                 localizedErrorRenderer,
                 mock(ConsoleOrchestratorPort.class),

@@ -4,7 +4,8 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +43,7 @@ public class FixedWidthFormatParser implements FormatParser {
         if (fields.isEmpty()) {
             throw new IllegalStateException("FIXED_WIDTH requires field_mappings with start/length/target");
         }
-        List<String> footerBuffer = footerRows > 0 ? new ArrayList<>(footerRows + 1) : List.of();
+        Deque<String> footerBuffer = footerRows > 0 ? new ArrayDeque<>(footerRows + 1) : new ArrayDeque<>();
         FixedWidthParseScope scope =
                 new FixedWidthParseScope(context, writer, fields, recordLength, preserveLogicalRow);
         try (BufferedReader reader = request.openTextReader()) {
@@ -55,7 +56,7 @@ public class FixedWidthFormatParser implements FormatParser {
             FixedWidthParseScope scope,
             int headerRows,
             int footerRows,
-            List<String> footerBuffer)
+            Deque<String> footerBuffer)
             throws IOException {
         long recordNo = 0L;
         String line;
@@ -69,11 +70,11 @@ public class FixedWidthFormatParser implements FormatParser {
                 continue;
             }
             if (footerRows > 0) {
-                footerBuffer.add(line);
+                footerBuffer.addLast(line);
                 if (footerBuffer.size() <= footerRows) {
                     continue;
                 }
-                line = footerBuffer.remove(0);
+                line = footerBuffer.removeFirst();
             }
             recordNo++;
             parseRecordLine(scope, line, recordNo);

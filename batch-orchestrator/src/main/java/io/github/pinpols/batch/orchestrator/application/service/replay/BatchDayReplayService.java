@@ -8,9 +8,11 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -828,9 +830,9 @@ public class BatchDayReplayService {
         if (scopeType == BatchDayReplayScope.ALL_FAILED || scopeType == BatchDayReplayScope.OUTPUTS_ONLY) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.batch_day_replay.schedule_plan_scope_invalid");
         }
-        List<String> requestedCodes = scopeType == BatchDayReplayScope.SUBSET_JOB_CODES
+        Set<String> requestedCodes = scopeType == BatchDayReplayScope.SUBSET_JOB_CODES
                 ? normalizeRequestedJobCodes(command.jobCodes())
-                : List.of();
+                : Set.of();
         if (isCalendarBlocked(command, now)) {
             return List.of();
         }
@@ -868,19 +870,21 @@ public class BatchDayReplayService {
         return entries;
     }
 
-    private List<String> normalizeRequestedJobCodes(List<String> jobCodes) {
+    private Set<String> normalizeRequestedJobCodes(List<String> jobCodes) {
         if (EmptyValues.isEmpty(jobCodes)) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.batch_day_replay.subset_job_codes_required");
         }
-        return jobCodes.stream()
-                .filter(EmptyValues::hasText)
-                .map(String::trim)
-                .distinct()
-                .toList();
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String jobCode : jobCodes) {
+            if (EmptyValues.hasText(jobCode)) {
+                normalized.add(jobCode.trim());
+            }
+        }
+        return normalized;
     }
 
     private boolean isSchedulePlanCandidate(
-            JobDefinitionView definition, String calendarCode, LocalDate bizDate, List<String> requestedCodes) {
+            JobDefinitionView definition, String calendarCode, LocalDate bizDate, Set<String> requestedCodes) {
         boolean replayDefinitionCalendarDoesNotMatch = definition == null
                 || !EmptyValues.hasText(definition.jobCode())
                 || !calendarCode.equals(definition.calendarCode());

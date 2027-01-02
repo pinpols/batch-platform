@@ -2,7 +2,9 @@ package io.github.pinpols.batch.worker.imports.stage.format;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -65,7 +67,7 @@ public class DelimitedFormatParser implements FormatParser {
         List<String> headers = support.positionalHeaders(templateConfig);
         DelimitedParseOptions options =
                 new DelimitedParseOptions(templateConfig, footerRows, headerRows, withHeader, preserveLogicalRow);
-        List<String[]> footerBuffer = footerRows > 0 ? new ArrayList<>(footerRows + 1) : null;
+        Deque<String[]> footerBuffer = footerRows > 0 ? new ArrayDeque<>(footerRows + 1) : new ArrayDeque<>();
         try (BufferedReader reader = request.openTextReader()) {
             parser.beginParsing(reader);
             return parseRows(context, writer, parser, options, headers, footerBuffer);
@@ -80,7 +82,7 @@ public class DelimitedFormatParser implements FormatParser {
             CsvParser parser,
             DelimitedParseOptions options,
             List<String> headers,
-            List<String[]> footerBuffer) {
+            Deque<String[]> footerBuffer) {
         long recordNo = 0L;
 
         String[] row;
@@ -100,11 +102,11 @@ public class DelimitedFormatParser implements FormatParser {
                 continue;
             }
             if (options.footerRows() > 0) {
-                footerBuffer.add(row);
+                footerBuffer.addLast(row);
                 if (footerBuffer.size() <= options.footerRows()) {
                     continue;
                 }
-                row = footerBuffer.remove(0);
+                row = footerBuffer.removeFirst();
             }
             recordNo++;
             parseRecord(context, writer, options.preserveLogicalRow(), headers, recordNo, row);

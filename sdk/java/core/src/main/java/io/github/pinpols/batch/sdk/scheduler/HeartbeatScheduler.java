@@ -151,6 +151,7 @@ public class HeartbeatScheduler implements AutoCloseable {
     void applyHeartbeatHint(long hintMs) {
         long baselineMs = config.getHeartbeatInterval().toMillis();
         long maxMs = baselineMs * MAX_HINT_MULTIPLIER;
+        // 非严格短周期下 maxMs 可能小于 MIN_HINT_MS，保持下限优先语义，避免 clamp 抛异常中断心跳。
         long clamped = Math.max(MIN_HINT_MS, Math.min(maxMs, hintMs));
         long prev = currentIntervalMs.get();
         if (clamped == prev) {

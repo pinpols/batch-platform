@@ -26,7 +26,6 @@ import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.console.application.ops.ConsoleOrchestratorPort;
 import io.github.pinpols.batch.console.domain.file.application.contract.response.ConsoleFilePipelineProgressResponse;
 import io.github.pinpols.batch.console.domain.file.mapper.FilePipelineStepRunMapper;
-import io.github.pinpols.batch.console.domain.file.support.ConsoleFileQueryMappers;
 import io.github.pinpols.batch.console.domain.file.view.FilePipelineExecutionView;
 import io.github.pinpols.batch.console.domain.file.view.FilePipelineInfoView;
 import io.github.pinpols.batch.console.domain.file.view.FilePipelineProgressStepView;
@@ -62,11 +61,16 @@ class ConsoleFilePipelineProgressBridgeTest {
 
     @BeforeEach
     void setUp() {
-        ConsoleFileQueryMappers mappers =
-                new ConsoleFileQueryMappers(null, null, null, null, stepRunMapper, null, null, null);
         service = new ConsoleFileQueryService(
                 tenantGuard,
-                mappers,
+                null,
+                null,
+                null,
+                null,
+                stepRunMapper,
+                null,
+                null,
+                null,
                 new BatchSecurityProperties(),
                 localizedErrorRenderer,
                 orchestratorProxy,

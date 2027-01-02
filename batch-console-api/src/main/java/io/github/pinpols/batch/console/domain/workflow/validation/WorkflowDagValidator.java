@@ -20,6 +20,7 @@ import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.model.WorkflowJoinThreshold;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
+import io.github.pinpols.batch.common.validation.WorkflowGraphs;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest.EdgeItem;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest.NodeItem;
@@ -42,6 +43,7 @@ import io.github.pinpols.batch.console.domain.workflow.application.contract.requ
  *   <li>边 from/to 必须是已知节点
  *   <li>无环(Kahn 拓扑排序)
  *   <li>无孤立节点(每个非 START 节点必须能从 START DFS 到达)
+ *   <li>所有节点必须能到达至少一个 END 节点(无死路分支)
  *   <li>JOB.related_job_code 非空
  *   <li>FILE_STEP 类型已退役；新定义只允许 JOB 节点引用作业
  *   <li>GATEWAY 至少 1 条出边；出度 ≥ 2 表示分支，由 edge_type / condition_expr 决定
@@ -77,6 +79,7 @@ public class WorkflowDagValidator {
         DagAdjacency adjacency = buildAdjacency(nodeCodes, edges);
         detectCycle(nodeCodes, adjacency.links(), adjacency.inDegree());
         detectUnreachable(dagNodes.startCode(), nodeCodes, adjacency.links());
+        detectCannotReachEnd(dagNodes.endCodes(), nodeCodes, adjacency.reverseLinks());
         validateNodeReferences(nodes, adjacency.inDegree(), adjacency.outDegree());
         if (dagNodes.executableNodeCount() == 0) {
             throw BizException.of(
@@ -121,7 +124,7 @@ public class WorkflowDagValidator {
         if (endNodes.isEmpty()) {
             throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.missing_end");
         }
-        return new DagNodes(nodeCodes, startNodes.get(0), executableNodeCount);
+        return new DagNodes(nodeCodes, startNodes.get(0), endNodes, executableNodeCount);
     }
 
     private void validateEdgeEndpoints(List<EdgeItem> edges, Set<String> nodeCodes) {
@@ -145,25 +148,31 @@ public class WorkflowDagValidator {
 
     private DagAdjacency buildAdjacency(Set<String> nodeCodes, List<EdgeItem> edges) {
         Map<String, List<String>> adj = new HashMap<>();
+        Map<String, List<String>> reverseAdj = new HashMap<>();
         Map<String, Integer> inDegree = new HashMap<>();
         Map<String, Integer> outDegree = new HashMap<>();
         for (String code : nodeCodes) {
             adj.put(code, new ArrayList<>());
+            reverseAdj.put(code, new ArrayList<>());
             inDegree.put(code, 0);
             outDegree.put(code, 0);
         }
         for (EdgeItem e : edges) {
             adj.get(e.getFromNodeCode()).add(e.getToNodeCode());
+            reverseAdj.get(e.getToNodeCode()).add(e.getFromNodeCode());
             inDegree.merge(e.getToNodeCode(), 1, Integer::sum);
             outDegree.merge(e.getFromNodeCode(), 1, Integer::sum);
         }
-        return new DagAdjacency(adj, inDegree, outDegree);
+        return new DagAdjacency(adj, reverseAdj, inDegree, outDegree);
     }
 
-    private record DagNodes(Set<String> codes, String startCode, int executableNodeCount) {}
+    private record DagNodes(Set<String> codes, String startCode, List<String> endCodes, int executableNodeCount) {}
 
     private record DagAdjacency(
-            Map<String, List<String>> links, Map<String, Integer> inDegree, Map<String, Integer> outDegree) {}
+            Map<String, List<String>> links,
+            Map<String, List<String>> reverseLinks,
+            Map<String, Integer> inDegree,
+            Map<String, Integer> outDegree) {}
 
     /** JOB / retired FILE_STEP / GATEWAY 节点字段引用完整性。 */
     private void validateNodeReferences(
@@ -176,7 +185,7 @@ public class WorkflowDagValidator {
                         ResultCode.VALIDATION_ERROR, "error.workflow.dag.file_step_retired", n.getNodeCode());
             }
             if (WorkflowNodeType.JOB.code().equalsIgnoreCase(type)) {
-                if (isBlank(n.getRelatedJobCode())) {
+                if (EmptyValues.isBlank(n.getRelatedJobCode())) {
                     throw BizException.of(
                             ResultCode.VALIDATION_ERROR,
                             "error.workflow.dag.job_related_code_missing",
@@ -205,7 +214,7 @@ public class WorkflowDagValidator {
         Object rawMode = params.get("joinMode");
         if (rawMode == null) return;
         String rawModeText = rawMode.toString();
-        if (isBlank(rawModeText)) return;
+        if (EmptyValues.isBlank(rawModeText)) return;
         String joinMode = rawModeText.trim().toUpperCase(Locale.ROOT);
         if (!Set.of("ALL", "ANY", "N_OF").contains(joinMode)) {
             throw BizException.of(
@@ -250,7 +259,7 @@ public class WorkflowDagValidator {
     }
 
     private Map<?, ?> parseNodeParams(String nodeParams) {
-        if (isBlank(nodeParams)) {
+        if (EmptyValues.isBlank(nodeParams)) {
             return Map.of();
         }
         try {
@@ -293,18 +302,7 @@ public class WorkflowDagValidator {
     }
 
     private static void detectUnreachable(String startCode, Set<String> nodeCodes, Map<String, List<String>> adj) {
-        Set<String> reachable = new HashSet<>();
-        Deque<String> queue = new ArrayDeque<>();
-        queue.add(startCode);
-        reachable.add(startCode);
-        while (!queue.isEmpty()) {
-            String cur = queue.poll();
-            for (String next : adj.get(cur)) {
-                if (reachable.add(next)) {
-                    queue.add(next);
-                }
-            }
-        }
+        Set<String> reachable = WorkflowGraphs.reachableFrom(List.of(startCode), adj);
         for (String code : nodeCodes) {
             if (!reachable.contains(code)) {
                 throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.node_unreachable", code);
@@ -312,7 +310,13 @@ public class WorkflowDagValidator {
         }
     }
 
-    private static boolean isBlank(String s) {
-        return EmptyValues.isBlank(s);
+    private static void detectCannotReachEnd(
+            List<String> endCodes, Set<String> nodeCodes, Map<String, List<String>> reverseAdj) {
+        Set<String> canReachEnd = WorkflowGraphs.reachableFrom(endCodes, reverseAdj);
+        for (String code : nodeCodes) {
+            if (!canReachEnd.contains(code)) {
+                throw BizException.of(ResultCode.VALIDATION_ERROR, "error.workflow.dag.node_cannot_reach_end", code);
+            }
+        }
     }
 }

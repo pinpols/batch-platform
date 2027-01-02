@@ -66,4 +66,10 @@ public interface RetryGovernanceService {
      * up；超过 {@code max_replay_count} 的记录由本方法转 GIVE_UP。
      */
     void autoRetryDueDeadLetters();
+
+    /** 手动重放任务：使用稳定去重键提交重排，成功后返回操作号。 */
+    String replayTask(String tenantId, Long taskId);
+
+    /** 手动重放分区：使用稳定去重键提交重排，成功后返回操作号。 */
+    String replayPartition(String tenantId, Long partitionId);
 }

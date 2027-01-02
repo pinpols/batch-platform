@@ -1,13 +1,14 @@
 package io.github.pinpols.batch.console.domain.rbac.support.captcha;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import java.util.HexFormat;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import io.github.pinpols.batch.common.logging.LogSanitizer;
 import io.github.pinpols.batch.common.security.CryptoAlgorithms;
+import io.github.pinpols.batch.common.utils.Hashes;
 
 /**
  * 验证码 provider 共用的低层工具：SHA-256 / HMAC-SHA256 / hex / 日志净化。
@@ -17,32 +18,18 @@ import io.github.pinpols.batch.common.security.CryptoAlgorithms;
  */
 final class CaptchaCrypto {
 
-    private static final char[] HEX = "0123456789abcdef".toCharArray();
     private static final String HMAC_SHA256 = CryptoAlgorithms.HMAC_SHA256;
 
     private CaptchaCrypto() {}
 
     /** 字节数组转小写 hex。 */
     static String hex(byte[] bytes) {
-        char[] out = new char[bytes.length * 2];
-        for (int i = 0; i < bytes.length; i++) {
-            int v = bytes[i] & 0xFF;
-            out[i * 2] = HEX[v >>> 4];
-            out[i * 2 + 1] = HEX[v & 0x0F];
-        }
-        return new String(out);
+        return HexFormat.of().formatHex(bytes);
     }
 
     /** hex(sha256(utf8(data)))。 */
     static String sha256Hex(String data) {
-        try {
-            MessageDigest md = MessageDigest.getInstance(CryptoAlgorithms.SHA_256);
-            byte[] encodedData = data.getBytes(StandardCharsets.UTF_8);
-            byte[] digest = md.digest(encodedData);
-            return hex(digest);
-        } catch (Exception ex) {
-            throw new IllegalStateException("SHA-256 unavailable", ex);
-        }
+        return Hashes.sha256Hex(data);
     }
 
     /** HMAC-SHA256，原始字节密钥 → 原始字节(用于多段派生，如 TC3)。 */

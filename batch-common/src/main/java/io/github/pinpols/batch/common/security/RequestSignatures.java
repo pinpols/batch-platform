@@ -3,6 +3,7 @@ package io.github.pinpols.batch.common.security;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Locale;
 
 import javax.crypto.Mac;
@@ -25,7 +26,6 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class RequestSignatures {
 
-    private static final char[] HEX = "0123456789abcdef".toCharArray();
     private static final String HMAC_ALG = CryptoAlgorithms.HMAC_SHA256;
 
     private RequestSignatures() {}
@@ -35,7 +35,7 @@ public final class RequestSignatures {
         try {
             MessageDigest md = MessageDigest.getInstance(CryptoAlgorithms.SHA_256);
             byte[] bodyDigest = md.digest(body == null ? new byte[0] : body);
-            return toHex(bodyDigest);
+            return HexFormat.of().formatHex(bodyDigest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
@@ -69,20 +69,10 @@ public final class RequestSignatures {
             mac.init(secretKey);
             byte[] input = data.getBytes(StandardCharsets.UTF_8);
             byte[] digest = mac.doFinal(input);
-            return toHex(digest);
+            return HexFormat.of().formatHex(digest);
         } catch (Exception e) {
             throw new IllegalStateException("HMAC-SHA256 failed", e);
         }
-    }
-
-    private static String toHex(byte[] bytes) {
-        char[] out = new char[bytes.length * 2];
-        for (int i = 0; i < bytes.length; i++) {
-            int v = bytes[i] & 0xFF;
-            out[i * 2] = HEX[v >>> 4];
-            out[i * 2 + 1] = HEX[v & 0x0F];
-        }
-        return new String(out);
     }
 
     private static String upper(String s) {

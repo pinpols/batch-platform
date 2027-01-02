@@ -34,7 +34,7 @@ import io.github.pinpols.batch.orchestrator.domain.entity.ResultVersionEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.TenantSchedulerSnapshotEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkerRegistryEntity;
 import io.github.pinpols.batch.orchestrator.domain.value.JsonbString;
-import io.github.pinpols.batch.orchestrator.service.WorkerRegistryServerService;
+import io.github.pinpols.batch.orchestrator.service.DefaultWorkerRegistryService;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -125,7 +125,7 @@ class ControllerEntityBoundaryBehaviorTest {
         when(snapshotService.history("tenant", 10)).thenReturn(List.of(schedulerSnapshot()));
         assertThat(snapshotController.history("tenant", 10)).extracting("id").containsExactly(5L);
 
-        WorkerRegistryServerService registryService = mock(WorkerRegistryServerService.class);
+        DefaultWorkerRegistryService registryService = mock(DefaultWorkerRegistryService.class);
         WorkerDrainGovernanceService governanceService = mock(WorkerDrainGovernanceService.class);
         WorkerController workerController = new WorkerController(registryService, governanceService);
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);

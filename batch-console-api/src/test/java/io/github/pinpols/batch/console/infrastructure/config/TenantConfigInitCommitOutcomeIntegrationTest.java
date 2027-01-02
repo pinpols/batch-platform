@@ -130,7 +130,6 @@ class TenantConfigInitCommitOutcomeIntegrationTest extends AbstractIntegrationTe
         WorkflowDefinitionMapper workflows = mock(WorkflowDefinitionMapper.class);
         WorkflowNodeMapper nodes = mock(WorkflowNodeMapper.class);
         WorkflowEdgeMapper edges = mock(WorkflowEdgeMapper.class);
-        TenantDefinitionConfigMappers definitions = new TenantDefinitionConfigMappers(jobs, workflows, nodes, edges);
         TenantFileConfigApplySupport files =
                 new TenantFileConfigApplySupport(channels, mock(FileTemplateConfigMapper.class), new ObjectMapper());
         TenantOperationalConfigApplySupport operational = new TenantOperationalConfigApplySupport(
@@ -149,7 +148,7 @@ class TenantConfigInitCommitOutcomeIntegrationTest extends AbstractIntegrationTe
                         mock(JobDefinitionVersionMapper.class), new JobExecutionConfigCanonicalizer()));
         WorkflowDefinitionDagInspector inspector = new WorkflowDefinitionDagInspector(jobs);
         TenantWorkflowDefinitionApplySupport workflowSupport =
-                new TenantWorkflowDefinitionApplySupport(definitions, snapshots, inspector);
+                new TenantWorkflowDefinitionApplySupport(jobs, workflows, nodes, edges, snapshots, inspector);
         return new TenantConfigInitApplyHandlers(jobSupport, manager, files, operational, workflowSupport);
     }
 

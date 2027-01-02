@@ -21,7 +21,7 @@ import io.github.pinpols.batch.orchestrator.controller.response.ClaimedTaskSumma
 import io.github.pinpols.batch.orchestrator.controller.response.WorkerRegistryResponse;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobTaskEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkerRegistryEntity;
-import io.github.pinpols.batch.orchestrator.service.WorkerRegistryServerService;
+import io.github.pinpols.batch.orchestrator.service.DefaultWorkerRegistryService;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -36,7 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
 @RequiredArgsConstructor
 public class WorkerController {
 
-    private final WorkerRegistryServerService workerRegistryService;
+    private final DefaultWorkerRegistryService workerRegistryService;
     private final WorkerDrainGovernanceService workerDrainGovernanceService;
 
     @PostMapping("/register")

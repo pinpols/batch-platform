@@ -36,7 +36,9 @@ import io.github.pinpols.batch.common.logging.SwallowedExceptionLogger;
 import io.github.pinpols.batch.common.rls.RlsTenantContextHolder;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.common.utils.EmptyValues;
+import io.github.pinpols.batch.common.utils.IdGenerator;
 import io.github.pinpols.batch.common.utils.JsonUtils;
+import io.github.pinpols.batch.orchestrator.application.engine.OutboxEventKeyGenerator;
 import io.github.pinpols.batch.orchestrator.config.governance.BatchOrchestratorGovernanceProperties;
 import io.github.pinpols.batch.orchestrator.domain.entity.DeadLetterTaskEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobExecutionLogEntity;
@@ -363,6 +365,22 @@ public class DefaultRetryGovernanceService implements RetryGovernanceService {
                     newReplayCount,
                     SwallowedExceptionLogger.summary(ex));
         }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public String replayTask(String tenantId, Long taskId) {
+        String eventKey = OutboxEventKeyGenerator.forManualReplay(tenantId, "task", taskId);
+        retryTask(tenantId, taskId, eventKey);
+        return IdGenerator.newBusinessNo("rpl");
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public String replayPartition(String tenantId, Long partitionId) {
+        String eventKey = OutboxEventKeyGenerator.forManualReplay(tenantId, "partition", partitionId);
+        retryPartition(tenantId, partitionId, eventKey);
+        return IdGenerator.newBusinessNo("rpl");
     }
 
     @Override

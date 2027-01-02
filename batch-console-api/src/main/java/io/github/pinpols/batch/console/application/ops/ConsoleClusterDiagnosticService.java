@@ -257,7 +257,7 @@ public class ConsoleClusterDiagnosticService {
         if (maxAgeSeconds == null) {
             return DEFAULT_STALE_PIPELINE_AGE_SECONDS;
         }
-        return Math.max(MIN_STALE_PIPELINE_AGE_SECONDS, Math.min(MAX_STALE_PIPELINE_AGE_SECONDS, maxAgeSeconds));
+        return Math.clamp(maxAgeSeconds, MIN_STALE_PIPELINE_AGE_SECONDS, MAX_STALE_PIPELINE_AGE_SECONDS);
     }
 
     public ConsoleStorageRetentionResponse storageRetention(String tenantId) {

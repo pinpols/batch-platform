@@ -63,8 +63,12 @@ import io.github.pinpols.batch.orchestrator.config.OrchestratorConfigCacheProper
 import io.github.pinpols.batch.orchestrator.domain.view.JobDefinitionView;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorConfigCacheService;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorConfigInvalidationSubscriber;
-import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorConfigMappers;
 import io.github.pinpols.batch.orchestrator.infrastructure.redis.OrchestratorRedisSupport;
+import io.github.pinpols.batch.orchestrator.mapper.BatchWindowMapper;
+import io.github.pinpols.batch.orchestrator.mapper.BusinessCalendarMapper;
+import io.github.pinpols.batch.orchestrator.mapper.JobDefinitionMapper;
+import io.github.pinpols.batch.orchestrator.mapper.TenantQuotaPolicyMapper;
+import io.github.pinpols.batch.orchestrator.mapper.WorkflowDefinitionMapper;
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.worker.imports.runtime.ImportWorkerLoop;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -94,9 +98,6 @@ class RuntimeConfigImportCacheE2eIT extends AbstractIntegrationTest {
 
     @Autowired
     private OrchestratorRedisSupport redisSupport;
-
-    @Autowired
-    private OrchestratorConfigMappers configMappers;
 
     @Autowired
     private OrchestratorConfigCacheProperties cacheProperties;
@@ -144,7 +145,14 @@ class RuntimeConfigImportCacheE2eIT extends AbstractIntegrationTest {
                 .isZero();
 
         OrchestratorConfigCacheService secondCache = new OrchestratorConfigCacheService(
-                redisSupport, configMappers, cacheProperties, context.getBeanProvider(MeterRegistry.class));
+                redisSupport,
+                context.getBean(JobDefinitionMapper.class),
+                context.getBean(WorkflowDefinitionMapper.class),
+                context.getBean(BusinessCalendarMapper.class),
+                context.getBean(BatchWindowMapper.class),
+                context.getBean(TenantQuotaPolicyMapper.class),
+                cacheProperties,
+                context.getBeanProvider(MeterRegistry.class));
         OrchestratorConfigInvalidationSubscriber secondSubscriber = new OrchestratorConfigInvalidationSubscriber(
                 redis, namespace, secondCache, context.getBeanProvider(MeterRegistry.class));
         var factory = context.getAutowireCapableBeanFactory();

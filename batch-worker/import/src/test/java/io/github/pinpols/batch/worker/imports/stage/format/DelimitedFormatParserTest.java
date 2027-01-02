@@ -2,6 +2,10 @@ package io.github.pinpols.batch.worker.imports.stage.format;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.BufferedWriter;
 import java.io.StringWriter;
@@ -12,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -20,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.worker.imports.domain.ImportJobContext;
 import io.github.pinpols.batch.worker.imports.infrastructure.ImportRecordGovernanceService;
+import io.github.pinpols.batch.worker.imports.infrastructure.ImportRecordGovernanceService.BadRecordCommand;
 
 /** {@link DelimitedFormatParser} 单元测试:聚焦无表头时按 field_mappings 顺序位置绑定(及历史 schema 回退)。 */
 @ExtendWith(MockitoExtension.class)
@@ -122,6 +128,71 @@ class DelimitedFormatParserTest {
         long count = parser.parse(context(), request(csv, tpl), new BufferedWriter(sink));
 
         assertThat(count).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("footer_rows 大于数据行数时全部作为尾行且不写出记录")
+    void shouldTreatAllRowsAsFooter_whenFooterRowsExceedDataRows() throws Exception {
+        String csv = "txnNo,amount\nT001,100\nT002,200\n";
+        Map<String, Object> tpl = Map.of(
+                "header_rows",
+                1,
+                "footer_rows",
+                3,
+                "field_mappings",
+                List.of(Map.of("name", "txnNo"), Map.of("name", "amount")));
+        StringWriter sink = new StringWriter();
+
+        long count = parser.parse(context(), request(csv, tpl), new BufferedWriter(sink));
+
+        assertThat(count).isZero();
+        assertThat(sink.toString()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("多行 footer_rows 仅跳过尾部并顺序输出中间数据")
+    void shouldSkipMultipleFooterRows_inOrder() throws Exception {
+        String csv = "txnNo,amount\nT001,100\nT002,200\nT003,300\nFOOTER,0\n";
+        Map<String, Object> tpl = Map.of(
+                "header_rows",
+                1,
+                "footer_rows",
+                2,
+                "field_mappings",
+                List.of(Map.of("name", "txnNo"), Map.of("name", "amount")));
+        StringWriter sink = new StringWriter();
+
+        long count = parser.parse(context(), request(csv, tpl), new BufferedWriter(sink));
+
+        assertThat(count).isEqualTo(2L);
+        assertThat(sink.toString())
+                .contains("T001")
+                .contains("T002")
+                .doesNotContain("T003")
+                .doesNotContain("FOOTER");
+    }
+
+    @Test
+    @DisplayName("保持坏行原始记录序号且不把尾行计入记录")
+    void shouldKeepOriginalRecordNo_withBlankRowAndFooter() throws Exception {
+        when(governanceService.isSkippable("IMPORT_PARSE_LINE_INVALID")).thenReturn(true);
+        String csv = "txnNo,amount\nT001,100\n\"\",\"\"\nT002,200\nFOOTER,0\n";
+        Map<String, Object> tpl = Map.of(
+                "header_rows",
+                1,
+                "footer_rows",
+                1,
+                "field_mappings",
+                List.of(Map.of("name", "txnNo"), Map.of("name", "amount")));
+        StringWriter sink = new StringWriter();
+
+        long count = parser.parse(context(), request(csv, tpl), new BufferedWriter(sink));
+
+        assertThat(count).isEqualTo(3L);
+        ArgumentCaptor<BadRecordCommand> captor = ArgumentCaptor.forClass(BadRecordCommand.class);
+        verify(governanceService, times(1)).recordSkippedRecord(any(), captor.capture());
+        assertThat(captor.getValue().recordNo()).isEqualTo(2L);
+        assertThat(sink.toString()).contains("T001").contains("T002").doesNotContain("FOOTER");
     }
 
     private ImportJobContext context() {

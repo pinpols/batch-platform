@@ -17,9 +17,9 @@ import org.springframework.test.util.AopTestUtils;
 
 import io.github.pinpols.batch.testing.AbstractIntegrationTest;
 import io.github.pinpols.batch.trigger.BatchTriggerApplication;
-import io.github.pinpols.batch.trigger.domain.TriggerDefinitionLoader;
 import io.github.pinpols.batch.trigger.infrastructure.TriggerSchedulerFacade;
 import io.github.pinpols.batch.trigger.infrastructure.scheduler.TriggerReconciler;
+import io.github.pinpols.batch.trigger.mapper.TriggerDefinitionMapper;
 import io.github.pinpols.batch.trigger.support.TriggerDescriptor;
 
 @SpringBootTest(
@@ -31,14 +31,14 @@ class WorkflowSingleJobPromotionQuartzIntegrationTest extends AbstractIntegratio
 
     private final Scheduler scheduler;
     private final TriggerReconciler triggerReconciler;
-    private final TriggerDefinitionLoader triggerDefinitionLoader;
+    private final TriggerDefinitionMapper triggerDefinitionLoader;
     private final JdbcTemplate jdbcTemplate;
 
     @Autowired
     WorkflowSingleJobPromotionQuartzIntegrationTest(
             Scheduler scheduler,
             TriggerReconciler triggerReconciler,
-            TriggerDefinitionLoader triggerDefinitionLoader,
+            TriggerDefinitionMapper triggerDefinitionLoader,
             JdbcTemplate jdbcTemplate) {
         this.scheduler = scheduler;
         this.triggerReconciler = triggerReconciler;
