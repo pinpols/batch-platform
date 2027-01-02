@@ -169,6 +169,73 @@ public class OrchestratorRedisSupport {
       return 1
       """.stripTrailing();
 
+    // DS-0102-E：同一步骤尝试在共享 Redis 端原子比较行数与过期时间再写入，避免多实例并发或迟到心跳回退进度；
+    // 跨副本收到相同行数与里程碑心跳时保留既有 lastAdvanceAt。
+    private static final String LUA_HSET_MONOTONIC_EXPIRE = """
+      local cutoff = tonumber(ARGV[1])
+      local ttl = tonumber(ARGV[2])
+      for i = 3, #ARGV, 4 do
+        local field = ARGV[i]
+        local newJson = ARGV[i + 1]
+        local newRowsStr = ARGV[i + 2]
+        local identified = ARGV[i + 3] == '1'
+        local payloadToWrite = newJson
+        local existingRaw = redis.call('HGET', KEYS[1], field)
+        if existingRaw then
+          local okOld, existing = pcall(cjson.decode, existingRaw)
+          if okOld and type(existing) == 'table' then
+            local existingHb = tonumber(existing['heartbeatEpochMillis']) or 0
+            local oldSnap = existing['snapshot']
+            if existingHb >= cutoff and type(oldSnap) == 'table' then
+              local existingRows = tonumber(oldSnap['rowsProcessed'])
+              local newRows = tonumber(newRowsStr)
+              if identified and existingRows ~= nil and (newRows == nil or existingRows > newRows) then
+                payloadToWrite = nil
+              else
+                local okNew, incoming = pcall(cjson.decode, newJson)
+                if okNew and type(incoming) == 'table' and type(incoming['snapshot']) == 'table' then
+                  local newSnap = incoming['snapshot']
+                  if existingRows == newRows and oldSnap['milestone'] == newSnap['milestone']
+                      and oldSnap['lastAdvanceAt'] ~= nil then
+                    newSnap['lastAdvanceAt'] = oldSnap['lastAdvanceAt']
+                    payloadToWrite = cjson.encode(incoming)
+                  end
+                end
+              end
+            end
+          end
+        end
+        if payloadToWrite ~= nil then
+          redis.call('HSET', KEYS[1], field, payloadToWrite)
+        end
+      end
+      redis.call('PEXPIRE', KEYS[1], ttl)
+      return 1
+      """.stripTrailing();
+
+    public record MonotonicHashEntry(String payloadJson, Long rowsProcessed, boolean identified) {}
+
+    public void putProgressHashMonotonic(
+            String key, Map<String, MonotonicHashEntry> fields, long cutoffEpochMillis, Duration ttl) {
+        cacheWrite(key, () -> {
+            if (EmptyValues.isEmpty(fields)) {
+                return;
+            }
+            List<String> args = new ArrayList<>(fields.size() * 4 + 2);
+            args.add(String.valueOf(cutoffEpochMillis));
+            args.add(String.valueOf(ttl.toMillis()));
+            for (Map.Entry<String, MonotonicHashEntry> entry : fields.entrySet()) {
+                MonotonicHashEntry value = entry.getValue();
+                args.add(entry.getKey());
+                args.add(value.payloadJson() == null ? "" : value.payloadJson());
+                args.add(value.rowsProcessed() == null ? "" : String.valueOf(value.rowsProcessed()));
+                args.add(value.identified() ? "1" : "0");
+            }
+            redisTemplate.execute(
+                    new DefaultRedisScript<>(LUA_HSET_MONOTONIC_EXPIRE, Long.class), List.of(key), args.toArray());
+        });
+    }
+
     public void putHashAll(String key, Map<String, String> fields, Duration ttl) {
         cacheWrite(key, () -> {
             if (EmptyValues.isEmpty(fields)) {
