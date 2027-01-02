@@ -1,5 +1,9 @@
 # 工程基线规范条款变化日志
 
+## 2027-01-02 BE-ARCH-0101 四项持续治理项工程取舍、访问基线对齐与围栏边界校准
+
+- 更新 [后端架构收敛规划](plans/backend-architecture-convergence-plan-2027-01-01.md)（§3 阶段 1.1、§3 访问基线表与 Phase 2.4 收口项）及 [待办总表](plans/todo-master.md)：① 落盘四项持续治理取舍，明确 `ConsolePipelineProgressDirtyPublisher`（候选 PR `#1763`）不承诺离线历史重放、空闲恢复订阅须钳位重置游标防跨租户积压补扫，以及 `ReadReplicaRoutingDataSource` 真实从库/无从库拓扑分层验收标准；② 将文件齐套候选部分索引标为待真实 PG 19 `EXPLAIN` 验证 `jsonb_exists(...)` 谓词匹配的预案，并将 `500ms`/`300ms` 标为待 `BF-20261120-01` 校准的初始建议参考阈值；③ 同步 §3 访问基线表中 `Atomic` 角色至 `#1760` 合入后实算值 `4 / 3 / 3`（注明目标环境有效权限待签收）；④ 收窄 `#1762` Dispatch 围栏结论（区分 `markSent`/`markAttemptFailed`/`markAcked`/`markFailed` 的 `WHERE` 归属匹配与 `beginAttempt` 的 `SET` 重绑，补充接管失败后迟到 retry 反例核查项）。
+
 ## 2027-01-01 Phase 2.1–2.4 架构收口事实对齐与 ADR-015 接管窗口修正
 
 - 修正 [后端架构收敛规划](plans/backend-architecture-convergence-plan-2027-01-01.md) 中 `#1756` 超前写入的 Phase 2.1–2.3 状态表述：明确 Phase 2.1 终止试点并关闭 PR `#1758`（维持 JDBC）、Phase 2.2 暂缓实施转为容量瓶颈条件触发（纠正真实前缀常量为 `errors/`）、Phase 2.3 处于 PR `#1757` 候选推进状态，并登记 `batch-worker-atomic` 最小权限收缩专项（目标 14 → 4 张表，以受限角色全生命周期实测为准）与 JDBC 注册并发保护独立验证项。
