@@ -25,8 +25,9 @@ final class BatchDayCatchUpProgress {
             if (!EmptyValues.hasText(jobCode) || !EmptyValues.hasText(sourceKey) || status == null) {
                 throw new IllegalArgumentException("invalid catch-up item identity");
             }
-            if ((status == ItemStatus.ACCEPTED && !EmptyValues.hasText(referenceNo))
-                    || (status != ItemStatus.ACCEPTED && referenceNo != null)) {
+            boolean invalidReceipt = (status == ItemStatus.ACCEPTED && !EmptyValues.hasText(referenceNo))
+                    || (status != ItemStatus.ACCEPTED && referenceNo != null);
+            if (invalidReceipt) {
                 throw new IllegalArgumentException("invalid catch-up receipt");
             }
         }

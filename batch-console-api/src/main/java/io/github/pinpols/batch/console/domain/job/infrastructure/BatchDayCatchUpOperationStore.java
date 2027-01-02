@@ -39,10 +39,11 @@ public class BatchDayCatchUpOperationStore {
     /** 同键同请求返回首次快照，同键不同请求拒绝；不会用重试时的新候选覆盖旧候选。 */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public BatchDayCatchUpOperation prepare(Prepare input) {
-        if (input == null
+        boolean missingRequiredInput = input == null
                 || !EmptyValues.hasText(input.tenantId())
                 || !EmptyValues.hasText(input.requestKey())
-                || !EmptyValues.hasText(input.requestJson())) {
+                || !EmptyValues.hasText(input.requestJson());
+        if (missingRequiredInput) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, INVALID_MESSAGE);
         }
         mapper.setTenantContext(input.tenantId());
@@ -96,10 +97,11 @@ public class BatchDayCatchUpOperationStore {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public BatchDayCatchUpOperation abandonUnprepared(
             String tenantId, String requestKey, String bizDate, String calendarCode) {
-        if (!EmptyValues.hasText(tenantId)
+        boolean missingAbandonArgs = !EmptyValues.hasText(tenantId)
                 || !EmptyValues.hasText(requestKey)
                 || !EmptyValues.hasText(bizDate)
-                || !EmptyValues.hasText(calendarCode)) {
+                || !EmptyValues.hasText(calendarCode);
+        if (missingAbandonArgs) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, INVALID_MESSAGE);
         }
         mapper.setTenantContext(tenantId);
@@ -137,11 +139,12 @@ public class BatchDayCatchUpOperationStore {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     BatchDayCatchUpOperation resolveUnknown(
             String tenantId, String requestKeyHash, long revision, String sourceKey, String referenceNo) {
-        if (!EmptyValues.hasText(tenantId)
+        boolean missingResolutionInput = !EmptyValues.hasText(tenantId)
                 || !EmptyValues.hasText(requestKeyHash)
                 || !EmptyValues.hasText(sourceKey)
                 || !EmptyValues.hasText(referenceNo)
-                || revision < 0) {
+                || revision < 0;
+        if (missingResolutionInput) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, INVALID_MESSAGE);
         }
         mapper.setTenantContext(tenantId);
@@ -202,10 +205,11 @@ public class BatchDayCatchUpOperationStore {
             String sourceKey,
             ItemAction action,
             String referenceNo) {
-        if (!EmptyValues.hasText(tenantId)
+        boolean invalidUpdateArgs = !EmptyValues.hasText(tenantId)
                 || !EmptyValues.hasText(requestKeyHash)
                 || !EmptyValues.hasText(sourceKey)
-                || revision < 0) {
+                || revision < 0;
+        if (invalidUpdateArgs) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, INVALID_MESSAGE);
         }
         mapper.setTenantContext(tenantId);
@@ -299,11 +303,12 @@ public class BatchDayCatchUpOperationStore {
             for (int index = 0; index < items.size(); index++) {
                 JsonNode target = targets.get(index);
                 BatchDayCatchUpProgress.Item item = items.get(index);
-                if (!target.isObject()
+                boolean targetMismatched = !target.isObject()
                         || !target.path("jobCode").isTextual()
                         || !target.path("sourceKey").isTextual()
                         || !item.jobCode().equals(target.path("jobCode").asText())
-                        || !item.sourceKey().equals(target.path("sourceKey").asText())) {
+                        || !item.sourceKey().equals(target.path("sourceKey").asText());
+                if (targetMismatched) {
                     throw BizException.of(ResultCode.STATE_CONFLICT, CONFLICT_MESSAGE);
                 }
             }

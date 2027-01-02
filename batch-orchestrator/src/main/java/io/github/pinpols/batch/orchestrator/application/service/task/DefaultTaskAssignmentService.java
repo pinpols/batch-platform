@@ -253,7 +253,8 @@ public class DefaultTaskAssignmentService implements TaskAssignmentService {
         } catch (IllegalArgumentException invalidIdentity) {
             return ExternalOutcomeAuthorization.REJECTED;
         }
-        if (sourceTaskId == null || sourceTaskId <= 0 || version == null || version < 0) {
+        boolean invalidResolutionIdentity = sourceTaskId == null || sourceTaskId <= 0 || version == null || version < 0;
+        if (invalidResolutionIdentity) {
             return ExternalOutcomeAuthorization.REJECTED;
         }
         ExternalOutcomeResolutionConsumeParam consumption =

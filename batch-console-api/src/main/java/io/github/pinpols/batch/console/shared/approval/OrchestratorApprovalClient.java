@@ -127,10 +127,11 @@ public class OrchestratorApprovalClient {
                 .retrieve()
                 .body(ApprovalSourceLookupResponse.class);
         ApprovalSourceRecord record = response == null ? null : response.record();
-        if (record == null
+        boolean invalidApprovalRecord = record == null
                 || !tenantId.equals(record.tenantId())
                 || !sourceIdempotencyKey.equals(record.sourceIdempotencyKey())
-                || !hasText(record.approvalNo())) {
+                || !hasText(record.approvalNo());
+        if (invalidApprovalRecord) {
             throw BizException.of(ResultCode.SYSTEM_ERROR, "error.approval.empty_response");
         }
         return record;
@@ -140,13 +141,14 @@ public class OrchestratorApprovalClient {
      * 按已冻结且与提交载荷一致的参数校验回查记录；未查到或不匹配均不能证明可重新提交。
      */
     public ApprovalSourceRecord lookupVerifiedSubmission(ApprovalSubmitCommand expected) {
-        if (expected == null
+        boolean missingExpectedFields = expected == null
                 || !hasText(expected.tenantId())
                 || !hasText(expected.idempotencyKey())
                 || !hasText(expected.approvalType())
                 || !hasText(expected.actionType())
                 || !hasText(expected.targetType())
-                || !hasText(expected.payloadJson())) {
+                || !hasText(expected.payloadJson());
+        if (missingExpectedFields) {
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.common.invalid_argument");
         }
         ApprovalSourceRecord record = lookupBySourceKey(expected.tenantId(), expected.idempotencyKey());

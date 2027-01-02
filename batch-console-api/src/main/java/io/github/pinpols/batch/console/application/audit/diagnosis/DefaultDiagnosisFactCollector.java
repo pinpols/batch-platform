@@ -408,10 +408,11 @@ public final class DefaultDiagnosisFactCollector implements DiagnosisFactCollect
         }
         long total = 0L;
         for (DailyProgressResponse.StatusCount row : counts) {
-            if (row != null
+            boolean matchingJobCount = row != null
                     && "JOB_INSTANCE".equals(row.scope())
                     && statuses.contains(row.status())
-                    && row.count() != null) {
+                    && row.count() != null;
+            if (matchingJobCount) {
                 total += row.count();
             }
         }
@@ -1094,7 +1095,9 @@ public final class DefaultDiagnosisFactCollector implements DiagnosisFactCollect
     private static long sumStatusCounts(List<StatusCount> rows, Set<String> statuses) {
         long total = 0L;
         for (StatusCount row : rows) {
-            if (row != null && row.status() != null && statuses.contains(row.status()) && row.count() != null) {
+            boolean matchingStatusCount =
+                    row != null && row.status() != null && statuses.contains(row.status()) && row.count() != null;
+            if (matchingStatusCount) {
                 total += row.count();
             }
         }
@@ -1104,7 +1107,9 @@ public final class DefaultDiagnosisFactCollector implements DiagnosisFactCollect
     private static long sumOutboxCounts(List<OutboxStatusCount> rows, Set<String> statuses) {
         long total = 0L;
         for (OutboxStatusCount row : rows) {
-            if (row != null && row.status() != null && statuses.contains(row.status()) && row.count() != null) {
+            boolean matchingStatusCount =
+                    row != null && row.status() != null && statuses.contains(row.status()) && row.count() != null;
+            if (matchingStatusCount) {
                 total += row.count();
             }
         }

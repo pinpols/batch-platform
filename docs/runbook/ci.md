@@ -372,7 +372,7 @@ pre-commit 分组为 `hygiene`、`quality`、`docs`、`config`、`supply-chain`�
 |---|---|
 | 禁推 `main` / 受保护分支 | 当前 push ref |
 | `check-empty-checks.py --base <base>` | 按需（Java 或守卫脚本改动）：字符串/集合/数组空判断；对象判空按 §1.8 用原生比较 |
-| `check-java-control-flow.py --base <base>` | 按需（Java 或守卫脚本改动）：then 块已终止的冗余 else；业务层 catch (Exception/Throwable) |
+| `check-java-control-flow.py --base <base>` | 按需（Java 或守卫脚本改动）：then 块已终止的冗余 else；业务层 catch (Exception/Throwable)；`if (...)` 内联 `>= 3` 个 `&&`/`||` 运算符的长复合布尔条件 |
 | `check-infrastructure-abstraction-boundaries.py --base <base>` | 按需（Java 或守卫脚本改动）：与 PR merge-base 比较引用语句及出现次数，既有项不因纯日志修改而阻断 |
 | `check-direct-client-boundaries.py` | 按需（Java 或守卫脚本改动）：业务层直连客户端是跨模块边界 |
 | `check-readiness-doc-sync.py --base <base>` | 增量 |

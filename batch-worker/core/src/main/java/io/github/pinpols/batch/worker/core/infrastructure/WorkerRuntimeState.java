@@ -24,10 +24,11 @@ public class WorkerRuntimeState {
 
     /** 仅更新发请求时的同一注册实例，迟到响应不能复活下线项或覆盖同标识的新注册。 */
     public boolean replaceIfCurrent(String workerId, WorkerRegistration expected, WorkerRegistration replacement) {
-        if (workerId == null
+        boolean invalidReplacement = workerId == null
                 || expected == null
                 || replacement == null
-                || !workerId.equals(replacement.getWorkerId())) {
+                || !workerId.equals(replacement.getWorkerId());
+        if (invalidReplacement) {
             return false;
         }
         AtomicBoolean replaced = new AtomicBoolean();

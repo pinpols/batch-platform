@@ -662,7 +662,8 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
                 && !"MANUAL".equalsIgnoreCase(definition.getTriggerMode());
         boolean hasScheduleExpr = EmptyValues.hasText(definition.getScheduleExpr());
         boolean hasDependsOnJob = EmptyValues.hasText(definition.getDependsOnJobCode());
-        if (nonManualScheduleType || nonManualTriggerMode || hasScheduleExpr || hasDependsOnJob) {
+        boolean hasScheduleConfig = nonManualScheduleType || nonManualTriggerMode || hasScheduleExpr || hasDependsOnJob;
+        if (hasScheduleConfig) {
             throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
         }
     }

@@ -265,11 +265,12 @@ public class DefaultWorkflowRunLaunchService implements WorkflowRunLaunchService
         if (expectedOperationId == null) {
             return false;
         }
-        if (operation == null
+        boolean replayAuthorizationInvalid = operation == null
                 || !Objects.equals(expectedOperationId, operation.id())
                 || !ReplayOperationType.WORKFLOW_RUN.code().equals(operation.operationType())
                 || !ReplayOperationStatus.RUNNING.code().equals(operation.status())
-                || !Objects.equals(request.requestId(), operation.targetRequestId())) {
+                || !Objects.equals(request.requestId(), operation.targetRequestId());
+        if (replayAuthorizationInvalid) {
             throw BizException.of(
                     ResultCode.STATE_CONFLICT, "error.workflow.workflow_run_replay_approval_state_invalid");
         }

@@ -110,11 +110,12 @@ public class FileGroupExpectationService {
     /** 校验上传请求精确匹配唯一启用的文件组到 Workflow 绑定。 */
     public FileGroupUploadTarget requireEnabledUploadTarget(
             String tenantId, String calendarCode, Long workflowDefinitionId, String fileGroupCode) {
-        if (!valid(tenantId, TENANT_ID_MAX_LENGTH)
+        boolean missingTargetIdentity = !valid(tenantId, TENANT_ID_MAX_LENGTH)
                 || !valid(calendarCode, CALENDAR_CODE_MAX_LENGTH)
                 || workflowDefinitionId == null
                 || workflowDefinitionId <= 0
-                || !valid(fileGroupCode, FILE_GROUP_CODE_MAX_LENGTH)) {
+                || !valid(fileGroupCode, FILE_GROUP_CODE_MAX_LENGTH);
+        if (missingTargetIdentity) {
             throw new IllegalArgumentException("tenant, calendar, workflow and file group are required");
         }
         return RlsTenantContextHolder.runWithTenant(tenantId, () -> {

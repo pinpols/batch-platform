@@ -115,10 +115,11 @@ public class InMemoryRealtimeReplayStore implements RealtimeReplayStore {
     }
 
     private Duration resolveTtl() {
-        if (realtimeProperties == null
+        boolean invalidReplayTtl = realtimeProperties == null
                 || realtimeProperties.getReplayTtl() == null
                 || realtimeProperties.getReplayTtl().isZero()
-                || realtimeProperties.getReplayTtl().isNegative()) {
+                || realtimeProperties.getReplayTtl().isNegative();
+        if (invalidReplayTtl) {
             return DEFAULT_TTL;
         }
         return realtimeProperties.getReplayTtl();

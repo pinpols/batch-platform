@@ -268,7 +268,7 @@ if ((${#java_files[@]} > 0)); then
       unique_java_modules+=("$module")
     done < <(printf '%s\n' "${java_modules[@]}" | sort -u)
     for module in "${unique_java_modules[@]}"; do
-      if ! source_exists "$module/pom.xml"; then
+      if [[ "$module" == "security-scan" || "$module" == "load-tests" ]] || ! source_exists "$module/pom.xml"; then
         module_fallback=1
         break
       fi

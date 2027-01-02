@@ -314,7 +314,9 @@ public class CountContinuityOutboxService {
     }
 
     private Long nonnegativeLong(Object value) {
-        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+        boolean integralNumber =
+                value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long;
+        if (integralNumber) {
             long count = ((Number) value).longValue();
             return count >= 0 ? count : null;
         }

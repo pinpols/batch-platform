@@ -91,10 +91,13 @@ public class BatchDayCatchUpReconciliation {
                 .body(payload)
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        if (response == null
+        boolean invalidResponse = response == null
                 || response.code() != ResultCode.SUCCESS
                 || response.data() == null
-                || !EmptyValues.hasText(response.data().instanceNo())) throw conflict();
+                || !EmptyValues.hasText(response.data().instanceNo());
+        if (invalidResponse) {
+            throw conflict();
+        }
         return response.data().instanceNo();
     }
 
@@ -121,10 +124,13 @@ public class BatchDayCatchUpReconciliation {
                     match = target;
                 }
             }
-            if (match == null
+            boolean invalidTarget = match == null
                     || !item.jobCode().equals(match.path("jobCode").asText())
                     || !match.path("workflowDefinitionId").canConvertToLong()
-                    || match.path("workflowDefinitionId").asLong() <= 0) throw conflict();
+                    || match.path("workflowDefinitionId").asLong() <= 0;
+            if (invalidTarget) {
+                throw conflict();
+            }
             String bizDate = snapshot.path(BIZ_DATE_FIELD).asText();
             LocalDate.parse(bizDate);
             return BatchDayCatchUpAutoCommand.builder()
@@ -155,10 +161,11 @@ public class BatchDayCatchUpReconciliation {
     @Transactional(propagation = Propagation.NEVER)
     public BatchDayCatchUpOperation reconcile(String tenantId, String requestKeyHash, long revision, String sourceKey) {
         BatchDayCatchUpOperation operation = store.findByHash(tenantId, requestKeyHash);
-        if (operation == null
+        boolean invalidReconcileState = operation == null
                 || operation.revision() != revision
                 || !"UNKNOWN".equals(operation.operationStatus())
-                || !EmptyValues.hasText(sourceKey)) {
+                || !EmptyValues.hasText(sourceKey);
+        if (invalidReconcileState) {
             throw conflict();
         }
         String receipt = verifiedApprovalReceipt(operation, sourceKey);
@@ -168,10 +175,11 @@ public class BatchDayCatchUpReconciliation {
     private String verifiedApprovalReceipt(BatchDayCatchUpOperation operation, String sourceKey) {
         ApprovalSubmitCommand expected = frozenApproval(operation, sourceKey);
         ApprovalSourceRecord record = approvals.lookupVerifiedSubmission(expected);
-        if (record == null
+        boolean invalidApprovalRecord = record == null
                 || !operation.tenantId().equals(record.tenantId())
                 || !sourceKey.equals(record.sourceIdempotencyKey())
-                || !EmptyValues.hasText(record.approvalNo())) {
+                || !EmptyValues.hasText(record.approvalNo());
+        if (invalidApprovalRecord) {
             throw conflict();
         }
         return record.approvalNo();

@@ -122,14 +122,14 @@ public final class BeanValidationContractVerifier {
     }
 
     private static boolean declaresValidationConstraint(Class<?> type, Set<Class<?>> visited) {
-        if (type == null
+        boolean isUninspectableType = type == null
                 || type.isPrimitive()
                 || type.isEnum()
                 || type.isArray()
                 || type.getName().startsWith("java.")
                 || type.getName().startsWith("javax.")
-                || type.getName().startsWith("jakarta.")
-                || !visited.add(type)) {
+                || type.getName().startsWith("jakarta.");
+        if (isUninspectableType || !visited.add(type)) {
             return false;
         }
         if (hasConstraintAnnotation(type)) {

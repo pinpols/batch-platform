@@ -88,11 +88,12 @@ public final class ConsoleAiDiagnosisSnapshotRegistry {
     }
 
     public void recordOutcome(String tenantId, DiagnosisOutcome outcome) {
-        if (maxEntries == 0
+        boolean missingSnapshotIdentity = maxEntries == 0
                 || EmptyValues.isBlank(tenantId)
                 || outcome == null
                 || outcome.snapshot() == null
-                || EmptyValues.isBlank(outcome.snapshot().snapshotRef())) {
+                || EmptyValues.isBlank(outcome.snapshot().snapshotRef());
+        if (missingSnapshotIdentity) {
             return;
         }
         Instant now = Instant.now(clock);

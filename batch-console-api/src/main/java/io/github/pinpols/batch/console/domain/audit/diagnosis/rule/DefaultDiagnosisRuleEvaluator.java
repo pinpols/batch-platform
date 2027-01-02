@@ -577,6 +577,10 @@ public final class DefaultDiagnosisRuleEvaluator implements DiagnosisRuleEvaluat
             ctx.addCheck(DiagnosisCheckCodes.INSPECT_FILE_PIPELINE_LOGS, List.of(findingId, dqCountFact.id()), false);
         }
 
+        boolean fileStillProcessing = "RECEIVED".equals(fileStatus)
+                || "VALIDATING".equals(fileStatus)
+                || "PROCESSING".equals(fileStatus)
+                || "PARSING".equals(fileStatus);
         if ("QUARANTINED".equals(fileStatus) || "REJECTED".equals(fileStatus)) {
             String findingId =
                     ctx.addFinding(DiagnosisFindingCodes.FILE_QUARANTINED, List.of(fileStatusFact.id()), true);
@@ -589,10 +593,7 @@ public final class DefaultDiagnosisRuleEvaluator implements DiagnosisRuleEvaluat
             String findingId =
                     ctx.addFinding(DiagnosisFindingCodes.FILE_PIPELINE_FAILED, List.of(fileStatusFact.id()), true);
             ctx.addCheck(DiagnosisCheckCodes.INSPECT_FILE_PIPELINE_LOGS, List.of(findingId, fileStatusFact.id()), true);
-        } else if ("RECEIVED".equals(fileStatus)
-                || "VALIDATING".equals(fileStatus)
-                || "PROCESSING".equals(fileStatus)
-                || "PARSING".equals(fileStatus)) {
+        } else if (fileStillProcessing) {
             String findingId =
                     ctx.addFinding(DiagnosisFindingCodes.FILE_STILL_PROCESSING, List.of(fileStatusFact.id()), true);
             ctx.addCheck(DiagnosisCheckCodes.VERIFY_FILE_RECORD_STATUS, List.of(findingId, fileStatusFact.id()), true);

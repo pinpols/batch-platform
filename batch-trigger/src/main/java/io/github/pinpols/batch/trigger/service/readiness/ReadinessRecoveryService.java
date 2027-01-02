@@ -39,10 +39,11 @@ public class ReadinessRecoveryService {
      *     NOT_FOUND 定义不存在；INVALID_REQUEST 身份不完整；FAILED 其他启动异常。
      */
     public RecoveryLaunchOutcome recover(String tenantId, Long workflowDefinitionId, Instant scheduledFireTime) {
-        if (EmptyValues.isBlank(tenantId)
+        boolean invalidRequest = EmptyValues.isBlank(tenantId)
                 || workflowDefinitionId == null
                 || workflowDefinitionId <= 0
-                || scheduledFireTime == null) {
+                || scheduledFireTime == null;
+        if (invalidRequest) {
             return RecoveryLaunchOutcome.INVALID_REQUEST;
         }
         TriggerDescriptor descriptor =

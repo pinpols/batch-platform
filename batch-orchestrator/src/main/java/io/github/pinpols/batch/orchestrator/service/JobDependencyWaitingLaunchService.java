@@ -509,8 +509,10 @@ public class JobDependencyWaitingLaunchService {
             throw new IllegalArgumentException(INVALID_DEPENDENCY_SNAPSHOT);
         }
         if (!(values.get("upstreamJobCode") instanceof String upstreamJobCode)
-                || EmptyValues.isBlank(upstreamJobCode)
-                || !(values.get("bizDateAlignment") instanceof String alignment)
+                || EmptyValues.isBlank(upstreamJobCode)) {
+            throw new IllegalArgumentException(INVALID_DEPENDENCY_SNAPSHOT);
+        }
+        if (!(values.get("bizDateAlignment") instanceof String alignment)
                 || !Set.of(JobDependencyRule.SAME_DAY, JobDependencyRule.PREVIOUS_BIZ_DAY)
                         .contains(alignment)) {
             throw new IllegalArgumentException(INVALID_DEPENDENCY_SNAPSHOT);

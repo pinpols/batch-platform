@@ -15,10 +15,11 @@ public final class FixedWidthMappingValidation {
 
     public static void validate(
             ObjectMapper objectMapper, Boolean enabled, String type, String format, String mappingsJson) {
-        if (!Boolean.TRUE.equals(enabled)
+        boolean validationNotApplicable = !Boolean.TRUE.equals(enabled)
                 || !"IMPORT".equalsIgnoreCase(type)
                 || !"FIXED_WIDTH".equalsIgnoreCase(format)
-                || !EmptyValues.hasText(mappingsJson)) {
+                || !EmptyValues.hasText(mappingsJson);
+        if (validationNotApplicable) {
             return;
         }
         JsonNode mappings;
@@ -30,9 +31,10 @@ public final class FixedWidthMappingValidation {
                     ResultCode.INVALID_ARGUMENT.detailKey(),
                     "invalid FIXED_WIDTH field mappings JSON");
         }
-        if (mappings != null
+        boolean emptyOrNullObject = mappings != null
                 && (mappings.isNull()
-                        || (mappings.isObject() && mappings.isEmpty()))) { // empty-check: allow - Jackson 对象节点判空
+                        || (mappings.isObject() && mappings.isEmpty())); // empty-check: allow - Jackson 对象节点判空
+        if (emptyOrNullObject) {
             return;
         }
         if (mappings == null || !mappings.isArray() || mappings.isEmpty()) { // empty-check: allow - Jackson 数组节点判空

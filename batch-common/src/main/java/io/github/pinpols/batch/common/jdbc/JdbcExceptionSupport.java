@@ -26,11 +26,13 @@ public final class JdbcExceptionSupport {
     /** 状态和约束名必须在同一条 JDBC 异常上，防止把无关包装消息误映射为业务冲突。 */
     public static boolean isForeignKeyConstraintViolation(Throwable failure, String constraintName) {
         for (Throwable current = failure; current != null; current = current.getCause()) {
-            if (current instanceof SQLException sql
-                    && FOREIGN_KEY_SQL_STATE.equals(sql.getSQLState())
-                    && sql.getMessage() != null
-                    && sql.getMessage().contains(constraintName)) {
-                return true;
+            if (current instanceof SQLException sql) {
+                boolean matchesForeignKeyConstraint = FOREIGN_KEY_SQL_STATE.equals(sql.getSQLState())
+                        && sql.getMessage() != null
+                        && sql.getMessage().contains(constraintName);
+                if (matchesForeignKeyConstraint) {
+                    return true;
+                }
             }
             if (current == current.getCause()) {
                 break;

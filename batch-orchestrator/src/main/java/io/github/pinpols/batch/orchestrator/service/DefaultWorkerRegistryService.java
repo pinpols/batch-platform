@@ -384,10 +384,11 @@ public class DefaultWorkerRegistryService {
      * 没有 drain 起始时间的 DRAINING / DECOMMISSIONED 只可能是上一代进程关机时自报的残留，按新注册复活为 ONLINE。
      */
     private String resolveRegisterStatus(WorkerHeartbeatDto request, WorkerRegistryEntity registry) {
-        if (registry != null
+        boolean platformDrained = registry != null
                 && registry.drainStartedAt() != null
                 && (WorkerRegistryStatus.DRAINING.code().equals(registry.status())
-                        || WorkerRegistryStatus.DECOMMISSIONED.code().equals(registry.status()))) {
+                        || WorkerRegistryStatus.DECOMMISSIONED.code().equals(registry.status()));
+        if (platformDrained) {
             return registry.status();
         }
         return resolveIncomingStatus(
