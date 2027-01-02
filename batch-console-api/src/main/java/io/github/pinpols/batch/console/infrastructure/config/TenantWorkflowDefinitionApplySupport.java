@@ -89,7 +89,7 @@ final class TenantWorkflowDefinitionApplySupport {
         return taskCodes;
     }
 
-    private static WorkflowDefinitionSaveRequest toSaveRequest(String tenantId, WorkflowDefinitionSpec spec) {
+    static WorkflowDefinitionSaveRequest toSaveRequest(String tenantId, WorkflowDefinitionSpec spec) {
         WorkflowDefinitionSaveRequest request = new WorkflowDefinitionSaveRequest();
         request.setTenantId(tenantId);
         request.setWorkflowCode(spec.getWorkflowCode());

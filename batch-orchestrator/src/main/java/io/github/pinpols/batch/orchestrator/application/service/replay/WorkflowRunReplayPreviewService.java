@@ -687,6 +687,9 @@ public class WorkflowRunReplayPreviewService {
                 blockers.add(Blocker.DEPENDENCY_RESULTS_NOT_PINNED.name());
             }
         }
+        if (Boolean.FALSE.equals(node.getEnabled())) {
+            return nodePreview(node, null, null, null, blockers);
+        }
         JobDefinitionView definition;
         try {
             definition = resolveDefinition(node, context);
@@ -695,9 +698,6 @@ public class WorkflowRunReplayPreviewService {
             return nodePreview(node, null, null, null, blockers);
         }
         context.selectedConfigurations().selectedDefinitions().put(node.getNodeCode(), definition);
-        if (Boolean.FALSE.equals(node.getEnabled())) {
-            return nodePreview(node, definition, null, null, blockers);
-        }
         String pluginId = selectedPlugin(node, definition, context, blockers);
         if (EmptyValues.isBlank(pluginId)) {
             blockers.add(Blocker.PLUGIN_SELECTION_NOT_FROZEN.name());

@@ -16,12 +16,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.github.pinpols.batch.common.dto.LaunchRequest;
+import io.github.pinpols.batch.common.enums.ConfigVersionPolicy;
+import io.github.pinpols.batch.common.enums.ResultVersionPolicy;
 import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.rls.RlsTenantContextHolder;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.orchestrator.BatchOrchestratorApplication;
+import io.github.pinpols.batch.orchestrator.application.service.replay.WorkflowRunReplayCommand;
+import io.github.pinpols.batch.orchestrator.application.service.replay.WorkflowRunReplayPreviewResponse;
+import io.github.pinpols.batch.orchestrator.application.service.replay.WorkflowRunReplayPreviewService;
 import io.github.pinpols.batch.orchestrator.application.service.replay.WorkflowRunReplaySourceResolver;
 import io.github.pinpols.batch.orchestrator.application.service.task.TaskOutcomeService;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowRunExecutionSnapshot;
@@ -44,6 +49,7 @@ class WorkflowFullDefinitionAdmissionIntegrationTest extends AbstractIntegration
     private final WorkflowRunLaunchService launchService;
     private final WorkflowRunManagementApplicationService managementService;
     private final WorkflowRunReplaySourceResolver replaySourceResolver;
+    private final WorkflowRunReplayPreviewService replayPreviewService;
     private final WorkflowRunMapper workflowRunMapper;
     private final TaskOutcomeService taskOutcomeService;
 
@@ -55,12 +61,14 @@ class WorkflowFullDefinitionAdmissionIntegrationTest extends AbstractIntegration
             WorkflowRunLaunchService launchService,
             WorkflowRunManagementApplicationService managementService,
             WorkflowRunReplaySourceResolver replaySourceResolver,
+            WorkflowRunReplayPreviewService replayPreviewService,
             WorkflowRunMapper workflowRunMapper,
             TaskOutcomeService taskOutcomeService) {
         this.jdbc = jdbc;
         this.launchService = launchService;
         this.managementService = managementService;
         this.replaySourceResolver = replaySourceResolver;
+        this.replayPreviewService = replayPreviewService;
         this.workflowRunMapper = workflowRunMapper;
         this.taskOutcomeService = taskOutcomeService;
     }
@@ -195,10 +203,26 @@ class WorkflowFullDefinitionAdmissionIntegrationTest extends AbstractIntegration
                 runId);
         assertThat(disabledJobRuns).isZero();
 
-        // 4) 终态后重放源解析应通过
+        // 4) 终态后重放源解析与重放预览均应通过，且禁用 JOB_X 不产生 CONFIGURATION_UNAVAILABLE 阻断
         WorkflowRunReplaySourceResolver.Source replaySource =
                 RlsTenantContextHolder.runWithTenant(tenantId, () -> replaySourceResolver.resolve(tenantId, runId));
         assertThat(replaySource.rootParams()).containsEntry("amount", 100);
+        WorkflowRunReplayCommand previewCommand = WorkflowRunReplayCommand.builder()
+                .tenantId(tenantId)
+                .workflowRunId(runId)
+                .reason("verify disabled job replay preview")
+                .requestedBy("ops-user")
+                .resultPolicy(ResultVersionPolicy.CREATE_NEW_VERSION.code())
+                .configVersionPolicy(ConfigVersionPolicy.USE_ORIGINAL_CONFIG.code())
+                .traceId("trace-preview-" + tenantId)
+                .build();
+        WorkflowRunReplayPreviewResponse previewResponse =
+                RlsTenantContextHolder.runWithTenant(tenantId, () -> replayPreviewService.preview(previewCommand));
+        assertThat(previewResponse.nodes())
+                .filteredOn(node -> "JOB_X".equals(node.nodeCode()))
+                .singleElement()
+                .satisfies(disabledNode ->
+                        assertThat(disabledNode.blockers()).doesNotContain("CONFIGURATION_UNAVAILABLE"));
 
         // 5) 启用 JOB 缺元数据仍拒绝反序列化
         WorkflowRunEntity corrupted = new WorkflowRunEntity();

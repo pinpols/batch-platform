@@ -13,8 +13,11 @@ import io.github.pinpols.batch.console.application.config.ConfigReleaseApplyServ
 import io.github.pinpols.batch.console.application.config.ConsoleConfigCacheInvalidationService;
 import io.github.pinpols.batch.console.application.config.ConsoleTenantConfigInitApplicationService;
 import io.github.pinpols.batch.console.application.contract.request.config.TenantConfigBatchInitRequest;
+import io.github.pinpols.batch.console.application.contract.request.config.TenantConfigBatchInitRequest.WorkflowDefinitionSpec;
 import io.github.pinpols.batch.console.application.contract.response.config.TenantConfigBatchInitResponse;
 import io.github.pinpols.batch.console.domain.config.entity.ConfigReleaseEntity;
+import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest;
+import io.github.pinpols.batch.console.domain.workflow.validation.WorkflowDagValidator;
 
 /** 复用配置导入的严格事务处理器应用单条发布单。 */
 @Service
@@ -24,10 +27,20 @@ public class DefaultConfigReleaseApplyService implements ConfigReleaseApplyServi
     private final ConsoleTenantConfigInitApplicationService tenantConfigInitService;
     private final ConsoleConfigCacheInvalidationService cacheInvalidationService;
     private final ConfigReleaseTypeRegistry typeRegistry;
+    private final WorkflowDagValidator workflowDagValidator;
 
     @Override
     public void validate(String configType, String configKey, String configPayloadJson) {
-        buildRequest("validation", configType, configKey, configPayloadJson);
+        TenantConfigBatchInitRequest request = buildRequest("validation", configType, configKey, configPayloadJson);
+        if (EmptyValues.isNotEmpty(request.getWorkflowDefinitions())) {
+            for (WorkflowDefinitionSpec spec : request.getWorkflowDefinitions()) {
+                if (spec.getNodes() != null) {
+                    WorkflowDefinitionSaveRequest saveRequest =
+                            TenantWorkflowDefinitionApplySupport.toSaveRequest("validation", spec);
+                    workflowDagValidator.validate("validation", saveRequest);
+                }
+            }
+        }
     }
 
     @Override

@@ -61,6 +61,11 @@ public class WorkflowGraphValidator {
      */
     private static final String KEY_FILE_ID = "fileId";
 
+    private static final String CODE_TOPOLOGY_STRUCTURE = "V11";
+    private static final String CODE_EDGE_REFERENCE = "V14";
+    private static final String CODE_EDGE_CONDITION = "V17";
+    private static final String EDGE_ARROW = " -> ";
+
     private static final Map<String, Set<String>> KNOWN_OUTPUT_CONTRACT_BY_JOB_TYPE = Map.of(
             "IMPORT",
                     Set.of(
@@ -194,54 +199,75 @@ public class WorkflowGraphValidator {
         return switch (v.code()) {
             case DUPLICATE_NODE_CODE -> issue("V13", "duplicate node_code", v.nodeCode());
             case EDGE_FROM_UNKNOWN ->
-                issue("V14", "edge from_node_code references missing node: " + v.fromNodeCode(), v.fromNodeCode());
+                issue(
+                        CODE_EDGE_REFERENCE,
+                        "edge from_node_code references missing node: " + v.fromNodeCode(),
+                        v.fromNodeCode());
             case EDGE_TO_UNKNOWN ->
-                issue("V14", "edge to_node_code references missing node: " + v.toNodeCode(), v.toNodeCode());
+                issue(
+                        CODE_EDGE_REFERENCE,
+                        "edge to_node_code references missing node: " + v.toNodeCode(),
+                        v.toNodeCode());
             case EDGE_FROM_DISABLED_NODE ->
                 issue(
-                        "V14",
-                        "enabled edge references disabled source node: " + v.fromNodeCode() + " -> " + v.toNodeCode(),
+                        CODE_EDGE_REFERENCE,
+                        "enabled edge references disabled source node: "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
+                                + v.toNodeCode(),
                         v.fromNodeCode());
             case EDGE_TO_DISABLED_NODE ->
                 issue(
-                        "V14",
-                        "enabled edge references disabled target node: " + v.fromNodeCode() + " -> " + v.toNodeCode(),
+                        CODE_EDGE_REFERENCE,
+                        "enabled edge references disabled target node: "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
+                                + v.toNodeCode(),
                         v.toNodeCode());
             case SELF_LOOP -> issue("V1", "self-loop edge", v.nodeCode());
             case CYCLE_DETECTED -> issue("V1", "topology cycle involving node " + v.nodeCode(), v.nodeCode());
             case UNREACHABLE_FROM_START -> issue("V2", "node unreachable from START", v.nodeCode());
             case CANNOT_REACH_END -> issue("V3", "node cannot reach END", v.nodeCode());
-            case MISSING_START -> issue("V11", "workflow missing START node", null);
-            case MULTIPLE_START -> issue("V11", "workflow has multiple START nodes: " + v.detail(), v.nodeCode());
-            case START_DISABLED -> issue("V11", "START node must be enabled", v.nodeCode());
-            case MISSING_END -> issue("V11", "workflow missing END node", null);
-            case MULTIPLE_END -> issue("V11", "workflow has multiple END nodes: " + v.detail(), v.nodeCode());
-            case END_DISABLED -> issue("V11", "END node must be enabled", v.nodeCode());
+            case MISSING_START -> issue(CODE_TOPOLOGY_STRUCTURE, "workflow missing START node", null);
+            case MULTIPLE_START ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "workflow has multiple START nodes: " + v.detail(), v.nodeCode());
+            case START_DISABLED -> issue(CODE_TOPOLOGY_STRUCTURE, "START node must be enabled", v.nodeCode());
+            case MISSING_END -> issue(CODE_TOPOLOGY_STRUCTURE, "workflow missing END node", null);
+            case MULTIPLE_END ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "workflow has multiple END nodes: " + v.detail(), v.nodeCode());
+            case END_DISABLED -> issue(CODE_TOPOLOGY_STRUCTURE, "END node must be enabled", v.nodeCode());
             case MISSING_EXECUTABLE_NODE ->
-                issue("V11", "workflow must contain at least one enabled executable node (JOB/WAIT/TASK)", null);
-            case START_IN_DEGREE_INVALID -> issue("V11", "START node has incoming edges", v.nodeCode());
+                issue(
+                        CODE_TOPOLOGY_STRUCTURE,
+                        "workflow must contain at least one enabled executable node (JOB/WAIT/TASK)",
+                        null);
+            case START_IN_DEGREE_INVALID ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "START node has incoming edges", v.nodeCode());
             case START_OUT_DEGREE_INVALID ->
-                issue("V11", "START node must have exactly 1 outgoing active edge", v.nodeCode());
+                issue(CODE_TOPOLOGY_STRUCTURE, "START node must have exactly 1 outgoing active edge", v.nodeCode());
             case END_IN_DEGREE_INVALID ->
-                issue("V11", "END node must have exactly 1 incoming active edge", v.nodeCode());
-            case END_OUT_DEGREE_INVALID -> issue("V11", "END node has outgoing edges", v.nodeCode());
+                issue(CODE_TOPOLOGY_STRUCTURE, "END node must have exactly 1 incoming active edge", v.nodeCode());
+            case END_OUT_DEGREE_INVALID -> issue(CODE_TOPOLOGY_STRUCTURE, "END node has outgoing edges", v.nodeCode());
             case EXECUTABLE_IN_DEGREE_INVALID ->
                 issue(
-                        "V11",
+                        CODE_TOPOLOGY_STRUCTURE,
                         "executable node must have exactly 1 incoming active edge (use explicit join GATEWAY)",
                         v.nodeCode());
             case EXECUTABLE_OUT_DEGREE_INVALID ->
-                issue("V11", "executable node must have at least 1 outgoing active edge", v.nodeCode());
+                issue(
+                        CODE_TOPOLOGY_STRUCTURE,
+                        "executable node must have at least 1 outgoing active edge",
+                        v.nodeCode());
             case GATEWAY_HYBRID_FORBIDDEN ->
                 issue(
-                        "V11",
+                        CODE_TOPOLOGY_STRUCTURE,
                         "GATEWAY cannot both join (" + v.actual() + " in) and fork (" + v.expected() + " out)",
                         v.nodeCode());
             case GATEWAY_PASSTHROUGH_FORBIDDEN ->
-                issue("V11", "GATEWAY cannot be a pass-through (1 in, 1 out)", v.nodeCode());
+                issue(CODE_TOPOLOGY_STRUCTURE, "GATEWAY cannot be a pass-through (1 in, 1 out)", v.nodeCode());
             case GATEWAY_DEGREE_INVALID ->
                 issue(
-                        "V11",
+                        CODE_TOPOLOGY_STRUCTURE,
                         "GATEWAY has invalid active degrees (in=" + v.actual() + ", out=" + v.expected() + ")",
                         v.nodeCode());
             case JOIN_MODE_REQUIRED ->
@@ -259,20 +285,28 @@ public class WorkflowGraphValidator {
                         v.nodeCode());
             case CONDITION_EXPR_REQUIRED ->
                 issue(
-                        "V17",
-                        "CONDITION edge missing condition_expr: " + v.fromNodeCode() + " -> " + v.toNodeCode(),
+                        CODE_EDGE_CONDITION,
+                        "CONDITION edge missing condition_expr: " + v.fromNodeCode() + EDGE_ARROW + v.toNodeCode(),
                         v.fromNodeCode());
             case CONDITION_EXPR_FORBIDDEN_ON_NON_CONDITION ->
                 issue(
-                        "V17",
-                        "non-CONDITION edge must not carry condition_expr: " + v.fromNodeCode() + " -> "
+                        CODE_EDGE_CONDITION,
+                        "non-CONDITION edge must not carry condition_expr: "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
                                 + v.toNodeCode(),
                         v.fromNodeCode());
-            case INVALID_NODE_TYPE -> issue("V11", "unsupported node_type: " + v.detail(), v.nodeCode());
+            case INVALID_NODE_TYPE ->
+                issue(CODE_TOPOLOGY_STRUCTURE, "unsupported node_type: " + v.detail(), v.nodeCode());
             case INVALID_EDGE_TYPE ->
                 issue(
-                        "V17",
-                        "unsupported edge_type (" + v.detail() + "): " + v.fromNodeCode() + " -> " + v.toNodeCode(),
+                        CODE_EDGE_CONDITION,
+                        "unsupported edge_type ("
+                                + v.edgeType()
+                                + "): "
+                                + v.fromNodeCode()
+                                + EDGE_ARROW
+                                + v.toNodeCode(),
                         v.fromNodeCode());
         };
     }

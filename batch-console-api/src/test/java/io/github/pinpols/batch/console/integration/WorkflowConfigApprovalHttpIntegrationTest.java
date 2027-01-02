@@ -276,6 +276,43 @@ class WorkflowConfigApprovalHttpIntegrationTest extends AbstractIntegrationTest 
         assertThat(submissionAudits).isZero();
     }
 
+    @Test
+    @DisplayName("创建工作流发布单时若拓扑不合规（空白 START -> END 骨架），在创建阶段即返回 400 拒绝")
+    void shouldRejectInvalidWorkflowTopology_whenCreatingRelease() throws Exception {
+        String code = workflowCode();
+        String invalidGraph = objectMapper.writeValueAsString(Map.of(
+                "workflowCode",
+                code,
+                "workflowName",
+                "Invalid skeleton",
+                "workflowType",
+                "DAG",
+                "enabled",
+                true,
+                "nodes",
+                List.of(
+                        Map.of("nodeCode", "START", "nodeName", "Start", "nodeType", "START", "enabled", true),
+                        Map.of("nodeCode", "END", "nodeName", "End", "nodeType", "END", "enabled", true)),
+                "edges",
+                List.of(Map.of("fromNodeCode", "START", "toNodeCode", "END", "edgeType", "SUCCESS", "enabled", true))));
+        post(
+                        maker,
+                        "/api/console/config/releases",
+                        Map.of(
+                                "tenantId",
+                                TENANT,
+                                "configType",
+                                "WORKFLOW",
+                                "configKey",
+                                code,
+                                "configName",
+                                "Invalid skeleton",
+                                "configPayloadJson",
+                                invalidGraph))
+                .expectStatus()
+                .isBadRequest();
+    }
+
     private long createRelease(String code, String name) throws Exception {
         String graph = objectMapper.writeValueAsString(Map.of(
                 "workflowCode",
@@ -309,17 +346,46 @@ class WorkflowConfigApprovalHttpIntegrationTest extends AbstractIntegrationTest 
                                 true),
                         Map.of(
                                 "nodeCode",
+                                "WAIT_STEP",
+                                "nodeName",
+                                "Wait Step",
+                                "nodeType",
+                                "WAIT",
+                                "nodeOrder",
+                                2,
+                                "enabled",
+                                true),
+                        Map.of(
+                                "nodeCode",
                                 "END",
                                 "nodeName",
                                 "End",
                                 "nodeType",
                                 "END",
                                 "nodeOrder",
-                                2,
+                                3,
                                 "enabled",
                                 true)),
                 "edges",
-                List.of(Map.of("fromNodeCode", "START", "toNodeCode", "END", "edgeType", "SUCCESS", "enabled", true))));
+                List.of(
+                        Map.of(
+                                "fromNodeCode",
+                                "START",
+                                "toNodeCode",
+                                "WAIT_STEP",
+                                "edgeType",
+                                "ALWAYS",
+                                "enabled",
+                                true),
+                        Map.of(
+                                "fromNodeCode",
+                                "WAIT_STEP",
+                                "toNodeCode",
+                                "END",
+                                "edgeType",
+                                "SUCCESS",
+                                "enabled",
+                                true))));
         long version = response(post(
                                 maker,
                                 "/api/console/config/releases",

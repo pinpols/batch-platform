@@ -21,6 +21,7 @@ import io.github.pinpols.batch.console.application.config.ConsoleTenantConfigIni
 import io.github.pinpols.batch.console.application.contract.request.config.TenantConfigBatchInitRequest;
 import io.github.pinpols.batch.console.application.contract.response.config.TenantConfigBatchInitResponse;
 import io.github.pinpols.batch.console.domain.config.entity.ConfigReleaseEntity;
+import io.github.pinpols.batch.console.domain.workflow.validation.WorkflowDagValidator;
 
 @DisplayName("配置发布单应用服务: 严格上送,载荷校验与类型别名规范化")
 class DefaultConfigReleaseApplyServiceTest {
@@ -33,8 +34,8 @@ class DefaultConfigReleaseApplyServiceTest {
     void setUp() {
         initService = mock(ConsoleTenantConfigInitApplicationService.class);
         invalidationService = mock(ConsoleConfigCacheInvalidationService.class);
-        service =
-                new DefaultConfigReleaseApplyService(initService, invalidationService, new ConfigReleaseTypeRegistry());
+        service = new DefaultConfigReleaseApplyService(
+                initService, invalidationService, new ConfigReleaseTypeRegistry(), new WorkflowDagValidator());
     }
 
     @Test
@@ -77,6 +78,27 @@ class DefaultConfigReleaseApplyServiceTest {
     void shouldReject_whenPipelineDefinitionReleaseIsValidated() {
         assertThatThrownBy(() -> service.validate(
                         "PIPELINE_DEFINITION", "JOB1", "{\"jobCode\":\"JOB1\",\"pipelineType\":\"IMPORT\"}"))
+                .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("工作流发布单包含不合规拓扑（空骨架或多 END）时，创建校验阶段即拒绝")
+    void shouldReject_whenWorkflowReleaseHasInvalidTopology() {
+        String emptySkeleton = """
+                {
+                  "workflowCode": "WF_BAD",
+                  "workflowName": "Bad",
+                  "workflowType": "DAG",
+                  "nodes": [
+                    {"nodeCode": "START", "nodeName": "Start", "nodeType": "START"},
+                    {"nodeCode": "END", "nodeName": "End", "nodeType": "END"}
+                  ],
+                  "edges": [
+                    {"fromNodeCode": "START", "toNodeCode": "END", "edgeType": "SUCCESS"}
+                  ]
+                }
+                """;
+        assertThatThrownBy(() -> service.validate("WORKFLOW", "WF_BAD", emptySkeleton))
                 .isInstanceOf(BizException.class);
     }
 
