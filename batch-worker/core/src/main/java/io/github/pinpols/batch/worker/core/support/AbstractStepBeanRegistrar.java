@@ -87,6 +87,7 @@ public abstract class AbstractStepBeanRegistrar<T> {
             List<Object> collected = new ArrayList<>();
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
             tx.executeWithoutResult(status -> {
+                stepRegistryMapper.acquireModuleLock(module);
                 stepRegistryMapper.deleteByModule(module);
                 for (BeanTypeBinding<?> binding : bindings) {
                     registerOne(binding, registeredCodes, registeredOwners, collected);

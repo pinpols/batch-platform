@@ -1,0 +1,3 @@
+- **修复 `ConsoleDashboardSlaMapperIntegrationTest` 午夜跨日偶发失败与 `StepRegistry` 多副本并发注册保护**：
+  - 修复 `ConsoleDashboardSlaMapperIntegrationTest` 在业务时区 `00:00–00:05` 午夜窗口下 `now.minusSeconds(300)` 跨回前一日导致 `currentTotal=0` 的偶发失败（将当日样本钳位至 `>= todayStart` 并将昨日样本固定在 `todayStart - 1h`）；
+  - 在 `StepRegistryMapper` 与 `AbstractStepBeanRegistrar` 增加事务级 `pg_advisory_xact_lock(hashtext('step_registry:' || #{module}))` 串行化同模块多副本并发启动刷新，并新增真实 PG 19 6 副本并发启动回归测试 `StepRegistryConcurrentStartupIntegrationTest`。
