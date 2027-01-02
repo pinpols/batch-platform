@@ -242,7 +242,7 @@
     </select>
 
     <select id="countByStatuses" resultType="long">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireStatuses"/>
+        <include refid="requireStatuses"/>
         select count(1)
         from batch.job_instance
         where tenant_id = #{tenantId}
@@ -253,7 +253,7 @@
     </select>
 
     <select id="countByStatusesOnBizDate" resultType="long">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireStatuses"/>
+        <include refid="requireStatuses"/>
         select count(1)
         from batch.job_instance
         where tenant_id = #{tenantId}
@@ -379,4 +379,10 @@
               )
         )
     </select>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireStatuses">
+        <bind name="_guardStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(statuses, 'statuses')"/>
+    </sql>
+
 </mapper>

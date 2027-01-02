@@ -498,7 +498,7 @@
     </update>
 
     <update id="batchToggleEnabled">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         update batch.job_definition
         set enabled = #{enabled},
             updated_by = #{updatedBy}, updated_at = current_timestamp
@@ -578,4 +578,10 @@
         where tenant_id = #{tenantId}
           and job_code = #{jobCode}
     </update>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireIds">
+        <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>
+    </sql>
+
 </mapper>

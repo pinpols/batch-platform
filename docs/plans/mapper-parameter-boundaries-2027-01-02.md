@@ -142,7 +142,7 @@ MAP-01、02 可独立交付。MAP-03 先于对写语句的任何通用化改造�
 
 ### 6.1 已落地改动摘要
 
-- **统一守卫底座（`batch-common`）**：新增 `io.github.pinpols.batch.common.mybatis.MapperCollectionGuard`（`requireNonEmpty`、`requireNonEmptyObjects`、`hasNonEmpty`）与 `MapperCollectionGuardTest`（3/3），并在 `CommonFragments.xml` 抽离 5 个跨模块公共守卫片段（`requireIds`、`requireStatuses`、`requireTenantIds`、`requireListObjects`、`requireRowsObjects`），同文件重复参数使用局部 `<sql>` 片段复用（含 `SuccessInstanceArchiveMapper` 34× `requireInstanceIds` / 4× `requirePipelineIds`）。
+- **统一守卫底座（`batch-common`）**：新增 `io.github.pinpols.batch.common.mybatis.MapperCollectionGuard`（`requireNonEmpty`、`requireNonEmptyObjects`、`hasNonEmpty`）与 `MapperCollectionGuardTest`（3/3），并在各 Mapper 文件内放置自包含 `<sql>` 集合守卫片段（`requireIds`、`requireStatuses`、`requireTenantIds`、`requireListObjects`、`requireRowsObjects`，`CommonFragments.xml` 保留同名可选片段，避免单文件 XMLMapperBuilder 加载顺序依赖），同文件重复参数继续使用局部 `<sql>` 片段复用（含 `SuccessInstanceArchiveMapper` 34× `requireInstanceIds` / 4× `requirePipelineIds`）。
 - **40 个 Mapper / 125 条集合语句全覆盖（`K01–K40`，127 处守卫）**：
   - `batch-console-api`（`K01–K14`，14 个 Mapper / 25 条语句）：19 条拒绝、6 条零命中（`ConsoleK01ToK14CollectionBoundaryXmlTest` 26/26）。
   - `batch-orchestrator`（`K15–K36`，22 个 Mapper / 95 条语句）：`K15–K27` 37 条含 F044 全部 46 处展开与 F075/F076 双集合校验（`OrchestratorK15ToK27CollectionGuardXmlTest` 13/13）；`K28–K36` 58 条含 `SuccessInstanceArchiveMapper` 39 条、保留 F138 回退并完成 K36 F136 零命中（`OrchestratorK28ToK36CollectionGuardMapperXmlTest` 60/60）。

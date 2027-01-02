@@ -148,7 +148,7 @@
     </resultMap>
 
     <select id="markPublishingBatch" resultMap="PublishClaimResult" flushCache="true" useCache="false">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         update batch.outbox_event
         set publish_status = #{publishingStatus},
             publish_attempt = publish_attempt + 1,
@@ -163,7 +163,7 @@
     <!-- PERF(5.4) 阶段三:批量版保留 R3-P0-6 的 publish_status='PUBLISHING' 守卫,并按本轮
          publish_attempt 凭据拒绝旧发布者回写。 -->
     <update id="markPublishedBatch">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         update batch.outbox_event
         set publish_status = #{status},
             updated_at = current_timestamp
@@ -175,7 +175,7 @@
     </update>
 
     <update id="markFailedBatch">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         update batch.outbox_event
         set publish_status = #{status},
             next_publish_at = #{nextPublishAt},
@@ -188,7 +188,7 @@
     </update>
 
     <update id="markGiveUpBatch">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         update batch.outbox_event
         set publish_status = #{status},
             updated_at = current_timestamp
@@ -214,7 +214,7 @@
     </delete>
 
     <update id="resetStatus">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         <include refid="requireFromStatuses"/>
         update batch.outbox_event
         set publish_status = #{targetStatus},
@@ -246,7 +246,7 @@
     </select>
 
     <select id="countResettable" resultType="int">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         <include refid="requireFromStatuses"/>
         select count(*) from batch.outbox_event
         where tenant_id = #{tenantId}
@@ -270,7 +270,7 @@
     </update>
 
     <select id="countByStatuses" resultType="long">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireStatuses"/>
+        <include refid="requireStatuses"/>
         select count(*) from batch.outbox_event
         where publish_status in
         <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
@@ -340,7 +340,7 @@
     </select>
 
     <insert id="archiveOutboxEventsByIds">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         insert into archive.outbox_event_archive (
             id, tenant_id, aggregate_type, aggregate_id, event_type, event_key, payload_json,
             publish_status, publish_attempt, next_publish_at, trace_id, created_at, updated_at, priority)
@@ -415,9 +415,18 @@
     </delete>
 
     <delete id="deleteByIds">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         delete from batch.outbox_event
         where id in
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireIds">
+        <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>
+    </sql>
+    <sql id="requireStatuses">
+        <bind name="_guardStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(statuses, 'statuses')"/>
+    </sql>
+
 </mapper>

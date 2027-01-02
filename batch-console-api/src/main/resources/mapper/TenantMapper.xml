@@ -70,7 +70,7 @@
 
     <!-- R7-A3-P1: 批量按 tenant_id 取，替代 batch create N+1。 -->
     <select id="selectByTenantIds" resultMap="TenantRowMap">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireTenantIds"/>
+        <include refid="requireTenantIds"/>
         select id, tenant_id, tenant_name, status, description, created_at, updated_at, created_by,
                allow_shared_worker_fallback
         from batch.tenant
@@ -107,5 +107,11 @@
             updated_at = current_timestamp
         where tenant_id = #{tenantId}
     </update>
+
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireTenantIds">
+        <bind name="_guardTenantIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(tenantIds, 'tenantIds')"/>
+    </sql>
 
 </mapper>

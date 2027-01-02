@@ -320,14 +320,14 @@
     </select>
 
     <delete id="deleteNodeRunsByWorkflowRunIds">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         delete from batch.workflow_node_run
         where workflow_run_id in
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 
     <delete id="deleteByIds">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         delete from batch.workflow_run
         where id in
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
@@ -340,7 +340,7 @@
       和 SuccessInstanceArchiveMapper.archiveJobInstancesByIds 一致。
     -->
     <insert id="archiveWorkflowRunsByIds">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         insert into archive.workflow_run_archive (
             id, tenant_id, workflow_definition_id, single_job_definition_id, related_job_instance_id, biz_date,
             run_status, current_node_code, trace_id, started_at, finished_at,
@@ -359,7 +359,7 @@
     </insert>
 
     <insert id="archiveWorkflowNodeRunsByWorkflowRunIds">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         insert into archive.workflow_node_run_archive (
             id, workflow_run_id, job_instance_id, node_code, node_type, run_seq, node_status, retry_count,
             error_code, error_message, started_at, finished_at, duration_ms, output,
@@ -379,7 +379,7 @@
 
     <!-- 冷行冲突只能在内容一致时视作幂等；逐字段核对后才能删除热根及节点。 -->
     <select id="countArchiveCopyMismatches" resultType="long">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
+        <include refid="requireIds"/>
         select
             (select count(*)
              from batch.workflow_run hot
@@ -395,4 +395,10 @@
              <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
                and to_jsonb(hot) is distinct from to_jsonb(cold))
     </select>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireIds">
+        <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>
+    </sql>
+
 </mapper>

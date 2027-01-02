@@ -183,7 +183,7 @@
          (下游 buildTask/releaseForDispatch 依赖 partition.getId(),回填是硬需求,由
          BatchInsertGeneratedKeysIntegrationTest 守护)。 -->
     <insert id="insertBatch" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
+        <include refid="requireListObjects"/>
         insert into batch.job_partition (
             tenant_id,
             job_instance_id,
@@ -840,4 +840,10 @@
         )
         select coalesce(sum(closed_count), 0)::integer from transition_delta
     </select>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireListObjects">
+        <bind name="_guardList" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(list, 'list')"/>
+    </sql>
+
 </mapper>

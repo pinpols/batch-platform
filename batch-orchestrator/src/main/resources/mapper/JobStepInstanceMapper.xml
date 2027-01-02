@@ -69,7 +69,7 @@
          仅供 createTasks 批量路径使用(task id 为本事务内刚生成,不可能已有 step 镜像,
          无需单条路径的 selectByJobTaskId 幂等预检);列清单与单行 insert 逐列一致。 -->
     <insert id="insertBatch">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
+        <include refid="requireListObjects"/>
         insert into batch.job_step_instance (
             tenant_id,
             job_instance_id,
@@ -189,4 +189,10 @@
         where tenant_id = #{tenantId}
           and job_task_id = #{jobTaskId}
     </update>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireListObjects">
+        <bind name="_guardList" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(list, 'list')"/>
+    </sql>
+
 </mapper>

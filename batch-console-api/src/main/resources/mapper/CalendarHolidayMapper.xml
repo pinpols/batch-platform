@@ -43,7 +43,7 @@
 
     <!-- HTTP/JSON日期为String，Excel日期为LocalDate；保留显式date转换与各入口原有类型。 -->
     <insert id="batchInsert">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
+        <include refid="requireListObjects"/>
         insert into batch.calendar_holiday (
             tenant_id, calendar_id, biz_date, day_type, holiday_name, description
         ) values
@@ -53,7 +53,7 @@
     </insert>
 
     <insert id="upsertBatch">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
+        <include refid="requireListObjects"/>
         insert into batch.calendar_holiday (
             tenant_id, calendar_id, biz_date, day_type, holiday_name, description
         ) values
@@ -88,4 +88,10 @@
          where calendar_id = #{calendarId}
            and id = #{id}
     </delete>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireListObjects">
+        <bind name="_guardList" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(list, 'list')"/>
+    </sql>
+
 </mapper>

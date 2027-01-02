@@ -69,8 +69,9 @@
     </sql>
 
     <!--
-        MAP-0102: 公共集合参数非空边界守卫片段（拒绝 null、空集合、null 元素与空白字符串）。
-        供各模块 Mapper 在语句首部以单行 <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireXxx"/> 复用。
+        MAP-0102: 可选的公共集合参数非空边界守卫片段（拒绝 null、空集合、null 元素与空白字符串）。
+        各模块 Mapper 默认在文件内定义同名自包含 <sql> 片段，避免单文件 XMLMapperBuilder 加载顺序依赖；
+        此处保留同名片段供需要显式共享加载的场景复用。
     -->
     <sql id="requireIds">
         <bind name="_guardIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(ids, 'ids')"/>

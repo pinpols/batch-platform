@@ -78,7 +78,7 @@
     </insert>
 
     <insert id="insertBatch">
-        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireRowsObjects"/>
+        <include refid="requireRowsObjects"/>
         insert into batch.tenant_scheduler_snapshot (
             tenant_id, snapshot_at, fair_share_group, policy_code,
             active_jobs, active_partitions, max_jobs_base, burst_limit, effective_job_cap,
@@ -109,4 +109,10 @@
             )
         </foreach>
     </insert>
+
+    <!-- MAP-0102: 本地集合参数非空守卫，避免跨 Mapper XML 加载顺序依赖。 -->
+    <sql id="requireRowsObjects">
+        <bind name="_guardRows" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(rows, 'rows')"/>
+    </sql>
+
 </mapper>
