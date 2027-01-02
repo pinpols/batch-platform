@@ -163,7 +163,7 @@ final class TenantWorkflowDefinitionApplySupport {
         param.setCreatedBy(operator);
         param.setUpdatedBy(operator);
         if (singleJobDefinitionId != null
-                && declaresJobLevelScheduleOrDependency(
+                && declaresNonManualScheduleOrDependency(
                         param.getScheduleEnabled(),
                         scheduleType,
                         resolvedTriggerMode,
@@ -174,7 +174,7 @@ final class TenantWorkflowDefinitionApplySupport {
         return scheduleType;
     }
 
-    static boolean declaresJobLevelScheduleOrDependency(
+    static boolean declaresNonManualScheduleOrDependency(
             Boolean scheduleEnabled,
             String scheduleType,
             String triggerMode,

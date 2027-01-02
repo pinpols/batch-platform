@@ -281,32 +281,29 @@ public class WorkflowRunReplaySnapshotResolver {
                 throw invalidSnapshot();
             }
             Map<String, Object> identity = JobExecutionSnapshotSupport.freezeJobDefinitionEntry(definition);
-            Object rawFileTemplateSnapshots = selectedFileTemplateSnapshots.get(jobCode);
-            if (rawFileTemplateSnapshots != null || selectedFileTemplateSnapshots.containsKey(jobCode)) {
+            if (selectedFileTemplateSnapshots.containsKey(jobCode)) {
                 if (!supportsFileTemplateReplay(definition.jobType())) {
                     throw invalidSnapshot();
                 }
                 Map<String, String> fileTemplateSnapshots =
-                        readProtectedFileTemplateSnapshots(rawFileTemplateSnapshots);
+                        readProtectedFileTemplateSnapshots(selectedFileTemplateSnapshots.get(jobCode));
                 identity.put("frozenFileTemplateSnapshots", fileTemplateSnapshots);
             }
-            Object rawDispatchChannelSnapshots = selectedDispatchChannelSnapshots.get(jobCode);
-            boolean hasDispatchChannelSnapshots =
-                    rawDispatchChannelSnapshots != null || selectedDispatchChannelSnapshots.containsKey(jobCode);
+            boolean hasDispatchChannelSnapshots = selectedDispatchChannelSnapshots.containsKey(jobCode);
             if (hasDispatchChannelSnapshots) {
                 if (!"DISPATCH".equals(definition.jobType())) {
                     throw invalidSnapshot();
                 }
                 Map<String, String> dispatchChannelSnapshots =
-                        readProtectedFileTemplateSnapshots(rawDispatchChannelSnapshots);
+                        readProtectedFileTemplateSnapshots(selectedDispatchChannelSnapshots.get(jobCode));
                 identity.put("frozenDispatchChannelSnapshots", dispatchChannelSnapshots);
             }
-            Object rawDispatchSecretBindings = selectedDispatchSecretBindings.get(jobCode);
-            if (rawDispatchSecretBindings != null || selectedDispatchSecretBindings.containsKey(jobCode)) {
+            if (selectedDispatchSecretBindings.containsKey(jobCode)) {
                 if (!"DISPATCH".equals(definition.jobType()) || !hasDispatchChannelSnapshots) {
                     throw invalidSnapshot();
                 }
-                Map<String, Object> dispatchSecretBindings = readDispatchSecretBindings(rawDispatchSecretBindings);
+                Map<String, Object> dispatchSecretBindings =
+                        readDispatchSecretBindings(selectedDispatchSecretBindings.get(jobCode));
                 identity.put("dispatchSecretBindings", dispatchSecretBindings);
             }
             Object rawDeclaration = selectedReplayCapabilities.get(jobCode);
