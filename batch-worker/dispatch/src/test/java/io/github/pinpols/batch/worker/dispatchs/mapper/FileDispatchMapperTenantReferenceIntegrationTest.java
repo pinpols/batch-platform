@@ -160,7 +160,10 @@ class FileDispatchMapperTenantReferenceIntegrationTest {
         jdbcTemplate.execute(createBatchFileChannelConfigSql);
         final String createBatchFileDispatchRecordSql = """
         create table batch.file_dispatch_record (
-          id bigserial primary key, tenant_id varchar(64), file_id bigint, pipeline_instance_id bigint,
+          id bigserial primary key,
+          pipeline_instance_id bigint,
+          tenant_id varchar(64),
+          file_id bigint,
           channel_code varchar(128), dispatch_target varchar(256), dispatch_status varchar(32),
           dispatch_attempt integer, receipt_code varchar(128), receipt_status varchar(32),
           external_request_id varchar(128), error_code varchar(64), error_message varchar(1024),
@@ -626,6 +629,58 @@ class FileDispatchMapperTenantReferenceIntegrationTest {
             assertThat(untouched.dispatchStatus()).isEqualTo("CREATED");
             assertThat(untouched.externalRequestId()).isEqualTo("other-request");
             assertThat(untouched.receiptCode()).isEqualTo("other-receipt");
+        }
+    }
+
+    @Test
+    @DisplayName("旧执行者迟到回写被 pipeline_instance_id 围栏拦截，不得命中人工核实重放后的新一轮投递")
+    void shouldRejectStaleWorkerOutcomeWriteBack_afterReplayReentersCreatedOrSent() {
+        final String insertFileSql = "insert into batch.file_record(id, tenant_id) values (10, 't1')";
+        jdbcTemplate.update(insertFileSql);
+        final String insertPipelinesSql = """
+        insert into batch.pipeline_instance(id, tenant_id)
+        values (100, 't1'), (101, 't1')
+        """;
+        jdbcTemplate.update(insertPipelinesSql);
+
+        try (SqlSession session = sqlSessionFactory.openSession(true)) {
+            FileDispatchRepository repository = new FileDispatchRepository(session.getMapper(FileDispatchMapper.class));
+            // 1. 旧执行者（pipelineInstanceId=100）先建 CREATED，再转 FAILED
+            FileDispatchRepository.InsertDispatchParam initial = new FileDispatchRepository.InsertDispatchParam(
+                    "t1", 10L, 100L, "CH_TEST", "target", null, "NONE", null);
+            assertThat(repository.insertDispatchRecord(initial)).isEqualTo(1);
+            FileDispatchRepository.DispatchAttemptTarget staleOwner =
+                    new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH_TEST", 100L);
+            FileDispatchRepository.DispatchAttemptTarget newOwner =
+                    new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH_TEST", 101L);
+
+            assertThat(repository.markAttemptFailed(staleOwner, "TEMP_ERR", "initial fail"))
+                    .isEqualTo(1);
+
+            // 2. 新一轮投递（pipelineInstanceId=101）接管并重新进入 CREATED
+            assertThat(repository.beginAttempt(newOwner)).isEqualTo(1);
+
+            // 3. 旧执行者（100）迟到回写 markSent / markAttemptFailed / markFailed 全部必须返回 0 行
+            assertThat(repository.markSent(staleOwner, "stale-req", "stale-rcpt", "PENDING"))
+                    .isZero();
+            assertThat(repository.markAttemptFailed(staleOwner, "STALE_ERR", "late failure"))
+                    .isZero();
+            assertThat(repository.markFailed(staleOwner, "STALE_ERR", "late markFailed"))
+                    .isZero();
+            DispatchRecordSnapshot stillCreated =
+                    repository.latestDispatchRecord("t1", 10L, "CH_TEST").orElseThrow();
+            assertThat(stillCreated.dispatchStatus()).isEqualTo("CREATED");
+
+            // 4. 新执行者（101）推进 SENT 成功；旧执行者（100）迟到 markAcked 必须返回 0 行
+            assertThat(repository.markSent(newOwner, "fresh-req-101", "fresh-rcpt-101", "PENDING"))
+                    .isEqualTo(1);
+            assertThat(repository.markAcked(staleOwner, "stale-ack-100")).isZero();
+            assertThat(repository.markAcked(newOwner, "fresh-ack-101")).isEqualTo(1);
+            DispatchRecordSnapshot finalAcked =
+                    repository.latestDispatchRecord("t1", 10L, "CH_TEST").orElseThrow();
+            assertThat(finalAcked.dispatchStatus()).isEqualTo("ACKED");
+            assertThat(finalAcked.externalRequestId()).isEqualTo("fresh-req-101");
+            assertThat(finalAcked.receiptCode()).isEqualTo("fresh-ack-101");
         }
     }
 

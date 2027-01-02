@@ -162,8 +162,13 @@ public class DeliverDispatchStep implements DispatchStageStep {
             String errorCode = dispatchResult.externalOutcomeUnknown()
                     ? TaskErrorCodes.EXTERNAL_OUTCOME_UNKNOWN
                     : "DISPATCH_DELIVERY_FAILED";
-            int markedFailed = fileDispatchRepository.markAttemptFailed(
-                    context.getTenantId(), fileId, dispatchPayload.channelCode(), errorCode, dispatchResult.message());
+            int markedFailed = DispatchInvocationSupport.markAttemptFailed(
+                    fileDispatchRepository,
+                    context,
+                    fileId,
+                    dispatchPayload.channelCode(),
+                    errorCode,
+                    dispatchResult.message());
             if (markedFailed <= 0) {
                 return externalOutcomeUnknown(
                         context,
@@ -293,7 +298,9 @@ public class DeliverDispatchStep implements DispatchStageStep {
         if (recovered != null) {
             return recovered;
         }
-        if (fileDispatchRepository.beginAttempt(context.getTenantId(), fileId, dispatchPayload.channelCode()) <= 0) {
+        if (DispatchInvocationSupport.beginAttempt(
+                        fileDispatchRepository, context, fileId, dispatchPayload.channelCode())
+                <= 0) {
             attrs.put(DispatchRuntimeKeys.RETRY_REQUESTED, Boolean.FALSE);
             attrs.remove(PipelineRuntimeKeys.PIPELINE_NEXT_STAGE_CODE);
             return DispatchStageResult.failure(
@@ -381,8 +388,9 @@ public class DeliverDispatchStep implements DispatchStageStep {
             String message,
             boolean persistIfStillCreated) {
         if (persistIfStillCreated) {
-            fileDispatchRepository.markAttemptFailed(
-                    context.getTenantId(),
+            DispatchInvocationSupport.markAttemptFailed(
+                    fileDispatchRepository,
+                    context,
                     fileId,
                     dispatchPayload.channelCode(),
                     TaskErrorCodes.EXTERNAL_OUTCOME_UNKNOWN,
@@ -447,8 +455,9 @@ public class DeliverDispatchStep implements DispatchStageStep {
         }
         context.getAttributes().put(DispatchRuntimeKeys.RETRY_REQUESTED, Boolean.TRUE);
         context.getAttributes().put(PipelineRuntimeKeys.PIPELINE_NEXT_STAGE_CODE, DispatchStage.RETRY.name());
-        fileDispatchRepository.markFailed(
-                context.getTenantId(),
+        DispatchInvocationSupport.markFailed(
+                fileDispatchRepository,
+                context,
                 fileId,
                 dispatchPayload.channelCode(),
                 ERROR_CODE_READBACK_MISMATCH,

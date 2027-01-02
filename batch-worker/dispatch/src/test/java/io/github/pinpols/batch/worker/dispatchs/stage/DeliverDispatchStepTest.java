@@ -109,7 +109,8 @@ class DeliverDispatchStepTest {
     void execute_insertsNewDispatchRecordWhenNoneExists() {
         setupMocksForNewRecord();
         when(dispatchChannelGateway.dispatch(any())).thenReturn(successResult());
-        when(fileDispatchRepository.markSent(any(), any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markSent(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any()))
                 .thenReturn(1);
 
         DispatchJobContext context = buildContext();
@@ -127,16 +128,20 @@ class DeliverDispatchStepTest {
         when(fileDispatchRepository.latestDispatchRecord("t1", 10L, "CH1"))
                 .thenReturn(
                         Optional.of(new DispatchRecordSnapshot("FAILED", "FAILED", null, null, "SEND_FAILED", "down")));
-        when(fileDispatchRepository.beginAttempt("t1", 10L, "CH1")).thenReturn(1);
+        when(fileDispatchRepository.beginAttempt(
+                        new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH1", 100L)))
+                .thenReturn(1);
         when(dispatchChannelGateway.dispatch(any())).thenReturn(successResult());
-        when(fileDispatchRepository.markSent(any(), any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markSent(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any()))
                 .thenReturn(1);
 
         DispatchJobContext context = buildContext(fileRecord, channelConfig);
         DispatchStageResult result = step.execute(context);
 
         assertThat(result.success()).isTrue();
-        verify(fileDispatchRepository).beginAttempt("t1", 10L, "CH1");
+        verify(fileDispatchRepository)
+                .beginAttempt(new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH1", 100L));
         verify(fileDispatchRepository, never()).insertDispatchRecord(any());
     }
 
@@ -180,8 +185,9 @@ class DeliverDispatchStepTest {
                 .containsEntry(DispatchRuntimeKeys.RETRY_REQUESTED, Boolean.FALSE)
                 .doesNotContainKey(PipelineRuntimeKeys.PIPELINE_NEXT_STAGE_CODE);
         verifyNoInteractions(dispatchChannelGateway);
-        verify(fileDispatchRepository, never()).beginAttempt(any(), any(), any());
-        verify(fileDispatchRepository, never()).markAttemptFailed(any(), any(), any(), any(), any());
+        verify(fileDispatchRepository, never()).beginAttempt(any(FileDispatchRepository.DispatchAttemptTarget.class));
+        verify(fileDispatchRepository, never())
+                .markAttemptFailed(any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any());
         verify(fileDispatchRepository).beginVerifiedExternalOutcomeAttempt("t1", 10L, "CH1", 200L, 100L);
     }
 
@@ -194,14 +200,15 @@ class DeliverDispatchStepTest {
         when(fileDispatchRepository.beginVerifiedExternalOutcomeAttempt("t1", 10L, "CH1", 200L, 100L))
                 .thenReturn(1);
         when(dispatchChannelGateway.dispatch(any())).thenReturn(successResult());
-        when(fileDispatchRepository.markSent(any(), any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markSent(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any()))
                 .thenReturn(1);
 
         DispatchStageResult result = step.execute(buildContext());
 
         assertThat(result.success()).isTrue();
         verify(fileDispatchRepository).beginVerifiedExternalOutcomeAttempt("t1", 10L, "CH1", 200L, 100L);
-        verify(fileDispatchRepository, never()).beginAttempt(any(), any(), any());
+        verify(fileDispatchRepository, never()).beginAttempt(any(FileDispatchRepository.DispatchAttemptTarget.class));
         verify(dispatchChannelGateway).dispatch(any());
     }
 
@@ -242,7 +249,8 @@ class DeliverDispatchStepTest {
     @DisplayName("投递失败时判定失败,置请求重试标记、把后续阶段路由到重试并记录失败")
     void execute_failsAndSetsRetryWhenDispatchFails() {
         setupMocksForNewRecord();
-        when(fileDispatchRepository.markAttemptFailed(any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markAttemptFailed(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any()))
                 .thenReturn(1);
         DispatchResult failed = new DispatchResult(false, "ext-1", null, false, false, "connection refused", null);
         when(dispatchChannelGateway.dispatch(any())).thenReturn(failed);
@@ -255,14 +263,16 @@ class DeliverDispatchStepTest {
         assertThat(context.getAttributes()).containsEntry(DispatchRuntimeKeys.RETRY_REQUESTED, Boolean.TRUE);
         assertThat(context.getAttributes())
                 .containsEntry(PipelineRuntimeKeys.PIPELINE_NEXT_STAGE_CODE, DispatchStage.RETRY.name());
-        verify(fileDispatchRepository).markAttemptFailed(any(), any(), any(), any(), any());
+        verify(fileDispatchRepository)
+                .markAttemptFailed(any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any());
     }
 
     @Test
     @DisplayName("外部投递结果不确定时持久记录未知结果且不自动重试")
     void execute_doesNotRetryWhenExternalOutcomeIsUnknown() {
         setupMocksForNewRecord();
-        when(fileDispatchRepository.markAttemptFailed(any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markAttemptFailed(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any()))
                 .thenReturn(1);
         when(dispatchChannelGateway.dispatch(any()))
                 .thenReturn(DispatchResult.externalOutcomeUnknown("ext-1", null, "SMTP final response lost"));
@@ -276,7 +286,10 @@ class DeliverDispatchStepTest {
                 .containsEntry(DispatchRuntimeKeys.RETRY_REQUESTED, Boolean.FALSE)
                 .doesNotContainKey(PipelineRuntimeKeys.PIPELINE_NEXT_STAGE_CODE);
         verify(fileDispatchRepository)
-                .markAttemptFailed(eq("t1"), eq(10L), eq("CH1"), eq("EXTERNAL_OUTCOME_UNKNOWN"), any());
+                .markAttemptFailed(
+                        eq(new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH1", 100L)),
+                        eq("EXTERNAL_OUTCOME_UNKNOWN"),
+                        any());
     }
 
     @Test
@@ -284,7 +297,8 @@ class DeliverDispatchStepTest {
     void execute_failsWhenMarkSentReturnsZero() {
         setupMocksForNewRecord();
         when(dispatchChannelGateway.dispatch(any())).thenReturn(successResult());
-        when(fileDispatchRepository.markSent(any(), any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markSent(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any()))
                 .thenReturn(0);
 
         DispatchJobContext context = buildContext();
@@ -318,7 +332,8 @@ class DeliverDispatchStepTest {
     void execute_updatesFileStatusToDispatching() {
         setupMocksForNewRecord();
         when(dispatchChannelGateway.dispatch(any())).thenReturn(successResult());
-        when(fileDispatchRepository.markSent(any(), any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markSent(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any()))
                 .thenReturn(1);
 
         DispatchJobContext context = buildContext();
@@ -332,7 +347,8 @@ class DeliverDispatchStepTest {
     void execute_commitsChannelWhenSharedFileAlreadyDispatched() {
         setupMocksForNewRecord();
         when(dispatchChannelGateway.dispatch(any())).thenReturn(successResult());
-        when(fileDispatchRepository.markSent(any(), any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markSent(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any()))
                 .thenReturn(1);
         doThrow(fileStatusConflict("file 10 concurrent status change: expected GENERATED, found DISPATCHED"))
                 .when(fileRecords)
@@ -344,7 +360,8 @@ class DeliverDispatchStepTest {
         assertThat(result.success()).isTrue();
         verify(fileRecords, times(1)).updateFileStatus(eq(10L), eq(FileStatus.DISPATCHING.code()), any());
         verify(fileRecords).updateFileMetadata(eq(10L), any());
-        verify(fileDispatchRepository).markSent(any(), any(), any(), any(), any(), any());
+        verify(fileDispatchRepository)
+                .markSent(any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any());
     }
 
     @Test
@@ -363,7 +380,8 @@ class DeliverDispatchStepTest {
                         conflict -> assertThat(conflict.getCode()).isEqualTo(ResultCode.STATE_CONFLICT));
 
         verify(fileRecords, never()).updateFileMetadata(any(), any());
-        verify(fileDispatchRepository, never()).markSent(any(), any(), any(), any(), any(), any());
+        verify(fileDispatchRepository, never())
+                .markSent(any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any());
     }
 
     @Test
@@ -381,7 +399,8 @@ class DeliverDispatchStepTest {
                         BizException.class,
                         conflict -> assertThat(conflict.getCode()).isEqualTo(ResultCode.STATE_CONFLICT));
 
-        verify(fileDispatchRepository, never()).markSent(any(), any(), any(), any(), any(), any());
+        verify(fileDispatchRepository, never())
+                .markSent(any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any());
     }
 
     @Test
@@ -429,7 +448,8 @@ class DeliverDispatchStepTest {
             assertThat(command.channelConfig()).containsEntry("sftp_password", "runtime-secret");
             return successResult();
         });
-        when(fileDispatchRepository.markSent(any(), any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markSent(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any()))
                 .thenReturn(1);
         Map<String, Object> channelConfig =
                 new LinkedHashMap<>(Map.of("channel_type", "SFTP", "secret_ref", "dispatch/key"));
@@ -451,10 +471,14 @@ class DeliverDispatchStepTest {
     @DisplayName("首次投递确定失败后重试应重新解析固定密钥并在完成后清理")
     void execute_reloadsPinnedSecretForRetryAndCleansIt() {
         setupMocksForNewRecord();
-        when(fileDispatchRepository.markAttemptFailed(any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markAttemptFailed(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any()))
                 .thenReturn(1);
-        when(fileDispatchRepository.beginAttempt("t1", 10L, "CH1")).thenReturn(1);
-        when(fileDispatchRepository.markSent(any(), any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.beginAttempt(
+                        new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH1", 100L)))
+                .thenReturn(1);
+        when(fileDispatchRepository.markSent(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any(), any()))
                 .thenReturn(1);
         Map<String, Object> channelConfig =
                 new LinkedHashMap<>(Map.of("channel_type", "SFTP", "secret_ref", "dispatch/key"));
@@ -498,9 +522,13 @@ class DeliverDispatchStepTest {
     @DisplayName("密钥在首次失败后撤销时重试不得再次外发")
     void execute_doesNotRetryAfterPinnedSecretIsRevoked() {
         setupMocksForNewRecord();
-        when(fileDispatchRepository.markAttemptFailed(any(), any(), any(), any(), any()))
+        when(fileDispatchRepository.markAttemptFailed(
+                        any(FileDispatchRepository.DispatchAttemptTarget.class), any(), any()))
                 .thenReturn(1);
-        lenient().when(fileDispatchRepository.beginAttempt("t1", 10L, "CH1")).thenReturn(1);
+        lenient()
+                .when(fileDispatchRepository.beginAttempt(
+                        new FileDispatchRepository.DispatchAttemptTarget("t1", 10L, "CH1", 100L)))
+                .thenReturn(1);
         Map<String, Object> channelConfig =
                 new LinkedHashMap<>(Map.of("channel_type", "SFTP", "secret_ref", "dispatch/key"));
         DispatchJobContext context = buildContext(Map.of("id", 10L), channelConfig);
@@ -526,7 +554,7 @@ class DeliverDispatchStepTest {
         assertThat(retryResult.success()).isFalse();
         assertThat(retryResult.code()).isEqualTo("DISPATCH_SECRET_REVOKED_OR_EXPIRED");
         verify(dispatchChannelGateway, times(1)).dispatch(any());
-        verify(fileDispatchRepository, never()).beginAttempt(any(), any(), any());
+        verify(fileDispatchRepository, never()).beginAttempt(any(FileDispatchRepository.DispatchAttemptTarget.class));
         assertThat(channelConfig).doesNotContainKey("sftp_password");
     }
 
