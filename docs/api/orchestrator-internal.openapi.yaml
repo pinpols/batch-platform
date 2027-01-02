@@ -402,13 +402,13 @@ paths:
           schema: {type: string}
       responses:
         '200':
-          description: claim 列表(JobTaskResponse 字段集)
+          description: claim 列表(ClaimedTaskSummaryResponse 安全摘要字段集)
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/JobTaskResponse'
+                  $ref: '#/components/schemas/ClaimedTaskSummaryResponse'
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         '5XX': {$ref: '#/components/responses/ServerError'}
@@ -2478,38 +2478,22 @@ components:
         heartbeatAt: {type: string, format: date-time, nullable: true}
         status: {type: string}
 
-    JobTaskResponse:
+    ClaimedTaskSummaryResponse:
       type: object
-      description: claimed-tasks HTTP response DTO; preserves worker-facing field names
+      description: Worker 运维查询的任务安全摘要，不包含任务载荷、结果正文或错误消息
       properties:
         id: {type: integer, format: int64}
-        tenantId: {type: string}
         jobInstanceId: {type: integer, format: int64}
         jobPartitionId: {type: integer, format: int64}
         taskType: {type: string}
         taskSeq: {type: integer}
         taskStatus: {type: string}
         assignedWorkerCode: {type: string, nullable: true}
-        version: {type: integer, format: int64}
-        taskPayload: {type: string, nullable: true}
-        effectiveParameters: {type: string, nullable: true}
-        heartbeatDetails: {type: string, nullable: true}
-        heartbeatAt: {type: string, format: date-time, nullable: true}
-        cancelRequested: {type: boolean, nullable: true}
-        resultSummary: {type: string, nullable: true}
         errorCode: {type: string, nullable: true}
-        priority: {type: integer, nullable: true}
         startedAt: {type: string, format: date-time, nullable: true}
         finishedAt: {type: string, format: date-time, nullable: true}
         createdAt: {type: string, format: date-time, nullable: true}
         updatedAt: {type: string, format: date-time, nullable: true}
-        failureClass: {type: string, nullable: true}
-        dryRun: {type: boolean, nullable: true}
-        taskTimeoutSeconds: {type: integer, nullable: true}
-        errorMessage: {type: string, nullable: true}
-        errorKey: {type: string, nullable: true}
-        errorArgs: {type: string, nullable: true}
-        status: {type: string, nullable: true, description: inherited Stateful status alias}
 
     WorkerHeartbeatResponse:
       type: object
