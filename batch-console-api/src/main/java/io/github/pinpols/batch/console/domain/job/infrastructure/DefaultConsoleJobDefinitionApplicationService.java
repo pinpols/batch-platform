@@ -506,6 +506,9 @@ public class DefaultConsoleJobDefinitionApplicationService implements ConsoleJob
 
     @Override
     public int batchToggle(String tenantId, List<Long> ids, Boolean enabled) {
+        if (EmptyValues.isEmpty(ids) || ids.stream().anyMatch(Objects::isNull)) {
+            throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.common.required");
+        }
         String resolved = tenantGuard.resolveTenant(tenantId);
         ConsoleRequestMetadata requestMetadata = requestMetadataResolver.current();
         String operator = requestMetadata.operatorId();

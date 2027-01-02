@@ -242,6 +242,7 @@
     </select>
 
     <select id="countByStatuses" resultType="long">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireStatuses"/>
         select count(1)
         from batch.job_instance
         where tenant_id = #{tenantId}
@@ -252,6 +253,7 @@
     </select>
 
     <select id="countByStatusesOnBizDate" resultType="long">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireStatuses"/>
         select count(1)
         from batch.job_instance
         where tenant_id = #{tenantId}
@@ -312,6 +314,7 @@
     </select>
 
     <select id="countSlaBreaches" resultType="long">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(activeStatuses, 'activeStatuses')"/>
         select count(1)
         from batch.job_instance
         where tenant_id = #{tenantId}
@@ -324,6 +327,7 @@
     </select>
 
     <select id="selectByInstanceNos" resultMap="JobInstanceResultMap">
+        <bind name="_hasInstanceNos" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(instanceNos, 'instanceNos')"/>
         select *,
                (select root_request.trigger_type
                   from batch.trigger_request child_request
@@ -347,10 +351,17 @@
                    and jp.partition_status = 'SUCCESS') as completed_partitions
         from batch.job_instance
         where tenant_id = #{tenantId}
-          and instance_no in
-        <foreach collection="instanceNos" item="no" open="(" close=")" separator=",">
-            #{no}
-        </foreach>
+        <choose>
+            <when test="_hasInstanceNos">
+                and instance_no in
+                <foreach collection="instanceNos" item="no" open="(" close=")" separator=",">
+                    #{no}
+                </foreach>
+            </when>
+            <otherwise>
+                and false
+            </otherwise>
+        </choose>
         order by id desc
     </select>
 

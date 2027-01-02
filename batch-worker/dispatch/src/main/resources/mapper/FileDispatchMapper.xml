@@ -367,6 +367,7 @@
 
     <select id="claimReceiptPollByIds" resultMap="pendingReceiptPollRowMap"
             affectData="true" flushCache="true">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
         update batch.file_dispatch_record
         set receipt_poll_claim_token = #{claimToken},
             receipt_poll_claim_until = current_timestamp + make_interval(secs =&gt; #{claimLeaseSeconds}),

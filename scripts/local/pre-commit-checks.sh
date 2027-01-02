@@ -377,6 +377,8 @@ fi
 if ((${#mapper_resource_files[@]} > 0)); then
   gate_run PRE_COMMIT_MYBATIS_GENERATED_KEYS "MyBatis generated key 列限制" \
     "$PYTHON_BIN" scripts/ci/check-mybatis-generated-key-columns.py "${mapper_resource_files[@]}"
+  gate_run PRE_COMMIT_MYBATIS_FOREACH_GUARD "MyBatis <foreach> 集合参数守卫" \
+    "$PYTHON_BIN" scripts/ci/check-mybatis-foreach-guard.py "${mapper_resource_files[@]}"
   gate_run PRE_COMMIT_NO_POSITIONAL_INSERT_SELECT_STAR "禁止位置式 INSERT SELECT *" \
     "$PYTHON_BIN" scripts/ci/check-no-positional-insert-select-star.py "${mapper_resource_files[@]}"
   check_mapper_status_write_on_index() (

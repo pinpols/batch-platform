@@ -163,13 +163,21 @@
     </select>
 
     <select id="selectByIds" resultMap="JobInstanceResultMap">
+        <bind name="_hasIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(ids, 'ids')"/>
         select *
         from batch.job_instance
         where tenant_id = #{tenantId}
-          and id in
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
+          <choose>
+              <when test="_hasIds">
+                  and id in
+                  <foreach collection="ids" item="id" open="(" separator="," close=")">
+                      #{id}
+                  </foreach>
+              </when>
+              <otherwise>
+                  and false
+              </otherwise>
+          </choose>
     </select>
 
     <select id="selectByIdAndBizDate" resultMap="JobInstanceResultMap">
@@ -520,30 +528,46 @@
 
     <!-- R7-A3-P1: 批量预聚合 group → count，替代 service 层 N+1 单条查询。 -->
     <select id="countActiveByFairShareGroups" resultMap="fairShareGroupActiveCountView">
+        <bind name="_hasFairShareGroups" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(fairShareGroups, 'fairShareGroups')"/>
         select tqp.fair_share_group as "fairShareGroup",
                count(1) as "cnt"
         from batch.job_instance ji
         join batch.tenant_quota_policy tqp
           on tqp.tenant_id = ji.tenant_id
          and tqp.enabled = true
-         and tqp.fair_share_group in
-             <foreach collection="fairShareGroups" item="g" open="(" separator="," close=")">
-                 #{g}
-             </foreach>
+         <choose>
+             <when test="_hasFairShareGroups">
+                 and tqp.fair_share_group in
+                     <foreach collection="fairShareGroups" item="g" open="(" separator="," close=")">
+                         #{g}
+                     </foreach>
+             </when>
+             <otherwise>
+                 and false
+             </otherwise>
+         </choose>
         where ji.instance_status in ('READY', 'RUNNING')
         group by tqp.fair_share_group
     </select>
 
     <!-- R7-A3-P1: 批量预聚合 (tenant, queueCode) → count；替代 buildQueueSnapshot 循环单查。 -->
     <select id="countActiveByTenantAndQueueCodes" resultMap="queueActiveCountView">
+        <bind name="_hasQueueCodes" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(queueCodes, 'queueCodes')"/>
         select queue_code as "queueCode",
                count(1) as "cnt"
         from batch.job_instance
         where tenant_id = #{tenantId}
-          and queue_code in
-             <foreach collection="queueCodes" item="q" open="(" separator="," close=")">
-                 #{q}
-             </foreach>
+          <choose>
+              <when test="_hasQueueCodes">
+                  and queue_code in
+                     <foreach collection="queueCodes" item="q" open="(" separator="," close=")">
+                         #{q}
+                     </foreach>
+              </when>
+              <otherwise>
+                  and false
+              </otherwise>
+          </choose>
           and instance_status in ('READY', 'RUNNING')
         group by queue_code
     </select>
@@ -802,6 +826,7 @@
     </select>
     <!-- Job 终态已在同事务裁决；历史中断尝试不能随着最新尝试成功继续显示 RUNNING。 -->
     <update id="closeRunningPipelineStepsForTerminalInstance">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(terminalStatusCodes, 'terminalStatusCodes')"/>
         update batch.pipeline_step_run step
            set step_status = #{interruptedStepStatus},
                error_code = 'PIPELINE_ATTEMPT_INTERRUPTED',

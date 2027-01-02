@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.orchestrator.application.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,12 +32,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.github.pinpols.batch.common.enums.OutboxPublishStatus;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
 import io.github.pinpols.batch.orchestrator.application.outbox.OutboxChildRecordService;
+import io.github.pinpols.batch.orchestrator.application.plan.SchedulePlan;
 import io.github.pinpols.batch.orchestrator.config.OutboxProperties;
 import io.github.pinpols.batch.orchestrator.config.governance.BatchOrchestratorGovernanceProperties;
 import io.github.pinpols.batch.orchestrator.domain.entity.EventOutboxRetryEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.OutboxEventEntity;
 import io.github.pinpols.batch.orchestrator.domain.param.OutboxEventMarkPublishedBatchParam;
 import io.github.pinpols.batch.orchestrator.domain.param.OutboxEventMarkPublishingBatchParam;
+import io.github.pinpols.batch.orchestrator.domain.query.OutboxEventQuery;
 import io.github.pinpols.batch.orchestrator.domain.query.OutboxPublishClaim;
 import io.github.pinpols.batch.orchestrator.mapper.OutboxEventMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -412,6 +415,50 @@ class DefaultScheduleForwarderSetBasedTest {
                         && Objects.equals(parameters.ids(), List.of(1L, 2L))
                         && Objects.equals(parameters.status(), OutboxPublishStatus.PUBLISHED.code())
                         && parameters.publishingStatus() != null));
+    }
+
+    @Test
+    @DisplayName("batch.outbox.batch-size 为 0 或负数时拒绝扫描且不调用 Mapper")
+    void shouldRejectNonPositiveBatchSizeWithoutQueryingMapper() {
+        outboxProperties.setBatchSize(0);
+        assertThatThrownBy(() -> forwarder.advance(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("batch.outbox.batch-size");
+
+        outboxProperties.setBatchSize(-5);
+        assertThatThrownBy(() -> forwarder.advance(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("batch.outbox.batch-size");
+
+        verify(outboxEventMapper, never()).selectPending(any());
+    }
+
+    @Test
+    @DisplayName("batch.outbox.batch-size 默认 100、1 与显式正数均透传且保留租户、分片与状态条件")
+    void shouldForwardPositiveBatchSizeAndPreservePlanConditions() {
+        when(outboxEventMapper.selectPending(any())).thenReturn(List.of());
+        SchedulePlan plan = new SchedulePlan();
+        plan.setTenantId("tenant-a");
+        plan.setShardTotal(4);
+        plan.setShardIndex(2);
+
+        forwarder.advance(plan);
+        outboxProperties.setBatchSize(1);
+        forwarder.advance(plan);
+        outboxProperties.setBatchSize(17);
+        forwarder.advance(plan);
+
+        ArgumentCaptor<OutboxEventQuery> captor = ArgumentCaptor.forClass(OutboxEventQuery.class);
+        verify(outboxEventMapper, times(3)).selectPending(captor.capture());
+        List<OutboxEventQuery> queries = captor.getAllValues();
+        assertThat(queries).extracting(OutboxEventQuery::batchSize).containsExactly(100, 1, 17);
+        assertThat(queries).allSatisfy(q -> {
+            assertThat(q.tenantId()).isEqualTo("tenant-a");
+            assertThat(q.shardTotal()).isEqualTo(4);
+            assertThat(q.shardIndex()).isEqualTo(2);
+            assertThat(q.pendingStatus1()).isEqualTo(OutboxPublishStatus.NEW.code());
+            assertThat(q.pendingStatus2()).isEqualTo(OutboxPublishStatus.FAILED.code());
+        });
     }
 
     private OutboxEventEntity event(String tenantId, Long id, int publishAttempt) {

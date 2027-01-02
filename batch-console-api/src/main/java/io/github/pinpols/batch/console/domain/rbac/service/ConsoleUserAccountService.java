@@ -272,6 +272,9 @@ public class ConsoleUserAccountService {
         ConsolePrincipal principal = currentPrincipal();
         if (principal == null) return requestedTenantId; // 无 principal 上下文,豁免
         if (isGlobalCaller(principal)) return requestedTenantId;
+        if (!EmptyValues.hasText(principal.tenantId())) {
+            throw BizException.of(ResultCode.FORBIDDEN, "error.tenant.context_missing");
+        }
         return principal.tenantId();
     }
 
@@ -280,7 +283,9 @@ public class ConsoleUserAccountService {
         ConsolePrincipal principal = currentPrincipal();
         if (principal == null) return;
         if (isGlobalCaller(principal)) return;
-        if (targetTenantId == null || !targetTenantId.equals(principal.tenantId())) {
+        if (!EmptyValues.hasText(principal.tenantId())
+                || targetTenantId == null
+                || !targetTenantId.equals(principal.tenantId())) {
             throw BizException.of(ResultCode.FORBIDDEN, "error.account.cross_tenant_denied");
         }
     }

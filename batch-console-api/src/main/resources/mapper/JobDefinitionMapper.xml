@@ -396,6 +396,7 @@
     </delete>
 
     <insert id="insertDependencyRules">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(rules, 'rules')"/>
         insert into batch.job_dependency
             (tenant_id, downstream_job_code, upstream_job_code, dependency_order,
              readiness_mode, biz_date_alignment)
@@ -497,6 +498,7 @@
     </update>
 
     <update id="batchToggleEnabled">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
         update batch.job_definition
         set enabled = #{enabled},
             updated_by = #{updatedBy}, updated_at = current_timestamp

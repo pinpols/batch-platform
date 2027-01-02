@@ -208,6 +208,10 @@ jobs:
         shell: bash
         run: bash scripts/ci/run-gate.sh FULL_MYBATIS_GENERATED_KEYS "MyBatis generated key 列限制" -- python3 scripts/ci/check-mybatis-generated-key-columns.py
 
+      - name: Guard MyBatis <foreach> collection parameters
+        shell: bash
+        run: bash scripts/ci/run-gate.sh FULL_MYBATIS_FOREACH_GUARD "MyBatis <foreach> 集合参数守卫" -- python3 scripts/ci/check-mybatis-foreach-guard.py
+
       - name: Check manual test DDL drift against Mapper XML changes
         shell: bash
         env:

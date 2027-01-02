@@ -456,4 +456,52 @@ class ConsoleUserAccountServiceTest {
                     .isEqualTo(ResultCode.NOT_FOUND);
         }
     }
+
+    @Nested
+    @DisplayName("权限与租户范围隔离: 非全局角色空租户上下文禁止退化为全局查询")
+    class TenantScopeSeparation {
+
+        @Test
+        @DisplayName("租户管理员缺失租户上下文时拒绝列表查询,绝不放宽为全局查询")
+        void shouldDenyList_whenNonGlobalPrincipalHasBlankTenantId() {
+            asPrincipal("   ", ConsoleRoles.TENANT_ADMIN);
+
+            assertThatThrownBy(() -> service.list("tenant-a", null, null, new PageRequest(1, 15)))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.FORBIDDEN);
+
+            verify(userAccountMapper, never()).selectByQuery(any(), any(), any(), any());
+            verify(userAccountMapper, never()).countByQuery(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("租户管理员租户上下文为 null 时拒绝读取单条账号")
+        void shouldDenyGet_whenNonGlobalPrincipalHasNullTenantId() {
+            asPrincipal(null, ConsoleRoles.TENANT_ADMIN);
+            when(userAccountMapper.selectById(11L)).thenReturn(accountRow(11L, "", "alice"));
+
+            assertThatThrownBy(() -> service.get(11L))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).getCode())
+                    .isEqualTo(ResultCode.FORBIDDEN);
+        }
+
+        @Test
+        @DisplayName("全局管理员未指定租户时保留全局列表与计数查询")
+        void shouldAllowGlobalList_whenGlobalAdminPassesNullTenantId() {
+            asPrincipal("system", ConsoleRoles.ADMIN);
+            PageRequest page = new PageRequest(1, 15);
+            when(userAccountMapper.selectByQuery(null, null, null, page))
+                    .thenReturn(List.of(accountRow(1L, "tenant-a", "alice"), accountRow(2L, "tenant-b", "bob")));
+            when(userAccountMapper.countByQuery(null, null, null)).thenReturn(2L);
+
+            var response = service.list(null, null, null, page);
+
+            verify(userAccountMapper).selectByQuery(nullable(String.class), eq(null), eq(null), eq(page));
+            verify(userAccountMapper).countByQuery(nullable(String.class), eq(null), eq(null));
+            org.assertj.core.api.Assertions.assertThat(response.total()).isEqualTo(2L);
+            org.assertj.core.api.Assertions.assertThat(response.items()).hasSize(2);
+        }
+    }
 }

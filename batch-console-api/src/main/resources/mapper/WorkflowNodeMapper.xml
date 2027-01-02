@@ -53,14 +53,22 @@
     </select>
 
     <select id="selectByDefinitionIds" resultMap="WorkflowNodeResultMap">
+        <bind name="_hasWorkflowDefinitionIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(workflowDefinitionIds, 'workflowDefinitionIds')"/>
         select n.*
         from batch.workflow_node n
         join batch.workflow_definition d on d.id = n.workflow_definition_id
         where d.tenant_id = #{tenantId}
-          and n.workflow_definition_id in
-        <foreach collection="workflowDefinitionIds" item="defId" open="(" separator="," close=")">
-            #{defId}
-        </foreach>
+        <choose>
+            <when test="_hasWorkflowDefinitionIds">
+                and n.workflow_definition_id in
+                <foreach collection="workflowDefinitionIds" item="defId" open="(" separator="," close=")">
+                    #{defId}
+                </foreach>
+            </when>
+            <otherwise>
+                and false
+            </otherwise>
+        </choose>
         order by n.node_order asc, n.id asc
     </select>
 

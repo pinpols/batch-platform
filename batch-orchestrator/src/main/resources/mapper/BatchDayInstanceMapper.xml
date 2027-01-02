@@ -141,6 +141,7 @@
     </update>
 
     <select id="selectByDayStatusIn" resultMap="batchDayInstanceMap">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(dayStatuses, 'dayStatuses')"/>
         select *
           from batch.batch_day_instance
          where day_status in

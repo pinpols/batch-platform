@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -134,6 +135,47 @@ class JobInstanceMapperXmlTest {
                     .as(statement + " SLA 筛选状态")
                     .containsExactlyInAnyOrder("CREATED", "WAITING", "READY", "RUNNING", "PARTIAL_FAILED");
         }
+    }
+
+    @Test
+    @DisplayName("按实例编号批量查询:空集合与 null 回退为 and false，单值与多值保留租户隔离与 id 倒序")
+    void shouldGuardEmptyOrNullInstanceNos_andPreserveValidInClause() throws Exception {
+        Configuration configuration = new Configuration();
+        parseMapper(configuration, "mapper/CommonFragments.xml");
+        parseMapper(configuration, "mapper/JobInstanceMapper.xml");
+        var mapped = configuration.getMappedStatement(JobInstanceMapper.class.getName() + ".selectByInstanceNos");
+
+        Map<String, Object> emptyParams = Map.of("tenantId", "tenant-a", "instanceNos", List.of());
+        String emptySql =
+                mapped.getBoundSql(emptyParams).getSql().replaceAll("\\s+", " ").toLowerCase();
+        assertThat(emptySql)
+                .contains("where tenant_id = ?")
+                .contains("and false")
+                .contains("order by id desc");
+        assertThat(emptySql).doesNotContain("instance_no in");
+
+        Map<String, Object> nullParams = new HashMap<>();
+        nullParams.put("tenantId", "tenant-a");
+        nullParams.put("instanceNos", null);
+        String nullSql =
+                mapped.getBoundSql(nullParams).getSql().replaceAll("\\s+", " ").toLowerCase();
+        assertThat(nullSql)
+                .contains("where tenant_id = ?")
+                .contains("and false")
+                .contains("order by id desc");
+        assertThat(nullSql).doesNotContain("instance_no in");
+
+        Map<String, Object> singleParams = Map.of("tenantId", "tenant-a", "instanceNos", List.of("INS-001"));
+        String singleSql = mapped.getBoundSql(singleParams)
+                .getSql()
+                .replaceAll("\\s+", " ")
+                .toLowerCase();
+        assertThat(singleSql).contains("where tenant_id = ? and instance_no in ( ? ) order by id desc");
+
+        Map<String, Object> multiParams = Map.of("tenantId", "tenant-a", "instanceNos", List.of("INS-001", "INS-002"));
+        String multiSql =
+                mapped.getBoundSql(multiParams).getSql().replaceAll("\\s+", " ").toLowerCase();
+        assertThat(multiSql).contains("where tenant_id = ? and instance_no in ( ? , ? ) order by id desc");
     }
 
     private static void parseMapper(Configuration configuration, String resource) throws Exception {

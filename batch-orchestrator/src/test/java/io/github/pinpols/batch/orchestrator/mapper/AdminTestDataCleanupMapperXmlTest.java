@@ -108,10 +108,14 @@ class AdminTestDataCleanupMapperXmlTest {
     }
 
     private Configuration parseConfiguration() {
+        String commonFragments = "mapper/CommonFragments.xml";
         String resource = "mapper/AdminTestDataCleanupMapper.xml";
         Configuration configuration = new Configuration();
-        try (InputStream inputStream =
-                Thread.currentThread().getContextClassLoader().getResourceAsStream(resource)) {
+        try (InputStream common = Thread.currentThread().getContextClassLoader().getResourceAsStream(commonFragments);
+                InputStream inputStream =
+                        Thread.currentThread().getContextClassLoader().getResourceAsStream(resource)) {
+            assertThat(common).as(commonFragments).isNotNull();
+            new XMLMapperBuilder(common, configuration, commonFragments, configuration.getSqlFragments()).parse();
             assertThat(inputStream).as(resource).isNotNull();
             new XMLMapperBuilder(inputStream, configuration, resource, configuration.getSqlFragments()).parse();
             return configuration;

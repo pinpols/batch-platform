@@ -16,6 +16,7 @@
       入参 heartbeatAt 已废弃，保留签名仅为兼容；SQL 不再引用。
     -->
     <update id="touchHeartbeat" parameterType="io.github.pinpols.batch.orchestrator.domain.param.TouchHeartbeatParam">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(preservedStatuses, 'preservedStatuses')"/>
         update batch.worker_registry
            set status = case
                             when status in
@@ -50,6 +51,7 @@
          cutoff 由 DB 自身计算（current_timestamp - timeoutSeconds），
          避免 orchestrator JVM 与 DB / worker 时钟漂移导致提前/延后误判。 -->
     <update id="updateStaleHeartbeatsStatus">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(expectedStatuses, 'expectedStatuses')"/>
         update batch.worker_registry
            set status     = #{targetStatus},
                updated_at = current_timestamp
@@ -138,6 +140,7 @@
     </select>
 
     <select id="selectReplayCapabilitiesByTenantAndWorkerGroup" resultType="java.lang.String">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireStatuses"/>
         select coalesce(replay_capabilities, '[]'::jsonb)::text
           from batch.worker_registry
          where tenant_id = #{tenantId}
@@ -168,13 +171,21 @@
     </select>
 
     <select id="countByTenantsAndStatus" resultMap="tenantWorkerCountView">
+        <bind name="_hasTenantIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(tenantIds, 'tenantIds')"/>
         select tenant_id, count(1) as cnt
           from batch.worker_registry
          where status = #{status}
-           and tenant_id in
-        <foreach collection="tenantIds" item="tid" open="(" separator="," close=")">
-            #{tid}
-        </foreach>
+           <choose>
+               <when test="_hasTenantIds">
+                   and tenant_id in
+                   <foreach collection="tenantIds" item="tid" open="(" separator="," close=")">
+                       #{tid}
+                   </foreach>
+               </when>
+               <otherwise>
+                   and false
+               </otherwise>
+           </choose>
          group by tenant_id
     </select>
 

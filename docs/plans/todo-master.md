@@ -13,6 +13,7 @@
 
 ## 一、近期专项（待修复、联合验收、校准与演练）
 
+- [ ] P1/P2 · MAP-0102 · [MyBatis 集合参数与动态 SQL 边界整改方案](mapper-parameter-boundaries-2027-01-02.md)（`batch-common` / `batch-console-api` / `batch-orchestrator` / `batch-trigger` / `batch-worker`，最后核查：2027-01-02）· **仓内 40/40 Mapper（`K01–K40`，125 条集合语句 / 127 处 `MapperCollectionGuard` 守卫）、M01–M05 与 MAP-03/06 实现及本机快速验证已全部通过**：新增 `MapperCollectionGuard` 统一拒绝/零命中底座，修复 M01 批量实例状态查询 400 契约与 OpenAPI、M02 三处后台扫描 `@Min(1)` 与有界 `LIMIT`、M03 `BizTableSchemaRegistrar` 零表防误清及配置治理登记、M04 `JobMonitoringMapper` 非法分支兜底、MAP-03 五处实证缺口（D0326–327/F020/F044/F084–085/F148）；全受影响模块 `test-compile` + `spotless:check` + 快速单测/全量 `*MapperXmlTest`/全部 ArchTest 497/497 通过、14/14 静态治理脚本全绿。⏳ 待远端 CI 实跑 PG 19 `*IntegrationTest` 套件（`OrchestratorScanLimitIntegrationTest` 等，本地已编译过审）及配对前端 `batch-console` 同步 `npm run gen:api` 与 `instanceApi.batchStatus` 空数组短路。
 - [ ] P1 · BE-FILE-0101 · [文件到达组人工确认链路](backend-architecture-convergence-plan-2027-01-01.md) §1.4（Console API / Orchestrator / 配对前端，最后核查：2027-01-01） · **仓内后端契约与幂等启动已随 `#1752`（`b53c9b775`）合入 `main`**（统一 `ArrivalGroupAction` 枚举、业务日/可操作成员范围与到达组确认/启动幂等契约及回执）；⏳ 仅余配对前端联动与目标/Staging 环境端到端复核。
 - [ ] P2 · DESIGN-0102 · [工程设计边界抽查与分工](../review/design-boundaries-2027-01-02.md)（最后核查：2027-01-02）· **三项清理均已合入 `main`**，不扩大 2.0 范围。
   - [x] **A · P2 · batch-console**（前端 PR `#629` 已合入 `3772a770`）：精简桌面审批与移动补跑审批请求，保留认证、租户与账号切换保护；Vitest 4 文件 58/58 与 `preflight:changed:all` 16/16 通过（⏳ 余配对环境回读验收）。

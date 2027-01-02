@@ -44,6 +44,8 @@
       让尾部渠道长期轮不到。按最早到期排序，单轮预算用完时下一轮优先处理更早到期的渠道。
     -->
     <select id="findEnabledProbeChannels" resultMap="dispatchChannelConfigViewMap">
+        <bind name="_hasTypes"
+              value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(types, 'types')"/>
         select c.id, c.tenant_id, c.channel_code, c.channel_name, c.channel_type, c.target_endpoint,
                c.auth_type, c.config_json, c.receipt_policy, c.timeout_seconds, c.enabled,
                c.created_at, c.updated_at, c.is_deleted
@@ -53,10 +55,17 @@
            and h.channel_code = c.channel_code
          where c.enabled = true
            and c.is_deleted = false
-           and c.channel_type in
-               <foreach item="t" collection="types" open="(" separator="," close=")">
-                   #{t}
-               </foreach>
+           <choose>
+               <when test="_hasTypes">
+                   and c.channel_type in
+                   <foreach item="t" collection="types" open="(" separator="," close=")">
+                       #{t}
+                   </foreach>
+               </when>
+               <otherwise>
+                   and false
+               </otherwise>
+           </choose>
            and (h.next_probe_at is null or h.next_probe_at &lt;= #{now})
          order by h.next_probe_at nulls first, c.tenant_id, c.channel_code
          limit #{limit}

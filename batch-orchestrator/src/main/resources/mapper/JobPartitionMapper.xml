@@ -183,6 +183,7 @@
          (下游 buildTask/releaseForDispatch 依赖 partition.getId(),回填是硬需求,由
          BatchInsertGeneratedKeysIntegrationTest 守护)。 -->
     <insert id="insertBatch" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
         insert into batch.job_partition (
             tenant_id,
             job_instance_id,
@@ -237,6 +238,7 @@
          RETURNING 同时带回 cancel_requested,替代原先心跳内的第二次 selectById。 -->
     <select id="renewLeaseBatch"
             resultType="io.github.pinpols.batch.orchestrator.domain.param.RenewLeaseBatchRow">
+        <bind name="_guard" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmptyObjects(items, 'items')"/>
         update batch.job_partition p
         set lease_expire_at = #{leaseExpireAt},
             updated_at = current_timestamp
@@ -479,9 +481,14 @@
           and lease_expire_at is not null
           and lease_expire_at &lt; current_timestamp
         order by id asc
-        <if test="batchSize != null and batchSize &gt; 0">
-            limit #{batchSize}
-        </if>
+        <choose>
+            <when test="batchSize != null and batchSize &gt; 0">
+                limit #{batchSize}
+            </when>
+            <otherwise>
+                limit 500
+            </otherwise>
+        </choose>
     </select>
 
     <!--
@@ -704,6 +711,7 @@
     </select>
 
     <select id="summarizeQueueBacklogByTenantAndQueueCodes" resultMap="QueuePartitionBacklogStatsMap">
+        <bind name="_hasQueueCodes" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(queueCodes, 'queueCodes')"/>
         select effective_queue_code as queue_code,
                count(1) filter (where partition_status = #{createdStatus}) as created_partitions,
                count(1) filter (where partition_status = #{waitingStatus}) as waiting_partitions,
@@ -728,10 +736,17 @@
                   #{createdStatus}, #{waitingStatus}, #{readyStatus}, #{runningStatus}, #{retryingStatus}
               )
         ) s
-        where effective_queue_code in
-            <foreach collection="queueCodes" item="q" open="(" separator="," close=")">
-                #{q}
-            </foreach>
+        <choose>
+            <when test="_hasQueueCodes">
+                where effective_queue_code in
+                    <foreach collection="queueCodes" item="q" open="(" separator="," close=")">
+                        #{q}
+                    </foreach>
+            </when>
+            <otherwise>
+                where false
+            </otherwise>
+        </choose>
         group by effective_queue_code
     </select>
 

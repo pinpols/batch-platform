@@ -114,14 +114,14 @@ public class JobMonitoringAlertEmissionService {
 
     private JobMonitoringAlertCandidate lockAndRecheckCandidate(
             JobMonitoringAlertCandidate scanned, Violation violation) {
+        validateRecheckTarget(scanned, violation);
         String tenantId = scanned.tenantId();
         Long jobInstanceId = scanned.jobInstanceId();
         Long triggerRequestId = scanned.triggerRequestId();
         jobMonitoringMapper.setTenantContext(tenantId);
         boolean lockAcquired = jobInstanceId != null
                 ? jobMonitoringMapper.tryAcquireInstanceAdvisoryLock(tenantId, jobInstanceId)
-                : triggerRequestId != null
-                        && jobMonitoringMapper.tryAcquireRequestAdvisoryLock(tenantId, triggerRequestId);
+                : jobMonitoringMapper.tryAcquireRequestAdvisoryLock(tenantId, triggerRequestId);
         if (!lockAcquired) {
             return null;
         }
@@ -129,6 +129,31 @@ public class JobMonitoringAlertEmissionService {
         JobMonitoringRecheckQuery query = new JobMonitoringRecheckQuery(
                 tenantId, jobInstanceId, triggerRequestId, violation.name(), lookbackSeconds);
         return jobMonitoringMapper.selectCandidateForRecheck(query);
+    }
+
+    static void validateRecheckTarget(JobMonitoringAlertCandidate scanned, Violation violation) {
+        if (scanned == null) {
+            throw new IllegalArgumentException("monitoring candidate must not be null");
+        }
+        if (violation == null) {
+            throw new IllegalArgumentException("monitoring violation must not be null");
+        }
+        if (EmptyValues.isBlank(scanned.tenantId())) {
+            throw new IllegalArgumentException("monitoring candidate tenantId must not be blank");
+        }
+        Long jobInstanceId = scanned.jobInstanceId();
+        Long triggerRequestId = scanned.triggerRequestId();
+        if (jobInstanceId == null && triggerRequestId == null) {
+            throw new IllegalArgumentException(
+                    "monitoring recheck requires jobInstanceId or triggerRequestId for violation=" + violation.name());
+        }
+        boolean unsupportedRequestOnly = jobInstanceId == null
+                && violation != Violation.NOT_STARTED
+                && violation != Violation.NOT_COMPLETED_BY_DEADLINE;
+        if (unsupportedRequestOnly) {
+            throw new IllegalArgumentException(
+                    "request-only monitoring recheck does not support violation=" + violation.name());
+        }
     }
 
     public enum Violation {

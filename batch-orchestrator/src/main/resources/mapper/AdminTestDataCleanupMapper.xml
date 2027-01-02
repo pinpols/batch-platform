@@ -339,6 +339,7 @@
     </delete>
 
     <delete id="cleanupByTenantIdsTarget">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireTenantIds"/>
         <choose>
             <when test="target == 'EVENT_DELIVERY_LOG'">
                 delete from batch.event_delivery_log where tenant_id in

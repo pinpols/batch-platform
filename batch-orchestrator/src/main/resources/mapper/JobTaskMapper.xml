@@ -104,6 +104,7 @@
          useGeneratedKeys 多行回填 list 元素 id(下游 step 镜像/outbox eventKey 依赖 task.getId(),
          由 BatchInsertGeneratedKeysIntegrationTest 守护)。 -->
     <insert id="insertBatch" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
         insert into batch.job_task (
             tenant_id,
             job_instance_id,
@@ -313,14 +314,22 @@
     </select>
 
     <select id="selectByPartitionsAndSeq" resultMap="JobTaskResultMap">
+        <bind name="_hasJobPartitionIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(jobPartitionIds, 'jobPartitionIds')"/>
         select *
         from batch.job_task
         where tenant_id = #{tenantId}
           and task_seq = #{taskSeq}
-          and job_partition_id in
-        <foreach collection="jobPartitionIds" item="partitionId" open="(" separator="," close=")">
-            #{partitionId}
-        </foreach>
+          <choose>
+              <when test="_hasJobPartitionIds">
+                  and job_partition_id in
+                  <foreach collection="jobPartitionIds" item="partitionId" open="(" separator="," close=")">
+                      #{partitionId}
+                  </foreach>
+              </when>
+              <otherwise>
+                  and false
+              </otherwise>
+          </choose>
     </select>
 
     <select id="selectByQuery" resultMap="JobTaskResultMap">

@@ -1,6 +1,9 @@
 package io.github.pinpols.batch.orchestrator.domain.query;
 
+import lombok.Builder;
+
 /** 发送前按租户、实例和违约类型复核；分区失败沿用扫描回看窗口。 */
+@Builder
 public record JobMonitoringRecheckQuery(
         String tenantId, Long jobInstanceId, Long triggerRequestId, String violationType, int lookbackSeconds) {
 

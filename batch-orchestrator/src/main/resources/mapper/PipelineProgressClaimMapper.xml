@@ -45,15 +45,26 @@
     where p.tenant_id=#{tenantId} and p.id=#{pipelineId} and p.run_status='RUNNING' and s.step_status='RUNNING'
     order by s.id
   </select>
+  <sql id="bindHasPipelineIds">
+    <bind name="_hasPipelineIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(pipelineIds, 'pipelineIds')"/>
+  </sql>
   <select id="selectLiveClaimsByPipelines" resultMap="batchClaim">
+    <include refid="bindHasPipelineIds"/>
     select p.id as pipeline_instance_id,t.id as task_id,t.assigned_worker_code as worker_code,q.current_invocation_id as invocation
     from batch.pipeline_instance p
     join batch.job_instance j on j.id=p.related_job_instance_id and j.tenant_id=p.tenant_id
     join batch.job_task t on t.job_instance_id=j.id and t.tenant_id=j.tenant_id
     join batch.job_partition q on q.id=t.job_partition_id and q.job_instance_id=j.id and q.tenant_id=j.tenant_id
     where p.tenant_id=#{tenantId}
-      and p.id in
-      <foreach collection="pipelineIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+      <choose>
+        <when test="_hasPipelineIds">
+          and p.id in
+          <foreach collection="pipelineIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </when>
+        <otherwise>
+          and false
+        </otherwise>
+      </choose>
       and p.run_status='RUNNING'
       and j.instance_status in ('RUNNING','PAUSED') and j.dry_run=false and t.dry_run=false and q.dry_run=false
       and t.task_status='RUNNING' and q.partition_status='RUNNING'
@@ -63,11 +74,19 @@
     order by p.id, t.id
   </select>
   <select id="selectRunningStagesByPipelines" resultMap="batchStage">
+    <include refid="bindHasPipelineIds"/>
     select p.id as pipeline_instance_id,s.id,s.stage_code,s.run_seq
     from batch.pipeline_step_run s join batch.pipeline_instance p on p.id=s.pipeline_instance_id
     where p.tenant_id=#{tenantId}
-      and p.id in
-      <foreach collection="pipelineIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+      <choose>
+        <when test="_hasPipelineIds">
+          and p.id in
+          <foreach collection="pipelineIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </when>
+        <otherwise>
+          and false
+        </otherwise>
+      </choose>
       and p.run_status='RUNNING' and s.step_status='RUNNING'
     order by p.id, s.id
   </select>

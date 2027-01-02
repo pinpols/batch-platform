@@ -43,6 +43,7 @@
 
     <!-- HTTP/JSON日期为String，Excel日期为LocalDate；保留显式date转换与各入口原有类型。 -->
     <insert id="batchInsert">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
         insert into batch.calendar_holiday (
             tenant_id, calendar_id, biz_date, day_type, holiday_name, description
         ) values
@@ -52,6 +53,7 @@
     </insert>
 
     <insert id="upsertBatch">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
         insert into batch.calendar_holiday (
             tenant_id, calendar_id, biz_date, day_type, holiday_name, description
         ) values

@@ -91,6 +91,9 @@ batch:
         # 允许访问的业务 schema 白名单（防止误写/越权）
         allowed-schemas:
           - biz
+      schema-registry:
+        # 默认禁止 biz schema 返回 0 张表时清空既有 biz_table_schema 快照，防权限缺失或空库误擦除
+        allow-empty-snapshot-replace: ${BATCH_WORKER_IMPORT_SCHEMA_ALLOW_EMPTY_REPLACE:false}
       skip:
         # 跳过策略：允许在可控范围内“跳过错误继续跑”，提高批处理鲁棒性
         enabled: ${BATCH_WORKER_IMPORT_SKIP_ENABLED:false}

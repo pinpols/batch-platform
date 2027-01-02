@@ -102,6 +102,7 @@
     </select>
 
     <select id="countByStatuses" resultType="long">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireStatuses"/>
         select count(*)
           from batch.pipeline_instance
          where tenant_id = #{tenantId}

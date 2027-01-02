@@ -194,11 +194,15 @@ public class DefaultScheduleForwarder {
             List<PendingRetry> pendingRetries) {}
 
     private List<OutboxEventEntity> pollPending(SchedulePlan plan) {
+        int batchSize = governance.outbox().getBatchSize();
+        if (batchSize <= 0) {
+            throw new IllegalArgumentException("batch.outbox.batch-size must be at least 1, got: " + batchSize);
+        }
         OutboxEventQuery pendingQuery = OutboxEventQuery.builder()
                 .tenantId(plan == null ? null : plan.getTenantId())
                 .pendingStatus1(OutboxPublishStatus.NEW.code())
                 .pendingStatus2(OutboxPublishStatus.FAILED.code())
-                .batchSize(governance.outbox().getBatchSize())
+                .batchSize(batchSize)
                 .shardTotal(plan == null ? 1 : plan.getShardTotal())
                 .shardIndex(plan == null ? 0 : plan.getShardIndex())
                 .build();

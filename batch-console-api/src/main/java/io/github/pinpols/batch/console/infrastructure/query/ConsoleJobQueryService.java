@@ -233,8 +233,23 @@ public class ConsoleJobQueryService {
 
     public List<ConsoleJobInstanceResponse> batchInstanceStatus(String tenantId, List<String> instanceNos) {
         String resolved = tenantGuard.resolveTenant(tenantId);
-        List<JobInstanceEntity> instances = jobInstanceMapper.selectByInstanceNos(resolved, instanceNos);
+        List<String> normalizedInstanceNos = normalizeInstanceNos(instanceNos);
+        if (EmptyValues.isEmpty(normalizedInstanceNos)) {
+            return List.of();
+        }
+        List<JobInstanceEntity> instances = jobInstanceMapper.selectByInstanceNos(resolved, normalizedInstanceNos);
         return instances.stream().map(this::toJobInstanceResponse).toList();
+    }
+
+    private static List<String> normalizeInstanceNos(List<String> instanceNos) {
+        if (EmptyValues.isEmpty(instanceNos)) {
+            return List.of();
+        }
+        return instanceNos.stream()
+                .filter(EmptyValues::hasText)
+                .map(String::trim)
+                .distinct()
+                .toList();
     }
 
     public PageResponse<ConsoleJobStepInstanceResponse> jobStepInstances(JobStepInstanceQueryRequest request) {

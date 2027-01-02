@@ -67,6 +67,7 @@
     </select>
 
     <update id="markPublishedBatch">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireIds"/>
         UPDATE batch.trigger_outbox_event
            SET publish_status = #{status},
                publish_claim_token = NULL,
@@ -103,6 +104,7 @@
     </update>
 
     <select id="countByStatuses" resultType="long">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireStatuses"/>
         SELECT count(1)
           FROM batch.trigger_outbox_event
          WHERE publish_status IN

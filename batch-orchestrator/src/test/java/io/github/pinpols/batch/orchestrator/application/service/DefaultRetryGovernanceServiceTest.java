@@ -41,6 +41,7 @@ import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobPartitionEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobTaskEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.RetryScheduleEntity;
+import io.github.pinpols.batch.orchestrator.domain.query.RetryScheduleQuery;
 import io.github.pinpols.batch.orchestrator.domain.view.JobDefinitionView;
 import io.github.pinpols.batch.orchestrator.mapper.DeadLetterTaskMapper;
 import io.github.pinpols.batch.orchestrator.mapper.JobDefinitionMapper;
@@ -448,6 +449,49 @@ class DefaultRetryGovernanceServiceTest {
         service.dispatchDueRetries();
 
         assertThat(RlsTenantContextHolder.get()).isNull();
+    }
+
+    @Test
+    @DisplayName("batch.retry.batch-size 为 0 或负数时拒绝扫描到期重试与死信且不查库")
+    void shouldRejectNonPositiveRetryBatchSizeWithoutQueryingMapper() {
+        properties.setBatchSize(0);
+        assertThatThrownBy(() -> service.dispatchDueRetries())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("batch.retry.batch-size");
+        assertThatThrownBy(() -> service.autoRetryDueDeadLetters())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("batch.retry.batch-size");
+
+        properties.setBatchSize(-3);
+        assertThatThrownBy(() -> service.dispatchDueRetries())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("batch.retry.batch-size");
+        assertThatThrownBy(() -> service.autoRetryDueDeadLetters())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("batch.retry.batch-size");
+
+        verify(retryScheduleMapper, never()).selectDueNotPaused(any());
+        verify(deadLetterTaskMapper, never()).selectDueAutoRetries(anyInt());
+    }
+
+    @Test
+    @DisplayName("batch.retry.batch-size 默认 100、1 与显式正数均原样透传给扫描查询")
+    void shouldForwardPositiveRetryBatchSizeBoundaries() {
+        when(retryScheduleMapper.selectDueNotPaused(any())).thenReturn(List.of());
+
+        service.dispatchDueRetries();
+        properties.setBatchSize(1);
+        service.dispatchDueRetries();
+        properties.setBatchSize(17);
+        service.dispatchDueRetries();
+
+        ArgumentCaptor<RetryScheduleQuery> captor = ArgumentCaptor.forClass(RetryScheduleQuery.class);
+        verify(retryScheduleMapper, Mockito.times(3)).selectDueNotPaused(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(RetryScheduleQuery::batchSize)
+                .containsExactly(100, 1, 17);
+        assertThat(captor.getAllValues())
+                .allSatisfy(q -> assertThat(q.retryStatus()).isEqualTo(RetryScheduleStatus.WAITING.code()));
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

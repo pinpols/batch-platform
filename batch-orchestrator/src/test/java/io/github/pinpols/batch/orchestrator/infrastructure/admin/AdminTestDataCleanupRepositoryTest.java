@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -179,5 +180,23 @@ class AdminTestDataCleanupRepositoryTest {
                 .isInstanceOf(BizException.class)
                 .extracting(ex -> ((BizException) ex).getCode())
                 .isEqualTo(ResultCode.INVALID_ARGUMENT);
+        verify(mapper, never()).cleanupByTenantIds(any(), any());
+    }
+
+    @Test
+    @DisplayName("租户标识列表含 null 或空白元素时拒绝清理且不发出任何删除 SQL")
+    void shouldRejectNullOrBlankTenantIdElements() {
+        List<String> withNull = Arrays.asList("td", null);
+        assertThatThrownBy(() -> repository.cleanupByExactTenantIds(withNull))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getCode())
+                .isEqualTo(ResultCode.INVALID_ARGUMENT);
+
+        assertThatThrownBy(() -> repository.cleanupByExactTenantIds(List.of("td", "   ")))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getCode())
+                .isEqualTo(ResultCode.INVALID_ARGUMENT);
+
+        verify(mapper, never()).cleanupByTenantIds(any(), any());
     }
 }

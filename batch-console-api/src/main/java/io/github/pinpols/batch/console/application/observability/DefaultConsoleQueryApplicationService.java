@@ -13,7 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 
+import io.github.pinpols.batch.common.enums.ResultCode;
+import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.model.PageResponse;
+import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.console.application.contract.query.ApprovalCommandQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.AuditLogQueryRequest;
 import io.github.pinpols.batch.console.application.contract.query.FileChainQueryRequest;
@@ -678,6 +681,9 @@ public class DefaultConsoleQueryApplicationService implements ConsoleQueryApplic
 
     @Override
     public List<ConsoleJobInstanceResponse> batchInstanceStatus(String tenantId, List<String> instanceNos) {
+        if (EmptyValues.isEmpty(instanceNos) || instanceNos.stream().anyMatch(EmptyValues::isBlank)) {
+            throw BizException.of(ResultCode.VALIDATION_ERROR, "error.common.invalid_argument");
+        }
         return jobQueryService.batchInstanceStatus(tenantId, instanceNos);
     }
 

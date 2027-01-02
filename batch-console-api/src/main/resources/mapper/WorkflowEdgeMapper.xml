@@ -47,14 +47,22 @@
     </select>
 
     <select id="selectByDefinitionIds" resultMap="WorkflowEdgeResultMap">
+        <bind name="_hasWorkflowDefinitionIds" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@hasNonEmpty(workflowDefinitionIds, 'workflowDefinitionIds')"/>
         select e.*
         from batch.workflow_edge e
         join batch.workflow_definition d on d.id = e.workflow_definition_id
         where d.tenant_id = #{tenantId}
-          and e.workflow_definition_id in
-        <foreach collection="workflowDefinitionIds" item="defId" open="(" separator="," close=")">
-            #{defId}
-        </foreach>
+        <choose>
+            <when test="_hasWorkflowDefinitionIds">
+                and e.workflow_definition_id in
+                <foreach collection="workflowDefinitionIds" item="defId" open="(" separator="," close=")">
+                    #{defId}
+                </foreach>
+            </when>
+            <otherwise>
+                and false
+            </otherwise>
+        </choose>
         order by e.id asc
     </select>
 

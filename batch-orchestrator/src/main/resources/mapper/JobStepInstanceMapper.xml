@@ -69,6 +69,7 @@
          仅供 createTasks 批量路径使用(task id 为本事务内刚生成,不可能已有 step 镜像,
          无需单条路径的 selectByJobTaskId 幂等预检);列清单与单行 insert 逐列一致。 -->
     <insert id="insertBatch">
+        <include refid="io.github.pinpols.batch.common.mapper.CommonFragments.requireListObjects"/>
         insert into batch.job_step_instance (
             tenant_id,
             job_instance_id,

@@ -25,6 +25,10 @@
         response_body, delivery_status, attempt, next_retry_at, created_at
     </sql>
 
+    <sql id="requireEligibleStatuses">
+        <bind name="_guardEligibleStatuses" value="@io.github.pinpols.batch.common.mybatis.MapperCollectionGuard@requireNonEmpty(eligibleStatuses, 'eligibleStatuses')"/>
+    </sql>
+
     <sql id="hotAndColdHistory">
         (select h.* from batch.webhook_delivery_log h
          union all
@@ -75,6 +79,7 @@
     </select>
 
     <select id="findEligibleRetriesByStatuses" resultMap="deliveryLogMap">
+        <include refid="requireEligibleStatuses"/>
         select <include refid="selectColumns"/>
           from batch.webhook_delivery_log
          where terminal_event_key is null
@@ -97,6 +102,7 @@
     </select>
 
     <update id="claimForRetryByStatuses">
+        <include refid="requireEligibleStatuses"/>
         update batch.webhook_delivery_log
            set next_retry_at = null
          where id = #{id}

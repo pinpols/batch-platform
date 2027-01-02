@@ -228,11 +228,9 @@ public class DefaultRetryGovernanceService implements RetryGovernanceService {
         // 2) 每条独立 tx 走 requeueOne：markRunning + requeuePartition + markSuccess 同事务，
         //    抛 TransientConflictException → 整 tx 回滚 → markRunning 也撤销 → 状态自动留 WAITING 等下轮
         // 3) 非 transient 异常 → 在独立 tx 内 markFailed
+        int batchSize = requirePositiveRetryBatchSize();
         RetryScheduleQuery dueRetryQuery = new RetryScheduleQuery(
-                null,
-                RetryScheduleStatus.WAITING.code(),
-                BatchDateTimeSupport.utcNow(),
-                governance.retry().getBatchSize());
+                null, RetryScheduleStatus.WAITING.code(), BatchDateTimeSupport.utcNow(), batchSize);
         List<RetryScheduleEntity> dueRetries = retryScheduleMapper.selectDueNotPaused(dueRetryQuery);
         for (RetryScheduleEntity retrySchedule : dueRetries) {
             try {
@@ -275,8 +273,8 @@ public class DefaultRetryGovernanceService implements RetryGovernanceService {
     @Override
     public void autoRetryDueDeadLetters() {
         // 不挂 @Transactional：每条死信独立事务，避免单条失败回滚整批。
-        List<DeadLetterTaskEntity> dueRecords =
-                deadLetterTaskMapper.selectDueAutoRetries(governance.retry().getBatchSize());
+        int batchSize = requirePositiveRetryBatchSize();
+        List<DeadLetterTaskEntity> dueRecords = deadLetterTaskMapper.selectDueAutoRetries(batchSize);
         for (DeadLetterTaskEntity deadLetter : dueRecords) {
             String tenantId = deadLetter.getTenantId();
             Long deadLetterId = deadLetter.getId();
@@ -301,6 +299,14 @@ public class DefaultRetryGovernanceService implements RetryGovernanceService {
                 handleAutoRetryFailure(tenantId, deadLetterId, currentReplayCount, maxReplayCount, ex);
             }
         }
+    }
+
+    private int requirePositiveRetryBatchSize() {
+        int batchSize = governance.retry().getBatchSize();
+        if (batchSize <= 0) {
+            throw new IllegalArgumentException("batch.retry.batch-size must be at least 1, got: " + batchSize);
+        }
+        return batchSize;
     }
 
     private void replayDueDeadLetter(String tenantId, Long deadLetterId, int currentReplayCount) {

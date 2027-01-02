@@ -39,6 +39,7 @@
 - 提出性能结论时，记录构建、负载、环境、指标、验收标准和限制。
 - 代码审查应先报告可操作的问题，按严重度排序，并提供文件和行号证据。
 - MyBatis SQL 对作业实例生命周期状态分类时，应明确保留各查询自身的业务口径；不要只为消除 SQL 中的状态字面量而增加通用状态参数。如果 SQL 分类对应共享生命周期类别（活跃、终态、成功终态或非成功终态），应增加 Mapper 测试，将 XML 中的状态集合与 `JobInstanceStatus` 派生的状态码对照。SLA 纳入条件、失败作业筛选等更具体的业务策略，应保留各自明确的语义并通过专项测试验证，不要将其等同于通用生命周期分类。
+- 生产 MyBatis Mapper XML 禁止裸用 `<foreach>`：所有 `<foreach>` 必须位于 `<if>`/`<choose>` 分支内、或由语句直接/`<include>`（`CommonFragments.require*` 或文件内 `<sql>`）调用 `MapperCollectionGuard` 守卫、或标注带有效原因（≥3 个非空白字符）的 `<!-- foreach-guard-ok: 原因 -->`；由 `scripts/ci/check-mybatis-foreach-guard.py` 在本地 pre-commit、PR Gate 与 Full CI Gate 强制拦截。
 
 ## 文档查找与变更同步
 

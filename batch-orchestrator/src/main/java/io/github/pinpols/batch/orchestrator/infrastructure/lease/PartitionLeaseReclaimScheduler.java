@@ -88,9 +88,13 @@ public class PartitionLeaseReclaimScheduler {
 
     private void reclaimExpiredLeaseBatch() {
         int batchSize = governance.partitionLease().getReclaimBatchSize();
+        if (batchSize <= 0) {
+            throw new IllegalArgumentException(
+                    "batch.partition-lease.reclaim-batch-size must be at least 1, got: " + batchSize);
+        }
         List<JobPartitionEntity> expiredPartitions = jobPartitionMapper.selectExpiredLeasesGlobal(
-                PartitionStatus.READY.code(), PartitionStatus.RUNNING.code(), batchSize > 0 ? batchSize : null);
-        if (batchSize > 0 && expiredPartitions.size() >= batchSize) {
+                PartitionStatus.READY.code(), PartitionStatus.RUNNING.code(), batchSize);
+        if (expiredPartitions.size() >= batchSize) {
             log.warn(
                     "partition reclaim hit batch ceiling: scanned={}, batchSize={}; either lease window"
                             + " too short, worker capacity insufficient, or scheduler lagging — investigate",
