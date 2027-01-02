@@ -178,6 +178,26 @@ class TriggerGracefulShutdownTest {
         assertThat(stopping.isDraining()).isTrue();
     }
 
+    @Test
+    @DisplayName("人工排水开关与状态读取正常流转并记录 manual 来源")
+    void shouldToggleManualDrainAndReadStatus() throws SchedulerException {
+        when(scheduler.isShutdown()).thenReturn(false);
+        when(scheduler.isInStandbyMode()).thenReturn(true, false);
+        when(scheduler.isStarted()).thenReturn(true);
+
+        shutdown.enableManualDrain();
+        TriggerGracefulShutdown.TriggerDrainStatus enabled = shutdown.manualStatus();
+        assertThat(enabled.draining()).isTrue();
+        assertThat(enabled.reason()).isEqualTo("manual-enable");
+        assertThat(enabled.schedulerStatus()).isEqualTo("STANDBY");
+
+        shutdown.disableManualDrain();
+        TriggerGracefulShutdown.TriggerDrainStatus disabled = shutdown.manualStatus();
+        assertThat(disabled.draining()).isFalse();
+        assertThat(disabled.reason()).isEqualTo("manual-disable");
+        assertThat(disabled.schedulerStatus()).isEqualTo("STARTED");
+    }
+
     private static void assertSystemFailure(Runnable action, SchedulerException cause) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(SystemException.class, error -> {
             assertThat(error.getCode()).isEqualTo(ResultCode.SYSTEM_ERROR);

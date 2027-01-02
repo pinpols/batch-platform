@@ -1,6 +1,7 @@
 package io.github.pinpols.batch.console.application.ops;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -13,9 +14,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import io.github.pinpols.batch.console.domain.job.application.contract.query.BatchDayQueryRequest;
 import io.github.pinpols.batch.console.domain.job.application.contract.query.BatchDayWindowQueryRequest;
 import io.github.pinpols.batch.console.domain.job.mapper.BatchDayMapper;
 import io.github.pinpols.batch.console.domain.job.mapper.BusinessCalendarMapper;
+import io.github.pinpols.batch.console.domain.job.view.BatchDayJobSummaryView;
 import io.github.pinpols.batch.console.domain.job.view.BatchDayScheduledOccurrenceView;
 import io.github.pinpols.batch.console.domain.job.view.BatchDayView;
 
@@ -63,5 +66,41 @@ class ConsoleBatchDayQueryServiceTest {
         assertThat(occurrence.occurrenceStatus()).isEqualTo("CLOSED_DAY_REJECTED");
         assertThat(occurrence.requestId()).isNull();
         assertThat(occurrence.lastRejectionReason()).isEqualTo("explicit CATCH_UP or RERUN request required");
+    }
+
+    @Test
+    @DisplayName("批次日列表分页返回统计汇总并筛选失败或追赶作业摘要")
+    void shouldListBatchDaysWithCatchupSummary() {
+        LocalDate bizDate = LocalDate.of(2026, 10, 15);
+        Instant openAt = Instant.parse("2026-10-15T00:00:00Z");
+        Instant cutoffAt = Instant.parse("2026-10-15T08:00:00Z");
+        Instant settledAt = Instant.parse("2026-10-15T07:30:00Z");
+        Instant slaDeadlineAt = Instant.parse("2026-10-15T09:00:00Z");
+        BatchDayView row = new BatchDayView(
+                bizDate, "SETTLED", openAt, cutoffAt, settledAt, slaDeadlineAt, 1, 2, 3L, 2L, 1L, 0L, false);
+        when(batchDayMapper.selectByQuery(any())).thenReturn(List.of(row));
+        when(batchDayMapper.countByQuery("tenant-a", "CALENDAR", bizDate, bizDate))
+                .thenReturn(1L);
+        BatchDayJobSummaryView healthy = new BatchDayJobSummaryView("JOB_OK", 1L, 1L, 0L, 0L, 0L);
+        BatchDayJobSummaryView failed = new BatchDayJobSummaryView("JOB_FAIL", 2L, 1L, 1L, 0L, 2L);
+        when(batchDayMapper.selectJobSummaries("tenant-a", "CALENDAR", bizDate)).thenReturn(List.of(healthy, failed));
+        ConsoleBatchDayQueryService service = new ConsoleBatchDayQueryService(
+                requestTenantId -> requestTenantId, batchDayMapper, businessCalendarMapper);
+        BatchDayQueryRequest request = new BatchDayQueryRequest();
+        request.setTenantId("tenant-a");
+        request.setCalendarCode("CALENDAR");
+        request.setFrom("2026-10-15");
+        request.setTo("2026-10-15");
+
+        var page = service.batchDays(request);
+
+        assertThat(page.total()).isEqualTo(1L);
+        assertThat(page.items()).hasSize(1);
+        var item = page.items().getFirst();
+        assertThat(item.bizDate()).isEqualTo(bizDate);
+        assertThat(item.totalJobCount()).isEqualTo(3);
+        assertThat(item.failedJobCount()).isEqualTo(1);
+        assertThat(item.catchupSummary()).hasSize(1);
+        assertThat(item.catchupSummary().getFirst().jobCode()).isEqualTo("JOB_FAIL");
     }
 }

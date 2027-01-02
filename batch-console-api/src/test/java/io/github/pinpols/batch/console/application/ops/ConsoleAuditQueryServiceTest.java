@@ -19,7 +19,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.github.pinpols.batch.common.config.BatchTimezoneProvider;
 import io.github.pinpols.batch.common.persistence.entity.AlertEventEntity;
 import io.github.pinpols.batch.console.application.contract.query.AuditLogQueryRequest;
+import io.github.pinpols.batch.console.domain.audit.application.contract.query.ConsoleAiAuditLogQueryRequest;
+import io.github.pinpols.batch.console.domain.audit.entity.ConsoleAiAuditLogEntity;
 import io.github.pinpols.batch.console.domain.audit.mapper.AuditLogMapper;
+import io.github.pinpols.batch.console.domain.audit.mapper.ConsoleAiAuditLogMapper;
 import io.github.pinpols.batch.console.domain.audit.view.FileAuditLogRow;
 import io.github.pinpols.batch.console.domain.notification.application.contract.query.AlertEventQueryRequest;
 import io.github.pinpols.batch.console.domain.notification.mapper.AlertEventMapper;
@@ -31,6 +34,9 @@ class ConsoleAuditQueryServiceTest {
 
     @Mock
     private AuditLogMapper auditLogMapper;
+
+    @Mock
+    private ConsoleAiAuditLogMapper consoleAiAuditLogMapper;
 
     @Mock
     private AlertEventMapper alertEventMapper;
@@ -115,5 +121,54 @@ class ConsoleAuditQueryServiceTest {
         AlertEventQuery query = captor.getValue();
         assertThat(query.fromTime()).isEqualTo(Instant.parse("2026-12-19T16:00:00Z"));
         assertThat(query.toTime()).isEqualTo(Instant.parse("2026-12-20T15:59:59.999999Z"));
+    }
+
+    @Test
+    @DisplayName("AI 审计日志分页与执行日志委派返回脱敏后的预览与统计字段")
+    void shouldQueryAndSanitizeAiAuditLogsAndExecutionLogs() {
+        ConsoleAiAuditLogEntity entity = new ConsoleAiAuditLogEntity();
+        entity.setId(11L);
+        entity.setTenantId("tenant-a");
+        entity.setRequestId("req-1");
+        entity.setTraceId("trace-1");
+        entity.setSessionId("sess-1");
+        entity.setOperatorId("op-1");
+        entity.setPromptCategory("DIAGNOSIS");
+        entity.setPromptDecision("ALLOW");
+        entity.setModelName("gemini-2.5");
+        entity.setPromptPreview("check <script>x</script>");
+        entity.setResponsePreview("ok");
+        entity.setRefusalReason(null);
+        entity.setPromptTokens(120);
+        entity.setCompletionTokens(45);
+        entity.setCostStatus("ESTIMATED");
+        entity.setCreatedAt(Instant.parse("2026-12-20T01:00:00Z"));
+        when(consoleAiAuditLogMapper.selectByQuery(any())).thenReturn(List.of(entity));
+        when(consoleAiAuditLogMapper.countByQuery(any())).thenReturn(1L);
+        when(auditLogMapper.selectByQuery(any())).thenReturn(List.of());
+        when(auditLogMapper.countByQuery(any())).thenReturn(0L);
+        ConsoleAuditQueryService service = new ConsoleAuditQueryService(
+                requestTenantId -> requestTenantId,
+                auditLogMapper,
+                consoleAiAuditLogMapper,
+                alertEventMapper,
+                timezoneProvider);
+
+        ConsoleAiAuditLogQueryRequest aiRequest = new ConsoleAiAuditLogQueryRequest();
+        aiRequest.setTenantId("tenant-a");
+        aiRequest.setSessionId("sess-1");
+        aiRequest.setOperatorId("op-1");
+        aiRequest.setPromptCategory("DIAGNOSIS");
+        aiRequest.setPromptDecision("ALLOW");
+        var aiPage = service.aiAuditLogs(aiRequest);
+
+        assertThat(aiPage.total()).isEqualTo(1L);
+        assertThat(aiPage.items()).hasSize(1);
+        assertThat(aiPage.items().getFirst().getRequestId()).isEqualTo("req-1");
+        assertThat(aiPage.items().getFirst().getPromptPreview()).doesNotContain("<script>");
+
+        AuditLogQueryRequest execRequest = new AuditLogQueryRequest();
+        execRequest.setTenantId("tenant-a");
+        assertThat(service.executionLogs(execRequest).total()).isZero();
     }
 }
