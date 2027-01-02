@@ -3,6 +3,7 @@ package io.github.pinpols.batch.orchestrator.application.service.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,13 +28,17 @@ import io.github.pinpols.batch.orchestrator.application.engine.WorkflowTerminalO
 import io.github.pinpols.batch.orchestrator.application.service.governance.AlertEventService;
 import io.github.pinpols.batch.orchestrator.application.service.task.OrchestratorJobMappers;
 import io.github.pinpols.batch.orchestrator.application.service.task.WorkflowRunResumeProgressor;
+import io.github.pinpols.batch.orchestrator.config.SensorProperties;
 import io.github.pinpols.batch.orchestrator.domain.command.AlertEmitCommand;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobExecutionLogEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeRunEntity;
 import io.github.pinpols.batch.orchestrator.domain.param.UpdateNodeRunStatusParam;
+import io.github.pinpols.batch.orchestrator.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.orchestrator.mapper.JobExecutionLogMapper;
 import io.github.pinpols.batch.orchestrator.mapper.JobTaskMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowDefinitionMapper;
+import io.github.pinpols.batch.orchestrator.mapper.WorkflowEdgeMapper;
+import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeRunMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
 
@@ -312,6 +317,111 @@ class WorkflowRunManagementApplicationServiceTest {
         assertThatThrownBy(() -> service.skipNode("tenant-A", 1L, "FAILED_NODE", "operator-1", "approved bypass"))
                 .isInstanceOf(BizException.class)
                 .satisfies(error -> assertThat(((BizException) error).getCode()).isEqualTo(ResultCode.STATE_CONFLICT));
+        verifyNoInteractions(dagService);
+    }
+
+    @Test
+    @DisplayName("PAUSED 多 END 不合规快照恢复前被拒，保持 PAUSED、零占槽且零派发")
+    void shouldRejectPausedMultiEndResume_beforeAcquiringSlotOrProgressing() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowDefinitionMapper definitionMapper = mock(WorkflowDefinitionMapper.class);
+        WorkflowRunResumeProgressor resumeProgressor = mock(WorkflowRunResumeProgressor.class);
+        WorkflowGraphValidator graphValidator = new WorkflowGraphValidator(
+                mock(WorkflowNodeMapper.class),
+                mock(WorkflowEdgeMapper.class),
+                mock(JobDefinitionMapper.class),
+                new WorkflowWaitSensorSpecValidator(new SensorProperties()));
+
+        WorkflowRunEntity pausedRun = new WorkflowRunEntity();
+        pausedRun.setId(99L);
+        pausedRun.setTenantId("tenant-A");
+        pausedRun.setWorkflowDefinitionId(10L);
+        pausedRun.setWorkflowVersionSnapshot(1);
+        pausedRun.setRunStatus("PAUSED");
+        pausedRun.setExecutionSnapshot("""
+                {"schemaVersion":2,"workflowDefinitionId":10,"workflowVersion":1,\
+                "nodes":[{"tenantId":"tenant-A","workflowDefinitionId":10,"nodeCode":"START","nodeType":"START","enabled":true},\
+                {"tenantId":"tenant-A","workflowDefinitionId":10,"nodeCode":"END_1","nodeType":"END","enabled":true},\
+                {"tenantId":"tenant-A","workflowDefinitionId":10,"nodeCode":"END_2","nodeType":"END","enabled":true}],\
+                "edges":[]}
+                """);
+        when(workflowRunMapper.selectById("tenant-A", 99L)).thenReturn(pausedRun);
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                definitionMapper,
+                mock(WorkflowNodeRunMapper.class),
+                mock(WorkflowTerminalOutboxService.class),
+                mock(WorkflowDagService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory(Map.of("resumeProgressor", resumeProgressor))
+                        .getBeanProvider(WorkflowRunResumeProgressor.class),
+                mock(OrchestratorJobMappers.class),
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class),
+                graphValidator);
+
+        assertThatThrownBy(() -> service.resume("tenant-A", 99L))
+                .isInstanceOf(BizException.class)
+                .hasMessage("error.workflow.definition_invalid");
+        assertThat(pausedRun.getRunStatus()).isEqualTo("PAUSED");
+        verify(definitionMapper, never()).lockMaxActiveRunsPerBizDate(ArgumentMatchers.any(), ArgumentMatchers.any());
+        verify(workflowRunMapper, never()).resumeIntoFreeSlot(ArgumentMatchers.any());
+        verifyNoInteractions(resumeProgressor);
+    }
+
+    @Test
+    @DisplayName("FAILED 多 END 不合规快照手动 skip 前被拒，不修改节点状态也不推进下游")
+    void shouldRejectMultiEndManualSkip_beforeUpdatingNodeStatus() {
+        WorkflowRunMapper workflowRunMapper = mock(WorkflowRunMapper.class);
+        WorkflowNodeRunMapper nodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        WorkflowDagService dagService = mock(WorkflowDagService.class);
+        WorkflowGraphValidator graphValidator = new WorkflowGraphValidator(
+                mock(WorkflowNodeMapper.class),
+                mock(WorkflowEdgeMapper.class),
+                mock(JobDefinitionMapper.class),
+                new WorkflowWaitSensorSpecValidator(new SensorProperties()));
+
+        WorkflowRunEntity failedRun = new WorkflowRunEntity();
+        failedRun.setId(100L);
+        failedRun.setTenantId("tenant-A");
+        failedRun.setWorkflowDefinitionId(10L);
+        failedRun.setWorkflowVersionSnapshot(1);
+        failedRun.setRunStatus("FAILED");
+        failedRun.setExecutionSnapshot("""
+                {"schemaVersion":2,"workflowDefinitionId":10,"workflowVersion":1,\
+                "nodes":[{"tenantId":"tenant-A","workflowDefinitionId":10,"nodeCode":"START","nodeType":"START","enabled":true},\
+                {"tenantId":"tenant-A","workflowDefinitionId":10,"nodeCode":"END_1","nodeType":"END","enabled":true},\
+                {"tenantId":"tenant-A","workflowDefinitionId":10,"nodeCode":"END_2","nodeType":"END","enabled":true}],\
+                "edges":[]}
+                """);
+        WorkflowNodeRunEntity failedNode = new WorkflowNodeRunEntity();
+        failedNode.setId(200L);
+        failedNode.setNodeCode("JOB_1");
+        failedNode.setNodeStatus("FAILED");
+        when(workflowRunMapper.selectById("tenant-A", 100L)).thenReturn(failedRun);
+        when(nodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(100L, "JOB_1"))
+                .thenReturn(failedNode);
+
+        WorkflowRunManagementApplicationService service = new WorkflowRunManagementApplicationService(
+                workflowRunMapper,
+                mock(WorkflowDefinitionMapper.class),
+                nodeRunMapper,
+                mock(WorkflowTerminalOutboxService.class),
+                dagService,
+                new StaticListableBeanFactory().getBeanProvider(WorkflowNodeDispatchService.class),
+                new StaticListableBeanFactory().getBeanProvider(WorkflowRunResumeProgressor.class),
+                mock(OrchestratorJobMappers.class),
+                null,
+                null,
+                mock(WorkflowNodeTerminalFinalizer.class),
+                graphValidator);
+
+        assertThatThrownBy(() -> service.skipNode("tenant-A", 100L, "JOB_1", "ops", "bypass"))
+                .isInstanceOf(BizException.class)
+                .hasMessage("error.workflow.definition_invalid");
+        verify(nodeRunMapper, never()).updateStatus(ArgumentMatchers.any());
         verifyNoInteractions(dagService);
     }
 }

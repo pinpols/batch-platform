@@ -21,7 +21,6 @@ import io.github.pinpols.batch.common.enums.PartitionStatus;
 import io.github.pinpols.batch.common.enums.ResultCode;
 import io.github.pinpols.batch.common.enums.TaskStatus;
 import io.github.pinpols.batch.common.enums.TriggerRequestStatus;
-import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeRunStatus;
 import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
@@ -881,6 +880,7 @@ public class DefaultWorkflowNodeDispatchService implements WorkflowNodeDispatchS
         runningNode.setRetryCount(0);
         runningNode.setStartedAt(now);
         runningNode.setDurationMs(0L);
+        runningNode.setSourcePayloadProtected(protectSourcePayload(sourcePayload));
         workflowMappers.workflowNodeRunMapper.insert(runningNode);
         workflowMappers.workflowNodeRunMapper.updateStatus(UpdateNodeRunStatusParam.builder()
                 .id(runningNode.getId())
@@ -894,7 +894,7 @@ public class DefaultWorkflowNodeDispatchService implements WorkflowNodeDispatchS
                 workflowDagService.resolveNextNodesForRun(workflowRun, node.nodeCode(), true, sourcePayload);
         int dispatchedCount = 0;
         for (WorkflowDagService.DagNodeResolution nextNode : nextNodes) {
-            if (WorkflowNodeCode.END.code().equals(nextNode.nodeCode())) {
+            if (WorkflowNodeType.END.code().equalsIgnoreCase(nextNode.nodeType())) {
                 createTerminalNodeRunIfReady(workflowRun, nextNode, sourcePayload, now);
                 continue;
             }
@@ -967,7 +967,7 @@ public class DefaultWorkflowNodeDispatchService implements WorkflowNodeDispatchS
                 workflowDagService.resolveNextNodesForRun(workflowRun, node.nodeCode(), false, sourcePayload);
         int dispatchedCount = 0;
         for (WorkflowDagService.DagNodeResolution nextNode : nextNodes) {
-            if (WorkflowNodeCode.END.code().equals(nextNode.nodeCode())) {
+            if (WorkflowNodeType.END.code().equalsIgnoreCase(nextNode.nodeType())) {
                 createTerminalNodeRunIfReady(workflowRun, nextNode, sourcePayload, finishedAt);
                 continue;
             }

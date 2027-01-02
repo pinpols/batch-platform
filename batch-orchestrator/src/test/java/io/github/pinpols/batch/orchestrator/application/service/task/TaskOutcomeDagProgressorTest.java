@@ -161,4 +161,64 @@ class TaskOutcomeDagProgressorTest {
                         rootPayload,
                         "trace-700");
     }
+
+    @Test
+    @DisplayName("后继节点按 nodeType=END 识别自定义小写编码终点，不派发 Worker")
+    void advance_completesCustomEndNodeByNodeType_withoutDispatchingWorker() {
+        WorkflowNodeRunMapper nodeRunMapper = mock(WorkflowNodeRunMapper.class);
+        OrchestratorWorkflowMappers workflowMappers = new OrchestratorWorkflowMappers(
+                mock(WorkflowNodeMapper.class), mock(WorkflowRunMapper.class), nodeRunMapper);
+        WorkflowNodeRunEntity currentNodeRun = new WorkflowNodeRunEntity();
+        currentNodeRun.setId(7002L);
+        currentNodeRun.setWorkflowRunId(700L);
+        currentNodeRun.setNodeCode("STEP_A");
+        currentNodeRun.setNodeType("JOB");
+        currentNodeRun.setRunSeq(1);
+        currentNodeRun.setStartedAt(Instant.EPOCH);
+        when(nodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(700L, "STEP_A"))
+                .thenReturn(currentNodeRun);
+        when(nodeRunMapper.selectLatestForUpdate(700L, "STEP_A")).thenReturn(currentNodeRun);
+        when(nodeRunMapper.selectLatestForUpdate(700L, "end")).thenReturn(null);
+
+        WorkflowDagService dagService = mock(WorkflowDagService.class);
+        WorkflowRunEntity workflowRun = new WorkflowRunEntity();
+        workflowRun.setId(700L);
+        workflowRun.setWorkflowDefinitionId(701L);
+        when(dagService.resolveNextNodesForRun(workflowRun, "STEP_A", true, null))
+                .thenReturn(List.of(new WorkflowDagService.DagNodeResolution("end", "END")));
+        when(dagService.isNodeReadyForRunDispatch(workflowRun, "end", null)).thenReturn(true);
+
+        @SuppressWarnings("unchecked")
+        ObjectProvider<WorkflowNodeDispatchService> dispatchProvider = mock(ObjectProvider.class);
+        CountContinuityOutboxService continuityOutbox = mock(CountContinuityOutboxService.class);
+        TaskOutcomeDagProgressor progressor = new TaskOutcomeDagProgressor(
+                workflowMappers,
+                dagService,
+                dispatchProvider,
+                new TaskOutcomeNodeRunRecorder(workflowMappers),
+                continuityOutbox,
+                mock(SecretPayloadProtector.class));
+
+        JobTaskEntity task = new JobTaskEntity();
+        task.setTaskPayload("{\"workflowNodeCode\":\"STEP_A\",\"workflowNodeType\":\"JOB\"}");
+        JobInstanceEntity jobInstance = new JobInstanceEntity();
+        jobInstance.setTraceId("trace-700");
+
+        TaskOutcomeCommand successfulOutcome =
+                TaskOutcomeCommand.builder().success(true).build();
+        progressor.advance(TaskOutcomeDagProgressor.Context.builder()
+                .command(successfulOutcome)
+                .task(task)
+                .jobInstance(jobInstance)
+                .workflowRun(workflowRun)
+                .currentNodeCode("STEP_A")
+                .nodeProgress(new NodePartitionProgressCalculator.Result(1, 1, 0, 0, 0, Set.of(1L)))
+                .nodeOutputs(Map.of())
+                .activeNodes(new LinkedHashSet<>(Set.of("STEP_A")))
+                .finishedAt(Instant.EPOCH)
+                .build());
+
+        verifyNoInteractions(dispatchProvider);
+        verify(continuityOutbox).checkContinuity(700L, "end", null);
+    }
 }

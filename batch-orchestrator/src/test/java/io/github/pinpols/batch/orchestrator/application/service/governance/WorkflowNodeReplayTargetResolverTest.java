@@ -18,10 +18,14 @@ import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.orchestrator.application.service.governance.WorkflowNodeReplayTargetResolver.WorkflowNodeReplayTarget;
+import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowGraphValidator;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeRunEntity;
+import io.github.pinpols.batch.orchestrator.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.orchestrator.mapper.JobInstanceMapper;
 import io.github.pinpols.batch.orchestrator.mapper.JobTaskMapper;
+import io.github.pinpols.batch.orchestrator.mapper.WorkflowEdgeMapper;
+import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeRunMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
 
@@ -110,6 +114,31 @@ class WorkflowNodeReplayTargetResolverTest {
                 .thenReturn(
                         workflowNode(82L, 71L, null, WorkflowNodeType.END.code(), WorkflowNodeRunStatus.FAILED.code()));
         assertThatThrownBy(() -> resolver.resolve("tenant-a", 71L, 82L)).isInstanceOf(BizException.class);
+    }
+
+    @DisplayName("多 END 不合规冻结快照在单节点重放准入前被拒绝")
+    @Test
+    void shouldRejectSingleNodeReplay_whenFrozenSnapshotHasMultipleEnds() {
+        WorkflowGraphValidator graphValidator = new WorkflowGraphValidator(
+                mock(WorkflowNodeMapper.class), mock(WorkflowEdgeMapper.class), mock(JobDefinitionMapper.class), null);
+        WorkflowNodeReplayTargetResolver guardedResolver = new WorkflowNodeReplayTargetResolver(
+                workflowRunMapper, workflowNodeRunMapper, jobInstanceMapper, jobTaskMapper, graphValidator);
+
+        WorkflowRunEntity sourceRun = workflowRun(71L, WorkflowRunStatus.FAILED.code());
+        sourceRun.setWorkflowDefinitionId(10L);
+        sourceRun.setWorkflowVersionSnapshot(1);
+        sourceRun.setExecutionSnapshot("""
+                {"schemaVersion":2,"workflowDefinitionId":10,"workflowVersion":1,\
+                "nodes":[{"tenantId":"tenant-a","workflowDefinitionId":10,"nodeCode":"START","nodeType":"START","enabled":true},\
+                {"tenantId":"tenant-a","workflowDefinitionId":10,"nodeCode":"END_1","nodeType":"END","enabled":true},\
+                {"tenantId":"tenant-a","workflowDefinitionId":10,"nodeCode":"END_2","nodeType":"END","enabled":true}],\
+                "edges":[]}
+                """);
+        when(workflowRunMapper.selectByTenantAndIdForUpdate("tenant-a", 71L)).thenReturn(sourceRun);
+
+        assertThatThrownBy(() -> guardedResolver.resolve("tenant-a", 71L, 82L))
+                .isInstanceOf(BizException.class)
+                .hasMessage("error.workflow.definition_invalid");
     }
 
     private static WorkflowRunEntity workflowRun(Long id, String status) {

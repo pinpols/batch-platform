@@ -17,6 +17,7 @@ import io.github.pinpols.batch.common.service.SecretPayloadProtector;
 import io.github.pinpols.batch.common.utils.EmptyValues;
 import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowRunExecutionSnapshot;
+import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeRunEntity;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowNodeRunMapper;
 import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
@@ -58,11 +59,12 @@ public class WorkflowRunReplaySourceResolver {
         if (executionSnapshot == null) {
             throw invalidSource();
         }
-        WorkflowNodeRunEntity startNode = workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(
-                workflowRunId, WorkflowNodeType.START.code());
+        String startNodeCode = resolveUniqueEnabledStartNodeCode(executionSnapshot);
+        WorkflowNodeRunEntity startNode =
+                workflowNodeRunMapper.selectLatestByWorkflowRunIdAndNodeCode(workflowRunId, startNodeCode);
         boolean startNodeIsNotValidReplaySource = startNode == null
                 || !workflowRunId.equals(startNode.getWorkflowRunId())
-                || !WorkflowNodeType.START.code().equals(startNode.getNodeType())
+                || !WorkflowNodeType.START.code().equalsIgnoreCase(startNode.getNodeType())
                 || !WorkflowNodeRunStatus.SUCCESS.code().equals(startNode.getNodeStatus())
                 || EmptyValues.isBlank(startNode.getSourcePayloadProtected());
         if (startNodeIsNotValidReplaySource) {
@@ -70,6 +72,26 @@ public class WorkflowRunReplaySourceResolver {
         }
         Map<String, Object> rootParams = parseRootParams(startNode.getSourcePayloadProtected());
         return new Source(sourceRun, executionSnapshot, startNode.getSourcePayloadProtected(), rootParams);
+    }
+
+    private static String resolveUniqueEnabledStartNodeCode(WorkflowRunExecutionSnapshot executionSnapshot) {
+        String startNodeCode = null;
+        for (WorkflowNodeEntity node : executionSnapshot.nodes()) {
+            boolean isEnabledStart = node != null
+                    && !Boolean.FALSE.equals(node.getEnabled())
+                    && WorkflowNodeType.START.code().equalsIgnoreCase(node.getNodeType());
+            if (!isEnabledStart) {
+                continue;
+            }
+            if (startNodeCode != null || EmptyValues.isBlank(node.getNodeCode())) {
+                throw invalidSource();
+            }
+            startNodeCode = node.getNodeCode();
+        }
+        if (startNodeCode == null) {
+            throw invalidSource();
+        }
+        return startNodeCode;
     }
 
     private Map<String, Object> parseRootParams(String protectedPayload) {

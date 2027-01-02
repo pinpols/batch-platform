@@ -1,6 +1,6 @@
 # WF-END-0102 · 工作流单入口、单出口与显式分叉汇聚实施方案
 
-2027-01-02 · 范式与边界已定稿，代码待实施。后端基线 `origin/main@5672668cb`（主干已合入至 `#1783`），配对前端 `f4e77ccf`。责任范围为 `batch-common`、Console 工作流与配置包、Orchestrator 及 `batch-console`。进度见[待办总表](todo-master.md)。
+2027-01-02 · 双仓本地实施中，已完成交叉代码复核并形成[统一优化收口方案](../review/workflow-topology-2027-01-02.md)（待按步骤 0–4 完成主干 `#1784`/`#1785` 对齐、阻断项修复与门禁复验后提交）。目标后端基线 `origin/main@dcc7363a3`，配对前端 `f4e77ccf`。责任范围为 `batch-common`、Console 工作流与配置包、Orchestrator 及 `batch-console`。进度见[待办总表](todo-master.md)。
 
 ## 1. 规则和范围
 
@@ -13,7 +13,7 @@
 - **补齐网关暂停/恢复载荷持久化**：`DefaultWorkflowNodeDispatchService#dispatchGatewayNode` 在写入 `GATEWAY` 的 `workflow_node_run` 时必须同步持久化 `sourcePayloadProtected`，防止实例在 `GATEWAY` 处发生 `PAUSE -> RESUME` 时 `WorkflowRunResumeProgressor` 丢失根参数与网关后 `CONDITION` 边求值上下文。
 - **保持终态判定不变**：`END` 不派 Worker。保持 `WorkflowNodeTerminalFinalizer` 对冻结图、各启用业务节点最新 `run_seq`、失败、级联跳过和终态写入的聚合判断；先到 `END` 不得提前终结慢分支，也不将“必须激活 `END`”设为全跳过场景的终态前提。
 
-### 1.1 统一分支与汇聚范式（已定稿，待实施）
+### 1.1 统一分支与汇聚范式（已定稿，实施中）
 
 **串行直连；两条及以上路径分叉或重新汇合时，统一由显式 `GATEWAY` 承担，禁止 `END` 和业务节点隐式汇聚，禁止同一个 `GATEWAY` 同时既汇聚又分叉。** 唯一 `END` 只标识流程出口，不承担多路等待；`GATEWAY` 只负责流程放行控制，真正的数据合并、计数、对账由下游独立 `JOB` 执行；已经汇聚为单路后不再为 `END` 叠加多余网关。不强求分叉和汇聚按编号成对，一个汇聚网关可以收敛多条上游分支。
 
@@ -125,7 +125,7 @@ ORDER BY workflow_code, version, node_code;
    - 在 `src/views/workflow/designer/validators/dagValidators.ts` 同步实施：唯一 `START`（入 0 出 1）、唯一 `END`（入 1 出 0）、业务节点（入 1 出 ≥1）、`GATEWAY` 二选一角色（分叉 `入 1 出 ≥2` 且禁配 `joinMode`；汇聚 `入 ≥2 出 1` 且必填 `joinMode`）、反向到达唯一 `END` 检查，以及非 `CONDITION` 边禁填条件表达式。
    - 新画布默认预置大写 `'START'` 与 `'END'` 节点；已有 `START`/`END` 时禁止再次拖入或粘贴同类边界，删除唯一边界时拦截提示。
    - `workflowSaveMapper.ts` 仅当 `edgeType === 'CONDITION'` 时将表达式映射至 `conditionExpr`，避免普通边 `label` 污染后端 `condition_expr`；汇聚网关默认预选 `ALL` 并显式写入 `nodeParams.joinMode`。
-   - **存量 `WAIT` / `TASK` 节点画布无损透传**：扩展 `types.ts` 与 `definitionToGraph.ts` 的 `KNOWN_NODE_TYPES` 接纳 `'WAIT'` 与历史 `'TASK'`，在画布上以**只读配置透传节点**展示并参与连线度数校验（消除打开含 `WAIT` 定义抛 `Unsupported Workflow node type: WAIT` 的崩溃），保存时通过 `workflowSaveMapper.ts` 原样保真回传 `nodeParams` / `timeoutSeconds` 等全部持久化字段；左侧新建节点面板仍只开放 `JOB` 与 `GATEWAY`，不在本期额外扩建 `WAIT` 传感器表单。
+   - **存量 `WAIT` / `TASK` 节点画布无损透传与禁复制**：扩展 `types.ts`、`definitionToGraph.ts` 与 `NodeSearchBox.vue`（统一复用 `WORKFLOW_NODE_ICONS`）接纳 `'WAIT'` 与历史 `'TASK'`，在画布上以**只读配置透传节点**展示并参与连线度数校验（消除打开含 `WAIT` 定义抛 `Unsupported Workflow node type: WAIT` 的崩溃），保存时通过 `workflowSaveMapper.ts` 原样保真回传 `nodeParams` / `timeoutSeconds` 等全部持久化字段；左侧新建节点面板仍只开放 `JOB` 与 `GATEWAY`，画布复制快捷键禁止克隆 `START`/`END`/`WAIT`/`TASK`；当 `GATEWAY` 删边改连为分叉角色（有效入边 `< 2`）时自动清理残留 `joinMode`/`joinThreshold`，且被动选中节点不污染 `dirty/undo` 状态。
 2. **六个内置模板（`src/views/workflow/designer/templates/templates.ts`）整改矩阵**（统一使用大写 `START` / `END` 节点编码，清理非条件边 `label`）：
 
 | 模板 | 整改目标 |
@@ -142,12 +142,12 @@ ORDER BY workflow_code, version, node_code;
 1. **提炼单一共享拓扑校验内核，收口全部 4 套校验入口**：
    - 在 `batch-common`（扩展 `WorkflowGraphs` 或同包纯函数校验器）收敛统一的无 I/O 拓扑与度数规则（唯一启用 `START/END`、至少 1 个启用可执行节点、生效子图无悬空禁用端点、无环、正反向双向可达、各节点类型入出度表、禁止混合/空转网关、仅汇聚网关必填且只允许汇聚网关配置 `joinMode`/`joinThreshold`、非 `CONDITION` 边禁带 `conditionExpr`）；
    - 统一接入 **4 个** 权威入口，消除规则漂移：
-     1. `WorkflowDagValidator`（`Console` 创建、全量修改、复制、版本恢复，联动 `DefaultWorkflowDefinitionService` 与 `TenantWorkflowDefinitionApplySupport`）；
-     2. `WorkflowDefinitionDagInspector`（`Console` 已存图诊断，沿用并补齐 `MISSING_START`、`MULTIPLE_START`、`MISSING_END`、`MULTIPLE_END`、`UNREACHABLE_FROM_START`、`CANNOT_REACH_END` 及度数/混合网关诊断码，多 `END` 存量图同样执行死路诊断并批量返回冲突节点编码）；
+     1. `WorkflowDagValidator`（`Console` 创建、全量修改、复制、配置批量初始化/同步/发布回滚与版本恢复，联动 `DefaultWorkflowDefinitionService`、`TenantWorkflowDefinitionApplySupport` 与 `TenantConfigInitApplyHandlers`；校验节点/边枚举白名单，并按持久化状态区分“保留存量 `TASK` 节点”与“禁止新建/复制新增 `TASK` 节点”）；
+     2. `WorkflowDefinitionDagInspector`（`Console` 已存图诊断及启用/开启调度/`updateSchedule` 准入，沿用并补齐 `MISSING_START`、`MULTIPLE_START`、`MISSING_END`、`MULTIPLE_END`、`UNREACHABLE_FROM_START`、`CANNOT_REACH_END` 及度数/混合网关诊断码，多 `END` 存量图同样执行死路诊断并仅对启用节点核查关联 `JobDefinition`）；
      3. `WorkflowGraphTopologyValidator`（`Console` Excel 配置包导入预检与提交，确保 `preview` 与 `apply` 零口径差）；
-     4. `WorkflowGraphValidator`（`Orchestrator` 全部启动准入、恢复/重跑快照准入与后台 `WorkflowValidatorReconciler` 巡检，补齐此前缺失的起止数量、可执行节点数与度数校验，不设旧版本豁免分支）。
+     4. `WorkflowGraphValidator`（`Orchestrator` 全部启动准入、`PAUSED -> RESUME` 占槽前准入、`skipNode` 推进准入、`WORKFLOW_NODE`/整图重放快照准入与后台 `WorkflowValidatorReconciler` 巡检：通过 `selectAllByWorkflowDefinitionId` 按**完整定义全量节点与全量边**校验拓扑并固化至快照，同时仅对启用子图校验作业引用/冻结作业快照与派发执行，快照读取同步区分禁用 JOB 与启用 JOB 的元数据要求。整图重放及容量等待保留对无冻结图 v1 的拒绝，无法核实原版本时禁止使用当前定义替代）。
 2. **三项运行期配套修复**：
-   - `Orchestrator` 7 个运行推进类统一按 `nodeType`（而非 `WorkflowNodeCode` 字符串常量）定位 `START` 与 `END`；
+   - `Orchestrator` 运行推进与重放源解析（含 `WorkflowRunReplaySourceResolver` 按快照 `nodeType == START` 解析真实入口编码、`DefaultPartitionDispatchService` 按 `nodeType` 过滤）统一按 `nodeType`（而非 `WorkflowNodeCode` 字符串常量）定位 `START` 与 `END`；
    - `DefaultWorkflowNodeDispatchService#dispatchGatewayNode` 写入 `sourcePayloadProtected`；
    - `WorkflowConditionEvaluator` 有序比较（`>`、`>=`、`<`、`<=`）遇到 `null`（或非同构不可比值）统一返回 `false`。
    - 无需新增数据库表、运行状态枚举或唯一索引。
@@ -164,3 +164,4 @@ ORDER BY workflow_code, version, node_code;
    - 小写 `'start'`/`'end'` 或自定义 `nodeCode` 的合法单起止图完整跑通；不合规历史多 `END` 冻结快照重跑被拒且零新增派发/零业务写入；
    - 三租户覆盖包重生成后跑通配置包覆盖校验与 SIM 严格验证链路。
 4. **切换与回退纪律**：切换前先完成模板、仓内种子/覆盖包与存量可调度定义整改；无法当场整改的存量定义先停用隔离并确认零在途实例；切换窗口暂停相关触发，待 Console 与 Orchestrator 全部副本升级至统一规则并校验排队请求后恢复。若升级后发现合法单 `END` 流程误拒或异常终结，先暂停受影响触发定位根因；**严禁通过放开多 `END` 调度或批量篡改历史冻结快照回退**。
+5. **提交前联合复核待办收口**：两轮代码审核合并去重后的 **10 项必改待办（`TODO-00..09`）** 统一维护于[双仓待提交代码联合复核与统一收口方案](../review/workflow-topology-2027-01-02.md#三提交前统一整改待办清单两轮审核合并去重共-10-项)，逐项勾选并通过双仓门禁后再提交 PR。

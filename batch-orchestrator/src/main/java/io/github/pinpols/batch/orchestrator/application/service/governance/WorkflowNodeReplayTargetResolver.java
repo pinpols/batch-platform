@@ -1,9 +1,8 @@
 package io.github.pinpols.batch.orchestrator.application.service.governance;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import lombok.RequiredArgsConstructor;
 
 import io.github.pinpols.batch.common.enums.JobInstanceStatus;
 import io.github.pinpols.batch.common.enums.ResultCode;
@@ -13,6 +12,7 @@ import io.github.pinpols.batch.common.enums.WorkflowRunStatus;
 import io.github.pinpols.batch.common.exception.BizException;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.utils.EmptyValues;
+import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowGraphValidator;
 import io.github.pinpols.batch.orchestrator.domain.entity.JobInstanceEntity;
 import io.github.pinpols.batch.orchestrator.domain.entity.WorkflowNodeRunEntity;
 import io.github.pinpols.batch.orchestrator.mapper.JobInstanceMapper;
@@ -22,13 +22,36 @@ import io.github.pinpols.batch.orchestrator.mapper.WorkflowRunMapper;
 
 /** 按不可变的租户、根运行和节点运行身份解析失败 JOB 节点的重放目标。 */
 @Component
-@RequiredArgsConstructor
 public class WorkflowNodeReplayTargetResolver {
 
     private final WorkflowRunMapper workflowRunMapper;
     private final WorkflowNodeRunMapper workflowNodeRunMapper;
     private final JobInstanceMapper jobInstanceMapper;
     private final JobTaskMapper jobTaskMapper;
+    private final WorkflowGraphValidator workflowGraphValidator;
+
+    @Autowired
+    public WorkflowNodeReplayTargetResolver(
+            WorkflowRunMapper workflowRunMapper,
+            WorkflowNodeRunMapper workflowNodeRunMapper,
+            JobInstanceMapper jobInstanceMapper,
+            JobTaskMapper jobTaskMapper,
+            WorkflowGraphValidator workflowGraphValidator) {
+        this.workflowRunMapper = workflowRunMapper;
+        this.workflowNodeRunMapper = workflowNodeRunMapper;
+        this.jobInstanceMapper = jobInstanceMapper;
+        this.jobTaskMapper = jobTaskMapper;
+        this.workflowGraphValidator = workflowGraphValidator;
+    }
+
+    /** 单测兼容构造重载（不传入拓扑校验器）。 */
+    public WorkflowNodeReplayTargetResolver(
+            WorkflowRunMapper workflowRunMapper,
+            WorkflowNodeRunMapper workflowNodeRunMapper,
+            JobInstanceMapper jobInstanceMapper,
+            JobTaskMapper jobTaskMapper) {
+        this(workflowRunMapper, workflowNodeRunMapper, jobInstanceMapper, jobTaskMapper, null);
+    }
 
     @Transactional
     public WorkflowNodeReplayTarget resolve(String tenantId, Long workflowRunId, Long nodeRunId) {
@@ -45,6 +68,9 @@ public class WorkflowNodeReplayTargetResolver {
         if (!WorkflowRunStatus.FAILED.code().equals(sourceRun.getRunStatus())
                 || Boolean.TRUE.equals(sourceRun.getDryRun())) {
             throw invalidSource("source WorkflowRun must be a failed formal run");
+        }
+        if (workflowGraphValidator != null) {
+            workflowGraphValidator.requireValidRunTopology(sourceRun);
         }
 
         WorkflowNodeRunEntity sourceNodeRun =

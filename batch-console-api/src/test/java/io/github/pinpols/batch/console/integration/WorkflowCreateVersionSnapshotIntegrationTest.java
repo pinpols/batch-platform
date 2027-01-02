@@ -279,7 +279,7 @@ class WorkflowCreateVersionSnapshotIntegrationTest extends AbstractMutationInteg
           "calendarCode": "%s",
           "nodes": [
             {"nodeCode": "start", "nodeName": "Start", "nodeType": "START"},
-            {"nodeCode": "task1", "nodeName": "Task 1", "nodeType": "TASK"},
+            {"nodeCode": "task1", "nodeName": "Task 1", "nodeType": "WAIT"},
             {"nodeCode": "end", "nodeName": "End", "nodeType": "END"}
           ],
           "edges": [

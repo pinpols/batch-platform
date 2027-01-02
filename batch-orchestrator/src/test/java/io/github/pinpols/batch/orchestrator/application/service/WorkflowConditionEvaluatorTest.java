@@ -253,4 +253,42 @@ class WorkflowConditionEvaluatorTest {
         assertThat(evaluator.matches("status = 'SUCCESS'", null)).isFalse();
         assertThat(evaluator.matches("status = 'SUCCESS'", "not-json")).isFalse();
     }
+
+    @Test
+    @DisplayName("有序比较遇到 null、缺失字段或不可比类型时一律返回 false，相等比较保留 null 语义")
+    void shouldReturnFalseForOrderedComparisonsWithNullOrIncomparableOperands() {
+        // conditionalBranch: amount >= 10000 与 amount < 10000
+        assertThat(evaluator.matches("amount < 10000", "{}")).isFalse();
+        assertThat(evaluator.matches("amount <= 10000", "{}")).isFalse();
+        assertThat(evaluator.matches("amount > 10000", "{}")).isFalse();
+        assertThat(evaluator.matches("amount >= 10000", "{}")).isFalse();
+
+        assertThat(evaluator.matches("amount < 10000", "{\"amount\":null}")).isFalse();
+        assertThat(evaluator.matches("amount >= 10000", "{\"amount\":null}")).isFalse();
+        assertThat(evaluator.matches("amount < 10000", "{\"amount\":\"not-a-number\"}"))
+                .isFalse();
+        assertThat(evaluator.matches("amount >= 10000", "{\"amount\":\"not-a-number\"}"))
+                .isFalse();
+        assertThat(evaluator.matches("amount > null", "{\"amount\":100}")).isFalse();
+        assertThat(evaluator.matches("amount <= null", "{\"amount\":100}")).isFalse();
+
+        // 合法数值边界
+        assertThat(evaluator.matches("amount < 10000", "{\"amount\":9999}")).isTrue();
+        assertThat(evaluator.matches("amount >= 10000", "{\"amount\":9999}")).isFalse();
+        assertThat(evaluator.matches("amount < 10000", "{\"amount\":10000}")).isFalse();
+        assertThat(evaluator.matches("amount >= 10000", "{\"amount\":10000}")).isTrue();
+        assertThat(evaluator.matches("amount > 10000", "{\"amount\":10001}")).isTrue();
+
+        // 同构字符串有序比较继续有效
+        assertThat(evaluator.matches("bizDate >= '2026-01-01'", "{\"bizDate\":\"2026-01-02\"}"))
+                .isTrue();
+        assertThat(evaluator.matches("bizDate < '2026-01-01'", "{\"bizDate\":\"2026-01-02\"}"))
+                .isFalse();
+
+        // = / == / != 保留 null 相等语义
+        assertThat(evaluator.matches("amount == null", "{}")).isTrue();
+        assertThat(evaluator.matches("amount = null", "{\"amount\":null}")).isTrue();
+        assertThat(evaluator.matches("amount != null", "{}")).isFalse();
+        assertThat(evaluator.matches("amount != null", "{\"amount\":100}")).isTrue();
+    }
 }

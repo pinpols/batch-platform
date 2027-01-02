@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.time.Month;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.github.pinpols.batch.common.enums.TriggerType;
 import io.github.pinpols.batch.common.exception.BizException;
+import io.github.pinpols.batch.common.utils.JsonUtils;
 import io.github.pinpols.batch.orchestrator.BatchOrchestratorApplication;
 import io.github.pinpols.batch.orchestrator.application.service.task.InstanceManagementApplicationService;
 import io.github.pinpols.batch.orchestrator.application.service.workflow.WorkflowRunManagementApplicationService;
@@ -120,9 +123,9 @@ class PauseResumeStateMachineIntegrationTest extends AbstractIntegrationTest {
         String suffix = Long.toUnsignedString(System.nanoTime());
         String insertWorkflowRunSql = """
         insert into batch.workflow_run (
-          tenant_id, workflow_definition_id, biz_date, run_status, current_node_code,
-          trace_id, active_slot
-        ) values (?, ?, ?, ?, 'N1', ?, ?)
+          tenant_id, workflow_definition_id, workflow_version_snapshot, biz_date, run_status,
+          current_node_code, trace_id, active_slot, execution_snapshot
+        ) values (?, ?, 1, ?, ?, 'N1', ?, ?, ?::jsonb)
         returning id
         """;
         return jdbcTemplate.queryForObject(
@@ -133,7 +136,8 @@ class PauseResumeStateMachineIntegrationTest extends AbstractIntegrationTest {
                 BIZ_DATE,
                 status,
                 "trace-slot-" + suffix,
-                activeSlot);
+                activeSlot,
+                validFrozenSnapshotJson(workflowDefinitionId));
     }
 
     private Integer activeSlotOfWorkflowRun(Long id) {
@@ -192,12 +196,95 @@ class PauseResumeStateMachineIntegrationTest extends AbstractIntegrationTest {
                 insertWorkflowDefinitionSql, Long.class, TENANT, "WF-" + suffix, "workflow " + suffix);
         String insertWorkflowRunSql = """
         insert into batch.workflow_run (
-          tenant_id, workflow_definition_id, biz_date, run_status, current_node_code, trace_id
-        ) values (?, ?, ?, ?, 'N1', ?)
+          tenant_id, workflow_definition_id, workflow_version_snapshot, biz_date, run_status,
+          current_node_code, trace_id, execution_snapshot
+        ) values (?, ?, 1, ?, ?, 'N1', ?, ?::jsonb)
         returning id
         """;
         return jdbcTemplate.queryForObject(
-                insertWorkflowRunSql, Long.class, TENANT, workflowDefId, BIZ_DATE, status, "trace-" + suffix);
+                insertWorkflowRunSql,
+                Long.class,
+                TENANT,
+                workflowDefId,
+                BIZ_DATE,
+                status,
+                "trace-" + suffix,
+                validFrozenSnapshotJson(workflowDefId));
+    }
+
+    private static String validFrozenSnapshotJson(Long workflowDefinitionId) {
+        return JsonUtils.toJson(Map.of(
+                "schemaVersion",
+                2,
+                "workflowDefinitionId",
+                workflowDefinitionId,
+                "workflowVersion",
+                1,
+                "nodes",
+                List.of(
+                        Map.of(
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                workflowDefinitionId,
+                                "nodeCode",
+                                "START",
+                                "nodeType",
+                                "START",
+                                "enabled",
+                                true),
+                        Map.of(
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                workflowDefinitionId,
+                                "nodeCode",
+                                "N1",
+                                "nodeType",
+                                "WAIT",
+                                "enabled",
+                                true),
+                        Map.of(
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                workflowDefinitionId,
+                                "nodeCode",
+                                "END",
+                                "nodeType",
+                                "END",
+                                "enabled",
+                                true)),
+                "edges",
+                List.of(
+                        Map.of(
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                workflowDefinitionId,
+                                "fromNodeCode",
+                                "START",
+                                "toNodeCode",
+                                "N1",
+                                "edgeType",
+                                "SUCCESS",
+                                "enabled",
+                                true),
+                        Map.of(
+                                "tenantId",
+                                TENANT,
+                                "workflowDefinitionId",
+                                workflowDefinitionId,
+                                "fromNodeCode",
+                                "N1",
+                                "toNodeCode",
+                                "END",
+                                "edgeType",
+                                "SUCCESS",
+                                "enabled",
+                                true)),
+                "jobDefinitions",
+                Map.of()));
     }
 
     private String statusOfJobInstance(Long id) {

@@ -40,7 +40,7 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
           "enabled": false,
           "nodes": [
             {"nodeCode": "start", "nodeName": "start", "nodeType": "START"},
-            {"nodeCode": "%s", "nodeName": "t1", "nodeType": "TASK"},
+            {"nodeCode": "%s", "nodeName": "t1", "nodeType": "WAIT"},
             {"nodeCode": "end", "nodeName": "end", "nodeType": "END"}
           ],
           "edges": [
@@ -297,8 +297,8 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
         try {
             String createBody = body(workflowCode, "task1", "start")
                     .replace(
-                            "\"nodeType\": \"TASK\"",
-                            "\"nodeType\": \"TASK\", \"nodeParams\": "
+                            "\"nodeType\": \"WAIT\"",
+                            "\"nodeType\": \"WAIT\", \"nodeParams\": "
                                     + "\"{\\\"apiKey\\\":\\\"workflow-secret\\\","
                                     + "\\\"label\\\":\\\"old\\\"}\"");
             String created = client.post()
@@ -365,7 +365,7 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
 
         String workflowCode = "int_wf_tenant_route_" + System.currentTimeMillis();
         String routedBody = body(workflowCode, "task1", "start")
-                .replace("\"nodeType\": \"TASK\"", "\"nodeType\": \"TASK\", \"workerGroup\": \"IMPORT\"");
+                .replace("\"nodeType\": \"WAIT\"", "\"nodeType\": \"WAIT\", \"workerGroup\": \"IMPORT\"");
 
         client.post()
                 .uri("/api/console/workflow-definitions")
@@ -405,7 +405,7 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
 
         String workflowCode = "int_wf_route_preserve_" + System.currentTimeMillis();
         String routedBody = body(workflowCode, "task1", "start")
-                .replace("\"nodeType\": \"TASK\"", "\"nodeType\": \"TASK\", \"workerGroup\": \"IMPORT\"");
+                .replace("\"nodeType\": \"WAIT\"", "\"nodeType\": \"WAIT\", \"workerGroup\": \"IMPORT\"");
         client.post()
                 .uri("/api/console/workflow-definitions")
                 .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, "idem-wf-route-seed-" + workflowCode)
@@ -511,8 +511,9 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
                 "nodes",
                 List.of(
                         Map.of("nodeCode", "start", "nodeName", "start", "nodeType", "START"),
-                        Map.of("nodeCode", "a", "nodeName", "a", "nodeType", "TASK"),
-                        Map.of("nodeCode", "b", "nodeName", "b", "nodeType", "TASK"),
+                        Map.of("nodeCode", "fork", "nodeName", "fork", "nodeType", "GATEWAY"),
+                        Map.of("nodeCode", "a", "nodeName", "a", "nodeType", "WAIT"),
+                        Map.of("nodeCode", "b", "nodeName", "b", "nodeType", "WAIT"),
                         Map.of(
                                 "nodeCode",
                                 "gw",
@@ -525,8 +526,9 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
                         Map.of("nodeCode", "end", "nodeName", "end", "nodeType", "END")),
                 "edges",
                 List.of(
-                        Map.of("fromNodeCode", "start", "toNodeCode", "a"),
-                        Map.of("fromNodeCode", "start", "toNodeCode", "b"),
+                        Map.of("fromNodeCode", "start", "toNodeCode", "fork"),
+                        Map.of("fromNodeCode", "fork", "toNodeCode", "a"),
+                        Map.of("fromNodeCode", "fork", "toNodeCode", "b"),
                         Map.of("fromNodeCode", "a", "toNodeCode", "gw"),
                         Map.of("fromNodeCode", "b", "toNodeCode", "gw"),
                         Map.of("fromNodeCode", "gw", "toNodeCode", "end")));
@@ -539,7 +541,7 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
         String count = "select count(*) from batch.workflow_definition where tenant_id = ? and workflow_code = ?";
         String request = body(code, "gateway", "start")
                 .replace(
-                        "\"nodeType\": \"TASK\"",
+                        "\"nodeType\": \"WAIT\"",
                         "\"nodeType\": \"GATEWAY\", \"nodeParams\": \"{\\\"joinMode\\\":\\\"BAD\\\"}\"");
         client.post()
                 .uri("/api/console/workflow-definitions")
@@ -560,8 +562,8 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
         String count = "select count(*) from batch.workflow_definition where tenant_id = ? and workflow_code = ?";
         String request = body(code, "task1", "start")
                 .replace(
-                        "\"nodeType\": \"TASK\"",
-                        "\"nodeType\": \"TASK\", \"nodeParams\": \"{\\\"joinMode\\\":\\\"BAD\\\"}\"");
+                        "\"nodeType\": \"WAIT\"",
+                        "\"nodeType\": \"WAIT\", \"nodeParams\": \"{\\\"joinMode\\\":\\\"BAD\\\"}\"");
         client.post()
                 .uri("/api/console/workflow-definitions")
                 .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, "idem-" + code)
@@ -644,5 +646,123 @@ class ConsoleWorkflowDefinitionMutationIntegrationTest extends AbstractMutationI
                 .exchange()
                 .expectStatus()
                 .isBadRequest();
+    }
+
+    @Test
+    @DisplayName("历史 TASK 节点三路径契约：新建拒绝、存量往返更新放行、更新时复制新增拒绝")
+    void shouldEnforceLegacyTaskRetentionAcrossCreateAndFullUpdate() {
+        String tenant = "int-wf-ta";
+        String createCode = "wf_new_task_" + System.nanoTime();
+        String createWithTaskBody =
+                body(createCode, "task1", "start").replace("\"nodeType\": \"WAIT\"", "\"nodeType\": \"TASK\"");
+        String countSql = "select count(*) from batch.workflow_definition where tenant_id = ? and workflow_code = ?";
+
+        // 1. 新建包含 TASK 节点被 400 拒绝且不落库
+        client.post()
+                .uri("/api/console/workflow-definitions")
+                .header(CommonConstants.DEFAULT_IDEMPOTENCY_KEY_HEADER, "idem-create-task-" + createCode)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(createWithTaskBody)
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(String.class)
+                .value(resp -> assertThat(resp).contains("VALIDATION_ERROR"));
+        assertThat(jdbcTemplate.queryForObject(countSql, Long.class, tenant, createCode))
+                .isZero();
+
+        // 2. 预置存量含 TASK 定义，往返 fullUpdate（保留既有 legacy_t1）放行
+        String legacyCode = "wf_legacy_task_" + System.nanoTime();
+        String insertDefSql = """
+                insert into batch.workflow_definition
+                    (tenant_id, workflow_code, workflow_name, workflow_type, version, enabled)
+                values (?, ?, 'legacy-wf', 'DAG', 1, false)
+                returning id
+                """;
+        Long legacyDefId = jdbcTemplate.queryForObject(insertDefSql, Long.class, tenant, legacyCode);
+        String insertNodesSql = """
+                insert into batch.workflow_node
+                    (tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order, enabled)
+                values
+                    (?, ?, 'START', 'Start', 'START', 1, true),
+                    (?, ?, 'legacy_t1', 'Legacy Task', 'TASK', 2, true),
+                    (?, ?, 'END', 'End', 'END', 3, true)
+                """;
+        jdbcTemplate.update(insertNodesSql, tenant, legacyDefId, tenant, legacyDefId, tenant, legacyDefId);
+        String insertEdgesSql = """
+                insert into batch.workflow_edge
+                    (tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled)
+                values
+                    (?, ?, 'START', 'legacy_t1', 'ALWAYS', true),
+                    (?, ?, 'legacy_t1', 'END', 'SUCCESS', true)
+                """;
+        jdbcTemplate.update(insertEdgesSql, tenant, legacyDefId, tenant, legacyDefId);
+
+        acquireDesignLock(legacyDefId, "alice", "ROLE_ADMIN");
+        String roundTripBody = """
+                {
+                  "tenantId": "%s",
+                  "workflowCode": "%s",
+                  "workflowName": "legacy-wf-updated",
+                  "workflowType": "DAG",
+                  "enabled": false,
+                  "nodes": [
+                    {"nodeCode": "START", "nodeName": "Start", "nodeType": "START"},
+                    {"nodeCode": "legacy_t1", "nodeName": "Legacy Task Renamed", "nodeType": "TASK"},
+                    {"nodeCode": "END", "nodeName": "End", "nodeType": "END"}
+                  ],
+                  "edges": [
+                    {"fromNodeCode": "START", "toNodeCode": "legacy_t1", "edgeType": "ALWAYS"},
+                    {"fromNodeCode": "legacy_t1", "toNodeCode": "END", "edgeType": "SUCCESS"}
+                  ]
+                }
+                """.formatted(tenant, legacyCode);
+        client.put()
+                .uri("/api/console/workflow-definitions/{id}/full", legacyDefId)
+                .header("X-Console-User", "alice")
+                .header("X-Console-Roles", "ROLE_ADMIN")
+                .header(CommonConstants.DEFAULT_TENANT_ID_HEADER, tenant)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(fullUpdateBody(roundTripBody, 1))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        // 3. 存量更新复制新增第二个 TASK（task_dup_1）被 400 拒绝且版本停留在 2
+        String duplicateTaskBody = """
+                {
+                  "tenantId": "%s",
+                  "workflowCode": "%s",
+                  "workflowName": "legacy-wf-dup-task",
+                  "workflowType": "DAG",
+                  "enabled": false,
+                  "nodes": [
+                    {"nodeCode": "START", "nodeName": "Start", "nodeType": "START"},
+                    {"nodeCode": "legacy_t1", "nodeName": "Legacy Task", "nodeType": "TASK"},
+                    {"nodeCode": "task_dup_1", "nodeName": "Copied Task", "nodeType": "TASK"},
+                    {"nodeCode": "END", "nodeName": "End", "nodeType": "END"}
+                  ],
+                  "edges": [
+                    {"fromNodeCode": "START", "toNodeCode": "legacy_t1", "edgeType": "ALWAYS"},
+                    {"fromNodeCode": "legacy_t1", "toNodeCode": "task_dup_1", "edgeType": "SUCCESS"},
+                    {"fromNodeCode": "task_dup_1", "toNodeCode": "END", "edgeType": "SUCCESS"}
+                  ]
+                }
+                """.formatted(tenant, legacyCode);
+        client.put()
+                .uri("/api/console/workflow-definitions/{id}/full", legacyDefId)
+                .header("X-Console-User", "alice")
+                .header("X-Console-Roles", "ROLE_ADMIN")
+                .header(CommonConstants.DEFAULT_TENANT_ID_HEADER, tenant)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(fullUpdateBody(duplicateTaskBody, 2))
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(String.class)
+                .value(resp -> assertThat(resp).contains("VALIDATION_ERROR"));
+        Integer versionAfterReject = jdbcTemplate.queryForObject(
+                "select version from batch.workflow_definition where id = ?", Integer.class, legacyDefId);
+        assertThat(versionAfterReject).isEqualTo(2);
     }
 }

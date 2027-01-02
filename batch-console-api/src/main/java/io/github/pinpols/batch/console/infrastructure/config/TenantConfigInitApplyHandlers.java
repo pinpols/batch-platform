@@ -257,7 +257,10 @@ public class TenantConfigInitApplyHandlers {
                                 workflowDefinitionSupport.upsertWorkflowDefinition(c.tenantId(), null, s, c.operator()),
                         (c, s, existing) -> workflowDefinitionSupport.upsertWorkflowDefinition(
                                 c.tenantId(), existing.getId(), s, c.operator())),
-                this::validateWorkflowGraphText);
+                spec -> {
+                    validateWorkflowGraphText(spec);
+                    workflowDefinitionSupport.validateWorkflowSpecGraph(ctx.tenantId(), spec);
+                });
     }
 
     private void validateWorkflowGraphText(WorkflowDefinitionSpec spec) {

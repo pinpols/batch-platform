@@ -99,7 +99,15 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
 
     @Override
     public List<DagNodeResolution> resolveInitialNodes(Long workflowDefinitionId, String payloadJson) {
-        return resolveNextNodes(workflowDefinitionId, WorkflowNodeCode.START.code(), true, payloadJson);
+        if (workflowDefinitionId == null) {
+            return List.of();
+        }
+        List<WorkflowNodeEntity> nodes = workflowNodeMapper.selectByWorkflowDefinitionId(workflowDefinitionId);
+        String startNodeCode = resolveStartNodeCode(nodes);
+        if (EmptyValues.isBlank(startNodeCode)) {
+            return List.of();
+        }
+        return resolveNextNodes(workflowDefinitionId, startNodeCode, true, payloadJson);
     }
 
     @Override
@@ -111,13 +119,18 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
         Map<String, WorkflowNodeEntity> nodeByCode = new HashMap<>();
         if (nodes != null) {
             for (WorkflowNodeEntity node : nodes) {
-                nodeByCode.put(node.getNodeCode(), node);
+                if (node != null && EmptyValues.isNotBlank(node.getNodeCode())) {
+                    nodeByCode.put(node.getNodeCode(), node);
+                }
             }
+        }
+        String startNodeCode = resolveStartNodeCode(nodes);
+        if (EmptyValues.isBlank(startNodeCode)) {
+            return List.of();
         }
         List<WorkflowEdgeEntity> matched = new ArrayList<>();
         for (WorkflowEdgeEntity edge : edges) {
-            if (!Boolean.TRUE.equals(edge.getEnabled())
-                    || !WorkflowNodeCode.START.code().equals(edge.getFromNodeCode())) {
+            if (!Boolean.TRUE.equals(edge.getEnabled()) || !startNodeCode.equals(edge.getFromNodeCode())) {
                 continue;
             }
             if (matchesOutgoingEdge(edge, true, payloadJson)) {
@@ -125,6 +138,21 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
             }
         }
         return toResolutions(matched, nodeByCode);
+    }
+
+    private static String resolveStartNodeCode(List<WorkflowNodeEntity> nodes) {
+        if (EmptyValues.isNotEmpty(nodes)) {
+            for (WorkflowNodeEntity node : nodes) {
+                boolean isEnabledStartNode = node != null
+                        && !Boolean.FALSE.equals(node.getEnabled())
+                        && WorkflowNodeType.START.code().equalsIgnoreCase(node.getNodeType())
+                        && EmptyValues.isNotBlank(node.getNodeCode());
+                if (isEnabledStartNode) {
+                    return node.getNodeCode();
+                }
+            }
+        }
+        return WorkflowNodeCode.START.code();
     }
 
     @Override
@@ -373,8 +401,7 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
         }
         for (WorkflowEdgeEntity edge : outgoing) {
             String to = edge.getToNodeCode();
-            boolean successorIsMissingOrTerminal =
-                    EmptyValues.isBlank(to) || WorkflowNodeCode.END.code().equalsIgnoreCase(to);
+            boolean successorIsMissingOrTerminal = EmptyValues.isBlank(to) || isEndNode(workflowDefinitionId, to);
             if (successorIsMissingOrTerminal) {
                 continue;
             }
@@ -428,8 +455,7 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
             List<String> skipped) {
         for (WorkflowEdgeEntity edge : snapshot.outgoing(current)) {
             String target = edge.getToNodeCode();
-            boolean targetNodeIsMissingOrTerminal =
-                    EmptyValues.isBlank(target) || WorkflowNodeCode.END.code().equalsIgnoreCase(target);
+            boolean targetNodeIsMissingOrTerminal = EmptyValues.isBlank(target) || isEndNode(snapshot, target);
             if (targetNodeIsMissingOrTerminal) {
                 continue;
             }
@@ -506,7 +532,7 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
         int matchedCount = 0;
         for (WorkflowEdgeEntity edge : incoming) {
             WorkflowNodeRunEntity predecessor = latestByCode.get(edge.getFromNodeCode());
-            if (predecessor == null && WorkflowNodeCode.START.code().equalsIgnoreCase(edge.getFromNodeCode())) {
+            if (predecessor == null && isStartNode(snapshot, edge.getFromNodeCode())) {
                 terminalCount++;
                 if (matchesIncomingEdge(edge, WorkflowNodeRunStatus.SUCCESS.code(), null, sourcePayloadJson)) {
                     matchedCount++;
@@ -646,6 +672,31 @@ public class DefaultWorkflowDagService implements WorkflowDagService {
     }
 
     private record SkipReason(String code) {}
+
+    private boolean isEndNode(Long workflowDefinitionId, String nodeCode) {
+        WorkflowNodeEntity node =
+                workflowNodeMapper.selectByWorkflowDefinitionIdAndNodeCode(workflowDefinitionId, nodeCode);
+        if (node != null) {
+            return WorkflowNodeType.END.code().equalsIgnoreCase(node.getNodeType());
+        }
+        return WorkflowNodeCode.END.code().equalsIgnoreCase(nodeCode);
+    }
+
+    private static boolean isEndNode(WorkflowRunExecutionSnapshot snapshot, String nodeCode) {
+        WorkflowNodeEntity node = snapshot.node(nodeCode);
+        if (node != null) {
+            return WorkflowNodeType.END.code().equalsIgnoreCase(node.getNodeType());
+        }
+        return WorkflowNodeCode.END.code().equalsIgnoreCase(nodeCode);
+    }
+
+    private static boolean isStartNode(WorkflowRunExecutionSnapshot snapshot, String nodeCode) {
+        WorkflowNodeEntity node = snapshot.node(nodeCode);
+        if (node != null) {
+            return WorkflowNodeType.START.code().equalsIgnoreCase(node.getNodeType());
+        }
+        return WorkflowNodeCode.START.code().equalsIgnoreCase(nodeCode);
+    }
 
     private static boolean isTerminal(String nodeStatus) {
         return isTerminal(nodeRunStatus(nodeStatus));

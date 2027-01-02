@@ -178,7 +178,7 @@ class WorkflowRunResumeRecoveryIntegrationTest extends AbstractIntegrationTest {
         Long workflowDefinitionId = workflow.workflowDefinitionId();
         int disabledEdges = jdbc.update(disableJobEdgesSql, tenantId, workflowDefinitionId);
         int disabledWaitNodes = jdbc.update(disableWaitNodesSql, tenantId, workflowDefinitionId);
-        assertThat(disabledEdges).isEqualTo(4);
+        assertThat(disabledEdges).isEqualTo(3);
         assertThat(disabledWaitNodes).isEqualTo(3);
         Integer remainingEnabledJobEdges =
                 jdbc.queryForObject(countEnabledJobEdgesSql, Integer.class, tenantId, workflowDefinitionId);
@@ -247,7 +247,7 @@ class WorkflowRunResumeRecoveryIntegrationTest extends AbstractIntegrationTest {
                 .dispatchNode(
                         ArgumentMatchers.isNull(),
                         ArgumentMatchers.any(WorkflowRunEntity.class),
-                        ArgumentMatchers.eq(new WorkflowDagService.DagNodeResolution("JOB", "JOB")),
+                        ArgumentMatchers.eq(new WorkflowDagService.DagNodeResolution("ROUTER", "GATEWAY")),
                         ArgumentMatchers.anyString(),
                         ArgumentMatchers.anyString());
 
@@ -615,8 +615,17 @@ class WorkflowRunResumeRecoveryIntegrationTest extends AbstractIntegrationTest {
 
     private void addWaitSuccessors() {
         final String updateWorkflowNodeSql = """
-        update batch.workflow_node set node_order=5 where workflow_definition_id=? and node_code='END'
+        update batch.workflow_node set node_order=6 where workflow_definition_id=? and node_code='END'
     """;
+        final String deleteJobToEndEdgeSql = """
+        delete from batch.workflow_edge where workflow_definition_id=? and from_node_code='JOB' and to_node_code='END'
+    """;
+        final String insertJoinNodeSql = """
+        insert into batch.workflow_node (
+            tenant_id, workflow_definition_id, node_code, node_name, node_type,
+            node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+        ) values (?, ?, 'WAIT_JOIN', 'Wait join', 'GATEWAY', '{"joinMode":"ANY"}'::jsonb, 5, 'NONE', 0, 0, true)
+        """;
 
         Long workflowDefinitionId = workflow.workflowDefinitionId();
         String waitNodeParams = """
@@ -624,39 +633,55 @@ class WorkflowRunResumeRecoveryIntegrationTest extends AbstractIntegrationTest {
          "timeout_seconds":3600,"poll_interval_seconds":60,"on_timeout":"FAIL"}
         """;
         jdbc.update(updateWorkflowNodeSql, workflowDefinitionId);
+        jdbc.update(deleteJobToEndEdgeSql, workflowDefinitionId);
         insertWaitNode(FAILURE_WAIT, "Failure wait", 2, waitNodeParams);
         insertWaitNode(ALWAYS_WAIT, "Always wait", 3, waitNodeParams);
         insertWaitNode(SUCCESS_WAIT, "Success wait", 4, waitNodeParams);
+        jdbc.update(insertJoinNodeSql, tenantId, workflowDefinitionId);
         addEdge("JOB", FAILURE_WAIT, "FAILURE");
         addEdge("JOB", ALWAYS_WAIT, "ALWAYS");
         addEdge("JOB", SUCCESS_WAIT, "SUCCESS");
-        addEdge(FAILURE_WAIT, "END", "ALWAYS");
-        addEdge(ALWAYS_WAIT, "END", "ALWAYS");
-        addEdge(SUCCESS_WAIT, "END", "ALWAYS");
+        addEdge(FAILURE_WAIT, "WAIT_JOIN", "ALWAYS");
+        addEdge(ALWAYS_WAIT, "WAIT_JOIN", "ALWAYS");
+        addEdge(SUCCESS_WAIT, "WAIT_JOIN", "ALWAYS");
+        addEdge("WAIT_JOIN", "END", "ALWAYS");
     }
 
     private void addConditionalStartBranches() {
         final String updateWorkflowNodeSql = """
-        update batch.workflow_node set node_order=3 where workflow_definition_id=? and node_code='END'
+        update batch.workflow_node set node_order=5 where workflow_definition_id=? and node_code='END'
+    """;
+        final String deleteDefaultEdgesSql = """
+        delete from batch.workflow_edge where workflow_definition_id=?
     """;
         final String insertWorkflowNodeSql = """
         insert into batch.workflow_node (
             tenant_id, workflow_definition_id, node_code, node_name, node_type,
-            related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
-        ) values (?, ?, 'JOB_B', 'Job B', 'JOB', ?, 2, 'NONE', 0, 0, true)
-        """;
-        final String updateWorkflowEdgeSql = """
-        update batch.workflow_edge
-        set edge_type='CONDITION', condition_expr=?
-        where workflow_definition_id=? and from_node_code='START' and to_node_code='JOB'
+            related_job_code, node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled
+        ) values
+            (?, ?, 'ROUTER', 'Router', 'GATEWAY', null, null, 1, 'NONE', 0, 0, true),
+            (?, ?, 'JOB_B', 'Job B', 'JOB', ?, null, 3, 'NONE', 0, 0, true),
+            (?, ?, 'JOIN', 'Join', 'GATEWAY', null, '{"joinMode":"ANY"}'::jsonb, 4, 'NONE', 0, 0, true)
         """;
 
         Long workflowDefinitionId = workflow.workflowDefinitionId();
         jdbc.update(updateWorkflowNodeSql, workflowDefinitionId);
-        jdbc.update(insertWorkflowNodeSql, tenantId, workflowDefinitionId, workflow.jobCode());
-        jdbc.update(updateWorkflowEdgeSql, "route = 'A'", workflowDefinitionId);
-        addConditionalEdge("START", "JOB_B", "route = 'B'");
-        addEdge("JOB_B", "END", "SUCCESS");
+        jdbc.update(deleteDefaultEdgesSql, workflowDefinitionId);
+        jdbc.update(
+                insertWorkflowNodeSql,
+                tenantId,
+                workflowDefinitionId,
+                tenantId,
+                workflowDefinitionId,
+                workflow.jobCode(),
+                tenantId,
+                workflowDefinitionId);
+        addEdge("START", "ROUTER", "ALWAYS");
+        addConditionalEdge("ROUTER", "JOB", "route = 'A'");
+        addConditionalEdge("ROUTER", "JOB_B", "route = 'B'");
+        addEdge("JOB", "JOIN", "SUCCESS");
+        addEdge("JOB_B", "JOIN", "SUCCESS");
+        addEdge("JOIN", "END", "SUCCESS");
     }
 
     private void insertWaitNode(String nodeCode, String nodeName, int nodeOrder, String params) {

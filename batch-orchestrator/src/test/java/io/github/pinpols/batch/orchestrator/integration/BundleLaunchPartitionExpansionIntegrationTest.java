@@ -179,9 +179,18 @@ class BundleLaunchPartitionExpansionIntegrationTest extends AbstractIntegrationT
         values (?, ?, 'BUNDLE_JOB_COPY', 'Second Bundle Job', 'JOB', ?, 2, 'NONE', 0, 0, true)\
         """;
         final String insertWorkflowEdgeSql = """
-        insert into batch.workflow_edge (tenant_id, workflow_definition_id, from_node_code, to_node_code,\s\
-        edge_type, enabled) values (?, ?, 'START', 'BUNDLE_JOB_COPY', 'ALWAYS', true), (?, ?, 'BUNDLE_JOB_COPY',\s\
-        'END', 'SUCCESS', true)\
+        delete from batch.workflow_edge where workflow_definition_id = ?;
+        insert into batch.workflow_node (tenant_id, workflow_definition_id, node_code, node_name, node_type,
+        node_order, enabled) values (?, ?, 'FORK', 'Fork', 'GATEWAY', 1, true);
+        insert into batch.workflow_node (tenant_id, workflow_definition_id, node_code, node_name, node_type,
+        node_params, node_order, enabled) values (?, ?, 'JOIN', 'Join', 'GATEWAY', '{"joinMode":"ALL"}'::jsonb, 4, true);
+        insert into batch.workflow_edge (tenant_id, workflow_definition_id, from_node_code, to_node_code,
+        edge_type, enabled) values (?, ?, 'START', 'FORK', 'ALWAYS', true),
+        (?, ?, 'FORK', 'BUNDLE_JOB', 'ALWAYS', true),
+        (?, ?, 'FORK', 'BUNDLE_JOB_COPY', 'ALWAYS', true),
+        (?, ?, 'BUNDLE_JOB', 'JOIN', 'SUCCESS', true),
+        (?, ?, 'BUNDLE_JOB_COPY', 'JOIN', 'SUCCESS', true),
+        (?, ?, 'JOIN', 'END', 'SUCCESS', true)
         """;
         final String selectIdSql = """
         select id from batch.workflow_run where tenant_id = ? and workflow_definition_id = ?\s\
@@ -217,7 +226,24 @@ class BundleLaunchPartitionExpansionIntegrationTest extends AbstractIntegrationT
         jdbcTemplate.update(updateWorkflowNodeSql, TENANT, seed.workflowDefinitionId());
         jdbcTemplate.update(insertWorkflowNodeSql, TENANT, seed.workflowDefinitionId(), seed.jobCode());
         jdbcTemplate.update(
-                insertWorkflowEdgeSql, TENANT, seed.workflowDefinitionId(), TENANT, seed.workflowDefinitionId());
+                insertWorkflowEdgeSql,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId(),
+                TENANT,
+                seed.workflowDefinitionId());
 
         LaunchRequest request = LaunchRequest.builder()
                 .tenantId(TENANT)

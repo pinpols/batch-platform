@@ -11,8 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 
-import io.github.pinpols.batch.common.enums.WorkflowNodeCode;
 import io.github.pinpols.batch.common.enums.WorkflowNodeRunStatus;
+import io.github.pinpols.batch.common.enums.WorkflowNodeType;
 import io.github.pinpols.batch.common.persistence.entity.WorkflowRunEntity;
 import io.github.pinpols.batch.common.service.SecretPayloadProtector;
 import io.github.pinpols.batch.common.time.BatchDateTimeSupport;
@@ -83,7 +83,7 @@ public class WorkflowRunResumeProgressor {
             if (nextNodeCannotBeDispatched) {
                 continue;
             }
-            if (WorkflowNodeCode.END.code().equals(next.nodeCode())) {
+            if (WorkflowNodeType.END.code().equalsIgnoreCase(next.nodeType())) {
                 completeEndIfMissing(run, next, latestRuns);
             } else {
                 workflowNodeDispatchService.dispatchNode(null, run, next, sourcePayload, run.getTraceId());

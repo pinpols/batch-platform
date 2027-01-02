@@ -161,22 +161,34 @@ class TenantConfigBundleCompletenessIntegrationTest extends AbstractIntegrationT
             (tenant_id, workflow_definition_id, node_code, node_name, node_type, node_order, node_params,
              related_job_code)
         select ?, ?, 'node-' || item, 'Node ' || item,
-            case when item = 1 then 'START' when item = 150 then 'END' when item = 2 then 'JOB' else 'GATEWAY' end,
-            item, '{"joinMode":"ALL"}'::jsonb,
-            case when item = 2 then 'job-node-2' else null end
+            case
+                when item = 1 then 'START'
+                when item = 2 then 'GATEWAY'
+                when item = 149 then 'GATEWAY'
+                when item = 150 then 'END'
+                else 'JOB'
+            end,
+            item,
+            case when item = 149 then '{"joinMode":"ALL"}'::jsonb else null end,
+            case when item between 3 and 148 then 'job-node-' || item else null end
         from generate_series(1, 150) item
         """;
         String insertEdgesSql = """
         insert into batch.workflow_edge
             (tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type)
-        select ?, ?, 'node-' || item, 'node-' || (item + 1), 'SUCCESS'
-        from generate_series(1, 149) item
+        values (?, ?, 'node-1', 'node-2', 'SUCCESS')
         union all
-        select ?, ?, 'node-1', 'node-' || item, 'SUCCESS'
-        from generate_series(3, 149) item
+        select ?, ?, 'node-2', 'node-' || item, 'SUCCESS'
+        from generate_series(3, 148) item
+        union all
+        select ?, ?, 'node-' || item, 'node-149', 'SUCCESS'
+        from generate_series(3, 148) item
+        union all
+        values (?, ?, 'node-149', 'node-150', 'SUCCESS')
         """;
         jdbc.update(insertNodesSql, tenant, definitionId);
-        jdbc.update(insertEdgesSql, tenant, definitionId, tenant, definitionId);
+        jdbc.update(
+                insertEdgesSql, tenant, definitionId, tenant, definitionId, tenant, definitionId, tenant, definitionId);
         String selectNodesSql = """
         select node_code, node_type, node_params::text, related_job_code from batch.workflow_node
         where tenant_id = ? and workflow_definition_id = ?
@@ -216,7 +228,7 @@ class TenantConfigBundleCompletenessIntegrationTest extends AbstractIntegrationT
 
         assertThat(bundle.getWorkflowDefinitions()).singleElement().satisfies(workflow -> {
             assertThat(workflow.getNodes()).hasSize(150);
-            assertThat(workflow.getEdges()).hasSize(296);
+            assertThat(workflow.getEdges()).hasSize(294);
             assertThat(workflow.getNodes()).extracting("nodeCode").contains("node-150");
             assertThat(workflow.getEdges()).extracting("toNodeCode").contains("node-150");
         });

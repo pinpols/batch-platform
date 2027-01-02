@@ -88,7 +88,7 @@ class LaunchInitialDispatchCostIntegrationTest extends AbstractIntegrationTest {
         LaunchResponse response = workflowRunLaunchService.launch(launchRequestFor(seed));
 
         assertThat(response.instanceNo()).isNotBlank();
-        assertThat(storedCurrentNodeCode(seed.requestId())).isEqualTo(joined);
+        assertThat(storedCurrentNodeCode(seed.requestId())).isEqualTo("FORK");
         assertThat(dispatchedNodes(seed.requestId())).isEqualTo(32);
         assertColumnTypesAreText();
 
@@ -113,7 +113,7 @@ class LaunchInitialDispatchCostIntegrationTest extends AbstractIntegrationTest {
             LaunchResponse response = workflowRunLaunchService.launch(launchRequestFor(seed));
 
             assertThat(response.instanceNo()).isNotBlank();
-            assertThat(storedCurrentNodeCode(seed.requestId())).isEqualTo(joined);
+            assertThat(storedCurrentNodeCode(seed.requestId())).isEqualTo("FORK");
             assertThat(dispatchedNodes(seed.requestId())).isEqualTo(2);
         }
     }
@@ -243,23 +243,47 @@ class LaunchInitialDispatchCostIntegrationTest extends AbstractIntegrationTest {
           related_job_code, node_order, retry_policy, retry_max_count, timeout_seconds, enabled)
         values (?, ?, ?, ?, 'JOB', ?, ?, 'NONE', 0, 0, true)
         """;
-        final String insertFanOutEdgesSql = """
+        final String insertGatewayNodeSql = """
+        insert into batch.workflow_node(
+          tenant_id, workflow_definition_id, node_code, node_name, node_type,
+          node_params, node_order, retry_policy, retry_max_count, timeout_seconds, enabled)
+        values (?, ?, ?, ?, 'GATEWAY', ?::jsonb, ?, 'NONE', 0, 0, true)
+        """;
+        final String insertSingleEdgeSql = """
         insert into batch.workflow_edge(
           tenant_id, workflow_definition_id, from_node_code, to_node_code, edge_type, enabled)
-        values (?, ?, 'START', ?, 'ALWAYS', true), (?, ?, ?, 'END', 'SUCCESS', true)
+        values (?, ?, ?, ?, ?, true)
         """;
-        for (int i = 0; i < nodeCodes.size(); i++) {
-            String nodeCode = nodeCodes.get(i);
+        if (nodeCodes.size() == 1) {
+            String nodeCode = nodeCodes.get(0);
+            jdbcTemplate.update(insertJobNodeSql, TENANT, workflowDefinitionId, nodeCode, "Fanout job 1", jobCode, 1);
+            jdbcTemplate.update(insertSingleEdgeSql, TENANT, workflowDefinitionId, "START", nodeCode, "ALWAYS");
+            jdbcTemplate.update(insertSingleEdgeSql, TENANT, workflowDefinitionId, nodeCode, "END", "SUCCESS");
+        } else {
+            jdbcTemplate.update(insertGatewayNodeSql, TENANT, workflowDefinitionId, "FORK", "Fork", null, 1);
             jdbcTemplate.update(
-                    insertJobNodeSql, TENANT, workflowDefinitionId, nodeCode, "Fanout job " + (i + 1), jobCode, i + 1);
-            jdbcTemplate.update(
-                    insertFanOutEdgesSql,
+                    insertGatewayNodeSql,
                     TENANT,
                     workflowDefinitionId,
-                    nodeCode,
-                    TENANT,
-                    workflowDefinitionId,
-                    nodeCode);
+                    "JOIN",
+                    "Join",
+                    "{\"joinMode\":\"ALL\"}",
+                    nodeCodes.size() + 2);
+            jdbcTemplate.update(insertSingleEdgeSql, TENANT, workflowDefinitionId, "START", "FORK", "ALWAYS");
+            for (int i = 0; i < nodeCodes.size(); i++) {
+                String nodeCode = nodeCodes.get(i);
+                jdbcTemplate.update(
+                        insertJobNodeSql,
+                        TENANT,
+                        workflowDefinitionId,
+                        nodeCode,
+                        "Fanout job " + (i + 1),
+                        jobCode,
+                        i + 2);
+                jdbcTemplate.update(insertSingleEdgeSql, TENANT, workflowDefinitionId, "FORK", nodeCode, "ALWAYS");
+                jdbcTemplate.update(insertSingleEdgeSql, TENANT, workflowDefinitionId, nodeCode, "JOIN", "SUCCESS");
+            }
+            jdbcTemplate.update(insertSingleEdgeSql, TENANT, workflowDefinitionId, "JOIN", "END", "SUCCESS");
         }
 
         final String insertAcceptedRequestSql = """

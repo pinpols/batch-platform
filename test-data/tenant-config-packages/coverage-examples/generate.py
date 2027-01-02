@@ -126,14 +126,16 @@ def make_package(source, tenant, mode, target):
         ('START', 'START', None, {}), ('FORK', 'GATEWAY', None, {}),
         ('IMPORT', 'JOB', prefix + 'IMPORT', {}), ('PROCESS', 'JOB', prefix + 'PROCESS', {}),
         ('ATOMIC', 'JOB', prefix + 'ATOMIC', {}), ('MERGE', 'GATEWAY', None, params),
-        ('FALLBACK', 'JOB', prefix + 'DISPATCH', {}), ('END', 'END', None, {}),
+        ('FALLBACK', 'JOB', prefix + 'DISPATCH', {}),
+        ('CLOSE_JOIN', 'GATEWAY', None, {'joinMode': 'ANY'}), ('END', 'END', None, {}),
     ], 1): node(branch, code, kind, job, options, order)
     for start, end, kind, expr in [
         ('START', 'FORK', 'ALWAYS', None), ('FORK', 'IMPORT', 'ALWAYS', None),
         ('FORK', 'PROCESS', 'CONDITION', 'proceed == true'), ('FORK', 'ATOMIC', 'ALWAYS', None),
         ('IMPORT', 'MERGE', 'SUCCESS', None), ('PROCESS', 'MERGE', 'SUCCESS', None),
         ('ATOMIC', 'MERGE', 'SUCCESS', None), ('ATOMIC', 'FALLBACK', 'FAILURE', None),
-        ('FALLBACK', 'END', 'ALWAYS', None), ('MERGE', 'END', 'ALWAYS', None),
+        ('MERGE', 'CLOSE_JOIN', 'SUCCESS', None), ('FALLBACK', 'CLOSE_JOIN', 'SUCCESS', None),
+        ('CLOSE_JOIN', 'END', 'ALWAYS', None),
     ]: edge(branch, start, end, kind, expr)
 
     wait = prefix + 'WF_WAIT'

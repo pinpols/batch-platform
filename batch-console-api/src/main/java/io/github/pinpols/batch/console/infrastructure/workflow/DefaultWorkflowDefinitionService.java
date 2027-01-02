@@ -2,6 +2,7 @@ package io.github.pinpols.batch.console.infrastructure.workflow;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -124,8 +125,8 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
                     "Workflow definition already exists: " + request.getWorkflowCode());
         }
 
-        // BE 回退:与 fullUpdate 同源的 DAG 拓扑 + 引用完整性校验,防止脚本或旧客户端绕过前端校验。
-        dagValidator.validate(resolvedTenant, request);
+        // BE 回退:与 fullUpdate 同源的 DAG 拓扑 + 引用完整性校验,新建一律禁止引入已退役 TASK 节点。
+        dagValidator.validateForWrite(resolvedTenant, request, Set.of());
         String validatedCalendarCode = validateCalendarReference(resolvedTenant, request.getCalendarCode());
         request.setCalendarCode(validatedCalendarCode);
 
@@ -304,8 +305,9 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
                 validateScheduleDependency(resolvedTenant, def.getDependsOnJobCode(), def.getSingleJobDefinitionId());
         assertAndPreserveNodeRouting(resolvedTenant, id, body.getNodes());
 
-        // BE 回退:DAG 拓扑 + 引用完整性校验(范围 = 拓扑;业务对错见 ADR-021,不在此处)
-        dagValidator.validate(resolvedTenant, body);
+        // BE 回退:DAG 拓扑 + 引用完整性校验，仅允许保留当前定义已持久化的存量 TASK 节点。
+        Set<String> retainedLegacyTaskCodes = loadPersistedTaskNodeCodes(resolvedTenant, id);
+        dagValidator.validateForWrite(resolvedTenant, body, retainedLegacyTaskCodes);
 
         WorkflowDefinitionEntity effectiveDefinition = new WorkflowDefinitionEntity();
         effectiveDefinition.setEnabled(body.getEnabled() != null ? body.getEnabled() : def.getEnabled());
@@ -321,7 +323,7 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
         // 造成"删缓存 → 事务未提交 → 读者填回旧值 → 事务提交"的不一致窗口。与 create/update 对齐。
         String resolvedTenant = tenantGuard.resolveTenant(tenantId);
         if (Boolean.TRUE.equals(enabled)) {
-            requireSavedJobReferences(resolvedTenant, id);
+            requireValidSavedWorkflow(resolvedTenant, id);
         }
         int rows = definitionMapper.toggleEnabled(resolvedTenant, id, enabled);
         if (rows == 0) {
@@ -346,7 +348,7 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
             throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
         }
         if (Boolean.TRUE.equals(scheduleEnabled)) {
-            requireSavedJobReferences(resolvedTenant, id);
+            requireValidSavedWorkflow(resolvedTenant, id);
         }
         int rows = definitionMapper.toggleScheduleEnabled(resolvedTenant, id, scheduleEnabled);
         if (rows == 0) {
@@ -366,8 +368,8 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
         if (current.getSingleJobDefinitionId() != null) {
             throw BizException.of(ResultCode.CONFLICT, "error.workflow.single_job_schedule_managed");
         }
-        if (Boolean.TRUE.equals(current.getEnabled())) {
-            requireSavedJobReferences(resolvedTenant, id);
+        if (Boolean.TRUE.equals(current.getEnabled()) || Boolean.TRUE.equals(current.getScheduleEnabled())) {
+            requireValidSavedWorkflow(resolvedTenant, id);
         }
         WorkflowScheduleUpdateParam scheduleUpdate = prepareScheduleUpdate(resolvedTenant, id, request, current);
         int rows = definitionMapper.updateScheduleConfiguration(scheduleUpdate);
@@ -450,6 +452,28 @@ public class DefaultWorkflowDefinitionService implements WorkflowDefinitionServi
             throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.workflow.schedule_self_dependency");
         }
         return jobCode;
+    }
+
+    private Set<String> loadPersistedTaskNodeCodes(String tenantId, Long definitionId) {
+        WorkflowNodeQuery nodeQuery = WorkflowNodeQuery.ofDefinition(tenantId, definitionId, null);
+        List<WorkflowNodeEntity> existingNodes = nodeMapper.selectByQuery(nodeQuery);
+        Set<String> taskCodes = new HashSet<>();
+        for (WorkflowNodeEntity node : existingNodes) {
+            if ("TASK".equalsIgnoreCase(node.getNodeType()) && EmptyValues.hasText(node.getNodeCode())) {
+                taskCodes.add(node.getNodeCode());
+            }
+        }
+        return taskCodes;
+    }
+
+    private void requireValidSavedWorkflow(String tenantId, Long id) {
+        WorkflowDefinitionEntity definition = definitionMapper.selectById(tenantId, id);
+        Preconditions.requireFound(definition, ERR_WORKFLOW_NOT_FOUND + id);
+        WorkflowNodeQuery nodeQuery = WorkflowNodeQuery.ofDefinition(tenantId, id, null);
+        List<WorkflowNodeEntity> nodes = nodeMapper.selectByQuery(nodeQuery);
+        WorkflowEdgeQuery edgeQuery = WorkflowEdgeQuery.ofDefinition(tenantId, id, null);
+        List<WorkflowEdgeEntity> edges = edgeMapper.selectByQuery(edgeQuery);
+        dagInspector.requireValidDag(tenantId, nodes, edges);
     }
 
     private void requireSavedJobReferences(String tenantId, Long id) {

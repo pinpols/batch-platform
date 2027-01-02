@@ -1,7 +1,10 @@
 package io.github.pinpols.batch.console.infrastructure.config;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
@@ -17,7 +20,10 @@ import io.github.pinpols.batch.console.domain.job.mapper.JobDefinitionMapper;
 import io.github.pinpols.batch.console.domain.job.view.JobDefinitionView;
 import io.github.pinpols.batch.console.domain.workflow.application.command.WorkflowVersionSnapshotCommand;
 import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest;
+import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest.EdgeItem;
+import io.github.pinpols.batch.console.domain.workflow.application.contract.request.WorkflowDefinitionSaveRequest.NodeItem;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowDefinitionEntity;
+import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowEdgeEntity;
 import io.github.pinpols.batch.console.domain.workflow.entity.WorkflowNodeEntity;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowDefinitionMapper;
 import io.github.pinpols.batch.console.domain.workflow.mapper.WorkflowEdgeMapper;
@@ -26,8 +32,10 @@ import io.github.pinpols.batch.console.domain.workflow.param.WorkflowDefinitionU
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowDefinitionVersionUpdateParam;
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowEdgeUpsertParam;
 import io.github.pinpols.batch.console.domain.workflow.param.WorkflowNodeUpsertParam;
+import io.github.pinpols.batch.console.domain.workflow.query.WorkflowEdgeQuery;
 import io.github.pinpols.batch.console.domain.workflow.query.WorkflowNodeQuery;
 import io.github.pinpols.batch.console.domain.workflow.validation.FileArrivalChannelNodeValidation;
+import io.github.pinpols.batch.console.domain.workflow.validation.WorkflowDagValidator;
 import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitionDagInspector;
 import io.github.pinpols.batch.console.infrastructure.workflow.WorkflowDefinitionWriteSupport;
 
@@ -46,6 +54,74 @@ final class TenantWorkflowDefinitionApplySupport {
     private final WorkflowEdgeMapper workflowEdgeMapper;
     private final WorkflowDefinitionWriteSupport workflowWriteSupport;
     private final WorkflowDefinitionDagInspector workflowDagInspector;
+    private final WorkflowDagValidator workflowDagValidator;
+
+    /** dryRun 预检与写入前共用：提交图结构时统一走 WorkflowDagValidator，区分存量 TASK 保留与禁止新增。 */
+    void validateWorkflowSpecGraph(String tenantId, WorkflowDefinitionSpec spec) {
+        if (spec.getNodes() == null) {
+            return;
+        }
+        WorkflowDefinitionEntity existing = findWorkflowForImport(tenantId, spec);
+        validateWorkflowSpecGraph(tenantId, existing == null ? null : existing.getId(), spec);
+    }
+
+    private void validateWorkflowSpecGraph(String tenantId, Long existingDefinitionId, WorkflowDefinitionSpec spec) {
+        if (spec.getNodes() == null) {
+            return;
+        }
+        Set<String> retainedLegacyTaskCodes = loadPersistedTaskNodeCodes(tenantId, existingDefinitionId);
+        WorkflowDefinitionSaveRequest saveRequest = toSaveRequest(tenantId, spec);
+        workflowDagValidator.validateForWrite(tenantId, saveRequest, retainedLegacyTaskCodes);
+    }
+
+    private Set<String> loadPersistedTaskNodeCodes(String tenantId, Long definitionId) {
+        if (definitionId == null) {
+            return Set.of();
+        }
+        WorkflowNodeQuery query = WorkflowNodeQuery.ofDefinition(tenantId, definitionId, null);
+        List<WorkflowNodeEntity> existingNodes = workflowNodeMapper.selectByQuery(query);
+        Set<String> taskCodes = new HashSet<>();
+        for (WorkflowNodeEntity node : existingNodes) {
+            if ("TASK".equalsIgnoreCase(node.getNodeType()) && EmptyValues.hasText(node.getNodeCode())) {
+                taskCodes.add(node.getNodeCode());
+            }
+        }
+        return taskCodes;
+    }
+
+    static WorkflowDefinitionSaveRequest toSaveRequest(String tenantId, WorkflowDefinitionSpec spec) {
+        WorkflowDefinitionSaveRequest request = new WorkflowDefinitionSaveRequest();
+        request.setTenantId(tenantId);
+        request.setWorkflowCode(spec.getWorkflowCode());
+        request.setWorkflowName(spec.getWorkflowName());
+        request.setWorkflowType(spec.getWorkflowType());
+        List<NodeItem> nodes = new ArrayList<>(spec.getNodes().size());
+        for (WorkflowDefinitionSpec.NodeSpec nodeSpec : spec.getNodes()) {
+            NodeItem item = new NodeItem();
+            item.setNodeCode(nodeSpec.getNodeCode());
+            item.setNodeName(nodeSpec.getNodeName());
+            item.setNodeType(nodeSpec.getNodeType());
+            item.setRelatedJobCode(nodeSpec.getRelatedJobCode());
+            item.setNodeParams(nodeSpec.getNodeParams());
+            item.setEnabled(Nullables.coalesce(nodeSpec.getEnabled(), true));
+            nodes.add(item);
+        }
+        request.setNodes(nodes);
+        List<EdgeItem> edges = new ArrayList<>();
+        if (spec.getEdges() != null) {
+            for (WorkflowDefinitionSpec.EdgeSpec edgeSpec : spec.getEdges()) {
+                EdgeItem item = new EdgeItem();
+                item.setFromNodeCode(edgeSpec.getFromNodeCode());
+                item.setToNodeCode(edgeSpec.getToNodeCode());
+                item.setEdgeType(Nullables.coalesce(edgeSpec.getEdgeType(), "SUCCESS"));
+                item.setConditionExpr(edgeSpec.getConditionExpr());
+                item.setEnabled(Nullables.coalesce(edgeSpec.getEnabled(), true));
+                edges.add(item);
+            }
+        }
+        request.setEdges(edges);
+        return request;
+    }
 
     private WorkflowDefinitionSaveRequest buildWorkflowVersionSnapshot(
             String tenantId, WorkflowDefinitionSpec spec, WorkflowDefinitionUpsertParam param, String scheduleType) {
@@ -102,6 +178,9 @@ final class TenantWorkflowDefinitionApplySupport {
         if (current == null && singleJobDefinitionId != null) {
             current = workflowDefinitionMapper.selectBySingleJobDefinitionId(tenantId, singleJobDefinitionId);
         }
+        if (spec.getNodes() != null) {
+            validateWorkflowSpecGraph(tenantId, current == null ? null : current.getId(), spec);
+        }
         String workflowCode = current == null ? spec.getWorkflowCode() : current.getWorkflowCode();
         param.setWorkflowCode(workflowCode);
         String scheduleType = populateWorkflowSettings(spec, current, param, singleJobDefinitionId, operator);
@@ -124,7 +203,12 @@ final class TenantWorkflowDefinitionApplySupport {
         if (effectiveEnabled || Boolean.TRUE.equals(effectiveScheduleEnabled)) {
             WorkflowNodeQuery workflowNodeQuery = WorkflowNodeQuery.ofDefinition(tenantId, defId, null);
             List<WorkflowNodeEntity> workflowNodes = workflowNodeMapper.selectByQuery(workflowNodeQuery);
-            workflowDagInspector.requireExecutableJobReferences(tenantId, workflowNodes);
+            boolean deferredSingleJobShell = singleJobDefinitionId != null && EmptyValues.isEmpty(workflowNodes);
+            if (!deferredSingleJobShell) {
+                WorkflowEdgeQuery workflowEdgeQuery = WorkflowEdgeQuery.ofDefinition(tenantId, defId, null);
+                List<WorkflowEdgeEntity> workflowEdges = workflowEdgeMapper.selectByQuery(workflowEdgeQuery);
+                workflowDagInspector.requireValidDag(tenantId, workflowNodes, workflowEdges);
+            }
         }
 
         int nextVersion = current == null ? 1 : current.getVersion() + 1;
@@ -266,10 +350,8 @@ final class TenantWorkflowDefinitionApplySupport {
             // 旧图删除后无法再恢复掩码；先按目标租户和定义读取，不改写共享的多租户输入 spec。
             Map<String, String> existingNodeParams =
                     replaceExistingGraph ? workflowWriteSupport.readNodeParams(tenantId, defId) : Map.of();
-            if (replaceExistingGraph) {
-                workflowNodeMapper.deleteByWorkflowDefinitionId(defId);
-                workflowEdgeMapper.deleteByWorkflowDefinitionId(defId);
-            }
+            List<WorkflowNodeUpsertParam> nodeParamsToPersist =
+                    new ArrayList<>(spec.getNodes().size());
             for (WorkflowDefinitionSpec.NodeSpec nodeSpec : spec.getNodes()) {
                 WorkflowNodeUpsertParam nodeParam = new WorkflowNodeUpsertParam();
                 nodeParam.setTenantId(tenantId);
@@ -293,6 +375,13 @@ final class TenantWorkflowDefinitionApplySupport {
                 nodeParam.setCrossDayDependencies(nodeSpec.getCrossDayDependencies());
                 nodeParam.setCrossDayDependencyTimeoutSeconds(nodeSpec.getCrossDayDependencyTimeoutSeconds());
                 nodeParam.setEnabled(Nullables.coalesce(nodeSpec.getEnabled(), true));
+                nodeParamsToPersist.add(nodeParam);
+            }
+            if (replaceExistingGraph) {
+                workflowNodeMapper.deleteByWorkflowDefinitionId(defId);
+                workflowEdgeMapper.deleteByWorkflowDefinitionId(defId);
+            }
+            for (WorkflowNodeUpsertParam nodeParam : nodeParamsToPersist) {
                 workflowNodeMapper.upsertWorkflowNode(nodeParam);
             }
             if (spec.getEdges() != null) {
@@ -302,7 +391,7 @@ final class TenantWorkflowDefinitionApplySupport {
                     edgeParam.setWorkflowDefinitionId(defId);
                     edgeParam.setFromNodeCode(edgeSpec.getFromNodeCode());
                     edgeParam.setToNodeCode(edgeSpec.getToNodeCode());
-                    edgeParam.setEdgeType(Nullables.coalesce(edgeSpec.getEdgeType(), "NORMAL"));
+                    edgeParam.setEdgeType(Nullables.coalesce(edgeSpec.getEdgeType(), "SUCCESS"));
                     edgeParam.setConditionExpr(edgeSpec.getConditionExpr());
                     edgeParam.setEnabled(Nullables.coalesce(edgeSpec.getEnabled(), true));
                     workflowEdgeMapper.upsertWorkflowEdge(edgeParam);
