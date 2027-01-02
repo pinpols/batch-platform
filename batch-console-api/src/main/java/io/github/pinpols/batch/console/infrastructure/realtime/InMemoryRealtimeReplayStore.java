@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -48,14 +49,16 @@ public class InMemoryRealtimeReplayStore implements RealtimeReplayStore {
         Instant now = Instant.now();
         int maxEntries = resolveMaxEntries();
         Duration ttl = resolveTtl();
-        Deque<BufferedEnvelope> deque = buffers.computeIfAbsent(key, ignored -> new ArrayDeque<>());
-        synchronized (deque) {
+        // 按键串行化队列创建、过期淘汰与追加，杜绝回放摘除空队列后向游离队列写入。
+        buffers.compute(key, (ignored, existing) -> {
+            Deque<BufferedEnvelope> deque = existing != null ? existing : new ArrayDeque<>();
             evictExpired(deque, now, ttl);
             deque.addLast(new BufferedEnvelope(envelope, now));
             while (deque.size() > maxEntries) {
                 deque.removeFirst();
             }
-        }
+            return deque;
+        });
     }
 
     @Override
@@ -63,23 +66,25 @@ public class InMemoryRealtimeReplayStore implements RealtimeReplayStore {
         if (EmptyValues.isBlank(tenantId) || EmptyValues.isBlank(stream) || EmptyValues.isBlank(afterCursor)) {
             return new ReplayBatch(List.of(), false);
         }
-        Deque<BufferedEnvelope> deque = buffers.get(bufferKey(tenantId, stream));
-        if (deque == null) {
-            return new ReplayBatch(List.of(), false);
-        }
+        String key = bufferKey(tenantId, stream);
         Instant now = Instant.now();
         Duration ttl = resolveTtl();
-        List<ConsoleRealtimeStreamEnvelope> snapshot;
-        synchronized (deque) {
+        AtomicReference<List<ConsoleRealtimeStreamEnvelope>> snapshotRef = new AtomicReference<>();
+        buffers.computeIfPresent(key, (ignored, deque) -> {
             evictExpired(deque, now, ttl);
             if (EmptyValues.isEmpty(deque)) {
-                buffers.remove(bufferKey(tenantId, stream), deque);
-                return new ReplayBatch(List.of(), false);
+                return null;
             }
-            snapshot = new ArrayList<>(deque.size());
+            List<ConsoleRealtimeStreamEnvelope> copy = new ArrayList<>(deque.size());
             for (BufferedEnvelope item : deque) {
-                snapshot.add(item.envelope());
+                copy.add(item.envelope());
             }
+            snapshotRef.set(copy);
+            return deque;
+        });
+        List<ConsoleRealtimeStreamEnvelope> snapshot = snapshotRef.get();
+        if (snapshot == null) {
+            return new ReplayBatch(List.of(), false);
         }
         int cursorIndex = -1;
         for (int i = 0; i < snapshot.size(); i++) {

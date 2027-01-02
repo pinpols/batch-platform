@@ -69,6 +69,7 @@ public class ConsoleRealtimeEventHub implements ConsoleRealtimeSubscriptionPort 
     private final ConsoleRealtimeMetrics realtimeMetrics;
     private final ConsoleRealtimeProperties realtimeProperties;
     private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();
+    private final Object subscriptionLock = new Object();
     private final TaskScheduler scheduler;
 
     public ConsoleRealtimeEventHub(
@@ -84,12 +85,6 @@ public class ConsoleRealtimeEventHub implements ConsoleRealtimeSubscriptionPort 
 
     @Override
     public SseEmitter subscribe(String tenantId, String stream, String eventType, String cursor, Long heartbeatMillis) {
-        // P1-5：超出单实例 SSE 上限时拒绝,防止僵尸连接累积击穿进程。前端拿到 503 后退避重试。
-        int max = realtimeProperties.getMaxSubscriptions();
-        if (max > 0 && subscriptions.size() >= max) {
-            throw BizException.of(
-                    ResultCode.SERVICE_UNAVAILABLE, "error.realtime.subscription_limit_exceeded", String.valueOf(max));
-        }
         String resolvedStream = normalizeStream(stream);
         long emitterTimeoutMillis = realtimeProperties.getEmitterTimeout() != null
                 ? realtimeProperties.getEmitterTimeout().toMillis()
@@ -97,14 +92,33 @@ public class ConsoleRealtimeEventHub implements ConsoleRealtimeSubscriptionPort 
         SseEmitter emitter = new SseEmitter(emitterTimeoutMillis);
         Subscription subscription =
                 new Subscription(tenantId, resolvedStream, normalizeFilter(eventType), cursor, emitter);
-        subscriptions.add(subscription);
+        // 短临界区内原子完成上限校验与登记，心跳、发送与回放保持在锁外。
+        synchronized (subscriptionLock) {
+            int max = realtimeProperties.getMaxSubscriptions();
+            if (max > 0 && subscriptions.size() >= max) {
+                throw BizException.of(
+                        ResultCode.SERVICE_UNAVAILABLE,
+                        "error.realtime.subscription_limit_exceeded",
+                        String.valueOf(max));
+            }
+            subscriptions.add(subscription);
+        }
         realtimeMetrics.incrementSubscriptions();
-        registerLifecycle(subscription);
+        try {
+            registerLifecycle(subscription);
+            scheduleHeartbeat(subscription, heartbeatMillis);
+            sendReady(subscription, resolvedStream, cursor);
+            replay(subscription);
+            return emitter;
+        } catch (RuntimeException | Error ex) {
+            // 初始化任一步骤失败时，控制器尚未返回 emitter，主动走幂等关闭释放名额、指标与心跳。
+            close(subscription);
+            throw ex;
+        }
+    }
 
-        scheduleHeartbeat(subscription, heartbeatMillis);
-        sendReady(subscription, resolvedStream, cursor);
-        replay(subscription);
-        return emitter;
+    int activeSubscriptionCount() {
+        return subscriptions.size();
     }
 
     @Override
@@ -127,6 +141,12 @@ public class ConsoleRealtimeEventHub implements ConsoleRealtimeSubscriptionPort 
         ScheduledFuture<?> heartbeatFuture =
                 scheduler.scheduleAtFixedRate(heartbeatTask, firstHeartbeatAt, heartbeatPeriod);
         subscription.heartbeatFuture.set(heartbeatFuture);
+        if (!subscription.active.get()) {
+            ScheduledFuture<?> raced = subscription.heartbeatFuture.getAndSet(null);
+            if (raced != null) {
+                raced.cancel(true);
+            }
+        }
     }
 
     private void sendReady(Subscription subscription, String resolvedStream, String cursor) {
@@ -289,7 +309,9 @@ public class ConsoleRealtimeEventHub implements ConsoleRealtimeSubscriptionPort 
                 heartbeatFuture.cancel(true);
             }
         } finally {
-            subscriptions.remove(subscription);
+            synchronized (subscriptionLock) {
+                subscriptions.remove(subscription);
+            }
             realtimeMetrics.decrementSubscriptions();
             try {
                 subscription.emitter.complete();
