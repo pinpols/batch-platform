@@ -34,7 +34,9 @@ public final class RedisDiagnosisSnapshotFactStore implements ConsoleAiDiagnosis
 
     @Override
     public void save(String key, ConsoleAiDiagnosisSnapshotRegistry.ExecutionFact fact, Duration ttl) {
-        if (EmptyValues.isBlank(key) || fact == null || ttl == null || ttl.isZero() || ttl.isNegative()) {
+        boolean invalidFactInput =
+                EmptyValues.isBlank(key) || fact == null || ttl == null || ttl.isZero() || ttl.isNegative();
+        if (invalidFactInput) {
             return;
         }
         String redisKey = BatchRedisKeys.CONSOLE_AI_DIAGNOSIS_SNAPSHOT_PREFIX + key;

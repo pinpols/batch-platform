@@ -153,14 +153,17 @@ public final class DnsResolveGuard {
             return true;
         }
         // IETF 协议、文档和 6to4 relay 特殊地址，不应成为租户出站目标。
-        if (octets[0] == 192
+        boolean isReserved192Block = octets[0] == 192
                 && ((octets[1] == 0 && octets[2] == 0)
                         || (octets[1] == 0 && octets[2] == 2)
-                        || (octets[1] == 88 && octets[2] == 99))) {
+                        || (octets[1] == 88 && octets[2] == 99));
+        if (isReserved192Block) {
             return true;
         }
         // 198.18.0.0/15（基准测试网络）和 RFC 文档地址。
-        if (octets[0] == 198 && ((octets[1] == 18 || octets[1] == 19) || (octets[1] == 51 && octets[2] == 100))) {
+        boolean isReserved198Block =
+                octets[0] == 198 && ((octets[1] == 18 || octets[1] == 19) || (octets[1] == 51 && octets[2] == 100));
+        if (isReserved198Block) {
             return true;
         }
         if (octets[0] == 203 && octets[1] == 0 && octets[2] == 113) {

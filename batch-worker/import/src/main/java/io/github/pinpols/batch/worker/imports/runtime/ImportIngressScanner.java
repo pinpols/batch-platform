@@ -787,11 +787,12 @@ public class ImportIngressScanner {
     /** 共享声明使用原配置相同规则校验；无声明时不得用本地绑定回退。 */
     private EffectiveBindings validateOwnership(
             ImportIngressOwnershipRepository.Scope scope, String expectedScope, String prefix) {
-        if (!expectedScope.equals(scope.scopeId())
+        boolean ownershipMismatched = !expectedScope.equals(scope.scopeId())
                 || !scanStorageIdentity().equals(scope.storageId())
                 || !Objects.equals(s3StorageProperties.getBucket(), scope.bucketName())
                 || !prefix.equals(scope.objectPrefix())
-                || !"ACTIVE".equals(scope.state())) {
+                || !"ACTIVE".equals(scope.state());
+        if (ownershipMismatched) {
             throw new IllegalStateException("入站归属声明与当前存储、桶或扫描前缀不一致");
         }
         List<ImportScannerProperties.ManifestBinding> manifests = new ArrayList<>();

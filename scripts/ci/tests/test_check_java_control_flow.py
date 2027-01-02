@@ -173,6 +173,50 @@ class ControlFlowGateTest(unittest.TestCase):
         result = self.run_guard(before, after)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_rejects_long_compound_if_condition(self) -> None:
+        before = "class OrderService { void run(boolean a, boolean b, boolean c, boolean d) { } }\n"
+        after = (
+            "class OrderService {\n"
+            "  void run(boolean a, boolean b, boolean c, boolean d) {\n"
+            "    if (a || b || c || d) {\n"
+            "      return;\n"
+            "    }\n"
+            "  }\n"
+            "}\n"
+        )
+        result = self.run_guard(before, after)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("if 条件含 >= 3 个 &&/|| 运算符", result.stderr)
+
+    def test_allows_extracted_named_boolean_and_short_if(self) -> None:
+        before = "class OrderService { void run(boolean a, boolean b, boolean c, boolean d) { } }\n"
+        after = (
+            "class OrderService {\n"
+            "  void run(boolean a, boolean b, boolean c, boolean d) {\n"
+            "    boolean shouldSkip = a || b || c;\n"
+            "    if (shouldSkip || d) {\n"
+            "      return;\n"
+            "    }\n"
+            "  }\n"
+            "}\n"
+        )
+        result = self.run_guard(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_ignores_unchanged_long_compound_if(self) -> None:
+        before = (
+            "class OrderService {\n"
+            "  void run(boolean a, boolean b, boolean c, boolean d) {\n"
+            "    if (a || b || c || d) {\n"
+            "      return;\n"
+            "    }\n"
+            "  }\n"
+            "}\n"
+        )
+        after = before.replace("return;", "int untouched = 1;\n      return;")
+        result = self.run_guard(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

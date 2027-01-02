@@ -201,7 +201,7 @@ public final class ConsoleAiTurnBudgetTelemetry {
         }
 
         public Estimate {
-            if (systemChars < 0
+            boolean hasNegativeMetric = systemChars < 0
                     || userChars < 0
                     || historyChars < 0
                     || systemTokens < 0
@@ -209,7 +209,8 @@ public final class ConsoleAiTurnBudgetTelemetry {
                     || historyTokens < 0
                     || toolSchemaTokens < 0
                     || toolCallCount < 0
-                    || toolResultTokens < 0) {
+                    || toolResultTokens < 0;
+            if (hasNegativeMetric) {
                 throw new IllegalArgumentException("budget estimate must not be negative");
             }
             if (mode == null) {
