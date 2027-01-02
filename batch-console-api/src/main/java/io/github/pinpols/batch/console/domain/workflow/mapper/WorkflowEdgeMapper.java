@@ -12,6 +12,9 @@ public interface WorkflowEdgeMapper {
 
     List<WorkflowEdgeEntity> selectByQuery(WorkflowEdgeQuery query);
 
+    List<WorkflowEdgeEntity> selectByDefinitionIds(
+            @Param("tenantId") String tenantId, @Param("workflowDefinitionIds") List<Long> workflowDefinitionIds);
+
     long countByQuery(WorkflowEdgeQuery query);
 
     WorkflowEdgeEntity selectByUniqueKey(
