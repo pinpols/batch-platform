@@ -9,7 +9,6 @@ import java.util.Collection;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -325,13 +324,14 @@ public class DefaultCompensationService implements CompensationService {
     }
 
     private String resolvePriorApprovedCommand(CompensationCommandEntity priorCommand, String requestFingerprint) {
-        if (!requestFingerprint.equals(priorCommand.getRequestFingerprint())) {
-            throw BizException.of(ResultCode.CONFLICT, "error.compensation.approval_request_mismatch");
-        }
-        if (CompensationCommandStatus.SUCCESS.code().equals(priorCommand.getCommandStatus())) {
-            return priorCommand.getCommandNo();
-        }
-        throw BizException.of(ResultCode.CONFLICT, "error.compensation.approval_already_submitted");
+        return switch (CompensationDecisionPolicy.evaluatePriorApprovedCommand(
+                priorCommand.getRequestFingerprint(), requestFingerprint, priorCommand.getCommandStatus())) {
+            case REUSE_EXISTING_SUCCESS -> priorCommand.getCommandNo();
+            case REJECT_FINGERPRINT_MISMATCH ->
+                throw BizException.of(ResultCode.CONFLICT, "error.compensation.approval_request_mismatch");
+            case REJECT_ALREADY_SUBMITTED ->
+                throw BizException.of(ResultCode.CONFLICT, "error.compensation.approval_already_submitted");
+        };
     }
 
     private String fingerprintApprovedRequest(CompensationSubmitCommand command) {
@@ -468,16 +468,6 @@ public class DefaultCompensationService implements CompensationService {
                                     jobMappers.jobPartitionMapper.selectById(cmd.tenantId(), cmd.targetId());
                             return partition == null ? null : partition.getJobInstanceId();
                         });
-    }
-
-    private Map<String, NullableLongResolver> conflictTargetResolvers() {
-        return Map.of(
-                "JOB", CompensationSubmitCommand::targetId,
-                "WORKFLOW_NODE", CompensationSubmitCommand::targetId,
-                "STEP", CompensationSubmitCommand::targetId,
-                "PARTITION", CompensationSubmitCommand::targetId,
-                "DLQ", CompensationSubmitCommand::targetId,
-                "FILE", cmd -> firstNonNull(cmd.relatedFileId(), cmd.targetId()));
     }
 
     private String resolveTraceIdFromTarget(CompensationSubmitCommand command, String normalizedType) {
@@ -1193,46 +1183,18 @@ public class DefaultCompensationService implements CompensationService {
     }
 
     private Long resolveConflictTargetId(CompensationSubmitCommand command) {
-        String type = normalizeType(command.compensationType());
-        if (type == null) {
-            return null;
-        }
-        NullableLongResolver resolver = conflictTargetResolvers().get(type);
-        return resolver == null ? null : resolver.apply(command);
+        return CompensationDecisionPolicy.resolveConflictTargetId(
+                normalizeType(command.compensationType()), command.targetId(), command.relatedFileId());
     }
 
     private void validate(CompensationSubmitCommand command) {
         Preconditions.require(command != null, "compensation command is required");
-        if (!EmptyValues.hasText(command.tenantId())) {
-            throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.common.tenant_id_required");
-        }
-        if (!EmptyValues.hasText(command.compensationType())) {
-            throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.compensation.type_required");
-        }
-        String normalizedCompensationType = normalizeType(command.compensationType());
-        boolean workflowNodeReplaySourceIsIncomplete = "WORKFLOW_NODE".equals(normalizedCompensationType)
-                && (command.targetId() == null
-                        || command.sourceWorkflowRunId() == null
-                        || command.sourceWorkflowNodeRunId() == null
-                        || command.replayOperationId() == null
-                        || !command.targetId().equals(command.sourceWorkflowNodeRunId()));
-        if (workflowNodeReplaySourceIsIncomplete) {
-            throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.workflow.replay_source_required");
-        }
-        boolean workflowNodeReplayApprovalContextIsIncomplete = "WORKFLOW_NODE".equals(normalizedCompensationType)
-                && (!EmptyValues.hasText(command.operatorId()) || !EmptyValues.hasText(command.reason()));
-        if (workflowNodeReplayApprovalContextIsIncomplete) {
-            throw BizException.of(ResultCode.INVALID_ARGUMENT, "error.workflow.replay_operator_reason_required");
-        }
+        CompensationDecisionPolicy.validateCommandFields(command);
         relatedFileReferenceValidator.validate(command.tenantId(), command.relatedFileId());
     }
 
     private String normalizeType(String compensationType) {
-        if (compensationType == null) {
-            return null;
-        }
-        String trimmedType = compensationType.trim();
-        return trimmedType.toUpperCase(Locale.ROOT);
+        return CompensationDecisionPolicy.normalizeType(compensationType);
     }
 
     private String resolveErrorCode(Exception exception) {
